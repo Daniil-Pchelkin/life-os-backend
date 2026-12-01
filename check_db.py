@@ -19,6 +19,7 @@ REQUIRED = [
     "users", "user_pillars", "courses", "course_completions",
     "workout_submissions", "duels",
     "plans", "payments", "subscriptions", "promo_codes",
+    "user_state",
 ]
 
 

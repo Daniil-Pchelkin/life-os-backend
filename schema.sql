@@ -183,6 +183,24 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS first_seen_at TIMESTAMP WITH TIME ZON
 CREATE INDEX IF NOT EXISTS idx_users_broadcast ON users (telegram_id) WHERE broadcast_opt_in;
 
 -- ---------------------------------------------------------------------------
+-- Сохранение прогресса пользователя
+--
+-- Раньше состояние жило только в localStorage браузера: смена устройства или
+-- очистка кэша стирали всё, а «Сбросить прогресс» не работало, потому что
+-- сервер не знал о прогрессе. Теперь это основной источник истины.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS user_state (
+    telegram_id BIGINT PRIMARY KEY REFERENCES users(telegram_id) ON DELETE CASCADE,
+    state JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    -- защита от раздувания: состояние не должно весить больше 64 КБ
+    CONSTRAINT user_state_size_limit CHECK (octet_length(state::text) <= 65536)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_state_updated ON user_state (updated_at DESC);
+
+-- ---------------------------------------------------------------------------
 -- МОНЕТИЗАЦИЯ: подписки и платежи
 --
 -- Оплата идёт в Telegram Stars (валюта XTR) — это единственный способ

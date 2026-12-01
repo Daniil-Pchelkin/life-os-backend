@@ -38,6 +38,7 @@ import envload
 import payments
 import security
 import subscriptions
+import userstate
 
 # .env подгружаем ДО чтения конфигурации. Приоритет — у настоящего окружения.
 envload.load_env()
@@ -336,6 +337,91 @@ async def get_access_state(
     payload["available"] = True
     payload["message"] = access.trial_expiry_text(state)
     return payload
+
+
+# ---------------------------------------------------------------------------
+# Прогресс пользователя
+# ---------------------------------------------------------------------------
+
+class StatePayload(Strict):
+    """Состояние от клиента. Поля не перечисляем: их проверяет
+    userstate.sanitize_state по белому списку.
+
+    Исключение — extra="forbid" здесь НЕ подходит: состояние большое и
+    меняется при развитии фронтенда. Вместо отказа лишние поля просто
+    отбрасываются sanitize_state.
+    """
+    model_config = ConfigDict(extra="allow")
+
+    state: dict = Field(default_factory=dict)
+
+
+@app.get("/state")
+async def get_user_state(
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Загружает сохранённый прогресс.
+
+    Требует действующий доступ: без подписки и с истёкшим пробным
+    периодом прогресс недоступен.
+    """
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+
+    try:
+        saved = userstate.get_state(tg_id)
+    except Exception:
+        logger.exception("не удалось прочитать состояние")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Service unavailable"
+        )
+
+    if saved is None:
+        return {"status": "success", "exists": False, "state": None, "updated_at": None}
+    return {"status": "success", "exists": True, **saved}
+
+
+@app.put("/state")
+async def put_user_state(
+    data: StatePayload,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Сохраняет прогресс. Клиент присылает только своё состояние."""
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    try:
+        saved = userstate.save_state(tg_id, username, data.state)
+    except ValueError:
+        raise HTTPException(status_code=413, detail="State too large")
+    except Exception:
+        logger.exception("не удалось сохранить состояние")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Service unavailable"
+        )
+
+    return {"status": "success", **saved}
+
+
+@app.delete("/state")
+async def reset_user_state(
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Полный сброс прогресса на сервере."""
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    try:
+        userstate.delete_state(tg_id)
+    except Exception:
+        logger.exception("не удалось сбросить состояние")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Service unavailable"
+        )
+    return {"status": "success", "reset": True}
 
 
 @app.get("/health")

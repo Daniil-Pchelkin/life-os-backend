@@ -18,7 +18,7 @@ CHECKS = [
     # (РЅР°РїСЂРёРјРµСЂ, РїРµСЂРµР·Р°РїРёСЃСЊ BOT_TOKEN РІ os.environ РґСЂСѓРіРёРј С‚РµСЃС‚РѕРІС‹Рј С„Р°Р№Р»РѕРј).
     ("Р’РЎР• С‚РµСЃС‚С‹ РІРјРµСЃС‚Рµ (РёР·РѕР»СЏС†РёСЏ РјРѕРґСѓР»РµР№)",
      [PY, "-m", "unittest", "test_security", "test_api", "test_bot",
-      "test_payments_flow", "test_setup_env", "test_envload", "test_access"]),
+      "test_payments_flow", "test_setup_env", "test_envload", "test_access", "test_userstate"]),
     ("Р‘СЌРєРµРЅРґ: РїРѕРґРїРёСЃСЊ initData, СЃС…РµРјС‹, РїСЂР°РІР°", [PY, "-m", "unittest", "test_security"]),
     ("Р‘СЌРєРµРЅРґ: HTTP-РјР°СЂС€СЂСѓС‚С‹, Р·Р°РіРѕР»РѕРІРєРё, CORS", [PY, "-m", "unittest", "test_api"]),
     ("Р‘РѕС‚: С‚Р°СЂРёС„С‹, СЃРєРёРґРєРё, РґРёР°Р»РѕРі, СЂРµС„РµСЂР°Р»С‹", [PY, "-m", "unittest", "test_bot"]),
