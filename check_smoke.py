@@ -165,6 +165,46 @@ try {
   process.exit(1);
 }
 
+// Проверка сохранения здоровья и рекордов.
+// Баг, который это ловит: loadState() восстанавливал только часть полей,
+// поэтому возраст/рост/вес/ЖЁЛ, дневник давления и рекорды исчезали
+// после каждого перезапуска, хотя записывались в localStorage.
+try {
+  const persisted = {
+    username: "ТЕСТ",
+    health: { sex: "m", age: "31", height: "182", weight: "78",
+              lung: 4.8, lungHeld: 45, lungDoneAt: "01.12",
+              lungHistory: [{ liters: 4.8, held: 45, date: "01.12" }] },
+    bpLog: [{ sys: 125, dia: 82, pulse: 68, date: "01.12", time: "09:30" }],
+    records: { pushups: 42, plank: 120 },
+    recordHistory: [{ id: "pushups", value: 42, unit: "РАЗ", ts: "01.12.26, 09:30" }],
+  };
+  localStorage.setItem('so939_life_os_v5', JSON.stringify(persisted));
+  const restored = loadState();
+
+  const problems = [];
+  const h = restored.health || {};
+  if (h.age !== "31") problems.push('возраст = ' + JSON.stringify(h.age));
+  if (h.height !== "182") problems.push('рост = ' + JSON.stringify(h.height));
+  if (h.weight !== "78") problems.push('вес = ' + JSON.stringify(h.weight));
+  if (h.sex !== "m") problems.push('пол = ' + JSON.stringify(h.sex));
+  if (Math.abs((h.lung || 0) - 4.8) > 0.01) problems.push('ЖЁЛ = ' + h.lung);
+  if (!Array.isArray(h.lungHistory) || !h.lungHistory.length) problems.push('история ЖЁЛ пуста');
+  if (!Array.isArray(restored.bpLog) || !restored.bpLog.length) problems.push('дневник давления пуст');
+  else if (restored.bpLog[0].sys !== 125) problems.push('сист. = ' + restored.bpLog[0].sys);
+  if (!restored.records || restored.records.pushups !== 42) problems.push('рекорд отжиманий = ' + (restored.records || {}).pushups);
+  if (!Array.isArray(restored.recordHistory) || !restored.recordHistory.length) problems.push('история рекордов пуста');
+
+  if (problems.length) {
+    console.log('FAIL: данные здоровья/рекордов не восстановились: ' + problems.join('; '));
+    process.exit(1);
+  }
+  console.log('здоровье и рекорды восстанавливаются из сохранения — OK');
+} catch (e) {
+  console.error('FAIL during persistence check: ' + e.message);
+  process.exit(1);
+}
+
 // Проверка сброса прогресса: XP и уровень должны обнулиться.
 // Раньше сброс восстанавливал DEFAULT_STATE с демо-значениями (240 XP),
 // поэтому «уровни и опыт не сбрасывались».

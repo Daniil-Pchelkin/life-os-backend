@@ -159,15 +159,57 @@ CREATE INDEX IF NOT EXISTS idx_user_pillars_leaderboard ON user_pillars (pillar_
 -- Сид-данные курсов (ДОЛЖНЫ совпадать с COURSES во фронтенде)
 -- ---------------------------------------------------------------------------
 
+-- === COURSES_SEED_START ===
+-- Сид-данные курсов. Сгенерировано sync_courses.py из COURSES
+-- во фронтенде. Вручную не править: значения должны совпадать,
+-- иначе награда на сервере разойдётся с приложением.
+
 INSERT INTO courses (course_id, title, pillar_name, xp_reward) VALUES
-    ('c_english',    'Английский язык: 30 дней', 'mind',        400),
-    ('c_meditation', 'Медитация и баланс',       'inner_state', 460),
-    ('c_psycho',     'Психология',               'connections', 460),
-    ('c_body',       'Тело и энергия',           'body',        460)
+    ('c_english', 'Английский язык: 30 дней', 'mind', 400),
+    ('c_meditation', 'Медитация и управление стрессом', 'inner_state', 460),
+    ('c_psycho', 'Психоанализ и личные границы', 'connections', 460),
+    ('c_body', 'Биомеханика и восстановление', 'body', 460),
+    ('c_mnemonics', 'Мнемотехники: как запоминать всё', 'mind', 340),
+    ('c_memory_palace', 'Дворец памяти (скворешник памяти)', 'mind', 420),
+    ('c_reading', 'Скорочтение и понимание текста', 'mind', 320),
+    ('c_deep_focus', 'Глубокая работа и фокус', 'mind', 360),
+    ('c_logic', 'Логика и критическое мышление', 'mind', 380),
+    ('c_learning', 'Как учиться: наука обучения', 'mind', 330),
+    ('c_notes', 'Система заметок: второй мозг', 'mind', 300),
+    ('c_posture', 'Осанка и здоровая спина', 'body', 300),
+    ('c_strength', 'Сила дома без зала', 'body', 340),
+    ('c_mobility', 'Мобильность и растяжка', 'body', 280),
+    ('c_running', 'Бег с нуля до 5 км', 'body', 360),
+    ('c_nutrition', 'Питание без диет', 'body', 320),
+    ('c_breath', 'Дыхательные практики', 'body', 260),
+    ('c_stress', 'Управление стрессом', 'inner_state', 340),
+    ('c_anxiety', 'Тревога: рабочие инструменты', 'inner_state', 350),
+    ('c_emotions', 'Эмоциональный интеллект', 'inner_state', 330),
+    ('c_habits', 'Формирование привычек', 'inner_state', 340),
+    ('c_sleep_hygiene', 'Сон и циркадные ритмы', 'inner_state', 360),
+    ('c_meditation_skeptic', 'Медитация для скептиков', 'inner_state', 260),
+    ('c_boundaries', 'Личные границы', 'inner_state', 300),
+    ('c_vision', 'Здоровье глаз и экраны', 'body', 260),
+    ('c_time', 'Управление временем', 'career', 330),
+    ('c_finance', 'Личные финансы и бюджет', 'career', 340),
+    ('c_invest', 'Базовые инвестиции', 'career', 380),
+    ('c_negotiation', 'Переговоры', 'career', 350),
+    ('c_writing', 'Деловая переписка', 'career', 280),
+    ('c_career_growth', 'Карьерный рост', 'career', 350),
+    ('c_personal_brand', 'Личный бренд', 'career', 330),
+    ('c_smalltalk', 'Светская беседа', 'connections', 280),
+    ('c_listening', 'Активное слушание', 'connections', 300),
+    ('c_conflict', 'Конфликты без потерь', 'connections', 320),
+    ('c_networking', 'Нетворкинг без фальши', 'connections', 300),
+    ('c_public', 'Публичные выступления', 'connections', 340),
+    ('c_requests', 'Просьбы и отказы', 'connections', 280),
+    ('c_trust', 'Доверие и близость', 'connections', 320)
 ON CONFLICT (course_id) DO UPDATE
     SET title = EXCLUDED.title,
         pillar_name = EXCLUDED.pillar_name,
-        xp_reward = EXCLUDED.xp_reward;
+        xp_reward = EXCLUDED.xp_reward,
+        is_active = TRUE;
+-- === COURSES_SEED_END ===
 
 -- Согласие на рассылку. DEFAULT TRUE — пользователь явно запустил бота,
 -- а /stop выключает. Это «opt-out», т.к. рассылка служебная и тематическая;

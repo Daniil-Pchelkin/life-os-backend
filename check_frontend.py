@@ -1,10 +1,9 @@
-﻿"""РР·РІР»РµРєР°РµС‚ <script>-Р±Р»РѕРє РёР· index.html Рё РїСЂРѕРІРµСЂСЏРµС‚ РµРіРѕ СЃРёРЅС‚Р°РєСЃРёСЃ С‡РµСЂРµР· Node.
+"""Извлекает <script>-блок из index.html и проверяет его синтаксис через Node.
 
-Р”РѕРїРѕР»РЅРёС‚РµР»СЊРЅРѕ РїСЂРѕРіРѕРЅСЏРµС‚ В«Р°С‚Р°РєРёВ» РЅР° С„СѓРЅРєС†РёРё СЌРєСЂР°РЅРёСЂРѕРІР°РЅРёСЏ, С‡С‚РѕР±С‹ РїРѕРґС‚РІРµСЂРґРёС‚СЊ,
-С‡С‚Рѕ XSS-РїРµР№Р»РѕР°РґС‹ РЅРµР№С‚СЂР°Р»РёР·СѓСЋС‚СЃСЏ, Р° РЅРµ РїСЂРѕСЃС‚Рѕ РІС‹РіР»СЏРґСЏС‚ Р±РµР·РѕРїР°СЃРЅРѕ.
+Дополнительно прогоняет «атаки» на функции экранирования, чтобы убедиться,
+что XSS-пейлоады нейтрализуются, а не просто выглядят безопасно.
 """
 
-import json
 import re
 import subprocess
 import sys
@@ -16,34 +15,36 @@ HTML = Path(__file__).parent.parent / "life-os-frontend" / "index.html"
 
 text = HTML.read_text(encoding="utf-8")
 
-# Р›РѕРіРёРєР° РїСЂРёР»РѕР¶РµРЅРёСЏ вЂ” СЌС‚Рѕ РџРћРЎР›Р•Р”РќРР™ inline <script> (Р±РµР· Р°С‚СЂРёР±СѓС‚РѕРІ src).
-# Р‘РѕР»РµРµ СЂР°РЅРЅРµРµ РІС…РѕР¶РґРµРЅРёРµ "<script>" РІСЃС‚СЂРµС‡Р°РµС‚СЃСЏ РІРЅСѓС‚СЂРё HTML-РєРѕРјРјРµРЅС‚Р°СЂРёСЏ CSP.
+# Логика приложения — самый длинный inline <script>. Более раннее вхождение
+# "<script>" встречается внутри HTML-комментария с описанием CSP.
 blocks = re.findall(r"<script>([\s\S]*?)</script>", text)
 if not blocks:
-    print("FAIL: inline <script> not found")
+    print("FAIL: inline <script> не найден")
     sys.exit(1)
 script = max(blocks, key=len)
-print(f"extracted inline script: {len(script)} chars, {script.count(chr(10))+1} lines")
+print(f"извлечён скрипт: {len(script)} символов, {script.count(chr(10)) + 1} строк")
 
 work = Path(tempfile.mkdtemp())
 
-# 1) СЃРёРЅС‚Р°РєСЃРёСЃ
 app_js = work / "app.js"
-app_js.write_text(script, encoding="utf-8")
-r = subprocess.run([NODE, "--check", str(app_js)], capture_output=True, text=True, encoding="utf-8", errors="replace")
-if r.returncode != 0:
-    print("FAIL: syntax error\n", r.stderr[:3000])
-    sys.exit(1)
-print("PASS: syntax OK")
+# newline="" — не даём Python заменить \n на \r\n (иначе регулярки с \n не совпадут)
+with open(app_js, "w", encoding="utf-8", newline="") as f:
+    f.write(script)
 
-# 2) С„СѓРЅРєС†РёРѕРЅР°Р»СЊРЅС‹Р№ С‚РµСЃС‚ СЌРєСЂР°РЅРёСЂРѕРІР°РЅРёСЏ РІ РёР·РѕР»РёСЂРѕРІР°РЅРЅРѕРј РєРѕРЅС‚РµРєСЃС‚Рµ
+# 1) синтаксис
+r = subprocess.run([NODE, "--check", str(app_js)], capture_output=True,
+                   text=True, encoding="utf-8", errors="replace")
+if r.returncode != 0:
+    print("FAIL: синтаксическая ошибка\n", r.stderr[:3000])
+    sys.exit(1)
+print("PASS: синтаксис корректен")
+
+# 2) функциональная проверка экранирования
 harness = r"""
 const fs = require('fs');
 const src = fs.readFileSync(process.argv[2], 'utf8');
 
-// Р”РѕСЃС‚Р°С‘Рј С‚РѕР»СЊРєРѕ С‡РёСЃС‚С‹Рµ С„СѓРЅРєС†РёРё (Р±РµР· РѕР±СЂР°С‰РµРЅРёСЏ Рє DOM РїСЂРё РѕРїСЂРµРґРµР»РµРЅРёРё).
 const fnSrc = [];
-// safeYtId Р·Р°РІРёСЃРёС‚ РѕС‚ РєРѕРЅСЃС‚Р°РЅС‚С‹ YT_ID_RE вЂ” Р·Р°Р±РёСЂР°РµРј РµС‘ РѕС‚РґРµР»СЊРЅРѕ.
 const constMatch = src.match(/const YT_ID_RE = [^\n]+/);
 if (constMatch) fnSrc.push(constMatch[0]);
 for (const name of ['escHtml', 'safeUrl', 'safeYtId']) {
@@ -67,7 +68,7 @@ const payloads = [
 ];
 
 let failures = 0;
-console.log('\n--- escHtml neutralises payloads ---');
+console.log('\n--- escHtml нейтрализует пейлоады ---');
 for (const p of payloads) {
   const out = __escHtml(p);
   const dangerous = /<|>|"|'|`/.test(out);
@@ -75,7 +76,7 @@ for (const p of payloads) {
   if (dangerous) failures++;
 }
 
-console.log('\n--- safeYtId rejects hostile ids ---');
+console.log('\n--- safeYtId отвергает опасные id ---');
 const badIds = ['"><script>alert(1)</script>', 'javascript:alert(1)', 'short', 'a-b_c-d-e_f-g', 'AAAAAAAAAAA"'];
 for (const id of badIds) {
   const out = __safeYtId(id);
@@ -84,10 +85,10 @@ for (const id of badIds) {
   if (!ok) failures++;
 }
 const goodId = 'dQw4w9WgXcQ';
-if (__safeYtId(goodId) !== goodId) { console.log('FAIL: valid id rejected'); failures++; }
-else console.log('OK   valid id accepted');
+if (__safeYtId(goodId) !== goodId) { console.log('FAIL: валидный id отвергнут'); failures++; }
+else console.log('OK   валидный id принят');
 
-console.log('\n--- safeUrl blocks javascript:/data: ---');
+console.log('\n--- safeUrl блокирует javascript:/data: ---');
 const urls = ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,<script>alert(1)</script>', 'vbscript:x'];
 for (const u of urls) {
   const out = __safeUrl(u);
@@ -95,17 +96,18 @@ for (const u of urls) {
   console.log((ok ? 'OK   ' : 'FAIL ') + JSON.stringify(u) + ' -> ' + JSON.stringify(out));
   if (!ok) failures++;
 }
-if (__safeUrl('https://ok.example/a') === '') { console.log('FAIL: https rejected'); failures++; }
-else console.log('OK   https accepted');
+if (__safeUrl('https://ok.example/a') === '') { console.log('FAIL: https отвергнут'); failures++; }
+else console.log('OK   https принят');
 
 console.log('\nFAILURES: ' + failures);
 process.exit(failures ? 1 : 0);
 """
 h = work / "harness.js"
 h.write_text(harness, encoding="utf-8")
-r2 = subprocess.run([NODE, str(h), str(app_js)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+r2 = subprocess.run([NODE, str(h), str(app_js)], capture_output=True,
+                    text=True, encoding="utf-8", errors="replace")
 print(r2.stdout)
 if r2.returncode != 0:
     print(r2.stderr[:3000])
     sys.exit(1)
-print("ALL FRONTEND CHECKS PASSED")
+print("ВСЕ ПРОВЕРКИ ФРОНТЕНДА ПРОЙДЕНЫ")

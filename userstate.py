@@ -1,4 +1,4 @@
-"""Серверное хранение прогресса пользователя.
+﻿"""Серверное хранение прогресса пользователя.
 
 Зачем
 =====
@@ -172,6 +172,29 @@ def sanitize_state(raw: Any) -> Dict[str, Any]:
             lung = _number(h.get("lung"), 0, 20)
             if lung is not None:
                 health["lung"] = round(lung, 2)
+
+        # Эти поля тоже сохраняем: без них терялся результат замера ЖЁЛ
+        # и его история (в приложении они отображаются).
+        if h.get("lungHeld") is not None:
+            held = _number(h.get("lungHeld"), 0, 600)
+            if held is not None:
+                health["lungHeld"] = round(held, 2)
+        if h.get("lungDoneAt") is not None:
+            health["lungDoneAt"] = _text(h.get("lungDoneAt"), 20)
+        if isinstance(h.get("lungHistory"), list):
+            hist = []
+            for item in h["lungHistory"][:20]:
+                if not isinstance(item, dict):
+                    continue
+                litres = _number(item.get("liters"), 0, 20)
+                if litres is None:
+                    continue
+                hist.append({
+                    "liters": round(litres, 2),
+                    "held": round(_number(item.get("held"), 0, 600) or 0, 2),
+                    "date": _text(item.get("date"), 20),
+                })
+            health["lungHistory"] = hist
         out["health"] = health
 
     # Дневник давления
@@ -203,6 +226,77 @@ def sanitize_state(raw: Any) -> Dict[str, Any]:
                 if num is not None:
                     records[key] = round(num, 2)
         out["records"] = records
+
+    # История рекордов: без неё в профиле терялся график прогресса
+    if isinstance(raw.get("recordHistory"), list):
+        history = []
+        for item in raw["recordHistory"][:100]:
+            if not isinstance(item, dict):
+                continue
+            rec_id = _text(item.get("id"), 20)
+            if not rec_id:
+                continue
+            value = _number(item.get("value"), 0, 100000)
+            history.append({
+                "id": rec_id,
+                "value": round(value, 2) if value is not None else 0,
+                "unit": _text(item.get("unit"), 8),
+                "ts": _text(item.get("ts"), 24),
+            })
+        out["recordHistory"] = history
+
+    # Интересы и работа (влияют на советы коуча)
+    if isinstance(raw.get("interests"), list):
+        known = {"sport", "science", "languages", "business", "psychology",
+                 "creative", "tech", "money", "social"}
+        picked = []
+        for item in raw["interests"][:12]:
+            if isinstance(item, str) and item in known and item not in picked:
+                picked.append(item)
+        out["interests"] = picked
+    if isinstance(raw.get("work"), str):
+        out["work"] = _text(raw["work"], 60)
+
+    # Журнал сна
+    if isinstance(raw.get("sleepLog"), list):
+        entries = []
+        for item in raw["sleepLog"][:60]:
+            if not isinstance(item, dict):
+                continue
+            hours = _number(item.get("hours"), 0, 16)
+            if hours is None or hours <= 0:
+                continue
+            entries.append({
+                "bed": _text(item.get("bed"), 5),
+                "wake": _text(item.get("wake"), 5),
+                "quality": int(_number(item.get("quality"), 1, 5) or 3),
+                "hours": round(hours, 1),
+                "date": _text(item.get("date"), 12),
+            })
+        out["sleepLog"] = entries
+
+    # Ежедневные задания
+    if isinstance(raw.get("quests"), dict):
+        q = raw["quests"]
+        done = []
+        if isinstance(q.get("done"), list):
+            for item in q["done"][:5]:
+                if isinstance(item, str) and re.fullmatch(r"[a-z]{3,12}", item):
+                    done.append(item)
+        out["quests"] = {
+            "date": _text(q.get("date"), 12),
+            "done": done,
+            "claimed": q.get("claimed") is True,
+        }
+
+    # Достижения
+    if isinstance(raw.get("achievements"), list):
+        got = []
+        for item in raw["achievements"][:60]:
+            if isinstance(item, str) and re.fullmatch(r"[a-z][a-z0-9_]{2,29}", item):
+                if item not in got:
+                    got.append(item)
+        out["achievements"] = got
 
     return out
 

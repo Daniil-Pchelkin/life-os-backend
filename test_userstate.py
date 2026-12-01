@@ -293,5 +293,59 @@ class TestFakeDBRoundtrip(unittest.TestCase):
         self.assertNotIn("<", result["state"]["username"])
 
 
+class TestNewModulesState(unittest.TestCase):
+    """Поля новых модулей: интересы, работа, сон, задания, достижения."""
+
+    def test_interests_filtered(self):
+        out = userstate.sanitize_state(
+            {"interests": ["sport", "tech", "нет-такого", 42, "sport"]})
+        self.assertEqual(out["interests"], ["sport", "tech"])
+
+    def test_work_truncated_and_cleaned(self):
+        out = userstate.sanitize_state({"work": "<b>разработчик</b>"})
+        self.assertNotIn("<", out["work"])
+        self.assertLessEqual(len(out["work"]), 60)
+
+    def test_sleep_log_validated(self):
+        out = userstate.sanitize_state({"sleepLog": [
+            {"bed": "23:30", "wake": "07:00", "quality": 4, "hours": 7.5, "date": "02.12.2026"},
+            {"bed": "x", "wake": "y", "quality": 99, "hours": -5, "date": "01.12.2026"},
+            "мусор",
+        ]})
+        self.assertEqual(len(out["sleepLog"]), 1)
+        self.assertEqual(out["sleepLog"][0]["hours"], 7.5)
+        self.assertEqual(out["sleepLog"][0]["quality"], 4)
+
+    def test_sleep_quality_clamped(self):
+        out = userstate.sanitize_state({"sleepLog": [
+            {"bed": "23:00", "wake": "07:00", "quality": 99, "hours": 8, "date": "02.12"}
+        ]})
+        self.assertLessEqual(out["sleepLog"][0]["quality"], 5)
+
+    def test_quests_validated(self):
+        out = userstate.sanitize_state({"quests": {
+            "date": "02.12.2026", "done": ["course", "sleep", "__bad__"], "claimed": "yes"}})
+        self.assertEqual(out["quests"]["done"], ["course", "sleep"])
+        self.assertFalse(out["quests"]["claimed"])
+
+    def test_achievements_validated(self):
+        out = userstate.sanitize_state(
+            {"achievements": ["first_course", "__bad__", "xp1000", "first_course"]})
+        self.assertEqual(out["achievements"], ["first_course", "xp1000"])
+
+    def test_all_new_fields_survive_roundtrip(self):
+        raw = {
+            "interests": ["sport", "money"],
+            "work": "аналитик",
+            "sleepLog": [{"bed": "23:00", "wake": "07:00", "quality": 5,
+                          "hours": 8, "date": "02.12.2026"}],
+            "quests": {"date": "02.12.2026", "done": ["course"], "claimed": False},
+            "achievements": ["streak3"],
+        }
+        out = userstate.sanitize_state(raw)
+        for key in ("interests", "work", "sleepLog", "quests", "achievements"):
+            self.assertIn(key, out, f"поле {key} потерялось")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
