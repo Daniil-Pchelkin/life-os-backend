@@ -249,10 +249,26 @@ class TestCorsAndSecrets(unittest.TestCase):
         self.assertNotIn("*", main.ALLOWED_ORIGINS)
 
     def test_moderators_fail_closed_without_env(self):
-        """Пустой MODERATOR_IDS не должен означать «модератор — кто угодно»."""
+        """Пустой MODERATOR_IDS не должен означать «модератор — кто угодно».
+
+        Важно: проверяем сам механизм, а не текущее значение — при запуске
+        из папки с .env множество может быть заполнено.
+        """
         import main
         self.assertIsInstance(main.MODERATOR_IDS, set)
-        self.assertFalse(main.MODERATOR_IDS)
+        # поведение функции require_moderator при пустом множестве
+        saved = main.MODERATOR_IDS
+        try:
+            main.MODERATOR_IDS = set()
+            import asyncio
+            from fastapi import HTTPException
+            with self.assertRaises(HTTPException) as ctx:
+                asyncio.run(main.require_moderator(
+                    request=None, identity=(999, "user")
+                ))
+            self.assertEqual(ctx.exception.status_code, 403)
+        finally:
+            main.MODERATOR_IDS = saved
 
     def test_bot_token_missing_raises(self):
         saved = os.environ.pop("BOT_TOKEN", None)

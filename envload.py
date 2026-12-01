@@ -101,3 +101,37 @@ def load_env_or_die() -> None:
             logger.info("загружено из .env: %d переменных", len(applied))
     except Exception:
         logger.exception(".env не загружен (продолжаем с окружением)")
+
+
+# ---------------------------------------------------------------------------
+# Подключение к PostgreSQL
+# ---------------------------------------------------------------------------
+
+def normalize_db_url(url: str) -> str:
+    """Чистит строку подключения от параметров, которые ломают psycopg2.
+
+    Neon по умолчанию добавляет `channel_binding=require`. libpq 2.x его
+    не поддерживает и обрывает соединение с «server closed the connection
+    unexpectedly». Проще убрать — шифрование обеспечивает sslmode=require.
+    """
+    if not url:
+        return url
+    cleaned = url.replace("&channel_binding=require", "")
+    cleaned = cleaned.replace("?channel_binding=require&", "?")
+    cleaned = cleaned.replace("?channel_binding=require", "")
+    # если параметров не осталось — убираем висящий ?
+    if cleaned.endswith("?"):
+        cleaned = cleaned[:-1]
+    return cleaned
+
+
+def db_connect(url: str, connect_timeout: int = 20):
+    """Единая точка подключения к БД: чистит URL и ставит таймаут.
+
+    Таймаут важен: без него зависшее соединение навсегда блокирует процесс.
+    """
+    import psycopg2
+
+    return psycopg2.connect(
+        normalize_db_url(url), connect_timeout=connect_timeout
+    )

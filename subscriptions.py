@@ -23,6 +23,7 @@ from typing import Iterator, Optional, Tuple
 import psycopg2
 from psycopg2.extras import RealDictCursor
 
+import envload
 import payments
 
 logger = logging.getLogger("axiom.subscriptions")
@@ -38,7 +39,7 @@ class StorageError(RuntimeError):
 def connection() -> Iterator["psycopg2.extensions.connection"]:
     if not DATABASE_URL:
         raise StorageError("DATABASE_URL is not configured")
-    conn = psycopg2.connect(DATABASE_URL)
+    conn = envload.db_connect(DATABASE_URL, connect_timeout=20)
     try:
         yield conn
     except Exception:

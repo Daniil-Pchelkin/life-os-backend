@@ -489,8 +489,19 @@ async def cmd_sub(message: types.Message) -> None:
     if not message.from_user:
         return
     status = subscriptions.subscription_status_line(message.from_user.id)
+    trial_line = ""
+    try:
+        import access
+
+        state = access.check_access(message.from_user.id)
+        trial_line = "\n\n" + esc(access.trial_expiry_text(state), 200)
+        if not state.allowed:
+            trial_line += "\n\nДоступ к приложению сейчас закрыт — оформите подписку."
+    except Exception:
+        logger.exception("trial status failed")
+
     await message.answer(
-        f"<b>СТАТУС ПОДПИСКИ</b>\n\n{esc(status, 300)}",
+        f"<b>СТАТУС ПОДПИСКИ</b>\n\n{esc(status, 300)}{trial_line}",
         parse_mode=ParseMode.HTML,
         reply_markup=plans_kb(),
     )

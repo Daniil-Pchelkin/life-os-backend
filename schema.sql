@@ -174,6 +174,12 @@ ON CONFLICT (course_id) DO UPDATE
 -- для маркетинговых требований другого рынка сделайте DEFAULT FALSE.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS broadcast_opt_in BOOLEAN NOT NULL DEFAULT TRUE;
 
+-- Пробный период. Дата первого входа фиксируется, когда пользователь впервые
+-- открыл Mini App; от неё отсчитываются 3 бесплатных дня.
+-- Не даём задним числом: DEFAULT заполняется при создании записи.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS trial_started_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS first_seen_at TIMESTAMP WITH TIME ZONE;
+
 CREATE INDEX IF NOT EXISTS idx_users_broadcast ON users (telegram_id) WHERE broadcast_opt_in;
 
 -- ---------------------------------------------------------------------------

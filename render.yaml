@@ -1,0 +1,66 @@
+# Конфигурация Render (https://render.com) — Infrastructure as Code.
+#
+# Разворачивает ДВА процесса из одного репозитория, плюс отдельный
+# веб-сервис для API, к которому обращается Mini App.
+#
+# Чтобы применить: Render → New → Blueprint → выбрать репозиторий.
+# Секреты (BOT_TOKEN, DATABASE_URL) вводятся в панели, НЕ здесь.
+
+services:
+  # --- API для Mini App ------------------------------------------------------
+  - type: web
+    name: axiom-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    rootDir: .
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      # Секреты — задаются в панели Render (Sync: false = спросит при создании)
+      - key: DATABASE_URL
+        sync: false
+      - key: BOT_TOKEN
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: WEBAPP_URL
+        sync: false
+      - key: MODERATOR_IDS
+        sync: false
+      - key: ENABLE_DOCS
+        value: "0"
+      - key: LOG_LEVEL
+        value: INFO
+
+  # --- Telegram-бот ----------------------------------------------------------
+  - type: worker
+    name: axiom-bot
+    runtime: python
+    plan: free
+    region: frankfurt
+    rootDir: .
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: python bot.py
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: BOT_TOKEN
+        sync: false
+      - key: WEBAPP_URL
+        sync: false
+      - key: BOT_USERNAME
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: LOG_LEVEL
+        value: INFO
+      # На Render прокси НЕ нужен: с серверов Telegram не блокируется.
+      # Оставьте пустым, иначе бот попытается ходить через несуществующий прокси.
+      - key: TELEGRAM_PROXY
+        value: ""

@@ -32,6 +32,7 @@ from fastapi.responses import JSONResponse
 from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+import access
 import envload
 
 import payments
@@ -144,7 +145,7 @@ def get_conn() -> Iterator["psycopg2.extensions.connection"]:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Service unavailable",
         )
-    conn = psycopg2.connect(DATABASE_URL)
+    conn = envload.db_connect(DATABASE_URL, connect_timeout=20)
     try:
         yield conn
     except Exception:
@@ -256,9 +257,75 @@ async def require_moderator(
     return identity
 
 
+async def require_active_access(
+    request: Request,
+    identity: tuple[int, str] = Depends(current_identity),
+) -> tuple[int, str]:
+    """Пускает только при активной подписке ИЛИ живой пробный период.
+
+    ЭТО главный рубеж: экран блокировки во фронтенде — лишь удобство,
+    его можно обойти через DevTools. Но без действующего доступа сервер
+    отказывает в любой операции, дающей ценность: завершение курса,
+    отправка тренировки, позиция в рейтинге.
+
+    Отдаём 402 Payment Required — клиент по этому коду показывает
+    экран оплаты.
+    """
+    tg_id, username = identity
+    try:
+        state = access.check_access(tg_id)
+    except Exception:
+        logger.exception("access check error")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Service unavailable"
+        )
+
+    if not state.allowed:
+        logger.info("access denied for %s (reason=%s)", tg_id, state.reason)
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="Subscription required",
+        )
+    return identity
+
+
 # ---------------------------------------------------------------------------
-# Подписка
+# Доступ и подписка
 # ---------------------------------------------------------------------------
+
+@app.get("/access")
+async def get_access_state(
+    request: Request,
+    identity: tuple[int, str] = Depends(current_identity),
+):
+    """Можно ли открыть приложение. Клиент решает, показывать ли блокировку.
+
+    Дополнительно при первом входе фиксируется дата начала пробного периода.
+    """
+    tg_id, username = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+
+    # Первый вход — запускаем отсчёт пробного периода (идемпотентно)
+    access.start_trial_if_needed(tg_id, username)
+
+    try:
+        state = access.check_access(tg_id)
+    except Exception:
+        logger.exception("access state failed")
+        return {
+            "status": "success",
+            "available": False,
+            "allowed": False,
+            "reason": "unavailable",
+            "trial_days": access.TRIAL_DAYS,
+        }
+
+    payload = state.as_dict()
+    payload["status"] = "success"
+    payload["available"] = True
+    payload["message"] = access.trial_expiry_text(state)
+    return payload
+
 
 @app.get("/subscription")
 async def get_subscription_status(
@@ -379,7 +446,7 @@ def read_root():
 async def complete_course(
     data: CoursePass,
     request: Request,
-    identity: tuple[int, str] = Depends(current_identity),
+    identity: tuple[int, str] = Depends(require_active_access),
 ):
     tg_id, username = identity
     await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
@@ -421,7 +488,7 @@ WORKOUT_XP_REWARD = 90
 async def submit_workout(
     data: WorkoutSubmit,
     request: Request,
-    identity: tuple[int, str] = Depends(current_identity),
+    identity: tuple[int, str] = Depends(require_active_access),
 ):
     tg_id, username = identity
     await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")

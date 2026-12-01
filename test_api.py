@@ -20,6 +20,7 @@ import json
 import os
 import time
 import unittest
+from unittest import mock
 from urllib.parse import urlencode
 
 import testconfig  # noqa: E402  (единая настройка окружения)
@@ -61,6 +62,20 @@ class TestRoutesRequireAuth(unittest.TestCase):
         main.AUTH_LIMITER = security.AUTH_LIMITER
         main.WRITE_LIMITER = security.RateLimiter(1000, 1000.0)
         main.READ_LIMITER = security.RateLimiter(1000, 1000.0)
+
+        # Эти тесты проверяют АУТЕНТИФИКАЦИЮ и ВАЛИДАЦИЮ, а не доступ
+        # по подписке. Без БД проверка доступа вернула бы 402 и маскировала
+        # то, что мы хотим проверить. Поэтому явно открываем доступ.
+        from types import SimpleNamespace
+        import access as access_mod
+        self._access_patch = mock.patch.object(
+            access_mod, "check_access",
+            lambda tg: SimpleNamespace(allowed=True, reason="paid", as_dict=lambda: {},
+                                       trial_days_left=0, subscription_active=True,
+                                       in_trial=False, expires_at=None, days_left=99),
+        )
+        self._access_patch.start()
+        self.addCleanup(self._access_patch.stop)
 
     def test_root_is_public(self):
         r = client.get("/")
@@ -173,6 +188,71 @@ class TestSubscriptionEndpoints(unittest.TestCase):
         body = r.json()
         self.assertFalse(body["active"])
         self.assertFalse(body["available"])
+
+
+class TestAccessEnforcement(unittest.TestCase):
+    """Серверная защита: без подписки и пробного периода операции не проходят.
+
+    Это ГЛАВНЫЙ рубеж — экран блокировки в JS можно убрать через DevTools,
+    а здесь сервер всё равно откажет.
+    """
+
+    def setUp(self):
+        import security
+        main.AUTH_LIMITER = security.RateLimiter(1000, 1000.0)
+        main.WRITE_LIMITER = security.RateLimiter(1000, 1000.0)
+        main.READ_LIMITER = security.RateLimiter(1000, 1000.0)
+
+    def _deny(self):
+        from types import SimpleNamespace
+        import access as access_mod
+        p = mock.patch.object(
+            access_mod, "check_access",
+            lambda tg: SimpleNamespace(allowed=False, reason="trial_expired", as_dict=lambda: {},
+                                       trial_days_left=0, subscription_active=False,
+                                       in_trial=False, expires_at=None, days_left=0),
+        )
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_course_complete_requires_access(self):
+        self._deny()
+        r = client.post(
+            "/courses/complete",
+            json={"course_id": "c_english", "quiz_score": 10},
+            headers={"X-Telegram-Init-Data": fresh_init()},
+        )
+        self.assertEqual(r.status_code, 402, "без доступа должен быть 402")
+
+    def test_workout_submit_requires_access(self):
+        self._deny()
+        r = client.post(
+            "/workouts/submit",
+            json={"workout_title": "x", "video_file_id": "abc123", "note": ""},
+            headers={"X-Telegram-Init-Data": fresh_init()},
+        )
+        self.assertEqual(r.status_code, 402)
+
+    def test_valid_but_expired_user_cannot_complete(self):
+        """Даже с валидной подписью initData доступ закрывается без оплаты."""
+        self._deny()
+        r = client.post(
+            "/courses/complete",
+            json={"course_id": "c_english", "quiz_score": 10},
+            headers={"X-Telegram-Init-Data": fresh_init(tg_id=777)},
+        )
+        self.assertEqual(r.status_code, 402)
+
+    def test_access_endpoint_returns_state(self):
+        r = client.get("/access", headers={"X-Telegram-Init-Data": fresh_init()})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertIn("allowed", body)
+        self.assertIn("reason", body)
+        self.assertIn("trial_days", body)
+
+    def test_access_requires_auth(self):
+        self.assertEqual(client.get("/access").status_code, 401)
 
 
 class TestResponseHeaders(unittest.TestCase):
