@@ -311,8 +311,13 @@ async def get_access_state(
     tg_id, username = identity
     await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
 
-    # Первый вход — запускаем отсчёт пробного периода (идемпотентно)
-    access.start_trial_if_needed(tg_id, username)
+    try:
+        # Первый вход — запускаем отсчёт пробного периода (идемпотентно).
+        # Обёрнуто в try: сбой записи не должен превращаться в 500,
+        # иначе пользователь видит пустой экран вместо понятной причины.
+        access.start_trial_if_needed(tg_id, username)
+    except Exception:
+        logger.exception("не удалось зафиксировать старт пробного периода")
 
     try:
         state = access.check_access(tg_id)
@@ -331,6 +336,44 @@ async def get_access_state(
     payload["available"] = True
     payload["message"] = access.trial_expiry_text(state)
     return payload
+
+
+@app.get("/health")
+async def health():
+    """Диагностика: видит ли сервер базу и какие настройки подхватил.
+
+    Не раскрывает секретов (сама строка подключения не отдаётся), но
+    показывает, что подключение работает. Нужен, чтобы быстро понять,
+    почему «статус недоступен»: нет DATABASE_URL или ошибка доступа.
+    """
+    result = {
+        "status": "ok",
+        "database_url_set": bool(database_url()),
+        "database_connected": False,
+        "database_error": None,
+        "allowed_origins": ALLOWED_ORIGINS,
+        "trial_days": access.TRIAL_DAYS,
+        "version": app.version,
+    }
+    if not database_url():
+        return result
+
+    try:
+        with get_conn() as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            cur.fetchone()
+            # Проверяем наличие ключевых колонок
+            cur.execute(
+                "SELECT attname FROM pg_attribute "
+                "WHERE attrelid = 'users'::regclass AND attnum > 0 AND NOT attisdropped"
+            )
+            cols = {r[0] for r in cur.fetchall()}
+            result["database_connected"] = True
+            result["has_trial_columns"] = {"trial_started_at", "first_seen_at"} <= cols
+    except Exception as e:  # noqa: BLE001
+        # Тип ошибки без текста строки подключения (там пароль)
+        result["database_error"] = type(e).__name__
+    return result
 
 
 @app.get("/subscription")
