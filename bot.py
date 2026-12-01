@@ -49,6 +49,8 @@ from aiogram.types import (CallbackQuery, InlineKeyboardButton,
                            InlineKeyboardMarkup, LabeledPrice,
                            PreCheckoutQuery, WebAppInfo)
 
+import envload
+
 import payments
 import subscriptions
 
@@ -57,6 +59,10 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
 logger = logging.getLogger("axiom.bot")
+
+# .env подгружаем ДО чтения конфигурации. На сервере переменные обычно
+# приходят из окружения — там они имеют приоритет.
+envload.load_env_or_die()
 
 # ===========================================================================
 # Конфигурация: fail-closed

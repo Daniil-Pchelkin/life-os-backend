@@ -32,9 +32,14 @@ from fastapi.responses import JSONResponse
 from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+import envload
+
+import payments
 import security
 import subscriptions
-import payments
+
+# .env подгружаем ДО чтения конфигурации. Приоритет — у настоящего окружения.
+envload.load_env()
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
