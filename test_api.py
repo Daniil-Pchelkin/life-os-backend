@@ -314,6 +314,71 @@ class TestMissingBotToken(unittest.TestCase):
         self.assertIn(r.status_code, (401, 503))
 
 
+class TestCorsAllowsAllApiMethods(unittest.TestCase):
+    """CORS должен разрешать РОВНО те методы, которые использует фронтенд.
+
+    Эта проверка появилась после реальной аварии: в allow_methods стояли
+    только GET и POST, а сохранение прогресса идёт через PUT /state, сброс —
+    через DELETE /state. Браузер отклонял их на preflight, и запрос вообще
+    не доходил до сервера. Тесты через curl/testclient этого не видели,
+    потому что не выполняют preflight — поэтому проверяем именно OPTIONS.
+    """
+
+    ORIGIN = "https://life-os-frontend-hazel.vercel.app"
+
+    def _preflight(self, path: str, method: str, headers: str = ""):
+        hdrs = {"Origin": self.ORIGIN, "Access-Control-Request-Method": method}
+        if headers:
+            hdrs["Access-Control-Request-Headers"] = headers
+        return client.options(path, headers=hdrs)
+
+    def test_state_put_allowed(self):
+        r = self._preflight("/state", "PUT",
+                            "content-type,x-telegram-init-data")
+        self.assertEqual(r.status_code, 200,
+                         "preflight для PUT /state должен проходить")
+        allowed = r.headers.get("access-control-allow-methods", "")
+        self.assertIn("PUT", allowed)
+
+    def test_state_delete_allowed(self):
+        r = self._preflight("/state", "DELETE", "x-telegram-init-data")
+        self.assertEqual(r.status_code, 200,
+                         "preflight для DELETE /state должен проходить")
+        self.assertIn("DELETE", r.headers.get("access-control-allow-methods", ""))
+
+    def test_get_and_post_still_allowed(self):
+        for method, path in (("GET", "/access"), ("POST", "/courses/complete")):
+            r = self._preflight(path, method, "content-type")
+            self.assertEqual(r.status_code, 200, f"preflight {method} {path}")
+            self.assertIn(method, r.headers.get("access-control-allow-methods", ""))
+
+    def test_custom_auth_header_allowed(self):
+        """Без этого заголовка браузер отбросит запрос, даже если метод разрешён."""
+        r = self._preflight("/state", "PUT", "x-telegram-init-data")
+        allowed = r.headers.get("access-control-allow-headers", "").lower()
+        self.assertIn("x-telegram-init-data", allowed)
+
+    def test_methods_cover_all_endpoints(self):
+        """Страховка на будущее: каждый метод из маршрутов должен быть в CORS."""
+        import re
+        src = open("main.py", encoding="utf-8").read()
+        used = set(m.upper() for m in re.findall(
+            r'@app\.(get|post|put|delete|patch)\(', src))
+        cors = re.search(r"allow_methods=\[([^\]]+)\]", src)
+        self.assertIsNotNone(cors, "не найден allow_methods")
+        configured = set(re.findall(r'"([A-Z]+)"', cors.group(1)))
+        missing = used - configured
+        self.assertFalse(missing, f"методы есть в API, но запрещены в CORS: {missing}")
+
+    def test_unknown_origin_still_rejected(self):
+        r = client.options("/state", headers={
+            "Origin": "https://evil.example",
+            "Access-Control-Request-Method": "PUT",
+        })
+        self.assertNotEqual(r.headers.get("access-control-allow-origin"),
+                            "https://evil.example")
+
+
 class TestResponseHeaders(unittest.TestCase):
     def test_security_headers_present(self):
         r = client.get("/")

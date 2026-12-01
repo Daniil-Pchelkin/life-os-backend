@@ -91,6 +91,8 @@ globalThis.setTimeout = (fn, ms) => 0;
 globalThis.setInterval = () => 0;
 globalThis.clearInterval = () => {};
 globalThis.clearTimeout = () => {};
+// confirm() в приложении используется при сбросе прогресса
+globalThis.confirm = () => true;
 globalThis.AudioContext = function () { return { createGain: () => ({ gain: { value: 0, setTargetAtTime() {} }, connect() {} }), currentTime: 0, destination: {} }; };
 
 // Режим ответа сервера задаётся переменной SMOKE_MODE:
@@ -160,6 +162,51 @@ try {
   console.log('username payload neutralised in leaderboard HTML: OK');
 } catch (e) {
   console.error('FAIL during updateUsername: ' + e.message);
+  process.exit(1);
+}
+
+// Проверка сброса прогресса: XP и уровень должны обнулиться.
+// Раньше сброс восстанавливал DEFAULT_STATE с демо-значениями (240 XP),
+// поэтому «уровни и опыт не сбрасывались».
+//
+// Переменная `state` объявлена через `let` внутри eval и снаружи не видна,
+// поэтому проверяем двумя способами: через buildEmptyState() и через
+// localStorage, куда сброс записывает результат.
+try {
+  const empty = buildEmptyState();
+  const problems = [];
+
+  const sumEmpty = Object.values(empty.stats).reduce((a, b) => a + b.xp, 0);
+  if (sumEmpty !== 0) problems.push('buildEmptyState: XP = ' + sumEmpty);
+  for (const p of ['mind', 'body', 'inner_state', 'career', 'connections']) {
+    if (!empty.stats[p] || empty.stats[p].xp !== 0) problems.push('XP ' + p + ' не 0');
+  }
+  if (empty.streak !== 0) problems.push('серия = ' + empty.streak);
+  if (empty.completedCourses.length) problems.push('курсы не пусты');
+  if (empty.skills.length) problems.push('навыки не пусты');
+
+  // Теперь сам сброс: результат должен попасть в localStorage
+  resetProgress();
+  const raw = localStorage.getItem('so939_life_os_v5');
+  if (!raw) {
+    problems.push('после сброса состояние не записалось');
+  } else {
+    const after = JSON.parse(raw);
+    const sumAfter = Object.values(after.stats || {}).reduce((a, b) => a + (b.xp || 0), 0);
+    if (sumAfter !== 0) problems.push('после сброса суммарный XP = ' + sumAfter);
+    if ((after.streak || 0) !== 0) problems.push('после сброса серия = ' + after.streak);
+    if ((after.completedCourses || []).length) problems.push('курсы остались');
+    if ((after.skills || []).length) problems.push('навыки остались');
+    if (Object.keys(after.records || {}).length) problems.push('рекорды остались');
+  }
+
+  if (problems.length) {
+    console.log('FAIL: сброс неполный: ' + problems.join('; '));
+    process.exit(1);
+  }
+  console.log('сброс прогресса: XP обнулён, серия 0, списки очищены — OK');
+} catch (e) {
+  console.error('FAIL during resetProgress: ' + e.message);
   process.exit(1);
 }
 

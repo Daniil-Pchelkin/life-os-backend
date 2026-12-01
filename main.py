@@ -96,7 +96,14 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,  # аутентификация через заголовок, не cookie
-    allow_methods=["GET", "POST"],
+    # ВАЖНО: список должен покрывать ВСЕ методы API, иначе браузер
+    # отклонит запрос на этапе preflight, и он даже не дойдёт до сервера.
+    # Раньше здесь было только GET/POST — из-за этого PUT /state
+    # (сохранение прогресса) и DELETE /state (сброс) молча блокировались
+    # браузером: прогресс не сохранялся, а сброс выдавал «ошибку синхронизации».
+    # То, что проверки через curl проходили, ничего не значило: curl не
+    # выполняет CORS preflight.
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Content-Type", "X-Telegram-Init-Data"],
     max_age=600,
 )
