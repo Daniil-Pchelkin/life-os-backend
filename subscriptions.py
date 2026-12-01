@@ -28,18 +28,34 @@ import payments
 
 logger = logging.getLogger("axiom.subscriptions")
 
-DATABASE_URL = os.getenv("DATABASE_URL")
-
 
 class StorageError(RuntimeError):
     """БД недоступна или не настроена."""
 
 
+def _database_url() -> str:
+    """Читает DATABASE_URL КАЖДЫЙ раз, а не при импорте.
+
+    Раньше здесь было `DATABASE_URL = os.getenv(...)` на уровне модуля.
+    Но модуль импортируется раньше, чем вызывается `envload.load_env()`,
+    поэтому значение из `.env` не подхватывалось — бот считал, что база
+    не настроена, хотя строка подключения была. Именно из-за этого
+    бот писал «Статус подписки временно недоступен».
+    """
+    return (os.getenv("DATABASE_URL") or "").strip()
+
+
+def has_database() -> bool:
+    """Настроена ли база. Используется вместо проверки пустого модульного атрибута."""
+    return bool(_database_url())
+
+
 @contextmanager
 def connection() -> Iterator["psycopg2.extensions.connection"]:
-    if not DATABASE_URL:
+    url = _database_url()
+    if not url:
         raise StorageError("DATABASE_URL is not configured")
-    conn = envload.db_connect(DATABASE_URL, connect_timeout=20)
+    conn = envload.db_connect(url, connect_timeout=20)
     try:
         yield conn
     except Exception:

@@ -52,7 +52,13 @@ logger = logging.getLogger("axiom.api")
 # Конфигурация
 # ---------------------------------------------------------------------------
 
-DATABASE_URL = os.getenv("DATABASE_URL")
+# DATABASE_URL НЕ кэшируется на уровне модуля: модуль импортируется раньше
+# загрузки .env, и значение `None` залипало навсегда. Читаем при каждом
+# подключении — так изменения в .env и в переменных Render подхватываются.
+def database_url() -> str:
+    return (os.getenv("DATABASE_URL") or "").strip()
+
+
 VALID_PILLARS = ("mind", "body", "inner_state", "career", "connections")
 
 # CORS: строгий allowlist. `allow_origins=["*"]` вместе с
@@ -139,13 +145,13 @@ AUTH_LIMITER = security.RateLimiter(capacity=30, refill_per_sec=0.5)
 
 @contextmanager
 def get_conn() -> Iterator["psycopg2.extensions.connection"]:
-    if not DATABASE_URL:
+    if not database_url():
         logger.error("DATABASE_URL is not configured")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Service unavailable",
         )
-    conn = envload.db_connect(DATABASE_URL, connect_timeout=20)
+    conn = envload.db_connect(database_url(), connect_timeout=20)
     try:
         yield conn
     except Exception:

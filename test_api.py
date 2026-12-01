@@ -182,8 +182,14 @@ class TestSubscriptionEndpoints(unittest.TestCase):
         self.assertEqual(r.status_code, 401)
 
     def test_subscription_without_db_is_graceful(self):
-        """Без настроенной БД эндпоинт не должен падать с 500."""
-        r = client.get("/subscription", headers={"X-Telegram-Init-Data": fresh_init()})
+        """Без настроенной БД эндпоинт не должен падать с 500.
+
+        Важно: DATABASE_URL читается динамически, поэтому подменяем его
+        на время теста — иначе локальный .env с рабочей базой даст «живые»
+        данные и тест перестанет быть изолированным.
+        """
+        with mock.patch.dict(os.environ, {"DATABASE_URL": ""}):
+            r = client.get("/subscription", headers={"X-Telegram-Init-Data": fresh_init()})
         self.assertEqual(r.status_code, 200)
         body = r.json()
         self.assertFalse(body["active"])

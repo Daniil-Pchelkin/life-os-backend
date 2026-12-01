@@ -309,7 +309,7 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
     # сначала открыл бота, запись в users появлялась с trial_started_at=NULL,
     # и приложение видело «пробный период не начат» -> сразу блокировало.
     trial_line = ""
-    if user and subscriptions.DATABASE_URL:
+    if user and subscriptions.has_database():
         try:
             import access
 
@@ -441,7 +441,7 @@ async def cmd_motivate(message: types.Message) -> None:
 async def cmd_stats(message: types.Message) -> None:
     if not message.from_user:
         return
-    if not subscriptions.DATABASE_URL:
+    if not subscriptions.has_database():
         await message.answer("Статистика доступна, когда подключена база данных.")
         return
     try:
@@ -592,7 +592,7 @@ async def cb_buy(callback: CallbackQuery) -> None:
     # Цена окончательная и берётся из серверного каталога.
     price = payments.price_with_discount(plan, 0)
 
-    if not subscriptions.DATABASE_URL:
+    if not subscriptions.has_database():
         await callback.answer("Оплата временно недоступна", show_alert=True)
         return
 
@@ -717,7 +717,7 @@ async def on_successful_payment(message: types.Message) -> None:
 
 @router.message(Command("stop"))
 async def cmd_stop(message: types.Message) -> None:
-    if not message.from_user or not subscriptions.DATABASE_URL:
+    if not message.from_user or not subscriptions.has_database():
         await message.answer("Готово.")
         return
     try:
@@ -735,7 +735,7 @@ async def cmd_stop(message: types.Message) -> None:
 
 @router.message(Command("resume"))
 async def cmd_resume(message: types.Message) -> None:
-    if message.from_user and subscriptions.DATABASE_URL:
+    if message.from_user and subscriptions.has_database():
         try:
             with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
                 subscriptions.ensure_user(cur, message.from_user.id, display_name(message.from_user))
@@ -850,7 +850,7 @@ async def on_text(message: types.Message) -> None:
 
 async def expiry_reminder_loop(bot: Bot) -> None:
     """Раз в 6 часов напоминает тем, у кого подписка кончается через ≤3 дня."""
-    if not subscriptions.DATABASE_URL:
+    if not subscriptions.has_database():
         return
     while True:
         try:
@@ -888,7 +888,7 @@ async def broadcast_loop(bot: Bot) -> None:
 
     Уважаем /stop и ограничение частоты Telegram (~30 сообщений/сек).
     """
-    if not subscriptions.DATABASE_URL:
+    if not subscriptions.has_database():
         return
     while True:
         try:
