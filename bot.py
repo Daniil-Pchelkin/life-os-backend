@@ -42,6 +42,7 @@ from urllib.parse import urlparse
 
 from aiogram import Bot, Dispatcher, F, Router, types
 from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
 from aiogram.filters import Command, CommandObject, CommandStart
@@ -71,6 +72,19 @@ envload.load_env_or_die()
 BOT_TOKEN = (os.getenv("BOT_TOKEN") or "").strip()
 WEBAPP_URL = (os.getenv("WEBAPP_URL") or "").strip().rstrip("/")
 BOT_USERNAME = (os.getenv("BOT_USERNAME") or "").strip().lstrip("@")
+
+# Прокси для доступа к api.telegram.org.
+#
+# Зачем: в некоторых сетях (часто в России) прямой доступ к Telegram API
+# блокируется — соединения падают с «Превышен таймаут семафора» /
+# ClientConnectorError. Если у вас запущен Xray/V2Ray/Clash, укажите здесь
+# его локальный адрес:
+#
+#   TELEGRAM_PROXY=socks5://127.0.0.1:10808     (SOCKS, типично для Xray)
+#   TELEGRAM_PROXY=http://127.0.0.1:10809       (HTTP-прокси)
+#
+# Пусто = подключаться напрямую (обычный режим).
+TELEGRAM_PROXY = (os.getenv("TELEGRAM_PROXY") or "").strip()
 
 _USERNAME_MAX = 64
 STARS = "XTR"
@@ -882,8 +896,44 @@ async def broadcast_loop(bot: Bot) -> None:
 # ===========================================================================
 
 
+def _build_session():
+    """Создаёт HTTP-сессию aiogram, при необходимости — через прокси.
+
+    Без прокси доступ к api.telegram.org в некоторых сетях блокируется,
+    и бот падает с ClientConnectorError ещё на getMe.
+    """
+    if not TELEGRAM_PROXY:
+        logger.info("соединение с Telegram: напрямую")
+        return AiohttpSession()
+
+    try:
+        from aiohttp_socks import ProxyConnector
+        from aiogram.client.session.aiohttp import AiohttpSession
+    except ImportError:
+        _fail("Для TELEGRAM_PROXY нужен пакет aiohttp-socks. "
+              "Установите: pip install aiohttp-socks")
+        raise
+
+    scheme = urlparse(TELEGRAM_PROXY).scheme.lower()
+    if scheme not in ("socks5", "socks5h", "socks4", "http", "https"):
+        _fail(f"TELEGRAM_PROXY: неподдерживаемая схема {scheme!r}. "
+              "Ожидается socks5:// или http://")
+
+    # Убираем пароль из лога
+    safe = TELEGRAM_PROXY
+    if "@" in safe:
+        head, tail = safe.rsplit("@", 1)
+        safe = head.split("//")[0] + "//***@" + tail
+    logger.info("соединение с Telegram: через прокси %s", safe)
+
+    return AiohttpSession(proxy=TELEGRAM_PROXY)
+
+
 async def main() -> None:
-    bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    session = _build_session()
+    bot = Bot(token=BOT_TOKEN,
+              default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+              session=session)
     dp = Dispatcher()
     dp.include_router(router)
 
