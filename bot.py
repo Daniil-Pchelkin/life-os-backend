@@ -303,6 +303,25 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
     user = message.from_user
     name = display_name(user)
 
+    # Заводим пользователя и начинаем пробный период при первом /start.
+    #
+    # Важно: раньше это делал только эндпоинт /access. Но если человек
+    # сначала открыл бота, запись в users появлялась с trial_started_at=NULL,
+    # и приложение видело «пробный период не начат» -> сразу блокировало.
+    trial_line = ""
+    if user and subscriptions.DATABASE_URL:
+        try:
+            import access
+
+            started = access.start_trial_if_needed(
+                user.id, name.replace("&amp;", "&")
+            )
+            if started:
+                state = access.check_access(user.id)
+                trial_line = "\n\n" + esc(access.trial_expiry_text(state), 120)
+        except Exception:
+            logger.exception("не удалось начать пробный период")
+
     text = (
         f"<b>AXIOM // LIFE_OS АКТИВИРОВАН</b>\n\n"
         f"Идентификация объекта: <code>{name}</code>\n\n"
@@ -313,6 +332,7 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
         "• <code>CAPITAL</code> — Дело и Капитал\n"
         "• <code>SOCIAL</code> — Отношения и Социум\n\n"
         "Выполняй протоколы, поднимай ранг и вызывай других на PvP-дуэли.\n"
+        f"{trial_line}\n"
         "/help — все команды"
     )
 

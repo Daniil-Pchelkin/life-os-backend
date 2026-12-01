@@ -35,7 +35,7 @@ function makeEl(id) {
   const cls = new Set();
   return {
     id, value: '', innerText: '', textContent: '', dataset: {}, style: {},
-    children: [],
+    children: [], hidden: false, disabled: false, _html: '',
     classList: {
       add: c => cls.add(c), remove: c => cls.delete(c),
       toggle: (c, on) => { if (on === undefined) { cls.has(c) ? cls.delete(c) : cls.add(c); } else { on ? cls.add(c) : cls.delete(c); } },
@@ -53,9 +53,21 @@ function makeEl(id) {
   };
 }
 const els = {};
+// Мета-теги: код читает api-base и bot-url через querySelector.
+const META = {
+  'meta[name="api-base"]': 'https://smoke-test.onrender.com',
+  'meta[name="bot-url"]': 'https://t.me/smoke_test_bot',
+};
+function metaEl(sel) {
+  return { getAttribute: () => META[sel] || null };
+}
 globalThis.document = {
   getElementById(id) { if (!els[id]) els[id] = makeEl(id); return els[id]; },
-  querySelector() { return null; },
+  querySelector(sel) {
+    if (sel in META) return metaEl(sel);
+    if (sel === '.access-gate-btn') return els['__gate_btn'] || (els['__gate_btn'] = makeEl('__gate_btn'));
+    return null;
+  },
   querySelectorAll() { return []; },
   createElement(t) { return makeEl('_' + t); },
   body: { classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } } },
@@ -80,7 +92,32 @@ globalThis.setInterval = () => 0;
 globalThis.clearInterval = () => {};
 globalThis.clearTimeout = () => {};
 globalThis.AudioContext = function () { return { createGain: () => ({ gain: { value: 0, setTargetAtTime() {} }, connect() {} }), currentTime: 0, destination: {} }; };
-globalThis.fetch = async () => ({ ok: false, status: 0, json: async () => ({}) });
+
+// Режим ответа сервера задаётся переменной SMOKE_MODE:
+//   denied   — сервер ответил: доступа нет (должен появиться экран блокировки)
+//   error    — сервер недоступен (тоже должен заблокировать — fail-closed)
+//   allowed  — доступ есть (экрана быть не должно)
+const MODE = process.env.SMOKE_MODE || 'allowed';
+
+globalThis.fetch = async (url) => {
+  const body = String(url);
+  const json = (o) => ({ ok: true, status: 200, json: async () => o });
+  if (MODE === 'error') throw new Error('network down');
+  if (body.includes('/access')) {
+    if (MODE === 'denied') {
+      return json({ status: 'success', available: true, allowed: false,
+                    reason: 'trial_expired', trial_days: 3 });
+    }
+    return json({ status: 'success', available: true, allowed: true,
+                  reason: 'trial', trial_days: 3, trial_days_left: 3 });
+  }
+  if (body.includes('/plans')) {
+    return json({ status: 'success', currency: 'XTR', plans: [
+      { plan_id: 'm1', title: '1 месяц', price_stars: 150, discount_percent: 0, featured: false },
+    ]});
+  }
+  return { ok: false, status: 404, json: async () => ({}) };
+};
 
 // Telegram-контекст: даём корректный initData, чтобы проверить путь аутентификации
 window.Telegram = { WebApp: {
@@ -125,16 +162,59 @@ try {
   console.error('FAIL during updateUsername: ' + e.message);
   process.exit(1);
 }
-console.log('SMOKE TEST PASSED');
+
+// Проверка контроля доступа. checkAccess() вызывается в init и работает
+// асинхронно на промисах. Наш шим заменил setTimeout на заглушку, поэтому
+// таймером здесь не обойтись — дожидаемся опустошения очереди микрозадач.
+Promise.resolve()
+  .then(() => Promise.resolve())
+  .then(() => Promise.resolve())
+  .then(() => {
+    const gate = document.getElementById('access-gate');
+    const gateShown = gate.hidden === false;
+
+    if (MODE === 'denied' || MODE === 'error') {
+      if (!gateShown) {
+        console.log('FAIL: доступ должен быть ЗАКРЫТ (режим ' + MODE + '), но экран не показан');
+        process.exit(1);
+      }
+      console.log('режим ' + MODE + ': экран блокировки показан — OK');
+    } else {
+      if (gateShown) {
+        console.log('FAIL: доступ должен быть открыт, но показан экран блокировки');
+        process.exit(1);
+      }
+      console.log('режим allowed: экран блокировки не показан — OK');
+    }
+
+    console.log('SMOKE TEST PASSED');
+  });
 """
 
 h = work / "shim.js"
 h.write_text(shim, encoding="utf-8")
-r = subprocess.run(
-    [NODE, str(h), str(app_js)],
-    capture_output=True, text=True, encoding="utf-8", errors="replace",
-)
-print(r.stdout)
-if r.returncode != 0:
-    print(r.stderr[:4000])
-    sys.exit(1)
+
+
+def run_mode(mode: str):
+    import os
+    env = dict(os.environ, SMOKE_MODE=mode)
+    return subprocess.run(
+        [NODE, str(h), str(app_js)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        env=env,
+    )
+
+
+# Гоняем все три сценария: доступ есть, доступа нет, сервер недоступен.
+# Третий — ключевой: раньше при недоступном сервере приложение
+# открывалось БЕСПЛАТНО ВСЕМ. Теперь должно блокировать.
+failed = False
+for mode in ("allowed", "denied", "error"):
+    r = run_mode(mode)
+    print(f"--- режим {mode} ---")
+    print(r.stdout.rstrip())
+    if r.returncode != 0:
+        failed = True
+        print(r.stderr[:2000])
+
+sys.exit(1 if failed else 0)
