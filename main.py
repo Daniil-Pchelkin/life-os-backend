@@ -1,57 +1,266 @@
+"""AXIOM // LIFE_OS — FastAPI backend.
+
+Модель безопасности
+===================
+
+Главный принцип: **клиент не сообщает серверу, кто он**. Клиент присылает
+`initData` от Telegram, сервер проверяет HMAC-подпись и сам достаёт
+`telegram_id`. Раньше `telegram_id`, `username`, `xp_awarded` приходили в
+теле запроса — то есть любой мог начислить себе XP за другого пользователя
+или одобрить чужую тренировку. Теперь:
+
+* `telegram_id` / `username` берутся только из проверенной `initData`;
+* награда за курс считается на сервере, а не приходит от клиента;
+* `/workouts/moderate` требует прав модератора (env `MODERATOR_IDS`);
+* все изменяющие запросы проходят rate limit;
+* честность XP защищена ограничениями БД и транзакцией.
+"""
+
+from __future__ import annotations
+
+import logging
 import os
+import re
+from contextlib import contextmanager
+from typing import Iterator, Optional
+
 import psycopg2
-from psycopg2.extras import RealDictCursor
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
-from typing import Optional
+from fastapi.responses import JSONResponse
+from psycopg2.extras import RealDictCursor
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-app = FastAPI(title="AXIOM // LIFE_OS API")
+import security
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO"),
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
+logger = logging.getLogger("axiom.api")
+
+# ---------------------------------------------------------------------------
+# Конфигурация
+# ---------------------------------------------------------------------------
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 VALID_PILLARS = ("mind", "body", "inner_state", "career", "connections")
 
+# CORS: строгий allowlist. `allow_origins=["*"]` вместе с
+# `allow_credentials=True` браузеры блокируют, но сам wildcard — это дыра,
+# потому что любой сайт может читать публичные ответы и мутировать данные,
+# если аутентификация окажется cookie-based.
+_raw_origins = os.getenv("ALLOWED_ORIGINS", "")
+ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in _raw_origins.split(",") if o.strip()]
 
-def get_conn():
+if not ALLOWED_ORIGINS:
+    logger.warning(
+        "ALLOWED_ORIGINS is empty: cross-origin browser requests will be denied. "
+        "Set it to your Mini App origin, e.g. https://your-app.vercel.app"
+    )
+
+# Кто может модерировать тренировки. Пусто = модерация недоступна никому
+# (fail-closed), а не «доступна всем».
+MODERATOR_IDS = {
+    int(x) for x in re.findall(r"\d+", os.getenv("MODERATOR_IDS", ""))
+}
+
+MAX_LIMIT = 100
+
+app = FastAPI(
+    title="AXIOM // LIFE_OS API",
+    version="2.0.0",
+    # Не раскрываем схему и документацию в проде по умолчанию.
+    docs_url="/docs" if os.getenv("ENABLE_DOCS", "0") == "1" else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if os.getenv("ENABLE_DOCS", "0") == "1" else None,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,  # аутентификация через заголовок, не cookie
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-Telegram-Init-Data"],
+    max_age=600,
+)
+
+
+# ---------------------------------------------------------------------------
+# Middleware: security headers + same-origin защита
+# ---------------------------------------------------------------------------
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for header, value in security.BASE_SECURITY_HEADERS.items():
+        response.headers.setdefault(header, value)
+    if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
+        for header, value in security.HSTS_HEADER.items():
+            response.headers.setdefault(header, value)
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_handler(request: Request, exc: RequestValidationError):
+    # Не эхоим пользовательский ввод обратно в ответ: путь к отражённой XSS
+    # и утечке лишних деталей внутренней структуры.
+    logger.info("validation error on %s: %s", request.url.path, exc.errors())
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={"detail": "Invalid request body"},
+    )
+
+
+# ---------------------------------------------------------------------------
+# Rate limiters
+# ---------------------------------------------------------------------------
+
+# Чтение: 60 запросов, пополнение 1/сек
+READ_LIMITER = security.RateLimiter(capacity=60, refill_per_sec=1.0)
+# Запись: 20 запросов, пополнение 0.5/сек (~30/мин)
+WRITE_LIMITER = security.RateLimiter(capacity=20, refill_per_sec=0.5)
+# Аутентификация: отдельный, более строгий лимит по IP
+AUTH_LIMITER = security.RateLimiter(capacity=30, refill_per_sec=0.5)
+
+
+# ---------------------------------------------------------------------------
+# БД
+# ---------------------------------------------------------------------------
+
+@contextmanager
+def get_conn() -> Iterator["psycopg2.extensions.connection"]:
     if not DATABASE_URL:
-        raise HTTPException(status_code=500, detail="DATABASE_URL is not configured")
-    return psycopg2.connect(DATABASE_URL)
+        logger.error("DATABASE_URL is not configured")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Service unavailable",
+        )
+    conn = psycopg2.connect(DATABASE_URL)
+    try:
+        yield conn
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
-class CoursePass(BaseModel):
-    telegram_id: int
-    username: str = "ОПЕРАТОР_01"
-    course_id: str
-    skill_name: str
-    pillar_name: str
-    quiz_score: int
-    xp_awarded: int = Field(gt=0, le=500)
+@contextmanager
+def transaction(conn) -> Iterator["psycopg2.extensions.cursor"]:
+    cur = conn.cursor(cursor_factory=RealDictCursor)
+    try:
+        yield cur
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        cur.close()
 
 
-class WorkoutSubmit(BaseModel):
-    telegram_id: int
-    username: str = "ОПЕРАТОР_01"
-    workout_title: str
-    video_file_id: str
-    xp_reward: int = Field(gt=0, le=300)
-    note: Optional[str] = ""
+# ---------------------------------------------------------------------------
+# Схемы запросов
+# ---------------------------------------------------------------------------
+
+_USERNAME_RE = re.compile(r"^[\w .\-()]{1,64}$", re.UNICODE)
+_FILE_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,256}$")
 
 
-class WorkoutModerate(BaseModel):
-    submission_id: int
+class Strict(BaseModel):
+    # Лишние поля от клиента — повод отказать, а не молча проглотить.
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class CoursePass(Strict):
+    """Тело запроса на завершение курса.
+
+    Обратите внимание: здесь НЕТ telegram_id, username и xp_awarded.
+    Эти поля определяет сервер. Клиент сообщает только, какой курс сдан.
+    """
+
+    course_id: str = Field(min_length=1, max_length=64)
+    quiz_score: int = Field(ge=0, le=1000)
+
+    @field_validator("course_id")
+    @classmethod
+    def _course_id_shape(cls, v: str) -> str:
+        if not re.fullmatch(r"[a-z0-9_]{1,64}", v):
+            raise ValueError("invalid course_id")
+        return v
+
+
+class WorkoutSubmit(Strict):
+    workout_title: str = Field(min_length=1, max_length=160)
+    video_file_id: str = Field(min_length=1, max_length=256)
+    note: Optional[str] = Field(default="", max_length=1000)
+
+    @field_validator("video_file_id")
+    @classmethod
+    def _file_id_shape(cls, v: str) -> str:
+        if not _FILE_ID_RE.fullmatch(v):
+            raise ValueError("invalid video_file_id")
+        return v
+
+    @field_validator("note")
+    @classmethod
+    def _note_clean(cls, v: Optional[str]) -> str:
+        if v is None:
+            return ""
+        return "".join(ch for ch in v if ch.isprintable() or ch in "\n\t")
+
+
+class WorkoutModerate(Strict):
+    submission_id: int = Field(gt=0)
     approve: bool
-    reason: Optional[str] = ""
+    reason: Optional[str] = Field(default="", max_length=500)
 
 
-def _award_xp(cur, telegram_id: int, username: str, pillar_name: str, xp_gained: int):
+# ---------------------------------------------------------------------------
+# Аутентификация
+# ---------------------------------------------------------------------------
+
+async def current_identity(
+    request: Request,
+    x_telegram_init_data: Optional[str] = Header(default=None, alias="X-Telegram-Init-Data"),
+) -> tuple[int, str]:
+    """Единая точка проверки подписи. Возвращает (telegram_id, username)."""
+    await security.enforce_rate_limit(
+        AUTH_LIMITER, request, key=f"auth:{security.client_ip(request)}"
+    )
+    if not x_telegram_init_data:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Unauthorized",
+        )
+    return security.extract_identity(x_telegram_init_data)
+
+
+async def require_moderator(
+    request: Request,
+    identity: tuple[int, str] = Depends(current_identity),
+) -> tuple[int, str]:
+    tg_id, _ = identity
+    if not MODERATOR_IDS or tg_id not in MODERATOR_IDS:
+        # 403 без подробностей: не подтверждаем, существует ли модератор.
+        logger.warning("moderation access denied for telegram_id=%s", tg_id)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+    return identity
+
+
+# ---------------------------------------------------------------------------
+# Бизнес-логика
+# ---------------------------------------------------------------------------
+
+def award_xp(cur, telegram_id: int, username: str, pillar_name: str, xp_gained: int) -> None:
+    """Начисляет XP и пересчитывает уровень в одной транзакции."""
+    if pillar_name not in VALID_PILLARS:
+        raise HTTPException(status_code=400, detail="Invalid pillar")
+    if not isinstance(xp_gained, int) or isinstance(xp_gained, bool) or not (0 < xp_gained <= 500):
+        logger.error("refusing out-of-range xp award: %r", xp_gained)
+        raise HTTPException(status_code=500, detail="Invalid XP award")
+
     cur.execute(
         """
         INSERT INTO users (telegram_id, username)
@@ -65,14 +274,14 @@ def _award_xp(cur, telegram_id: int, username: str, pillar_name: str, xp_gained:
         INSERT INTO user_pillars (telegram_id, pillar_name, level, xp)
         VALUES (%s, %s, 1, %s)
         ON CONFLICT (telegram_id, pillar_name)
-        DO UPDATE SET xp = user_pillars.xp + %s
+        DO UPDATE SET xp = user_pillars.xp + EXCLUDED.xp
         RETURNING level, xp;
         """,
-        (telegram_id, pillar_name, xp_gained, xp_gained),
+        (telegram_id, pillar_name, xp_gained),
     )
-    lvl, xp = cur.fetchone()
-    new_lvl = (xp // 100) + 1
-    if new_lvl > lvl:
+    row = cur.fetchone()
+    new_lvl = (row["xp"] // 100) + 1
+    if new_lvl > row["level"]:
         cur.execute(
             "UPDATE user_pillars SET level = %s WHERE telegram_id = %s AND pillar_name = %s;",
             (new_lvl, telegram_id, pillar_name),
@@ -83,18 +292,37 @@ def _award_xp(cur, telegram_id: int, username: str, pillar_name: str, xp_gained:
     )
 
 
+# ---------------------------------------------------------------------------
+# Маршруты
+# ---------------------------------------------------------------------------
+
 @app.get("/")
 def read_root():
     return {"status": "ok", "system": "AXIOM // LIFE_OS"}
 
 
 @app.post("/courses/complete")
-def complete_course(data: CoursePass):
-    if data.pillar_name not in VALID_PILLARS:
-        raise HTTPException(status_code=400, detail="Invalid pillar")
-    conn = get_conn()
-    cur = conn.cursor()
-    try:
+async def complete_course(
+    data: CoursePass,
+    request: Request,
+    identity: tuple[int, str] = Depends(current_identity),
+):
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    with get_conn() as conn, transaction(conn) as cur:
+        # Награда берётся из БД (courses), а не из запроса клиента.
+        # Если курс неизвестен — отказ, XP не начисляется.
+        cur.execute("SELECT xp_reward, pillar_name FROM courses WHERE course_id = %s;", (data.course_id,))
+        course = cur.fetchone()
+        if not course:
+            raise HTTPException(status_code=404, detail="Unknown course")
+
+        xp_awarded = int(course["xp_reward"])
+        pillar = course["pillar_name"]
+        if pillar not in VALID_PILLARS:
+            raise HTTPException(status_code=500, detail="Corrupt course config")
+
         cur.execute(
             """
             INSERT INTO course_completions (telegram_id, course_id, skill_name, pillar_name, quiz_score, xp_awarded)
@@ -102,52 +330,66 @@ def complete_course(data: CoursePass):
             ON CONFLICT (telegram_id, course_id) DO NOTHING
             RETURNING id;
             """,
-            (data.telegram_id, data.course_id, data.skill_name, data.pillar_name, data.quiz_score, data.xp_awarded),
+            (tg_id, data.course_id, data.course_id, pillar, data.quiz_score, xp_awarded),
         )
         inserted = cur.fetchone()
         if inserted:
-            _award_xp(cur, data.telegram_id, data.username, data.pillar_name, data.xp_awarded)
-        conn.commit()
-        return {"status": "success", "first_completion": bool(inserted)}
-    finally:
-        cur.close()
-        conn.close()
+            award_xp(cur, tg_id, username, pillar, xp_awarded)
+
+    return {"status": "success", "first_completion": bool(inserted), "xp_awarded": xp_awarded if inserted else 0}
+
+
+# Фиксированное вознаграждение за подтверждённую тренировку.
+WORKOUT_XP_REWARD = 90
 
 
 @app.post("/workouts/submit")
-def submit_workout(data: WorkoutSubmit):
-    conn = get_conn()
-    cur = conn.cursor(cursor_factory=RealDictCursor)
-    try:
+async def submit_workout(
+    data: WorkoutSubmit,
+    request: Request,
+    identity: tuple[int, str] = Depends(current_identity),
+):
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    with get_conn() as conn, transaction(conn) as cur:
         cur.execute(
             """
             INSERT INTO users (telegram_id, username) VALUES (%s, %s)
-            ON CONFLICT (telegram_id) DO NOTHING;
+            ON CONFLICT (telegram_id) DO UPDATE SET username = EXCLUDED.username;
             """,
-            (data.telegram_id, data.username),
+            (tg_id, username),
         )
+        # xp_reward больше НЕ задаётся клиентом: фиксированное вознаграждение
+        # для ручной модерации. Иначе можно было указать 300 за любое видео.
         cur.execute(
             """
             INSERT INTO workout_submissions (telegram_id, workout_title, video_file_id, xp_reward, note, status)
             VALUES (%s, %s, %s, %s, %s, 'pending')
-            RETURNING *;
+            RETURNING id, telegram_id, workout_title, status, created_at;
             """,
-            (data.telegram_id, data.workout_title, data.video_file_id, data.xp_reward, data.note),
+            (tg_id, data.workout_title, data.video_file_id, WORKOUT_XP_REWARD, data.note),
         )
         row = cur.fetchone()
-        conn.commit()
-        return {"status": "success", "submission": row}
-    finally:
-        cur.close()
-        conn.close()
+
+    return {"status": "success", "submission": row}
 
 
 @app.post("/workouts/moderate")
-def moderate_workout(data: WorkoutModerate):
-    conn = get_conn()
-    cur = conn.cursor(cursor_factory=RealDictCursor)
-    try:
-        cur.execute("SELECT * FROM workout_submissions WHERE id = %s;", (data.submission_id,))
+async def moderate_workout(
+    data: WorkoutModerate,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_moderator),
+):
+    moderator_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"m:{moderator_id}")
+
+    with get_conn() as conn, transaction(conn) as cur:
+        # FOR UPDATE блокирует строку: два модератора не начислят XP дважды.
+        cur.execute(
+            "SELECT id, telegram_id, status, xp_reward FROM workout_submissions WHERE id = %s FOR UPDATE;",
+            (data.submission_id,),
+        )
         sub = cur.fetchone()
         if not sub or sub["status"] != "pending":
             raise HTTPException(status_code=404, detail="Pending submission not found")
@@ -162,21 +404,31 @@ def moderate_workout(data: WorkoutModerate):
             (new_status, data.reason, data.submission_id),
         )
         if data.approve:
-            _award_xp(cur, sub["telegram_id"], "ОПЕРАТОР", "body", sub["xp_reward"])
-        conn.commit()
-        return {"status": "success", "moderation": new_status}
-    finally:
-        cur.close()
-        conn.close()
+            award_xp(cur, sub["telegram_id"], "ОПЕРАТОР", "body", int(sub["xp_reward"]))
+
+    return {"status": "success", "moderation": new_status}
 
 
 @app.get("/leaderboard")
-def get_leaderboard(pillar: str = "total", limit: int = 20):
-    conn = get_conn()
-    cur = conn.cursor(cursor_factory=RealDictCursor)
-    try:
+async def get_leaderboard(
+    request: Request,
+    pillar: str = "total",
+    limit: int = 20,
+):
+    await security.enforce_rate_limit(READ_LIMITER, request)
+    # Валидация входа — ДО обращения к БД: мусорный запрос не должен
+    # занимать соединение, а должен получать честный 400.
+    if not isinstance(limit, int) or not (0 < limit <= MAX_LIMIT):
+        raise HTTPException(status_code=400, detail="Invalid limit")
+    if pillar != "total" and pillar not in VALID_PILLARS:
+        raise HTTPException(status_code=400, detail="Invalid pillar")
+
+    with get_conn() as conn, transaction(conn) as cur:
         if pillar == "total":
-            cur.execute("SELECT telegram_id, username, total_xp AS score FROM users ORDER BY total_xp DESC LIMIT %s;", (limit,))
+            cur.execute(
+                "SELECT telegram_id, username, total_xp AS score FROM users ORDER BY total_xp DESC LIMIT %s;",
+                (limit,),
+            )
         elif pillar in VALID_PILLARS:
             cur.execute(
                 """
@@ -186,9 +438,6 @@ def get_leaderboard(pillar: str = "total", limit: int = 20):
                 """,
                 (pillar, limit),
             )
-        else:
-            raise HTTPException(status_code=400, detail="Invalid pillar")
-        return {"status": "success", "leaderboard": cur.fetchall()}
-    finally:
-        cur.close()
-        conn.close()
+        rows = cur.fetchall()
+
+    return {"status": "success", "leaderboard": rows}

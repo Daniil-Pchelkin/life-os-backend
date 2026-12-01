@@ -1,0 +1,165 @@
+"""End-to-end проверка маршрутов через реальный ASGI-стек.
+
+Здесь мы не мокаем FastAPI: поднимаем приложение и дёргаем его через
+TestClient, чтобы убедиться, что проверки действительно применяются
+к HTTP-запросам, а не только существуют в виде отдельных функций.
+
+База данных не нужна: все проверяемые запросы отклоняются ДО обращения к БД
+(аутентификация/валидация/права). Это как раз то, что нас интересует.
+
+Запуск:
+    cd life-os-backend
+    python -m unittest test_api -v
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import time
+import unittest
+from urllib.parse import urlencode
+
+TEST_BOT_TOKEN = "123456:TEST-TOKEN-FOR-UNIT-TESTS_ONLY"
+os.environ["BOT_TOKEN"] = TEST_BOT_TOKEN
+os.environ.setdefault("DATABASE_URL", "")  # БД намеренно не настроена
+
+import main  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+client = TestClient(main.app)
+
+
+def sign_init_data(fields: dict, bot_token: str = TEST_BOT_TOKEN) -> str:
+    pairs = [
+        (k, v if isinstance(v, str) else json.dumps(v, separators=(",", ":")))
+        for k, v in fields.items()
+        if k != "hash"
+    ]
+    dcs = "\n".join(f"{k}={v}" for k, v in sorted(pairs, key=lambda p: p[0]))
+    secret = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+    digest = hmac.new(secret, dcs.encode(), hashlib.sha256).hexdigest()
+    return urlencode(pairs + [("hash", digest)])
+
+
+def fresh_init(tg_id: int = 424242, username: str = "daniil") -> str:
+    return sign_init_data(
+        {
+            "auth_date": str(int(time.time())),
+            "user": {"id": tg_id, "first_name": "D", "username": username},
+        }
+    )
+
+
+class TestRoutesRequireAuth(unittest.TestCase):
+    def setUp(self):
+        # у каждого теста свежие квоты
+        import security
+        security.AUTH_LIMITER = security.RateLimiter(1000, 1000.0)
+        main.AUTH_LIMITER = security.AUTH_LIMITER
+        main.WRITE_LIMITER = security.RateLimiter(1000, 1000.0)
+        main.READ_LIMITER = security.RateLimiter(1000, 1000.0)
+
+    def test_root_is_public(self):
+        r = client.get("/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["system"], "AXIOM // LIFE_OS")
+
+    def test_course_complete_without_init_data_is_401(self):
+        r = client.post("/courses/complete", json={"course_id": "c_english", "quiz_score": 10})
+        self.assertEqual(r.status_code, 401)
+
+    def test_course_complete_with_forged_init_data_is_401(self):
+        forged = sign_init_data(
+            {"auth_date": str(int(time.time())), "user": {"id": 424242}},
+            bot_token="999:ATTACKER",
+        )
+        r = client.post(
+            "/courses/complete",
+            json={"course_id": "c_english", "quiz_score": 10},
+            headers={"X-Telegram-Init-Data": forged},
+        )
+        self.assertEqual(r.status_code, 401)
+
+    def test_course_complete_with_legacy_body_is_422(self):
+        """Старое тело с telegram_id/xp_awarded должно отвергаться схемой."""
+        r = client.post(
+            "/courses/complete",
+            json={
+                "telegram_id": 999,
+                "username": "attacker",
+                "course_id": "c_english",
+                "skill_name": "x",
+                "pillar_name": "mind",
+                "quiz_score": 10,
+                "xp_awarded": 500,
+            },
+            headers={"X-Telegram-Init-Data": fresh_init()},
+        )
+        self.assertEqual(r.status_code, 422)
+
+    def test_workout_moderate_requires_moderator(self):
+        """Обычный (валидно аутентифицированный) юзер не должен модерировать."""
+        r = client.post(
+            "/workouts/moderate",
+            json={"submission_id": 1, "approve": True, "reason": "ok"},
+            headers={"X-Telegram-Init-Data": fresh_init(tg_id=555)},
+        )
+        self.assertEqual(r.status_code, 403)
+
+    def test_workout_moderate_unauthenticated_is_401(self):
+        r = client.post("/workouts/moderate", json={"submission_id": 1, "approve": True})
+        self.assertEqual(r.status_code, 401)
+
+    def test_leaderboard_rejects_bad_limit(self):
+        for bad in (0, -1, 101, 10_000):
+            r = client.get(f"/leaderboard?limit={bad}")
+            self.assertEqual(r.status_code, 400, f"limit={bad} должен отвергаться")
+
+    def test_leaderboard_rejects_bad_pillar(self):
+        r = client.get("/leaderboard?pillar=total'; DROP TABLE users;--")
+        self.assertEqual(r.status_code, 400)
+
+    def test_validation_error_does_not_echo_input(self):
+        r = client.post(
+            "/courses/complete",
+            json={"course_id": "<script>alert(1)</script>", "quiz_score": 1},
+            headers={"X-Telegram-Init-Data": fresh_init()},
+        )
+        self.assertEqual(r.status_code, 422)
+        self.assertNotIn("script", r.text.lower())
+        self.assertEqual(r.json(), {"detail": "Invalid request body"})
+
+
+class TestResponseHeaders(unittest.TestCase):
+    def test_security_headers_present(self):
+        r = client.get("/")
+        expected = {
+            "x-content-type-options": "nosniff",
+            "x-frame-options": "DENY",
+            "referrer-policy": "no-referrer",
+            "cross-origin-resource-policy": "same-origin",
+            "cache-control": "no-store",
+        }
+        for header, value in expected.items():
+            self.assertEqual(r.headers.get(header), value, f"нет заголовка {header}")
+
+    def test_csp_present(self):
+        r = client.get("/")
+        self.assertIn("default-src 'none'", r.headers.get("content-security-policy", ""))
+
+    def test_docs_disabled_by_default(self):
+        self.assertIsNone(main.app.docs_url)
+        self.assertIsNone(main.app.openapi_url)
+        r = client.get("/openapi.json")
+        self.assertEqual(r.status_code, 404)
+
+    def test_cors_rejects_unknown_origin(self):
+        r = client.get("/", headers={"Origin": "https://evil.example"})
+        self.assertNotEqual(r.headers.get("access-control-allow-origin"), "*")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

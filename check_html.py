@@ -1,0 +1,85 @@
+"""Проверка целостности index.html после правок.
+
+* теги head/script/style сбалансированы;
+* все id, на которые ссылается JS через getElementById, существуют в разметке;
+* CSP присутствует и не разрешает wildcard в script-src;
+* в коде нет оставшихся `eval(` / `new Function` / `document.write`.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+HTML = Path(__file__).parent.parent / "life-os-frontend" / "index.html"
+text = HTML.read_text(encoding="utf-8")
+errors = []
+
+# Для подсчёта тегов убираем HTML-комментарии: упоминание тега в комментарии
+# не создаёт реальный элемент и ломает наивный подсчёт.
+text_no_comments = re.sub(r"<!--[\s\S]*?-->", "", text)
+
+# 1) баланс ключевых тегов
+for tag in ("html", "head", "body"):
+    o = len(re.findall(rf"<{tag}[\s>]", text_no_comments))
+    c = len(re.findall(rf"</{tag}>", text_no_comments))
+    print(f"<{tag}>: open={o} close={c}")
+    if o != c:
+        errors.append(f"несбалансированный <{tag}>")
+
+script_open = len(re.findall(r"<script[\s>]", text_no_comments))
+script_close = len(re.findall(r"</script>", text_no_comments))
+print(f"<script>: open={script_open} close={script_close}")
+if script_open != script_close:
+    errors.append("несбалансированный <script>")
+
+# 2) все getElementById(...) имеют соответствующий id= в разметке
+ids_used = set(re.findall(r"""getElementById\(["']([A-Za-z0-9_-]+)["']""", text))
+ids_defined = set(re.findall(r"""\bid="([A-Za-z0-9_-]+)\"""", text))
+# часть id создаётся динамически в шаблонных строках
+ids_dynamic = set(re.findall(r"""id=["']?([A-Za-z0-9_-]*?)\$\{""", text))
+missing = {i for i in ids_used if i not in ids_defined and not any(i.startswith(d) for d in ids_dynamic if d)}
+print(f"ids used={len(ids_used)} defined={len(ids_defined)} dynamic={len(ids_dynamic)}")
+if missing:
+    errors.append(f"getElementById на несуществующие id: {sorted(missing)}")
+
+# 3) CSP
+csp = re.search(r'http-equiv="Content-Security-Policy"\s+content="([^"]+)"', text, re.S)
+if not csp:
+    errors.append("CSP-мета отсутствует")
+else:
+    policy = " ".join(csp.group(1).split())
+    print("CSP:", policy[:160], "...")
+    if "script-src" not in policy:
+        errors.append("CSP без script-src")
+    if re.search(r"script-src[^;]*\*", policy):
+        errors.append("CSP script-src содержит wildcard")
+    for directive in ("object-src 'none'", "base-uri 'none'", "frame-ancestors"):
+        if directive not in policy:
+            errors.append(f"CSP без '{directive}'")
+
+# 4) запрещённые небезопасные конструкции
+forbidden = {
+    r"\beval\s*\(": "eval()",
+    r"new\s+Function\s*\(": "new Function()",
+    r"document\.write": "document.write",
+    r"innerHTML\s*=\s*[^`\"]*\+\s*[A-Za-z_$]": "конкатенация в innerHTML",
+}
+for pat, name in forbidden.items():
+    hits = re.findall(pat, text)
+    print(f"{name}: {len(hits)}")
+    if hits:
+        errors.append(f"найдено {name}: {len(hits)}")
+
+# 5) rel=noopener на всех target=_blank
+blank = re.findall(r'<a[^>]*target="_blank"[^>]*>', text)
+bad_blank = [b for b in blank if "noopener" not in b]
+print(f'target="_blank" anchors: {len(blank)}, без noopener: {len(bad_blank)}')
+if bad_blank:
+    errors.append(f"target=_blank без noopener: {bad_blank[:3]}")
+
+if errors:
+    print("\nFAILED:")
+    for e in errors:
+        print("  -", e)
+    sys.exit(1)
+print("\nHTML INTEGRITY OK")
