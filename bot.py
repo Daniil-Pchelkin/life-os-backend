@@ -52,6 +52,7 @@ from aiogram.types import (CallbackQuery, InlineKeyboardButton,
 
 import envload
 
+import about
 import payments
 import subscriptions
 
@@ -145,12 +146,13 @@ def main_menu_kb() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="⚡ ОТКРЫТЬ ПРИЛОЖЕНИЕ", web_app=WebAppInfo(url=WEBAPP_URL))],
             [
                 InlineKeyboardButton(text="💎 Подписка", callback_data="plans"),
-                InlineKeyboardButton(text="👤 Мой статус", callback_data="status"),
+                InlineKeyboardButton(text="ℹ️ О боте", callback_data="about"),
             ],
             [
+                InlineKeyboardButton(text="👤 Мой статус", callback_data="status"),
                 InlineKeyboardButton(text="🎁 Пригласить друга", callback_data="invite"),
-                InlineKeyboardButton(text="❓ Все команды", callback_data="help"),
             ],
+            [InlineKeyboardButton(text="❓ Все команды", callback_data="help")],
         ]
     )
 
@@ -362,6 +364,7 @@ async def cmd_help(message: types.Message) -> None:
         "<b>AXIOM // LIFE_OS — КОМАНДЫ</b>\n\n"
         "<b>Основное</b>\n"
         "/app — открыть Mini App\n"
+        "/about — что умеет бот и зачем он нужен\n"
         "/plans — тарифы и скидки\n"
         "/sub — статус моей подписки\n"
         "/promo — активировать промокод\n\n"
@@ -792,6 +795,91 @@ async def cb_help(callback: CallbackQuery) -> None:
     await callback.answer()
 
 
+# --- О боте ---------------------------------------------------------------
+
+
+def about_kb() -> InlineKeyboardMarkup:
+    """Кнопки навигации внутри экрана «О боте»."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="⚡ ПОПРОБОВАТЬ БЕСПЛАТНО",
+                                  web_app=WebAppInfo(url=WEBAPP_URL))],
+            [
+                InlineKeyboardButton(text="📋 Что внутри", callback_data="about:features"),
+                InlineKeyboardButton(text="🎯 Зачем это", callback_data="about:results"),
+            ],
+            [
+                InlineKeyboardButton(text="🚀 С чего начать", callback_data="about:start"),
+                InlineKeyboardButton(text="❓ Вопросы", callback_data="about:faq"),
+            ],
+            [
+                InlineKeyboardButton(text="💎 Тарифы", callback_data="plans"),
+                InlineKeyboardButton(text="🎁 Позвать друга", callback_data="invite"),
+            ],
+        ]
+    )
+
+
+def _about_back_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="⚡ ПОПРОБОВАТЬ БЕСПЛАТНО",
+                                  web_app=WebAppInfo(url=WEBAPP_URL))],
+            [InlineKeyboardButton(text="← Назад к обзору", callback_data="about")],
+        ]
+    )
+
+
+async def send_about(target, *, edit: bool = False) -> None:
+    """Отправляет или обновляет главный экран «О боте»."""
+    text = about.ABOUT_MAIN
+    kb = about_kb()
+    if edit:
+        try:
+            await target.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
+            return
+        except Exception:
+            # «message is not modified» и подобное — не повод падать
+            pass
+    await target.answer(text, parse_mode=ParseMode.HTML, reply_markup=kb)
+
+
+@router.message(Command("about"))
+async def cmd_about(message: types.Message) -> None:
+    await send_about(message)
+
+
+@router.callback_query(F.data == "about")
+async def cb_about(callback: CallbackQuery) -> None:
+    if callback.message:
+        await send_about(callback.message, edit=True)
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("about:"))
+async def cb_about_section(callback: CallbackQuery) -> None:
+    section = (callback.data or "").split(":", 1)[1]
+    pages = {
+        "features": about.ABOUT_FEATURES,
+        "results": about.ABOUT_RESULTS,
+        "faq": about.ABOUT_FAQ,
+        "start": about.ABOUT_PRIORITY,
+        "closing": about.ABOUT_CLOSING,
+    }
+    text = pages.get(section)
+    if not text:
+        await callback.answer("Раздел не найден", show_alert=True)
+        return
+    if callback.message:
+        try:
+            await callback.message.edit_text(
+                text, parse_mode=ParseMode.HTML, reply_markup=_about_back_kb()
+            )
+        except Exception:
+            logger.exception("не удалось показать раздел about:%s", section)
+    await callback.answer()
+
+
 @router.callback_query(F.data == "promo_hint")
 async def cb_promo_hint(callback: CallbackQuery) -> None:
     await callback.answer("Отправь команду: /promo КОД", show_alert=True)
@@ -981,6 +1069,7 @@ async def main() -> None:
                 types.BotCommand(command="duel", description="PvP-арена"),
                 types.BotCommand(command="stats", description="Мои показатели"),
                 types.BotCommand(command="id", description="Мой Telegram ID"),
+                types.BotCommand(command="about", description="О боте"),
                 types.BotCommand(command="help", description="Все команды"),
             ])
             logger.info("command list published")

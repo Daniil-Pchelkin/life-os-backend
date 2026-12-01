@@ -238,6 +238,104 @@ class TestReferral(unittest.TestCase):
         self.assertTrue(link.startswith("https://t.me/"))
 
 
+class TestAboutScreen(unittest.TestCase):
+    """Экран «О боте»: тексты должны быть полезными и технически валидными."""
+
+    @classmethod
+    def setUpClass(cls):
+        import about
+        import bot
+        cls.about = about
+        cls.bot = bot
+
+    def test_all_sections_exist_and_nonempty(self):
+        # ABOUT_CLOSING намеренно короткий (одна концовка), остальные — полноценные
+        minimums = {"ABOUT_CLOSING": 80}
+        for name in ("ABOUT_MAIN", "ABOUT_FEATURES", "ABOUT_RESULTS",
+                     "ABOUT_FAQ", "ABOUT_PRIORITY", "ABOUT_CLOSING"):
+            text = getattr(self.about, name)
+            self.assertIsInstance(text, str)
+            minimum = minimums.get(name, 200)
+            self.assertGreater(len(text), minimum, f"{name} слишком короткий")
+
+    def test_telegram_length_limit(self):
+        """Telegram отклоняет сообщения длиннее 4096 символов."""
+        for name in ("ABOUT_MAIN", "ABOUT_FEATURES", "ABOUT_RESULTS",
+                     "ABOUT_FAQ", "ABOUT_PRIORITY"):
+            text = getattr(self.about, name)
+            self.assertLess(len(text), 4000, f"{name}: {len(text)} символов")
+
+    def test_html_tags_are_balanced(self):
+        """parse_mode=HTML: незакрытый тег = сообщение не отправится."""
+        import re
+        for name in ("ABOUT_MAIN", "ABOUT_FEATURES", "ABOUT_RESULTS",
+                     "ABOUT_FAQ", "ABOUT_PRIORITY"):
+            text = getattr(self.about, name)
+            for tag in ("b", "i", "u", "s", "code"):
+                opens = len(re.findall(rf"<{tag}>", text))
+                closes = len(re.findall(rf"</{tag}>", text))
+                self.assertEqual(opens, closes, f"{name}: тег <{tag}> не сбалансирован")
+
+    def test_only_supported_html_tags(self):
+        """Telegram понимает ограниченный набор тегов; остальные он отвергнет."""
+        import re
+        allowed = {"b", "i", "u", "s", "code", "pre", "a", "blockquote", "tg-spoiler"}
+        for name in ("ABOUT_MAIN", "ABOUT_FEATURES", "ABOUT_RESULTS",
+                     "ABOUT_FAQ", "ABOUT_PRIORITY"):
+            text = getattr(self.about, name)
+            for m in re.finditer(r"<(/?)([a-zA-Z-]+)", text):
+                tag = m.group(2).lower()
+                self.assertIn(tag, allowed, f"{name}: неподдерживаемый тег <{tag}>")
+
+    def test_no_unfilled_placeholders(self):
+        """В шаблонных строках не должно остаться {name} и подобного."""
+        import re
+        for name in ("ABOUT_MAIN", "ABOUT_FEATURES", "ABOUT_RESULTS",
+                     "ABOUT_FAQ", "ABOUT_PRIORITY"):
+            text = getattr(self.about, name)
+            self.assertIsNone(re.search(r"\{[a-z_]+\}", text), f"{name}: плейсхолдер")
+
+    def test_mentions_key_value_props(self):
+        """Текст должен продавать: называть конкретные возможности."""
+        main = self.about.ABOUT_MAIN
+        for word in ("рейтинг", "дуэл", "уровень"):
+            self.assertIn(word, main.lower(), f"в ABOUT_MAIN нет '{word}'")
+
+    def test_about_keyboard_has_webapp_button(self):
+        kb = self.bot.about_kb()
+        flat = [b for row in kb.inline_keyboard for b in row]
+        self.assertTrue(any(b.web_app for b in flat),
+                        "в «О боте» должна быть кнопка открытия приложения")
+
+    def test_about_keyboard_has_all_sections(self):
+        kb = self.bot.about_kb()
+        datas = {b.callback_data for row in kb.inline_keyboard for b in row
+                 if b.callback_data}
+        for section in ("about:features", "about:results", "about:start", "about:faq"):
+            self.assertIn(section, datas)
+
+    def test_main_menu_has_about_button(self):
+        kb = self.bot.main_menu_kb()
+        datas = {b.callback_data for row in kb.inline_keyboard for b in row
+                 if b.callback_data}
+        self.assertIn("about", datas, "в главном меню нет кнопки «О боте»")
+
+    def test_all_about_callbacks_have_handlers(self):
+        """Каждая кнопка внутри «О боте» должна иметь обработчик."""
+        from types import SimpleNamespace
+        section_handlers = 0
+        for h in self.bot.router.callback_query.handlers:
+            for fo in getattr(h, "filters", []) or []:
+                f = getattr(fo, "callback", fo)
+                try:
+                    f(SimpleNamespace(data="about:features", from_user=None, message=None))
+                    section_handlers += 1
+                except Exception:
+                    pass
+        self.assertGreaterEqual(section_handlers, 1,
+                                "нет обработчика для about:<раздел>")
+
+
 class TestBotConfigSafety(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

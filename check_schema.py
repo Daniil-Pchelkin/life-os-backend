@@ -44,7 +44,12 @@ with open("main.py", encoding="utf-8") as f:
     app_sql = f.read()
 tables_used = set(re.findall(r"(?:FROM|JOIN|INTO|UPDATE)\s+([a-z_]+)", app_sql))
 tables_defined = set(re.findall(r"CREATE TABLE IF NOT EXISTS\s+([a-z_]+)", sql))
-used = {t for t in tables_used if t not in {"now", "interval"}}
+# Системные каталоги PostgreSQL (pg_attribute и т.п.) — не таблицы приложения
+SYSTEM_CATALOGS = {"pg_attribute", "pg_catalog", "pg_class", "pg_namespace",
+                   "information_schema", "pg_backend_pid", "pg_stat_activity"}
+used = {t for t in tables_used if t not in {"now", "interval"} and not t.startswith("pg_")}
+if "information_schema" in used:
+    used.discard("information_schema")
 missing = used - tables_defined
 print(f"tables used by app : {sorted(used)}")
 print(f"tables defined     : {sorted(tables_defined)}")
