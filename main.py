@@ -33,6 +33,8 @@ from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 import security
+import subscriptions
+import payments
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -247,6 +249,73 @@ async def require_moderator(
         logger.warning("moderation access denied for telegram_id=%s", tg_id)
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
     return identity
+
+
+# ---------------------------------------------------------------------------
+# Подписка
+# ---------------------------------------------------------------------------
+
+@app.get("/subscription")
+async def get_subscription_status(
+    request: Request,
+    identity: tuple[int, str] = Depends(current_identity),
+):
+    """Статус подписки текущего пользователя.
+
+    Пользователь определяется ТОЛЬКО по подписи initData — чужой статус
+    запросить нельзя. Если БД ещё не настроена, возвращаем бесплатный
+    статус, а не 500: приложение должно работать и в офлайн-режиме.
+    """
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+
+    try:
+        sub = subscriptions.get_subscription(tg_id)
+    except subscriptions.StorageError:
+        return {"status": "success", "active": False, "available": False}
+    except Exception:
+        logger.exception("subscription lookup failed")
+        return {"status": "success", "active": False, "available": False}
+
+    if not sub:
+        return {"status": "success", "active": False, "available": True, "plan": None}
+
+    return {
+        "status": "success",
+        "active": bool(sub["active"]),
+        "available": True,
+        "plan": sub["plan_id"],
+        "expires_at": sub["expires_at"].isoformat() if sub["expires_at"] else None,
+        "days_left": sub["days_left"],
+    }
+
+
+@app.get("/plans")
+async def get_plans(request: Request):
+    """Витрина тарифов. Публичная: цены и так видны в боте.
+
+    Цены приходят ТОЛЬКО отсюда и из серверного каталога. Клиент не может
+    прислать свою цену — её всё равно перепроверит pre_checkout_query.
+    """
+    await security.enforce_rate_limit(READ_LIMITER, request)
+    return {
+        "status": "success",
+        "currency": "XTR",
+        "plans": [
+            {
+                "plan_id": p.plan_id,
+                "title": p.title,
+                "months": p.months,
+                "price_stars": p.price_stars,
+                "base_stars": p.base_stars,
+                "discount_percent": p.discount_percent,
+                "per_month": p.per_month,
+                "badge": p.badge,
+                "featured": p.featured,
+            }
+            for p in payments.ordered_plans()
+        ],
+    }
 
 
 # ---------------------------------------------------------------------------

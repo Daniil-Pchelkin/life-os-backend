@@ -14,8 +14,15 @@ HERE = Path(__file__).parent
 PY = sys.executable
 
 CHECKS = [
+    # ВСЕ тесты вместе: ловит загрязнение окружения между модулями
+    # (например, перезапись BOT_TOKEN в os.environ другим тестовым файлом).
+    ("ВСЕ тесты вместе (изоляция модулей)",
+     [PY, "-m", "unittest", "test_security", "test_api", "test_bot", "test_payments_flow"]),
     ("Бэкенд: подпись initData, схемы, права", [PY, "-m", "unittest", "test_security"]),
     ("Бэкенд: HTTP-маршруты, заголовки, CORS", [PY, "-m", "unittest", "test_api"]),
+    ("Бот: тарифы, скидки, диалог, рефералы", [PY, "-m", "unittest", "test_bot"]),
+    ("Платежи: идемпотентность и подмена суммы", [PY, "-m", "unittest", "test_payments_flow"]),
+    ("Бот: команды и кнопки зарегистрированы", [PY, "check_bot_commands.py"]),
     ("Схема БД: целостность и согласованность", [PY, "check_schema.py"]),
     ("SQL: разбор настоящим парсером PostgreSQL", [PY, "check_sql.py"]),
     ("Фронтенд: синтаксис и XSS-пейлоады", [PY, "check_frontend.py"]),

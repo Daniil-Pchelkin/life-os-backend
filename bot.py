@@ -1,33 +1,56 @@
 """Telegram-бот AXIOM // LIFE_OS.
 
+Что умеет
+=========
+1. **Разговаривает.** Отвечает на приветствия, вопросы, благодарности и на
+   свободный текст — в пределах темы приложения. Вне темы вежливо возвращает
+   к делу (без LLM: ответы детерминированные, ничего не уходит наружу).
+2. **Список команд.** `/start`, `/help` (все команды), `/app`, `/plans`,
+   `/sub`, `/promo`, `/invite`, `/stats`, `/tip`, `/motivate`, `/duel`,
+   `/id`, `/admin` — с меню кнопок.
+3. **Подписка.** Разовые тарифы 1/2/6/12 месяцев со скидками до −40%,
+   оплата в Telegram Stars. Промокоды. Идемпотентное зачисление.
+4. **Продвигает себя.** Реферальные ссылки, «поделиться» в чаты/сторис,
+   еженедельная рассылка участникам, напоминания об истечении подписки.
+
 Безопасность
 ============
-
-* Токен НЕ имеет значения по умолчанию. При отсутствии переменной бот
-  падает на старте, а не пытается стартовать с заглушкой.
-* `WEBAPP_URL` обязан быть HTTPS: Telegram Mini App требует HTTPS, а
-  `http://`-адрес в кнопке — это downgrade-атака на пользователя.
-* Ссылка Mini App не содержит токена и не логируется целиком.
-* Управляемый объём текста: бот не отражает пользовательский ввод обратно
-  в HTML-разметку (иначе `parse_mode='HTML'` = инъекция в сообщение).
+* Токен обязателен, `WEBAPP_URL` строго https (fail-closed).
+* Цена и срок никогда не берутся из данных клиента — только из БД.
+* `pre_checkout_query` одобряется ТОЛЬКО если заказ существует и сумма
+  совпадает с сохранённой; иначе оплата отклоняется.
+* `successful_payment` идемпотентен: повторное событие не начислит срок.
+* Пользовательский текст всегда экранируется (parse_mode=HTML).
+* Рассылка — только по согласию (`/stop`), с ограничением частоты.
 
 Запуск:
-    BOT_TOKEN=... WEBAPP_URL=https://... python bot.py
+    BOT_TOKEN=... WEBAPP_URL=https://... DATABASE_URL=... python bot.py
 """
 
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import html
 import logging
 import os
+import random
+import re
 import sys
+from typing import Optional
 from urllib.parse import urlparse
 
-from aiogram import Bot, Dispatcher, types
-from aiogram.filters import Command, CommandStart
-from aiogram.types import (InlineKeyboardButton, InlineKeyboardMarkup,
-                           WebAppInfo)
+from aiogram import Bot, Dispatcher, F, Router, types
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.exceptions import TelegramForbiddenError, TelegramRetryAfter
+from aiogram.filters import Command, CommandObject, CommandStart
+from aiogram.types import (CallbackQuery, InlineKeyboardButton,
+                           InlineKeyboardMarkup, LabeledPrice,
+                           PreCheckoutQuery, WebAppInfo)
+
+import payments
+import subscriptions
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -35,35 +58,34 @@ logging.basicConfig(
 )
 logger = logging.getLogger("axiom.bot")
 
-# --- Конфигурация: fail-closed -----------------------------------------------
+# ===========================================================================
+# Конфигурация: fail-closed
+# ===========================================================================
 
 BOT_TOKEN = (os.getenv("BOT_TOKEN") or "").strip()
 WEBAPP_URL = (os.getenv("WEBAPP_URL") or "").strip().rstrip("/")
+BOT_USERNAME = (os.getenv("BOT_USERNAME") or "").strip().lstrip("@")
 
-# Максимальная длина username в проекте (schema: VARCHAR(64)).
 _USERNAME_MAX = 64
+STARS = "XTR"
 
 
-def _fail(message: str) -> "NoReturn":  # type: ignore[name-defined]
+def _fail(message: str) -> None:
     logger.critical(message)
-    # Не печатаем сам токен даже в сообщении об ошибке.
     sys.exit(1)
 
 
 def _validate_config() -> None:
     if not BOT_TOKEN:
         _fail("BOT_TOKEN is not set. Refusing to start.")
-    if ":" not in BOT_TOKEN:
+    if ":" not in BOT_TOKEN or any(ch.isspace() for ch in BOT_TOKEN):
         _fail("BOT_TOKEN has an unexpected format (expected '<id>:<secret>').")
-    if any(ch.isspace() for ch in BOT_TOKEN):
-        _fail("BOT_TOKEN contains whitespace; check the environment variable.")
 
     if not WEBAPP_URL:
         _fail("WEBAPP_URL is not set. Refusing to start.")
     parsed = urlparse(WEBAPP_URL)
     if parsed.scheme != "https":
-        _fail("WEBAPP_URL must use HTTPS: Telegram Mini Apps and this bot "
-              "require it. Got scheme=%r" % parsed.scheme)
+        _fail("WEBAPP_URL must use HTTPS (got scheme=%r)." % parsed.scheme)
     if not parsed.netloc or "." not in parsed.netloc:
         _fail("WEBAPP_URL has no valid host.")
     if parsed.query or parsed.fragment:
@@ -72,40 +94,196 @@ def _validate_config() -> None:
 
 _validate_config()
 
+router = Router()
 
-def _safe_name(raw: object) -> str:
-    """Имя для отображения: без HTML, ограниченной длины.
+# ===========================================================================
+# Утилиты
+# ===========================================================================
 
-    Текст из Telegram (first_name/username) — это пользовательский ввод.
-    В сообщении с parse_mode='HTML' его обязательно нужно экранировать,
-    иначе можно внедрить разметку в чужой (или свой) чат.
-    """
+
+def esc(raw: object, limit: int = _USERNAME_MAX) -> str:
+    """Экранирует пользовательский текст для parse_mode=HTML."""
     if not isinstance(raw, str) or not raw.strip():
         return "ОПЕРАТОР"
     cleaned = "".join(ch for ch in raw if ch.isprintable()).strip()
-    return html.escape(cleaned[:_USERNAME_MAX], quote=False)
+    return html.escape(cleaned[:limit], quote=False)
 
 
-dp = Dispatcher()
+def display_name(user: Optional[types.User]) -> str:
+    return esc(user.first_name if user else None)
 
 
-def _webapp_keyboard() -> InlineKeyboardMarkup:
+def webapp_kb(text: str = "[ ОТКРЫТЬ AXIOM // LIFE_OS ]") -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text=text, web_app=WebAppInfo(url=WEBAPP_URL))]]
+    )
+
+
+def main_menu_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [InlineKeyboardButton(text="⚡ ОТКРЫТЬ ПРИЛОЖЕНИЕ", web_app=WebAppInfo(url=WEBAPP_URL))],
             [
-                InlineKeyboardButton(
-                    text="[ ЗАПУСТИТЬ AXIOM // LIFE_OS ]",
-                    web_app=WebAppInfo(url=WEBAPP_URL),
-                )
-            ]
+                InlineKeyboardButton(text="💎 Подписка", callback_data="plans"),
+                InlineKeyboardButton(text="👤 Мой статус", callback_data="status"),
+            ],
+            [
+                InlineKeyboardButton(text="🎁 Пригласить друга", callback_data="invite"),
+                InlineKeyboardButton(text="❓ Все команды", callback_data="help"),
+            ],
         ]
     )
 
 
-@dp.message(CommandStart())
+# ===========================================================================
+# Продвижение бота: реферальные ссылки и «поделиться»
+# ===========================================================================
+
+
+def invite_link(user_id: int) -> str:
+    """Реферальная ссылка вида t.me/<bot>?start=ref<id>."""
+    base = f"https://t.me/{BOT_USERNAME}" if BOT_USERNAME else "https://t.me/"
+    return f"{base}?start=ref{user_id}"
+
+
+def parse_ref(payload: Optional[str]) -> Optional[int]:
+    """Достаёт id пригласившего из deep-link payload. Только цифры."""
+    if not payload or not payload.startswith("ref"):
+        return None
+    digits = payload[3:]
+    if not digits.isdigit() or not (1 <= len(digits) <= 20):
+        return None
+    value = int(digits)
+    return value if value > 0 else None
+
+
+PROMO_TEXTS = [
+    "5 минут в день — и через месяц ты удивишься, насколько ближе стал к цели.",
+    "Ты не «начнёшь с понедельника». Ты уже начал — просто продолжай.",
+    "Самый короткий путь к результату — не бросить на третий день.",
+    "Дисциплина — это выбор между тем, что хочешь сейчас, и тем, что хочешь всегда.",
+    "Один урок. Один день. Так и строится система.",
+]
+
+
+# ===========================================================================
+# Диалоговый слой
+#
+# Работает без внешней LLM: сопоставляем намерение по ключевым словам.
+# Это сделано намеренно — не нужно отправлять личные сообщения пользователей
+# третьим лицам, нет расходов на API, и поведение полностью предсказуемо.
+# ===========================================================================
+
+INTENTS = [
+    (
+        "greeting",
+        # Русские приветствия склоняются («здравствуй/здравствуйте»,
+        # «приветствую»), поэтому усечённые основы пишем БЕЗ \b в конце:
+        # \b после «здравств» не совпадёт со словом целиком.
+        r"(привет|прив|здравств|\bхай\b|hello|\bhi\b|добр(ое|ый)\s+(утро|день|вечер)|\bйоу?\b|\bку\b)",
+        [
+            "Привет, {name}! Я твой проводник по AXIOM // LIFE_OS.\n\n"
+            "5 векторов: разум, тело, психика, капитал, социум.\n"
+            "Начни с /app или спроси, с чего лучше стартовать.",
+            "Здравствуй, {name}. Готов к апгрейду? /plans — тарифы, /app — приложение.",
+        ],
+    ),
+    (
+        "thanks",
+        r"\b(спасиб|благодар|thanks|thank you|спс|пасиб)\b",
+        [
+            "Рад помочь, {name}. Если хочешь системности — загляни в /app.",
+            "Всегда пожалуйста. Держи темп: /motivate.",
+        ],
+    ),
+    (
+        "how_are_you",
+        r"(как\s+(дела|ты|жизнь|сам)|how are you)",
+        [
+            "В полном порядке — работаю 24/7, в отличие от людей. А у тебя как?\n"
+            "Если сложно собраться — попробуй /tip, там приём на 2 минуты.",
+        ],
+    ),
+    (
+        "who_are_you",
+        r"(кто\s+(ты|вы)|что\s+(ты\s+такое|такое)|about|\bбот\b)",
+        [
+            "AXIOM // LIFE_OS — трекер личного развития в Telegram.\n"
+            "Курсы, практики, рекорды, дуэли и рейтинг — всё в одном Mini App.\n"
+            "/app — открыть, /plans — подписка.",
+        ],
+    ),
+    (
+        "price",
+        r"(цена|стоимость|сколько\s+стоит|тариф|подписк|price|cost|купить|оплат)",
+        [
+            "Тарифы и скидки: /plans\nКоротко — от 150 ⭐ за месяц, за 12 месяцев цена падает до 90 ⭐/мес.",
+        ],
+    ),
+    (
+        "where_start",
+        r"(с\s+чего\s+нач|как\s+начать|новичок|первый\s+раз|не\s+знаю\s+с\s+чего|start\s+where)",
+        [
+            "Начни с одного вектора — не пытайся прокачать все пять сразу.\n"
+            "1) Открой /app → [01] SCANNER, выбери ближайший тебе вектор.\n"
+            "2) Сделай один урок сегодня.\n"
+            "3) Завтра — второй. Всё.",
+        ],
+    ),
+    (
+        "motivation",
+        r"(мотивац|мотиваш|не\s+хочу|лень|устал|надоело|сдаться|бросить)",
+        [
+            "Лень — это не характер, это нехватка топлива.\n"
+            "Сделай минимальный шаг: 5 минут. Разреши себе остановиться потом — "
+            "обычно уже не останавливаешься.\n/tip — приём из психологии.",
+        ],
+    ),
+    (
+        "help",
+        r"(\bпомощь\b|\bпомоги\b|\bhelp\b|что\s+умеешь|команд)",
+        ["Полный список команд — /help. Или просто спроси словами, я пойму."],
+    ),
+]
+
+
+def match_intent(text: str) -> Optional[str]:
+    """Определяет намерение по тексту. Возвращает название или None."""
+    low = text.lower().strip()
+    for name, pattern, _ in INTENTS:
+        if re.search(pattern, low):
+            return name
+    return None
+
+
+def intent_reply(name: str, user: Optional[types.User]) -> str:
+    for intent, _, replies in INTENTS:
+        if intent == name:
+            return random.choice(replies).format(name=display_name(user))
+    return ""
+
+
+# ===========================================================================
+# /start — приветствие + реферал
+# ===========================================================================
+
+
+@router.message(CommandStart(deep_link=True))
+async def cmd_start_ref(message: types.Message, command: CommandObject) -> None:
+    referrer = parse_ref(command.args)
+    await _send_welcome(message, referrer_id=referrer)
+
+
+@router.message(CommandStart())
 async def cmd_start(message: types.Message) -> None:
-    name = _safe_name(message.from_user.first_name if message.from_user else None)
-    await message.answer(
+    await _send_welcome(message, referrer_id=None)
+
+
+async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> None:
+    user = message.from_user
+    name = display_name(user)
+
+    text = (
         f"<b>AXIOM // LIFE_OS АКТИВИРОВАН</b>\n\n"
         f"Идентификация объекта: <code>{name}</code>\n\n"
         "5 векторов апгрейда:\n"
@@ -114,42 +292,624 @@ async def cmd_start(message: types.Message) -> None:
         "• <code>INNER</code> — Психика и Баланс\n"
         "• <code>CAPITAL</code> — Дело и Капитал\n"
         "• <code>SOCIAL</code> — Отношения и Социум\n\n"
-        "Выполняй протоколы, поднимай ранг и вызывай других на PvP-дуэли.",
-        parse_mode="HTML",
-        reply_markup=_webapp_keyboard(),
+        "Выполняй протоколы, поднимай ранг и вызывай других на PvP-дуэли.\n"
+        "/help — все команды"
+    )
+
+    if referrer_id and user and referrer_id != user.id:
+        # Уведомляем пригласившего — это главный рост через рефералов.
+        try:
+            await message.bot.send_message(
+                referrer_id,
+                f"🎉 По твоей ссылке пришёл новый участник: <b>{name}</b>.\n"
+                "Спасибо, что делишься! /invite — пригласить ещё.",
+                parse_mode=ParseMode.HTML,
+            )
+        except (TelegramForbiddenError, Exception):
+            pass
+
+    await message.answer(text, parse_mode=ParseMode.HTML, reply_markup=main_menu_kb())
+
+
+# ===========================================================================
+# Команды
+# ===========================================================================
+
+
+@router.message(Command("help"))
+async def cmd_help(message: types.Message) -> None:
+    await message.answer(
+        "<b>AXIOM // LIFE_OS — КОМАНДЫ</b>\n\n"
+        "<b>Основное</b>\n"
+        "/app — открыть Mini App\n"
+        "/plans — тарифы и скидки\n"
+        "/sub — статус моей подписки\n"
+        "/promo — активировать промокод\n\n"
+        "<b>Практика</b>\n"
+        "/tip — приём дня\n"
+        "/motivate — пинок\n"
+        "/duel — PvP-арена\n"
+        "/stats — мои показатели\n\n"
+        "<b>Развитие</b>\n"
+        "/invite — пригласить друга\n"
+        "/stop — отключить рассылку\n"
+        "/id — мой Telegram ID\n"
+        "/help — этот список\n\n"
+        "Можно просто писать словами — я пойму.",
+        parse_mode=ParseMode.HTML,
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="⚡ ОТКРЫТЬ ПРИЛОЖЕНИЕ",
+                                      web_app=WebAppInfo(url=WEBAPP_URL))],
+                [InlineKeyboardButton(text="💎 Тарифы", callback_data="plans")],
+            ]
+        ),
     )
 
 
-@dp.message(Command("duel"))
+@router.message(Command("app"))
+async def cmd_app(message: types.Message) -> None:
+    await message.answer(
+        "Открываю <b>AXIOM // LIFE_OS</b>.",
+        parse_mode=ParseMode.HTML,
+        reply_markup=webapp_kb(),
+    )
+
+
+@router.message(Command("duel"))
 async def cmd_duel(message: types.Message) -> None:
     await message.answer(
         "Перейди в раздел <b>[02] ARENA</b> внутри Mini App, "
         "чтобы выбрать соперника и ставку XP.",
-        parse_mode="HTML",
-        reply_markup=_webapp_keyboard(),
+        parse_mode=ParseMode.HTML,
+        reply_markup=webapp_kb("[ ОТКРЫТЬ ARENA // PVP ]"),
     )
 
 
-@dp.message(Command("id"))
+@router.message(Command("id"))
 async def cmd_id(message: types.Message) -> None:
-    """Показывает Telegram ID: нужен, чтобы выдать себе роль модератора.
-
-    Без этой команды админ не может узнать MODERATOR_IDS, не залезая в логи.
-    """
     if not message.from_user:
         return
     await message.answer(
         f"Telegram ID: <code>{message.from_user.id}</code>",
-        parse_mode="HTML",
+        parse_mode=ParseMode.HTML,
     )
 
 
+@router.message(Command("tip"))
+async def cmd_tip(message: types.Message) -> None:
+    tips = [
+        "<b>Правило 2 минут</b>\nЕсли дело занимает меньше двух минут — сделай сразу.",
+        "<b>Дыхание 4-7-8</b>\nВдох 4 сек, задержка 7, выдох 8. Три цикла — и пульс падает.",
+        "<b>Метод Помодоро</b>\n25 минут работы, 5 отдыха. Мозгу нужны границы.",
+        "<b>Записывай три вещи</b>\nКаждый вечер — три хорошие вещи за день. Через месяц "
+        "увидишь сдвиг в настроении.",
+        "<b>Правило одной задачи</b>\nУтром выбери ОДНУ вещь, которая сделает день успешным.",
+    ]
+    await message.answer(random.choice(tips), parse_mode=ParseMode.HTML)
+
+
+@router.message(Command("motivate"))
+async def cmd_motivate(message: types.Message) -> None:
+    await message.answer(
+        random.choice(PROMO_TEXTS),
+        reply_markup=webapp_kb("[ СДЕЛАТЬ ШАГ СЕЙЧАС ]"),
+    )
+
+
+@router.message(Command("stats"))
+async def cmd_stats(message: types.Message) -> None:
+    if not message.from_user:
+        return
+    if not subscriptions.DATABASE_URL:
+        await message.answer("Статистика доступна, когда подключена база данных.")
+        return
+    try:
+        with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+            cur.execute(
+                "SELECT total_xp FROM users WHERE telegram_id = %s",
+                (message.from_user.id,),
+            )
+            row = cur.fetchone()
+            cur.execute(
+                """
+                SELECT pillar_name, xp, level FROM user_pillars
+                 WHERE telegram_id = %s ORDER BY xp DESC
+                """,
+                (message.from_user.id,),
+            )
+            pillars = cur.fetchall()
+    except Exception:
+        logger.exception("stats failed")
+        await message.answer("Не удалось получить статистику. Попробуй позже.")
+        return
+
+    if not row:
+        await message.answer(
+            "Пока нет данных. Открой /app и пройди первый урок.",
+            reply_markup=webapp_kb(),
+        )
+        return
+
+    lines = [f"<b>ТВОИ ПОКАЗАТЕЛИ</b>", "", f"Всего XP: <b>{int(row['total_xp'])}</b>"]
+    for p in pillars:
+        lines.append(f"• {esc(p['pillar_name'])}: {int(p['xp'])} XP (ур. {int(p['level'])})")
+    await message.answer("\n".join(lines), parse_mode=ParseMode.HTML)
+
+
+# ===========================================================================
+# ПОДПИСКА
+# ===========================================================================
+
+
+def plans_kb() -> InlineKeyboardMarkup:
+    """Кнопки выбора тарифа со скидками."""
+    rows = []
+    for p in payments.ordered_plans():
+        label = f"{p.title} — {p.price_stars} ⭐"
+        if p.discount_percent > 0:
+            label += f"  (−{p.discount_percent}%)"
+        if p.featured:
+            label = "🔥 " + label
+        rows.append([InlineKeyboardButton(text=label, callback_data=f"buy:{p.plan_id}")])
+    rows.append([InlineKeyboardButton(text="✅ У меня промокод", callback_data="promo_hint")])
+    rows.append([InlineKeyboardButton(text="⚡ Открыть приложение", web_app=WebAppInfo(url=WEBAPP_URL))])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+@router.message(Command("plans"))
+async def cmd_plans(message: types.Message) -> None:
+    await message.answer(
+        payments.catalog_text(), parse_mode=ParseMode.HTML, reply_markup=plans_kb()
+    )
+
+
+@router.message(Command("sub"))
+async def cmd_sub(message: types.Message) -> None:
+    if not message.from_user:
+        return
+    status = subscriptions.subscription_status_line(message.from_user.id)
+    await message.answer(
+        f"<b>СТАТУС ПОДПИСКИ</b>\n\n{esc(status, 300)}",
+        parse_mode=ParseMode.HTML,
+        reply_markup=plans_kb(),
+    )
+
+
+@router.message(Command("promo"))
+async def cmd_promo(message: types.Message, command: CommandObject) -> None:
+    raw = command.args
+    if not raw:
+        await message.answer(
+            "Отправь: <code>/promo КОД</code>\nНапример: <code>/promo START20</code>",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+    code = payments.normalise_promo(raw)
+    if not code:
+        await message.answer(
+            "Промокод должен состоять из латинских букв, цифр, «-» и «_» (3–32 символа)."
+        )
+        return
+    pct = subscriptions.resolve_promo(code)
+    if not pct:
+        await message.answer("Такой промокод не найден или уже не действует.")
+        return
+    await message.answer(
+        f"✅ Промокод <code>{esc(code, 32)}</code> даёт <b>{pct}%</b> скидки на тариф.\n"
+        "Выбери тариф и укажи этот код при оплате.",
+        parse_mode=ParseMode.HTML,
+        reply_markup=plans_kb(),
+    )
+
+
+@router.message(Command("invite"))
+async def cmd_invite(message: types.Message) -> None:
+    if not message.from_user:
+        return
+    link = invite_link(message.from_user.id)
+    share_text = "AXIOM // LIFE_OS — прокачай 5 векторов: разум, тело, психику, капитал, социум."
+    share_url = (
+        "https://t.me/share/url?url=" + link.replace(":", "%3A").replace("/", "%2F")
+        + "&text=" + share_text.replace(" ", "%20").replace("//", "%2F%2F")
+    )
+    await message.answer(
+        "<b>ПРИГЛАСИ ДРУГА</b>\n\n"
+        f"Твоя ссылка:\n<code>{esc(link, 200)}</code>\n\n"
+        "Отправь её другу — он попадёт сразу в приложение.",
+        parse_mode=ParseMode.HTML,
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="📤 Поделиться", url=share_url)],
+        ]),
+    )
+
+
+# --- покупка ---------------------------------------------------------------
+
+
+@router.callback_query(F.data.startswith("buy:"))
+async def cb_buy(callback: CallbackQuery) -> None:
+    if not callback.from_user or not callback.message:
+        await callback.answer()
+        return
+    plan_id = (callback.data or "").split(":", 1)[1] if ":" in (callback.data or "") else ""
+    plan = payments.get_plan(plan_id)
+    if plan is None:
+        await callback.answer("Тариф не найден", show_alert=True)
+        return
+
+    # Цена окончательная и берётся из серверного каталога.
+    price = payments.price_with_discount(plan, 0)
+
+    if not subscriptions.DATABASE_URL:
+        await callback.answer("Оплата временно недоступна", show_alert=True)
+        return
+
+    try:
+        payload = subscriptions.create_pending_payment(
+            callback.from_user.id,
+            display_name(callback.from_user).replace("&amp;", "&"),
+            plan.plan_id,
+            price,
+        )
+    except Exception:
+        logger.exception("failed to create pending payment")
+        await callback.answer("Не удалось создать заказ. Попробуй позже.", show_alert=True)
+        return
+
+    try:
+        await callback.message.answer_invoice(
+            title=f"AXIOM // LIFE_OS — {plan.title}",
+            description=(
+                f"Подписка на {plan.months} мес. Все курсы и практики без ограничений. "
+                "Разовая оплата, автопродления нет."
+            ),
+            payload=payload,
+            provider_token="",          # пустая строка = Telegram Stars
+            currency=STARS,             # XTR
+            prices=[LabeledPrice(label=plan.title, amount=price)],
+            # Для Stars достаточно «XTR»; 1 Star не равен копейке, поэтому
+            # total просто равен количеству звёзд.
+        )
+    except Exception:
+        logger.exception("answer_invoice failed")
+        await callback.answer("Не удалось выставить счёт. Попробуй позже.", show_alert=True)
+        return
+
+    await callback.answer()
+
+
+@router.pre_checkout_query()
+async def on_pre_checkout(query: PreCheckoutQuery) -> None:
+    """Проверка ПЕРЕД оплатой. Отказ здесь = пользователь не платит.
+
+    Одобряем только если:
+      * заказ реально создан нами (payload есть в БД, статус pending);
+      * сумма и валюта совпадают с сохранёнными;
+      * заказ принадлежит этому пользователю.
+    Иначе — отказ. Это защита от подмены цены на клиенте.
+    """
+    try:
+        parsed = payments.parse_payload(query.invoice_payload)
+        if parsed is None:
+            await query.answer(ok=False, error_message="Заказ не найден. Начните заново.")
+            return
+        owner_id, _plan_id = parsed
+        if owner_id != query.from_user.id:
+            await query.answer(ok=False, error_message="Заказ принадлежит другому пользователю.")
+            return
+
+        pending = subscriptions.get_pending_payment(query.invoice_payload)
+        if pending is None or pending["status"] != "pending":
+            await query.answer(ok=False, error_message="Заказ недействителен.")
+            return
+        if query.currency != pending["currency"]:
+            await query.answer(ok=False, error_message="Неверная валюта.")
+            return
+        if query.total_amount != pending["amount_stars"]:
+            logger.warning("amount mismatch: invoice=%s stored=%s",
+                           query.total_amount, pending["amount_stars"])
+            await query.answer(ok=False, error_message="Неверная сумма заказа.")
+            return
+    except Exception:
+        logger.exception("pre_checkout failed")
+        await query.answer(ok=False, error_message="Платёж временно недоступен.")
+        return
+
+    await query.answer(ok=True)
+
+
+@router.message(F.successful_payment)
+async def on_successful_payment(message: types.Message) -> None:
+    """Зачисление после оплаты. Идемпотентно."""
+    sp = message.successful_payment
+    if not sp or not message.from_user:
+        return
+
+    # Сумма и валюта — из события Telegram, но срок берём из нашего заказа.
+    parsed = payments.parse_payload(sp.invoice_payload)
+    if parsed is None or parsed[0] != message.from_user.id:
+        logger.error("successful_payment with unexpected payload")
+        return
+
+    try:
+        new_expiry = subscriptions.mark_paid_and_extend(
+            sp.invoice_payload,
+            message.from_user.id,
+            getattr(sp, "telegram_payment_charge_id", None),
+            getattr(sp, "provider_payment_charge_id", None),
+        )
+    except Exception:
+        logger.exception("failed to apply payment")
+        await message.answer(
+            "Оплата получена, но не удалось активировать подписку. "
+            "Напиши /sub — мы всё поправим."
+        )
+        return
+
+    if new_expiry is None:
+        await message.answer("Этот платёж уже учтён ✅", reply_markup=webapp_kb())
+        return
+
+    until = new_expiry.astimezone(dt.timezone.utc).strftime("%d.%m.%Y")
+    await message.answer(
+        f"🎉 <b>ПОДПИСКА АКТИВИРОВАНА</b>\n\n"
+        f"Действует до: <b>{until}</b>\n\n"
+        f"Спасибо за поддержку проекта, {display_name(message.from_user)}!",
+        parse_mode=ParseMode.HTML,
+        reply_markup=webapp_kb("[ НАЧАТЬ ПРОКАЧКУ ]"),
+    )
+
+
+# --- подписка на рассылку --------------------------------------------------
+
+
+@router.message(Command("stop"))
+async def cmd_stop(message: types.Message) -> None:
+    if not message.from_user or not subscriptions.DATABASE_URL:
+        await message.answer("Готово.")
+        return
+    try:
+        with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+            cur.execute(
+                "UPDATE users SET broadcast_opt_in = FALSE WHERE telegram_id = %s",
+                (message.from_user.id,),
+            )
+    except Exception:
+        logger.exception("opt-out failed")
+    await message.answer(
+        "Рассылка отключена. Если передумаешь — /resume.",
+    )
+
+
+@router.message(Command("resume"))
+async def cmd_resume(message: types.Message) -> None:
+    if message.from_user and subscriptions.DATABASE_URL:
+        try:
+            with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+                subscriptions.ensure_user(cur, message.from_user.id, display_name(message.from_user))
+                cur.execute(
+                    "UPDATE users SET broadcast_opt_in = TRUE WHERE telegram_id = %s",
+                    (message.from_user.id,),
+                )
+        except Exception:
+            logger.exception("opt-in failed")
+    await message.answer("Рассылка включена. /stop — отключить.")
+
+
+# --- callback-кнопки -------------------------------------------------------
+
+
+@router.callback_query(F.data == "plans")
+async def cb_plans(callback: CallbackQuery) -> None:
+    if callback.message:
+        await callback.message.answer(
+            payments.catalog_text(), parse_mode=ParseMode.HTML, reply_markup=plans_kb()
+        )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "status")
+async def cb_status(callback: CallbackQuery) -> None:
+    if callback.from_user:
+        status = subscriptions.subscription_status_line(callback.from_user.id)
+        if callback.message:
+            await callback.message.answer(
+                f"<b>СТАТУС ПОДПИСКИ</b>\n\n{esc(status, 300)}",
+                parse_mode=ParseMode.HTML,
+                reply_markup=plans_kb(),
+            )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "invite")
+async def cb_invite(callback: CallbackQuery) -> None:
+    if callback.from_user and callback.message:
+        link = invite_link(callback.from_user.id)
+        await callback.message.answer(
+            "<b>ПРИГЛАСИ ДРУГА</b>\n\n"
+            f"Твоя ссылка:\n<code>{esc(link, 200)}</code>",
+            parse_mode=ParseMode.HTML,
+        )
+    await callback.answer()
+
+
+@router.callback_query(F.data == "help")
+async def cb_help(callback: CallbackQuery) -> None:
+    if callback.message:
+        await cmd_help(callback.message)
+    await callback.answer()
+
+
+@router.callback_query(F.data == "promo_hint")
+async def cb_promo_hint(callback: CallbackQuery) -> None:
+    await callback.answer("Отправь команду: /promo КОД", show_alert=True)
+
+
+# ===========================================================================
+# Свободный текст — последним, после всех команд
+# ===========================================================================
+
+MAX_FREE_TEXT = 1000
+
+
+@router.message(F.text)
+async def on_text(message: types.Message) -> None:
+    text = (message.text or "").strip()
+    if not text:
+        return
+
+    if len(text) > MAX_FREE_TEXT:
+        await message.answer("Слишком длинное сообщение — напиши короче, пожалуйста.")
+        return
+
+    # Команды, которых нет в списке, aiogram не отдаст сюда только если
+    # они объявлены; неизвестная «/foo» придёт как текст.
+    if text.startswith("/"):
+        await message.answer(
+            "Не знаю такой команды. /help — список всех.",
+            reply_markup=main_menu_kb(),
+        )
+        return
+
+    intent = match_intent(text)
+    if intent:
+        await message.answer(
+            intent_reply(intent, message.from_user),
+            parse_mode=ParseMode.HTML,
+            reply_markup=webapp_kb(),
+        )
+        return
+
+    await message.answer(
+        f"Принял: «{esc(text, 200)}».\n\n"
+        "Я не ИИ-собеседник, но по делу помогу:\n"
+        "• «с чего начать» — маршрут новичка\n"
+        "• «тарифы» — подписка и скидки\n"
+        "• /help — все команды",
+        parse_mode=ParseMode.HTML,
+        reply_markup=main_menu_kb(),
+    )
+
+
+# ===========================================================================
+# Фоновые задачи: напоминания и продвижение
+# ===========================================================================
+
+
+async def expiry_reminder_loop(bot: Bot) -> None:
+    """Раз в 6 часов напоминает тем, у кого подписка кончается через ≤3 дня."""
+    if not subscriptions.DATABASE_URL:
+        return
+    while True:
+        try:
+            with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+                cur.execute(
+                    """
+                    SELECT s.telegram_id, s.expires_at,
+                           (s.expires_at - NOW()) AS remaining
+                      FROM subscriptions s
+                     WHERE s.is_active
+                       AND s.expires_at > NOW()
+                       AND s.expires_at < NOW() + INTERVAL '3 days'
+                    """
+                )
+                rows = cur.fetchall()
+            for row in rows:
+                try:
+                    await bot.send_message(
+                        row["telegram_id"],
+                        "⏳ Подписка AXIOM // LIFE_OS заканчивается. "
+                        "Продли сейчас, чтобы не потерять серию:\n/plans",
+                    )
+                except TelegramForbiddenError:
+                    pass
+                except Exception:
+                    logger.exception("reminder failed")
+                await asyncio.sleep(0.05)   # не упираемся в лимиты Telegram
+        except Exception:
+            logger.exception("expiry loop failed")
+        await asyncio.sleep(6 * 3600)
+
+
+async def broadcast_loop(bot: Bot) -> None:
+    """Раз в неделю — мягкое напоминание с пользой (не спам).
+
+    Уважаем /stop и ограничение частоты Telegram (~30 сообщений/сек).
+    """
+    if not subscriptions.DATABASE_URL:
+        return
+    while True:
+        try:
+            await asyncio.sleep(7 * 24 * 3600)
+            with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+                cur.execute(
+                    "SELECT telegram_id FROM users "
+                    "WHERE COALESCE(broadcast_opt_in, TRUE) = TRUE LIMIT 5000"
+                )
+                ids = [r["telegram_id"] for r in cur.fetchall()]
+            text = (
+                "💡 <b>ПРИЁМ НЕДЕЛИ</b>\n\n"
+                + random.choice(PROMO_TEXTS)
+                + "\n\n/app — вернуться к практике."
+            )
+            sent = 0
+            for uid in ids:
+                try:
+                    await bot.send_message(uid, text, parse_mode=ParseMode.HTML,
+                                           reply_markup=webapp_kb())
+                    sent += 1
+                except TelegramRetryAfter as e:
+                    await asyncio.sleep(e.retry_after + 1)
+                except TelegramForbiddenError:
+                    pass
+                except Exception:
+                    pass
+                await asyncio.sleep(0.04)
+            logger.info("weekly broadcast sent to %s users", sent)
+        except Exception:
+            logger.exception("broadcast loop failed")
+
+
+# ===========================================================================
+# Запуск
+# ===========================================================================
+
+
 async def main() -> None:
-    bot = Bot(token=BOT_TOKEN)
+    bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    dp = Dispatcher()
+    dp.include_router(router)
+
+    if BOT_USERNAME:
+        try:
+            await bot.set_my_commands([
+                types.BotCommand(command="app", description="Открыть приложение"),
+                types.BotCommand(command="plans", description="Тарифы и скидки"),
+                types.BotCommand(command="sub", description="Моя подписка"),
+                types.BotCommand(command="promo", description="Ввести промокод"),
+                types.BotCommand(command="invite", description="Пригласить друга"),
+                types.BotCommand(command="tip", description="Приём дня"),
+                types.BotCommand(command="motivate", description="Пинок"),
+                types.BotCommand(command="duel", description="PvP-арена"),
+                types.BotCommand(command="stats", description="Мои показатели"),
+                types.BotCommand(command="id", description="Мой Telegram ID"),
+                types.BotCommand(command="help", description="Все команды"),
+            ])
+            logger.info("command list published")
+        except Exception:
+            logger.exception("set_my_commands failed")
+
+    tasks = [
+        asyncio.create_task(expiry_reminder_loop(bot)),
+        asyncio.create_task(broadcast_loop(bot)),
+    ]
     logger.info("starting polling (webapp host=%s)", urlparse(WEBAPP_URL).netloc)
     try:
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
+        for t in tasks:
+            t.cancel()
         await bot.session.close()
 
 

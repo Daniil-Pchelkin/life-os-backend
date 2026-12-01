@@ -84,6 +84,32 @@ if sql_reward and py_reward:
 else:
     errors.append("не найдена константа награды за тренировку")
 
+# 7) тарифы в payments.py должны совпадать с сидом в schema.sql
+import payments  # noqa: E402
+
+seed_plans = {
+    m.group(1): (int(m.group(2)), int(m.group(3)))
+    for m in re.finditer(
+        r"\('(m\d+)',\s*'[^']*',\s*(\d+),\s*(\d+),\s*(\d+)", sql
+    )
+}
+py_plans = {p.plan_id: (p.months, p.price_stars) for p in payments.PLANS.values()}
+print(f"schema plans : {seed_plans}")
+print(f"python plans : {py_plans}")
+if seed_plans != py_plans:
+    errors.append(f"тарифы расходятся: SQL={seed_plans} != PY={py_plans}")
+
+# базовая цена месяца тоже должна совпадать
+base_sql = [m.group(3) for m in re.finditer(
+    r"\('(m\d+)',\s*'[^']*',\s*(\d+),\s*(\d+),\s*(\d+)", sql)]
+if base_sql:
+    # base_stars в SQL = месяцы * BASE_MONTHLY_STARS
+    for m in re.finditer(r"\('(m\d+)',\s*'[^']*',\s*(\d+),\s*(\d+),\s*(\d+)", sql):
+        plan = payments.get_plan(m.group(1))
+        if plan and int(m.group(4)) != plan.base_stars:
+            errors.append(f"base_stars для {m.group(1)}: SQL={m.group(4)} != PY={plan.base_stars}")
+    print("base_stars matched")
+
 if errors:
     print("\nFAILED:")
     for e in errors:

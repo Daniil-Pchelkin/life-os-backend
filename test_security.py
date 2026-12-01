@@ -20,7 +20,8 @@ import unittest
 from urllib.parse import urlencode
 
 TEST_BOT_TOKEN = "123456:TEST-TOKEN-FOR-UNIT-TESTS_ONLY"
-os.environ["BOT_TOKEN"] = TEST_BOT_TOKEN
+import testconfig  # noqa: E402,F401  (единая настройка окружения)
+TEST_BOT_TOKEN = testconfig.TEST_BOT_TOKEN
 
 import security  # noqa: E402  (импорт после установки env)
 from fastapi import HTTPException  # noqa: E402
@@ -158,10 +159,20 @@ class TestRateLimiter(unittest.TestCase):
         self.assertTrue(limiter.allow("b"), "другой ключ должен иметь свою квоту")
 
     def test_limiter_refills(self):
+        # Детерминированно: ждём столько, чтобы гарантированно получить токен,
+        # не полагаясь на точный sleep (на загруженной машине он может
+        # оказаться короче ожидаемого — это давало «плавающие» падения).
         limiter = security.RateLimiter(capacity=1, refill_per_sec=1000.0)
         self.assertTrue(limiter.allow("k"))
-        time.sleep(0.01)
-        self.assertTrue(limiter.allow("k"), "после пополнения квота возвращается")
+        self.assertFalse(limiter.allow("k"))
+        deadline = time.monotonic() + 2.0
+        allowed = False
+        while time.monotonic() < deadline:
+            if limiter.allow("k"):
+                allowed = True
+                break
+            time.sleep(0.001)
+        self.assertTrue(allowed, "после пополнения квота должна возвращаться")
 
 
 class TestRequestSchemasRejectClientControlledFields(unittest.TestCase):

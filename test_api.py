@@ -22,8 +22,8 @@ import time
 import unittest
 from urllib.parse import urlencode
 
-TEST_BOT_TOKEN = "123456:TEST-TOKEN-FOR-UNIT-TESTS_ONLY"
-os.environ["BOT_TOKEN"] = TEST_BOT_TOKEN
+import testconfig  # noqa: E402  (единая настройка окружения)
+TEST_BOT_TOKEN = testconfig.TEST_BOT_TOKEN
 os.environ.setdefault("DATABASE_URL", "")  # БД намеренно не настроена
 
 import main  # noqa: E402
@@ -131,6 +131,48 @@ class TestRoutesRequireAuth(unittest.TestCase):
         self.assertEqual(r.status_code, 422)
         self.assertNotIn("script", r.text.lower())
         self.assertEqual(r.json(), {"detail": "Invalid request body"})
+
+
+class TestSubscriptionEndpoints(unittest.TestCase):
+    def setUp(self):
+        import security
+        main.AUTH_LIMITER = security.RateLimiter(1000, 1000.0)
+        main.WRITE_LIMITER = security.RateLimiter(1000, 1000.0)
+        main.READ_LIMITER = security.RateLimiter(1000, 1000.0)
+
+    def test_plans_is_public_and_lists_all(self):
+        r = client.get("/plans")
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertEqual(body["currency"], "XTR")
+        ids = {p["plan_id"] for p in body["plans"]}
+        self.assertEqual(ids, {"m1", "m2", "m6", "m12"})
+
+    def test_plans_discounts_are_progressive(self):
+        plans = client.get("/plans").json()["plans"]
+        discounts = [p["discount_percent"] for p in plans]
+        self.assertEqual(discounts, sorted(discounts))
+        self.assertGreaterEqual(discounts[-1], 40)
+
+    def test_subscription_requires_auth(self):
+        r = client.get("/subscription")
+        self.assertEqual(r.status_code, 401)
+
+    def test_subscription_rejects_forged_init_data(self):
+        forged = sign_init_data(
+            {"auth_date": str(int(time.time())), "user": {"id": 1}},
+            bot_token="999:ATTACKER",
+        )
+        r = client.get("/subscription", headers={"X-Telegram-Init-Data": forged})
+        self.assertEqual(r.status_code, 401)
+
+    def test_subscription_without_db_is_graceful(self):
+        """Без настроенной БД эндпоинт не должен падать с 500."""
+        r = client.get("/subscription", headers={"X-Telegram-Init-Data": fresh_init()})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertFalse(body["active"])
+        self.assertFalse(body["available"])
 
 
 class TestResponseHeaders(unittest.TestCase):

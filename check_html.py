@@ -77,6 +77,28 @@ print(f'target="_blank" anchors: {len(blank)}, без noopener: {len(bad_blank)}
 if bad_blank:
     errors.append(f"target=_blank без noopener: {bad_blank[:3]}")
 
+# 6) РЕГРЕССИЯ ВИДЕО: YouTube не играет при no-referrer и в sandbox.
+#    Подробности: error 153 = плееру не передали Referer; sandbox блокирует
+#    скрипты плеера. Эти два атрибута уже один раз ломали воспроизведение.
+print("\n--- YouTube iframe ---")
+ref_meta = re.search(r'<meta name="referrer" content="([^"]+)"', text)
+ref_val = ref_meta.group(1) if ref_meta else ""
+print(f"referrer meta: {ref_val!r}")
+if ref_val == "no-referrer":
+    errors.append("referrer = no-referrer ломает воспроизведение YouTube (Error 153)")
+
+iframe_src = re.findall(r"<iframe[^>]*youtube[^>]*>", text)
+print(f"youtube iframes: {len(iframe_src)}")
+for tag in iframe_src:
+    if "sandbox=" in tag:
+        errors.append("sandbox на YouTube-iframe блокирует плеер")
+    if 'referrerpolicy="no-referrer"' in tag:
+        errors.append("referrerpolicy=no-referrer на YouTube-iframe (Error 153)")
+    if "referrerpolicy" not in tag:
+        errors.append("на YouTube-iframe нет referrerpolicy")
+    if "allowfullscreen" not in tag:
+        errors.append("на YouTube-iframe нет allowfullscreen")
+
 if errors:
     print("\nFAILED:")
     for e in errors:

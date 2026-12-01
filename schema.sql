@@ -169,4 +169,108 @@ ON CONFLICT (course_id) DO UPDATE
         pillar_name = EXCLUDED.pillar_name,
         xp_reward = EXCLUDED.xp_reward;
 
+-- Согласие на рассылку. DEFAULT TRUE — пользователь явно запустил бота,
+-- а /stop выключает. Это «opt-out», т.к. рассылка служебная и тематическая;
+-- для маркетинговых требований другого рынка сделайте DEFAULT FALSE.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS broadcast_opt_in BOOLEAN NOT NULL DEFAULT TRUE;
+
+CREATE INDEX IF NOT EXISTS idx_users_broadcast ON users (telegram_id) WHERE broadcast_opt_in;
+
+-- ---------------------------------------------------------------------------
+-- МОНЕТИЗАЦИЯ: подписки и платежи
+--
+-- Оплата идёт в Telegram Stars (валюта XTR) — это единственный способ
+-- принимать платежи во всех странах без платёжного аккаунта, без PCI-DSS
+-- и без хранения данных карт. Продаём РАЗОВЫЕ пакеты (30/60/180/365 дней)
+-- потому что автосписание Stars допускает только 30-дневный период и не
+-- даёт скидок за длинный срок.
+-- ---------------------------------------------------------------------------
+
+-- Тарифы. Цена хранится НА СЕРВЕРЕ: клиент не может её подменить.
+CREATE TABLE IF NOT EXISTS plans (
+    plan_id VARCHAR(32) PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
+    months INTEGER NOT NULL,
+    price_stars INTEGER NOT NULL,      -- итоговая цена в Stars
+    base_stars INTEGER NOT NULL,       -- цена «без скидки» (months * месячная)
+    badge VARCHAR(40),                 -- плашка на витрине: «ВЫГОДНО −40%»
+    is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    CONSTRAINT plans_months_reasonable CHECK (months > 0 AND months <= 36),
+    CONSTRAINT plans_price_positive CHECK (price_stars > 0 AND base_stars > 0),
+    -- скидка не может быть отрицательной или больше 90%
+    CONSTRAINT plans_discount_sane CHECK (price_stars <= base_stars),
+    -- ограничение Telegram: цена в Stars не более 10 000
+    CONSTRAINT plans_price_limit CHECK (price_stars <= 10000)
+);
+
+-- Платежи. Каждый заказ — отдельная строка с уникальным payload,
+-- чтобы повторное зачисление было невозможно даже при дублях события.
+CREATE TABLE IF NOT EXISTS payments (
+    id BIGSERIAL PRIMARY KEY,
+    telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    plan_id VARCHAR(32) NOT NULL REFERENCES plans(plan_id) ON DELETE RESTRICT,
+    payload VARCHAR(128) NOT NULL UNIQUE,   -- payload инвойса, связь с Telegram
+    charge_id VARCHAR(128) UNIQUE,          -- telegram_payment_charge_id
+    amount_stars INTEGER NOT NULL,
+    currency VARCHAR(8) NOT NULL DEFAULT 'XTR',
+    status VARCHAR(24) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'paid', 'refunded', 'failed')),
+    telegram_payment_charge_id TEXT,
+    provider_payment_charge_id TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    paid_at TIMESTAMP WITH TIME ZONE,
+    CONSTRAINT payments_amount_positive CHECK (amount_stars > 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_payments_telegram_id ON payments (telegram_id, created_at DESC);
+
+-- Активные подписки. Хранится не «булево», а дата окончания:
+-- продление просто увеличивает expires_at.
+CREATE TABLE IF NOT EXISTS subscriptions (
+    telegram_id BIGINT PRIMARY KEY REFERENCES users(telegram_id) ON DELETE CASCADE,
+    plan_id VARCHAR(32) NOT NULL REFERENCES plans(plan_id) ON DELETE RESTRICT,
+    started_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    auto_renew BOOLEAN NOT NULL DEFAULT FALSE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT subscriptions_dates_ordered CHECK (expires_at > started_at)
+);
+
+CREATE INDEX IF NOT EXISTS idx_subscriptions_expiry ON subscriptions (expires_at) WHERE is_active;
+
+-- Промокоды (дополнительные скидки к тарифу).
+CREATE TABLE IF NOT EXISTS promo_codes (
+    code VARCHAR(32) PRIMARY KEY,
+    discount_percent INTEGER NOT NULL,
+    max_uses INTEGER,
+    used_count INTEGER NOT NULL DEFAULT 0,
+    valid_until TIMESTAMP WITH TIME ZONE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    CONSTRAINT promo_discount_range CHECK (discount_percent > 0 AND discount_percent <= 90),
+    CONSTRAINT promo_used_non_negative CHECK (used_count >= 0)
+);
+
+-- ---------------------------------------------------------------------------
+-- Сид-данные тарифов.
+-- Скидки считаются от базовой цены (месяц = 150 Stars).
+-- ---------------------------------------------------------------------------
+
+INSERT INTO plans (plan_id, title, months, price_stars, base_stars, badge, is_featured, sort_order) VALUES
+    ('m1',  '1 месяц',      1,  150,  150, NULL,                  FALSE, 1),
+    ('m2',  '2 месяца',     2,  270,  300, '−10%',                FALSE, 2),
+    ('m6',  '6 месяцев',    6,  630,  900, '−30%  ВЫГОДНО',       TRUE,  3),
+    ('m12', '12 месяцев',  12, 1080, 1800, '−40%  МАКСИМУМ',     FALSE, 4)
+ON CONFLICT (plan_id) DO UPDATE
+    SET title = EXCLUDED.title,
+        months = EXCLUDED.months,
+        price_stars = EXCLUDED.price_stars,
+        base_stars = EXCLUDED.base_stars,
+        badge = EXCLUDED.badge,
+        is_featured = EXCLUDED.is_featured,
+        sort_order = EXCLUDED.sort_order,
+        is_active = TRUE;
+
 COMMIT;
