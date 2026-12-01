@@ -249,7 +249,20 @@ async def current_identity(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Unauthorized",
         )
-    return security.extract_identity(x_telegram_init_data)
+    try:
+        return security.extract_identity(x_telegram_init_data)
+    except security.BotTokenMissing:
+        # BOT_TOKEN не задан в этом сервисе -> подпись проверить невозможно.
+        # Это ошибка НАСТРОЙКИ, а не пользователя: отдаём 503 с понятным
+        # текстом, чтобы в логах и на клиенте было видно причину.
+        logger.critical(
+            "BOT_TOKEN не задан в сервисе API: подпись initData не проверяется. "
+            "Добавьте BOT_TOKEN в переменные окружения ВЕБ-сервиса (не воркера)."
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Server is not configured: BOT_TOKEN missing",
+        )
 
 
 async def require_moderator(
@@ -434,6 +447,7 @@ async def health():
     """
     result = {
         "status": "ok",
+        "bot_token_set": security.bot_token_configured(),
         "database_url_set": bool(database_url()),
         "database_connected": False,
         "database_error": None,
@@ -441,6 +455,12 @@ async def health():
         "trial_days": access.TRIAL_DAYS,
         "version": app.version,
     }
+    # Явно показываем, что именно сломано: без токена любой запрос с
+    # подписью Telegram завершится ошибкой проверки.
+    if not result["bot_token_set"]:
+        result["status"] = "misconfigured"
+        result["hint"] = "BOT_TOKEN не задан — добавьте его в переменные веб-сервиса"
+        logger.critical("health: BOT_TOKEN не задан в веб-сервисе API")
     if not database_url():
         return result
 

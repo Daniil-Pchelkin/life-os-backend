@@ -44,14 +44,28 @@ INIT_DATA_MAX_SKEW_SECONDS: int = 60
 ALLOW_INSECURE_DEV: bool = os.getenv("ALLOW_INSECURE_DEV", "0") == "1"
 
 
+class BotTokenMissing(RuntimeError):
+    """BOT_TOKEN не задан, поэтому подпись initData проверить невозможно.
+
+    Отдельный класс нужен, чтобы HTTP-слой мог вернуть понятный 503
+    («сервис настроен неверно»), а не безымянный 500. Именно эта ошибка
+    возникала, когда переменную задали только воркеру бота, но забыли
+    в веб-сервисе API.
+    """
+
+
 def _bot_token() -> str:
     token = (os.getenv("BOT_TOKEN") or "").strip()
     if not token:
-        raise RuntimeError(
-            "BOT_TOKEN is not configured: initData cannot be verified. "
-            "Refusing to start with an unverifiable auth model."
+        raise BotTokenMissing(
+            "BOT_TOKEN is not configured: initData cannot be verified."
         )
     return token
+
+
+def bot_token_configured() -> bool:
+    """Есть ли токен. Используется диагностикой /health."""
+    return bool((os.getenv("BOT_TOKEN") or "").strip())
 
 
 # ---------------------------------------------------------------------------

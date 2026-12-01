@@ -261,6 +261,59 @@ class TestAccessEnforcement(unittest.TestCase):
         self.assertEqual(client.get("/access").status_code, 401)
 
 
+class TestMissingBotToken(unittest.TestCase):
+    """Самая коварная ошибка развёртывания: BOT_TOKEN задан воркеру бота,
+    но забыт в веб-сервисе API. Без токена подпись initData проверить
+    невозможно, и раньше это выливалось в безымянную 500 у всех
+    авторизованных запросов.
+
+    Теперь: 503 с понятным текстом + /health прямо говорит о проблеме.
+    """
+
+    def setUp(self):
+        import security
+        main.AUTH_LIMITER = security.RateLimiter(1000, 1000.0)
+        main.READ_LIMITER = security.RateLimiter(1000, 1000.0)
+        main.WRITE_LIMITER = security.RateLimiter(1000, 1000.0)
+
+    def test_auth_returns_503_not_500(self):
+        import security
+        with mock.patch.object(
+            security, "extract_identity",
+            side_effect=security.BotTokenMissing("no token"),
+        ):
+            r = client.get("/access", headers={"X-Telegram-Init-Data": "a=1&hash=x"})
+        self.assertEqual(r.status_code, 503, "должен быть 503, а не 500")
+        self.assertIn("BOT_TOKEN", r.json().get("detail", ""))
+
+    def test_health_reports_misconfiguration(self):
+        import security
+        with mock.patch.object(security, "bot_token_configured", return_value=False):
+            r = client.get("/health")
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertFalse(body["bot_token_set"])
+        self.assertEqual(body["status"], "misconfigured")
+        self.assertIn("BOT_TOKEN", body.get("hint", ""))
+
+    def test_health_reports_token_ok(self):
+        import security
+        with mock.patch.object(security, "bot_token_configured", return_value=True):
+            body = client.get("/health").json()
+        self.assertTrue(body["bot_token_set"])
+
+    def test_missing_token_never_grants_access(self):
+        """Даже при сбое конфигурации доступ не должен открываться."""
+        import security
+        with mock.patch.object(
+            security, "extract_identity",
+            side_effect=security.BotTokenMissing("no token"),
+        ):
+            r = client.put("/state", json={"state": {"username": "x"}},
+                           headers={"X-Telegram-Init-Data": "a=1&hash=x"})
+        self.assertIn(r.status_code, (401, 503))
+
+
 class TestResponseHeaders(unittest.TestCase):
     def test_security_headers_present(self):
         r = client.get("/")
