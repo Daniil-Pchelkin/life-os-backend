@@ -364,11 +364,18 @@ class TestCorsAllowsAllApiMethods(unittest.TestCase):
         src = open("main.py", encoding="utf-8").read()
         used = set(m.upper() for m in re.findall(
             r'@app\.(get|post|put|delete|patch)\(', src))
-        cors = re.search(r"allow_methods=\[([^\]]+)\]", src)
-        self.assertIsNotNone(cors, "не найден allow_methods")
+        cors = re.search(r"CORS_ALLOWED_METHODS\s*=\s*\[([^\]]+)\]", src)
+        self.assertIsNotNone(cors, "не найдена константа CORS_ALLOWED_METHODS")
         configured = set(re.findall(r'"([A-Z]+)"', cors.group(1)))
         missing = used - configured
         self.assertFalse(missing, f"методы есть в API, но запрещены в CORS: {missing}")
+
+    def test_health_reports_actual_cors_methods(self):
+        """health должен показывать настоящий список, а не копию литерала."""
+        body = client.get("/health").json()
+        self.assertIn("cors_methods", body)
+        for method in ("GET", "POST", "PUT", "DELETE"):
+            self.assertIn(method, body["cors_methods"])
 
     def test_unknown_origin_still_rejected(self):
         r = client.options("/state", headers={

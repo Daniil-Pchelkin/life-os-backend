@@ -92,18 +92,20 @@ app = FastAPI(
     openapi_url="/openapi.json" if os.getenv("ENABLE_DOCS", "0") == "1" else None,
 )
 
+# ВАЖНО: список должен покрывать ВСЕ методы API, иначе браузер отклонит
+# запрос на этапе preflight, и он даже не дойдёт до сервера.
+# Раньше здесь было только GET/POST — из-за этого PUT /state (сохранение
+# прогресса) и DELETE /state (сброс) молча блокировались браузером:
+# прогресс не сохранялся, а сброс выдавал «ошибку синхронизации».
+# То, что проверки через curl проходили, ничего не значило: curl не
+# выполняет CORS preflight.
+CORS_ALLOWED_METHODS = ["GET", "POST", "PUT", "DELETE"]
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,  # аутентификация через заголовок, не cookie
-    # ВАЖНО: список должен покрывать ВСЕ методы API, иначе браузер
-    # отклонит запрос на этапе preflight, и он даже не дойдёт до сервера.
-    # Раньше здесь было только GET/POST — из-за этого PUT /state
-    # (сохранение прогресса) и DELETE /state (сброс) молча блокировались
-    # браузером: прогресс не сохранялся, а сброс выдавал «ошибку синхронизации».
-    # То, что проверки через curl проходили, ничего не значило: curl не
-    # выполняет CORS preflight.
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_methods=CORS_ALLOWED_METHODS,
     allow_headers=["Content-Type", "X-Telegram-Init-Data"],
     max_age=600,
 )
@@ -459,8 +461,14 @@ async def health():
         "database_connected": False,
         "database_error": None,
         "allowed_origins": ALLOWED_ORIGINS,
+        # Какие методы разрешены браузеру. Без PUT/DELETE не сохраняется
+        # прогресс и не работает сброс — поэтому показываем фактические.
+        "cors_methods": CORS_ALLOWED_METHODS,
         "trial_days": access.TRIAL_DAYS,
         "version": app.version,
+        # Render сам подставляет хэш задеплоенного коммита — по нему видно,
+        # собрался ли последний пуш или на сервере всё ещё старый код.
+        "commit": (os.getenv("RENDER_GIT_COMMIT") or "")[:7] or None,
     }
     # Явно показываем, что именно сломано: без токена любой запрос с
     # подписью Telegram завершится ошибкой проверки.

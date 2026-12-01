@@ -68,6 +68,30 @@ def sign(user_id: int, token: str, *, bogus: bool = False) -> str:
     return urlencode(fields + [("hash", digest)])
 
 
+def preflight(path: str, method: str) -> tuple[int, str]:
+    """Настоящий CORS preflight — так же, как его делает браузер.
+
+    Критично: обычные GET/POST-проверки не выполняют preflight, поэтому
+    запрещённый метод (например PUT) выглядит работающим из curl, но
+    блокируется в приложении. Именно так прогресс «не сохранялся».
+    """
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({"http": PROXY, "https": PROXY})
+    )
+    req = urllib.request.Request(BASE + path, method="OPTIONS", headers={
+        "Origin": "https://life-os-frontend-hazel.vercel.app",
+        "Access-Control-Request-Method": method,
+        "Access-Control-Request-Headers": "content-type,x-telegram-init-data",
+    })
+    try:
+        with opener.open(req, timeout=90) as r:
+            return r.status, r.headers.get("access-control-allow-methods", "")
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("access-control-allow-methods", "") or ""
+    except Exception:  # noqa: BLE001
+        return -1, ""
+
+
 def main() -> int:
     token = os.environ.get("BOT_TOKEN", "")
     if not token:
@@ -134,6 +158,15 @@ def main() -> int:
         line(False, "верная подпись -> 503", "проверьте BOT_TOKEN")
     else:
         line(False, "верная подпись", f"HTTP {st}: {body[:120]}")
+
+    # 6. CORS preflight для методов сохранения
+    #    Без PUT/DELETE прогресс не сохраняется и не сбрасывается —
+    #    и это не видно при обычных запросах.
+    for method, path in (("PUT", "/state"), ("DELETE", "/state")):
+        st, allowed = preflight(path, method)
+        ok = st == 200 and method in (allowed or "")
+        line(ok, f"CORS разрешает {method} {path}",
+             "" if ok else f"preflight={st}, разрешено: {allowed or '—'}")
 
     print()
     if ok_all:
