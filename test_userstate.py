@@ -347,5 +347,48 @@ class TestNewModulesState(unittest.TestCase):
             self.assertIn(key, out, f"поле {key} потерялось")
 
 
+class TestCourseProgress(unittest.TestCase):
+    """Прогресс модулей: без него при входе с другого устройства все
+    модули снова закрыты, хотя на этом устройстве они пройдены."""
+
+    def test_progress_survives(self):
+        out = userstate.sanitize_state(
+            {"courseProgress": {"c_mnemonics": {"done": [0, 1], "cur": 2}}})
+        self.assertEqual(out["courseProgress"]["c_mnemonics"],
+                         {"done": [0, 1], "cur": 2})
+
+    def test_bad_course_ids_dropped(self):
+        out = userstate.sanitize_state({"courseProgress": {
+            "c_ok": {"done": [0], "cur": 1},
+            "<script>": {"done": [0], "cur": 1},
+            "A": {"done": [0], "cur": 1},
+            "c_ok2": {"done": [0], "cur": 1},
+        }})
+        self.assertEqual(sorted(out["courseProgress"]), ["c_ok", "c_ok2"])
+
+    def test_indices_validated(self):
+        out = userstate.sanitize_state({"courseProgress": {
+            "c_x": {"done": [0, 1, 500, -1, "2", 3.5, True], "cur": 999}}})
+        entry = out["courseProgress"]["c_x"]
+        self.assertEqual(entry["done"], [0, 1])
+        # cur вне диапазона приводится к нулю
+        self.assertEqual(entry["cur"], 0)
+
+    def test_duplicates_removed(self):
+        out = userstate.sanitize_state({"courseProgress": {
+            "c_x": {"done": [2, 2, 0, 0], "cur": 1}}})
+        self.assertEqual(out["courseProgress"]["c_x"]["done"], [2, 0])
+
+    def test_non_dict_entries_skipped(self):
+        out = userstate.sanitize_state({"courseProgress": {
+            "c_x": "мусор", "c_y": [1, 2], "c_z": {"done": "нет"}}})
+        self.assertEqual(out["courseProgress"], {})
+
+    def test_size_bounded(self):
+        many = {f"c_{i:04d}": {"done": list(range(200)), "cur": 0} for i in range(500)}
+        out = userstate.sanitize_state({"courseProgress": many})
+        self.assertLessEqual(len(out["courseProgress"]), 200)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

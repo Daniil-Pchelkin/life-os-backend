@@ -1,4 +1,4 @@
-﻿"""Серверное хранение прогресса пользователя.
+"""Серверное хранение прогресса пользователя.
 
 Зачем
 =====
@@ -62,6 +62,7 @@ ENUM_FIELDS = {
 }
 
 _KEY_RE = re.compile(r"^[a-z0-9_]+:d\d{1,3}$", re.IGNORECASE)
+_COURSE_ID_RE = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
 
 
 def _text(value: Any, max_len: int) -> str:
@@ -145,6 +146,30 @@ def sanitize_state(raw: Any) -> Dict[str, Any]:
             if isinstance(key, str) and _KEY_RE.fullmatch(key) and value is True:
                 watched[key] = True
         out["watchedVideos"] = watched
+
+    # Прогресс модулей курсов: { "<course_id>": {"done": [..], "cur": n} }.
+    # Без этого поля сервер отбрасывал прогресс, и при входе с другого
+    # устройства все модули снова оказывались закрыты.
+    if isinstance(raw.get("courseProgress"), dict):
+        progress: Dict[str, Any] = {}
+        for course_id, entry in list(raw["courseProgress"].items())[:200]:
+            if not isinstance(course_id, str) or not _COURSE_ID_RE.fullmatch(course_id):
+                continue
+            if not isinstance(entry, dict):
+                continue
+            done_raw = entry.get("done")
+            if not isinstance(done_raw, list):
+                continue
+            done = []
+            for idx in done_raw[:200]:
+                if isinstance(idx, int) and not isinstance(idx, bool) and 0 <= idx < 500:
+                    if idx not in done:
+                        done.append(idx)
+            cur = entry.get("cur")
+            if not (isinstance(cur, int) and not isinstance(cur, bool) and 0 <= cur < 500):
+                cur = 0
+            progress[course_id] = {"done": done, "cur": cur}
+        out["courseProgress"] = progress
 
     # XP по столпам — только для отображения; серверные данные важнее
     if isinstance(raw.get("stats"), dict):

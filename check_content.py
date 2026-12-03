@@ -6,7 +6,10 @@
   * индекс правильного ответа существует в списке вариантов;
   * у каждого урока есть текст, подсказки и поисковый запрос для видео;
   * на каждый вектор приходится не меньше 7 курсов;
-  * картинка — валидный data-URI (генерируется кодом, а не файлом).
+  * картинка — валидный data-URI (генерируется кодом, а не файлом);
+  * у каждого урока есть схема и упражнение (визуальная опора);
+  * видеозапросы не повторяются между уроками (иначе один и тот же ролик);
+  * прогрессия модулей: каждый урок после слияния имеет нужные поля.
 
 Запуск:
     cd life-os-backend
@@ -52,7 +55,11 @@ const parts = [
   'function artBg(w,h,a){return "";}',
   'function lessonArt(){return "data:image/svg+xml,x";}',
   'function courseArt(k,l1,l2,a){return "data:image/svg+xml," + l1;}',
+  'const DEEP_CONTENT = ' + grab(/const DEEP_CONTENT = \{[\s\S]*?\n        \};/, 'DEEP_CONTENT').slice('const DEEP_CONTENT = '.length),
+  'const EXTRA_LESSON_ART = ' + grab(/const EXTRA_LESSON_ART = \{[\s\S]*?\n        \};/, 'EXTRA').slice('const EXTRA_LESSON_ART = '.length),
+  'const EXTRA_VIDEO_QUERY = ' + grab(/const EXTRA_VIDEO_QUERY = \{[\s\S]*?\n        \};/, 'EXTRAQ').slice('const EXTRA_VIDEO_QUERY = '.length),
   'const COURSES = ' + grab(/const COURSES = \[[\s\S]*?\n        \];/, 'COURSES').slice('const COURSES = '.length),
+  grab(/function enrichCourses\(\)[\s\S]*?\n        \}\s*\n        enrichCourses\(\);/, 'enrich'),
   'module.exports = { COURSES, ART_ICONS };',
 ];
 
@@ -62,6 +69,7 @@ new Function('module', 'exports', parts.join('\n'))(mod, mod.exports);
 const { COURSES, ART_ICONS } = mod.exports;
 const problems = [];
 const ids = new Set();
+const querySeen = new Map();
 
 const VALID_PILLARS = ['mind', 'body', 'inner_state', 'career', 'connections'];
 
@@ -87,18 +95,39 @@ for (const c of COURSES) {
   if (lessons) {
     if (lessons.length < 3) problems.push(c.id + ': меньше 3 уроков');
     lessons.forEach((l, i) => {
-      if (!l.title) problems.push(c.id + ' урок ' + (i + 1) + ': нет title');
-      if (!l.text || l.text.length < 40) problems.push(c.id + ' урок ' + (i + 1) + ': короткий текст');
-      if (!Array.isArray(l.tips) || !l.tips.length) problems.push(c.id + ' урок ' + (i + 1) + ': нет подсказок');
+      const who = c.id + ' урок ' + (i + 1);
+      if (!l.title) problems.push(who + ': нет title');
+      if (!l.text || l.text.length < 180) problems.push(who + ': короткий текст (' + (l.text || '').length + ')');
+      if (!Array.isArray(l.tips) || l.tips.length < 3) problems.push(who + ': меньше 3 подсказок');
+      // визуальная опора: без схемы урок сложнее понять
+      if (!l.schema) problems.push(who + ': нет схемы');
+      else {
+        const k = l.schema.kind;
+        if (!['steps', 'cycle', 'bars', 'timeline', 'venn', 'grid2', 'net'].includes(k)) {
+          problems.push(who + ': неизвестный тип схемы ' + k);
+        }
+        if (!Array.isArray(l.schema.items) || !l.schema.items.length) {
+          problems.push(who + ': схема без данных');
+        }
+      }
+      if (!l.practice || l.practice.length < 20) problems.push(who + ': нет упражнения');
       if (l.video) {
         if (!/^[A-Za-z0-9_-]{11}$/.test(l.video)) {
-          problems.push(c.id + ' урок ' + (i + 1) + ': некорректный videoId=' + l.video);
+          problems.push(who + ': некорректный videoId=' + l.video);
         }
       } else if (!l.videoSearch) {
-        // Урок без закреплённого ролика допустим: приложение показывает
-        // ссылку «подобрать видео» по названию урока (фолбэк в
-        // renderCourseLessons). Проверяем, что название для этого есть.
-        if (!l.title) problems.push(c.id + ' урок ' + (i + 1) + ': нет ни видео, ни названия');
+        // Урок без ролика допустим, но тогда должен быть поисковый
+        // запрос: иначе кнопка видео ведёт в никуда.
+        problems.push(who + ': нет ни видео, ни поискового запроса');
+      }
+      // поисковые запросы не должны повторяться: это значит,
+      // что два урока показывают пользователю один и тот же ролик
+      if (l.videoSearch) {
+        if (querySeen.has(l.videoSearch)) {
+          problems.push(who + ': повтор видеозапроса "' + l.videoSearch + '" (уже есть в ' + querySeen.get(l.videoSearch) + ')');
+        } else {
+          querySeen.set(l.videoSearch, who);
+        }
       }
     });
   }
