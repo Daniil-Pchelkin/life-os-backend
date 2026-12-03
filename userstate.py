@@ -72,10 +72,25 @@ _COURSE_ID_RE = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-def _text(value: Any, max_len: int) -> str:
+def _text(value: Any, max_len: int, multiline: bool = False) -> str:
+    """Очищает строку от непечатаемых символов и разметки.
+
+    `multiline=True` сохраняет переводы строк: дневник — это свободный
+    текст с абзацами, и без переносов запись слипалась в одну строку
+    при открытии на другом устройстве. Всё остальное (управляющие
+    символы, tabs, \r) по-прежнему вырезается, чтобы ввод нельзя было
+    использовать для подмены текста.
+    """
     if not isinstance(value, str):
         return ""
-    cleaned = "".join(ch for ch in value if ch.isprintable())
+    if multiline:
+        # \r\n и \r приводим к \n, затем оставляем только печатаемые и \n
+        norm = value.replace("\r\n", "\n").replace("\r", "\n")
+        cleaned = "".join(ch for ch in norm if ch == "\n" or ch.isprintable())
+        # схлопываем длинные серии пустых строк: это не даёт раздувать состояние
+        cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    else:
+        cleaned = "".join(ch for ch in value if ch.isprintable())
     cleaned = re.sub(r"[<>&\"'`\\]", "", cleaned)
     return cleaned.strip()[:max_len]
 
@@ -409,7 +424,7 @@ def sanitize_state(raw: Any) -> Dict[str, Any]:
             # дубликаты дат: остаётся последняя запись
             by_date[date] = {
                 "date": date,
-                "text": _text(item.get("text"), 2000),
+                "text": _text(item.get("text"), 2000, multiline=True),
                 "mood": int(mood) if mood is not None else None,
                 "tags": tags,
                 "createdAt": _text(item.get("createdAt"), 30),

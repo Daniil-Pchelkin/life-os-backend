@@ -497,6 +497,43 @@ class TestDiaryState(unittest.TestCase):
             "tags": [f"t{i}" for i in range(50)]}]})
         self.assertLessEqual(len(out["diary"][0]["tags"]), 8)
 
+    def test_newlines_preserved(self):
+        """Дневник — свободный текст с абзацами.
+
+        Раньше _text() вырезал все непечатаемые символы вместе с \\n,
+        и запись «Строка 1 / Строка 2» слипалась в «Строка 1Строка 2»
+        при открытии на другом устройстве.
+        """
+        out = userstate.sanitize_state({"diary": [{
+            "date": "2026-12-03",
+            "text": "Первый абзац.\nВторой абзац.\n\nТретий."}]})
+        text = out["diary"][0]["text"]
+        self.assertIn("\n", text)
+        self.assertEqual(text.count("\n"), 3)
+
+    def test_crlf_normalised(self):
+        out = userstate.sanitize_state({"diary": [{
+            "date": "2026-12-03", "text": "a\r\nb\rc"}]})
+        self.assertEqual(out["diary"][0]["text"], "a\nb\nc")
+
+    def test_many_blank_lines_collapsed(self):
+        out = userstate.sanitize_state({"diary": [{
+            "date": "2026-12-03", "text": "a\n\n\n\n\n\nb"}]})
+        self.assertEqual(out["diary"][0]["text"], "a\n\nb")
+
+    def test_xss_still_stripped_with_newlines(self):
+        out = userstate.sanitize_state({"diary": [{
+            "date": "2026-12-03",
+            "text": "<script>alert(1)</script>\nтекст"}]})
+        text = out["diary"][0]["text"]
+        self.assertNotIn("<script>", text)
+        self.assertIn("\nтекст", text)
+
+    def test_other_fields_stay_single_line(self):
+        """Работа, имя и прочие короткие поля не должны содержать переносов."""
+        out = userstate.sanitize_state({"work": "офис\nвторой этаж"})
+        self.assertNotIn("\n", out["work"])
+
 
 class TestMoodState(unittest.TestCase):
     """График настроения."""
