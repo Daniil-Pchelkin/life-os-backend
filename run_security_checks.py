@@ -12,6 +12,9 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 PY = sys.executable
+# Node нужен для проверок, которые исполняют JS-модули, а не только
+# смотрят на их синтаксис.
+NODE = r"C:\Users\Daniil\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe"
 
 CHECKS = [
     # Все тесты в одном процессе: ловит загрязнение окружения между
@@ -34,6 +37,10 @@ CHECKS = [
     ("Фронтенд: отравленный localStorage", [PY, "check_loadstate.py"]),
     ("Фронтенд: целостность HTML и CSP", [PY, "check_html.py"]),
     ("Фронтенд: smoke-тест инициализации", [PY, "check_smoke.py"]),
+    ("Модули js/: загрузка в песочнице", [NODE, "check_modules_load.js"]),
+    ("Курсы: глубокий контент и схемы", [NODE, "check_deep_content.js"]),
+    ("Курсы: разблокировка модулей и видео", [NODE, "check_modules.js"]),
+    ("Курсы: привязка видеороликов", [NODE, "check_video_binding.js"]),
 ]
 
 # Строки, по которым печатаем краткую сводку

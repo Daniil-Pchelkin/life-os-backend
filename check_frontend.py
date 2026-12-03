@@ -110,4 +110,75 @@ print(r2.stdout)
 if r2.returncode != 0:
     print(r2.stderr[:3000])
     sys.exit(1)
+
+# ---------------------------------------------------------------------------
+# 3) Модули js/*.js
+# Раньше проверялся только inline-скрипт index.html. Модули (цели, дневник,
+# настроение, привычки, коуч, согласие) живут отдельными файлами и оставались
+# без проверки — синтаксическая ошибка в них ломала бы только свою вкладку,
+# но заметить это было нечем.
+# ---------------------------------------------------------------------------
+JS_DIR = HTML.parent / "js"
+print("\n--- модули js/*.js ---")
+
+if not JS_DIR.is_dir():
+    print("FAIL: каталог js/ отсутствует")
+    sys.exit(1)
+
+modules = sorted(JS_DIR.glob("*.js"))
+if not modules:
+    print("FAIL: в js/ нет файлов")
+    sys.exit(1)
+
+module_failures = 0
+for path in modules:
+    # 3.1 синтаксис
+    r = subprocess.run([NODE, "--check", str(path)], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        print(f"FAIL {path.name}: синтаксическая ошибка")
+        print(r.stderr[:1500])
+        module_failures += 1
+        continue
+
+    src = path.read_text(encoding="utf-8")
+
+    # 3.2 запрещённые конструкции (они ломают CSP и позволяют XSS)
+    # Сначала вырезаем комментарии: упоминание «new Function» в комментарии
+    # — это документирование запрета, а не его нарушение.
+    code_only = re.sub(r"/\*[\s\S]*?\*/", "", src)
+    code_only = re.sub(r"(?m)^\s*//.*$", "", code_only)
+    code_only = re.sub(r"//[^\n]*", "", code_only)
+
+    problems = []
+    for bad, why in (("eval(", "eval запрещён CSP"),
+                     ("new Function", "new Function запрещён CSP"),
+                     ("document.write", "document.write ломает документ")):
+        if bad in code_only:
+            # номер строки ищем в исходнике для удобства правки
+            for line_no, line in enumerate(src.splitlines(), 1):
+                stripped = re.sub(r"/\*[\s\S]*?\*/", "", line)
+                stripped = stripped.split("//")[0]
+                if bad in stripped:
+                    problems.append(f"{bad} ({why}) строка {line_no}")
+                    break
+            else:
+                problems.append(f"{bad} ({why})")
+
+    # 3.3 модуль обязан сообщить о загрузке
+    if "__MODULES" not in src:
+        problems.append("не публикует window.__MODULES[name]")
+
+    if problems:
+        print(f"FAIL {path.name}:")
+        for p in problems:
+            print("     - " + p)
+        module_failures += 1
+    else:
+        print(f"OK   {path.name} ({len(src)} байт)")
+
+print(f"\nмодулей проверено: {len(modules)}, проблем: {module_failures}")
+if module_failures:
+    sys.exit(1)
+
 print("ВСЕ ПРОВЕРКИ ФРОНТЕНДА ПРОЙДЕНЫ")
