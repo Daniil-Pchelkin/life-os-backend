@@ -386,6 +386,156 @@ class TestCorsAllowsAllApiMethods(unittest.TestCase):
                             "https://evil.example")
 
 
+class TestAssistantEndpoints(unittest.TestCase):
+    """Помощник «скажи фразой» через HTTP.
+
+    Важно: /assist/parse не должен ничего писать — иначе одно нажатие
+    «ПОНЯТЬ» навсегда портило бы историю здоровья.
+    """
+
+    def setUp(self):
+        import security
+        main.AUTH_LIMITER = security.RateLimiter(1000, 1000.0)
+        main.WRITE_LIMITER = security.RateLimiter(1000, 1000.0)
+        main.READ_LIMITER = security.RateLimiter(1000, 1000.0)
+
+    def _allow(self):
+        from types import SimpleNamespace
+        import access as access_mod
+        p = mock.patch.object(
+            access_mod, "check_access",
+            lambda tg: SimpleNamespace(allowed=True, reason="trial", as_dict=lambda: {},
+                                       trial_days_left=3, subscription_active=False,
+                                       in_trial=True, expires_at=None, days_left=3),
+        )
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_assist_requires_auth(self):
+        for path in ("/assist/parse", "/assist/apply"):
+            r = client.post(path, json={"text": "голова болит"})
+            self.assertEqual(r.status_code, 401, path)
+        self.assertEqual(client.get("/assist/examples").status_code, 401)
+
+    def test_assist_requires_access(self):
+        from types import SimpleNamespace
+        import access as access_mod
+        p = mock.patch.object(
+            access_mod, "check_access",
+            lambda tg: SimpleNamespace(allowed=False, reason="trial_expired",
+                                       as_dict=lambda: {}, trial_days_left=0,
+                                       subscription_active=False, in_trial=False,
+                                       expires_at=None, days_left=0),
+        )
+        p.start()
+        self.addCleanup(p.stop)
+        r = client.post("/assist/apply", json={"text": "голова болит"},
+                        headers={"X-Telegram-Init-Data": fresh_init()})
+        self.assertEqual(r.status_code, 402)
+
+    def test_parse_rejects_empty_and_too_long(self):
+        self._allow()
+        headers = {"X-Telegram-Init-Data": fresh_init()}
+        self.assertEqual(client.post("/assist/parse", json={"text": ""},
+                                     headers=headers).status_code, 422)
+        self.assertEqual(client.post("/assist/parse", json={"text": " " * 3},
+                                     headers=headers).status_code, 422)
+        self.assertEqual(client.post("/assist/parse", json={"text": "б" * 5000},
+                                     headers=headers).status_code, 422)
+
+    def test_parse_rejects_extra_fields(self):
+        """Сервер не принимает от клиента «enabled»-флаги и т.п."""
+        self._allow()
+        r = client.post("/assist/parse",
+                        json={"text": "голова болит", "apply": True, "tg": 1},
+                        headers={"X-Telegram-Init-Data": fresh_init()})
+        self.assertEqual(r.status_code, 422)
+
+    def test_parse_does_not_touch_state(self):
+        self._allow()
+        saved = []
+        p = mock.patch.object(main.userstate, "save_state",
+                              lambda *a, **k: saved.append(a))
+        p.start()
+        self.addCleanup(p.stop)
+        r = client.post("/assist/parse", json={"text": "голова болит и температура 38"},
+                        headers={"X-Telegram-Init-Data": fresh_init()})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertTrue(body["understood"])
+        self.assertTrue(any("Головная боль" in x for x in body["items"]))
+        self.assertEqual(saved, [], "разбор не должен сохранять состояние")
+
+    def test_parse_unknown_phrase_is_graceful(self):
+        self._allow()
+        r = client.post("/assist/parse", json={"text": "ааа ббб ввв"},
+                        headers={"X-Telegram-Init-Data": fresh_init()})
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json()["understood"])
+        self.assertEqual(r.json()["items"], [])
+
+    def test_apply_writes_state(self):
+        self._allow()
+        written = {}
+
+        from types import SimpleNamespace
+        p = mock.patch.object(main.userstate, "get_state", lambda tg: {
+            "state": {"moodLog": [], "diary": [], "habits": [], "habitLog": [],
+                      "goals": [], "workouts": [], "modules": {}},
+            "updated_at": "2026-12-04T00:00:00+00:00",
+        })
+        p.start()
+        self.addCleanup(p.stop)
+
+        def fake_save(tg, username, raw):
+            written["tg"] = tg
+            written["raw"] = raw
+            return {"state": raw, "updated_at": "2026-12-04T00:00:01+00:00"}
+
+        p2 = mock.patch.object(main.userstate, "save_state", fake_save)
+        p2.start()
+        self.addCleanup(p2.stop)
+
+        r = client.post("/assist/apply",
+                        json={"text": "настроение 7, выпил 2 литра воды"},
+                        headers={"X-Telegram-Init-Data": fresh_init(tg_id=424242)})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(written, "состояние должно быть сохранено")
+        self.assertEqual(written["tg"], 424242)
+        state = written["raw"]
+        self.assertTrue(state["moodLog"], "настроение должно попасть в moodLog")
+        self.assertEqual(state["assistDay"], state["assistDay"])  # дата записана
+        self.assertEqual(state["assistCount"], 1)
+
+    def test_apply_daily_limit(self):
+        self._allow()
+        import ai as ai_mod
+        p = mock.patch.object(main.userstate, "get_state", lambda tg: {
+            "state": {"assistDay": main.ai.parse("настроение 7").day.isoformat(),
+                      "assistCount": main.ASSIST_DAILY_LIMIT},
+            "updated_at": None,
+        })
+        p.start()
+        self.addCleanup(p.stop)
+        p2 = mock.patch.object(main.userstate, "save_state",
+                               lambda *a, **k: self.fail("не должно сохраняться"))
+        p2.start()
+        self.addCleanup(p2.stop)
+        r = client.post("/assist/apply", json={"text": "настроение 7"},
+                        headers={"X-Telegram-Init-Data": fresh_init()})
+        self.assertEqual(r.status_code, 429)
+
+    def test_examples_returns_list(self):
+        self._allow()
+        r = client.get("/assist/examples",
+                       headers={"X-Telegram-Init-Data": fresh_init()})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertIsInstance(body["examples"], list)
+        self.assertGreater(len(body["examples"]), 3)
+        self.assertEqual(body["max_len"], main.ai.MAX_TEXT)
+
+
 class TestResponseHeaders(unittest.TestCase):
     def test_security_headers_present(self):
         r = client.get("/")

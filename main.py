@@ -23,7 +23,7 @@ import os
 import re
 import time
 from contextlib import contextmanager
-from typing import Iterator, Optional
+from typing import Any, Iterator, Optional
 
 import psycopg2
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
@@ -34,6 +34,7 @@ from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 import access
+import ai
 import arena
 import envload
 
@@ -243,6 +244,28 @@ class WorkoutModerate(Strict):
     reason: Optional[str] = Field(default="", max_length=500)
 
 
+class AssistParse(Strict):
+    """Фраза для помощника.
+
+    Схема намеренно маленькая: клиент присылает ТОЛЬКО текст. Что с ним
+    сделать и куда записать, решает сервер — иначе приложение могло бы
+    подсунуть боту любой «разбор».
+    """
+
+    text: str = Field(min_length=1, max_length=ai.MAX_TEXT)
+
+    @field_validator("text")
+    @classmethod
+    def _text_clean(cls, v: str) -> str:
+        # Оставляем только печатаемые символы: управляющие коды в текст
+        # пользователя не попадают, а разборщик всё равно их не поймёт.
+        cleaned = "".join(ch for ch in v if ch.isprintable() or ch in "\n\t")
+        cleaned = cleaned.strip()
+        if not cleaned:
+            raise ValueError("empty text")
+        return cleaned
+
+
 # ---------------------------------------------------------------------------
 # Аутентификация
 # ---------------------------------------------------------------------------
@@ -446,6 +469,164 @@ async def reset_user_state(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Service unavailable"
         )
     return {"status": "success", "reset": True}
+
+
+# ---------------------------------------------------------------------------
+# Помощник «скажи фразу — я запишу» (в приложении и в боте)
+# ---------------------------------------------------------------------------
+#
+# Один и тот же разбор (ai.py) обслуживает и бота, и приложение: если бы
+# правил было два набора, «голова болит» записывалось бы по-разному в
+# зависимости от того, откуда сказано. Запись — отдельный шаг: сначала
+# /assist/parse показывает, что понято, потом /assist/apply пишет.
+#
+# Почему сервер, а не локально в браузере: словари симптомов, еды и сумм
+# весят больше, чем весь остальной код, и хочется, чтобы человек видел
+# одинаковый результат с телефона и из бота.
+
+#: Сколько записей помощник пишет за сутки — защита от случайного «полотна».
+ASSIST_DAILY_LIMIT = 300
+
+#: Ключ в состоянии, где лежит дата последнего разбора.
+ASSIST_DAY_KEY = "assistDay"
+ASSIST_COUNT_KEY = "assistCount"
+
+
+def _assist_state(raw: Any) -> dict:
+    return raw if isinstance(raw, dict) else {}
+
+
+@app.post("/assist/parse")
+async def assist_parse(
+    data: AssistParse,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Разбирает фразу и возвращает, что понято. НИЧЕГО не сохраняет.
+
+    Возвращает `items` — список строк «что я понял» — и `draft` — описание
+    для повторной отправки в /assist/apply. `items` уже экранированы
+    вызывающей стороной, поэтому здесь отдаём обычный текст.
+    """
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+
+    draft = ai.parse(data.text)
+    if draft.empty:
+        return {
+            "status": "success",
+            "ok": True,
+            "understood": False,
+            "items": [],
+            "day": None,
+            "hint": "Не нашёл, что записать. Скажи конкретнее: что болит, "
+                    "сколько сделал, сколько потратил.",
+        }
+
+    lines = ai.describe(draft)[1:]  # первая строка — заголовок «Понял (за …)»
+    return {
+        "status": "success",
+        "ok": True,
+        "understood": True,
+        "items": lines,
+        "day": draft.day.isoformat(),
+        "need_confirm": True,
+    }
+
+
+@app.post("/assist/apply")
+async def assist_apply(
+    data: AssistParse,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Разбирает фразу и СРАЗУ записывает её в прогресс пользователя.
+
+    Вызывается только после того, как человек подтвердил разбор.
+    Возвращает сохранённое состояние, чтобы приложение сразу перерисовалось
+    без отдельного GET /state.
+    """
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    draft = ai.parse(data.text)
+    if draft.empty:
+        return {
+            "status": "success",
+            "ok": True,
+            "understood": False,
+            "applied": {},
+            "items": [],
+        }
+
+    try:
+        saved = userstate.get_state(tg_id)
+    except Exception:
+        logger.exception("помощник: не удалось прочитать состояние")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Service unavailable"
+        )
+
+    state: dict = {}
+    if saved and isinstance(saved.get("state"), dict):
+        state = saved["state"]
+
+    # Лимит записей в сутки: помощник не должен превращаться в способ
+    # накрутить привычки. Считаем по дню пользователя (по дате разбора).
+    today = draft.day.isoformat()
+    try:
+        used = int(state.get(ASSIST_COUNT_KEY) or 0)
+    except (TypeError, ValueError):
+        used = 0
+    if state.get(ASSIST_DAY_KEY) != today:
+        used = 0
+    if used >= ASSIST_DAILY_LIMIT:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Assistant daily limit reached",
+        )
+
+    applied = ai.apply_draft(state, draft)
+    state[ASSIST_DAY_KEY] = today
+    state[ASSIST_COUNT_KEY] = used + 1
+
+    try:
+        result = userstate.save_state(tg_id, username, state)
+    except ValueError:
+        raise HTTPException(status_code=413, detail="State too large")
+    except Exception:
+        logger.exception("помощник: не удалось сохранить состояние")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Service unavailable"
+        )
+
+    lines = ai.describe(draft)[1:]
+    return {
+        "status": "success",
+        "ok": True,
+        "understood": True,
+        "items": lines,
+        "applied": applied,
+        "state": result["state"],
+        "updated_at": result["updated_at"],
+    }
+
+
+@app.get("/assist/examples")
+async def assist_examples(
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Примеры фраз и справка — чтобы приложение не копировало их у себя."""
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+    return {
+        "status": "success",
+        "ok": True,
+        "examples": list(ai.HELP_EXAMPLES),
+        "max_len": ai.MAX_TEXT,
+        "daily_limit": ASSIST_DAILY_LIMIT,
+    }
 
 
 @app.get("/health")

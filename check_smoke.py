@@ -154,6 +154,54 @@ if (missing.length) {
 }
 console.log('init OK, all screens rendered without exceptions');
 
+// ---- помощник на главной ---------------------------------------------------
+// Проверяем, что кнопки навешены (иначе поле выглядит рабочим, но молчит —
+// именно так было с кнопкой дневника) и что микрофонная кнопка не падает
+// там, где браузерного распознавания речи нет (типичный случай в Telegram).
+if (!window.__assistBound) {
+  console.log('FAIL: помощник на главной не инициализирован (initAssistant не вызван)');
+  process.exit(1);
+}
+const assistIds = ['assist-text', 'assist-understand', 'assist-save', 'assist-mic', 'assist-examples'];
+for (const id of assistIds) {
+  const el = document.getElementById(id);
+  if (!el) { console.log('FAIL: нет элемента помощника #' + id); process.exit(1); }
+}
+if (typeof document.getElementById('assist-understand').onclick !== 'function') {
+  console.log('FAIL: кнопка ПОНЯТЬ без обработчика');
+  process.exit(1);
+}
+if (typeof document.getElementById('assist-save').onclick !== 'function') {
+  console.log('FAIL: кнопка СОХРАНИТЬ без обработчика');
+  process.exit(1);
+}
+// Состояние «до разбора» проверяем не по свойству hidden, а по тому,
+// что именно делает наш код: СОХРАНИТЬ должна быть спрятана вызовом
+// assistShowSave(false). Атрибут hidden в разметке шима не моделируется.
+try {
+  assistShowSave(true);
+  if (document.getElementById('assist-save').hidden !== false) {
+    console.log('FAIL: assistShowSave(true) не показала кнопку');
+    process.exit(1);
+  }
+  assistShowSave(false);
+  if (document.getElementById('assist-save').hidden !== true) {
+    console.log('FAIL: assistShowSave(false) не спрятала кнопку');
+    process.exit(1);
+  }
+} catch (e) {
+  console.log('FAIL: assistShowSave падает: ' + e.message);
+  process.exit(1);
+}
+try {
+  assistListen();   // в шиме SpeechRecognition нет — должен быть мягкий отказ
+  assistResult('<b>x</b>', 'warn');
+} catch (e) {
+  console.log('FAIL: помощник падает без SpeechRecognition: ' + e.message);
+  process.exit(1);
+}
+console.log('помощник на главной: обработчики навешены, без микрофона не падает — OK');
+
 // Пользовательский путь: правка имени с HTML-пейлоадом
 try {
   updateUsername('<img src=x onerror=alert(1)>');
