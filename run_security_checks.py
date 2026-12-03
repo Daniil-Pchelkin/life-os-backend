@@ -36,6 +36,7 @@ CHECKS = [
     ("Контент: целостность курсов и иконок", [PY, "check_content.py"]),
     ("Кодировка: нет испорченных файлов", [PY, "check_encoding.py"]),
     ("Фронтенд: синтаксис и XSS-пейлоады", [PY, "check_frontend.py"]),
+    ("Фронтенд: синтаксис inline-скрипта (главный экран)", [PY, "check_inline_syntax.py"]),
     ("Фронтенд: отравленный localStorage", [PY, "check_loadstate.py"]),
     ("Фронтенд: целостность HTML и CSP", [PY, "check_html.py"]),
     ("Фронтенд: smoke-тест инициализации", [PY, "check_smoke.py"]),
