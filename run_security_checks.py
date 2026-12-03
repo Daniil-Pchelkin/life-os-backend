@@ -38,6 +38,7 @@ CHECKS = [
     ("Фронтенд: целостность HTML и CSP", [PY, "check_html.py"]),
     ("Фронтенд: smoke-тест инициализации", [PY, "check_smoke.py"]),
     ("Модули js/: загрузка в песочнице", [NODE, "check_modules_load.js"]),
+    ("Модули js/: видят состояние приложения", [NODE, "check_state_visibility.js"]),
     ("Модули js/: совместная работа без конфликтов", [NODE, "check_modules_integration.js"]),
     ("Дневник: абзацы клиент<->сервер", [NODE, "check_diary_roundtrip.js"]),
     ("Курсы: глубокий контент и схемы", [NODE, "check_deep_content.js"]),
