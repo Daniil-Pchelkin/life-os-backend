@@ -2635,6 +2635,64 @@ CONTENT["c_trust"] = [
 ]
 
 # ---------------------------------------------------------------------------
+# КОНКРЕТНЫЕ ВИДЕОРОЛИКИ
+# Подобраны внешним поиском и подтверждены через oEmbed YouTube: ответ 200
+# означает, что ролик существует И автор разрешил встраивание. Без этой
+# проверки плеер внутри приложения выдавал бы «ошибка воспроизведения».
+# Формат: courseId -> список id по порядку уроков.
+# Проверка: python check_videos_full.py
+# ---------------------------------------------------------------------------
+
+VIDEOS = {
+    "c_mnemonics": ["OYp0szwjfd0", "lkmmuCJeo0A", "jG8RNLj-am4", "VdLTWCLzxaA"],
+    "c_memory_palace": ["zLIVmolGf00", "7OU7nbTn7n4", "JY1Hm6T6xrg", "4EbAsFsY-lI"],
+    "c_reading": ["g8D6AJXwop0", "W1E9sOpfvz8", "c_y_0rQImKU", "55TyvKkZuXo"],
+    "c_deep_focus": ["665CfwV1xdo", "Hz_QzZn8hhY", "uLizOKkgds0", "lMpF42KGp78"],
+    "c_logic": ["NXKYvP_aTmI", "BG1gDqqoP9s", "Wc42EQ6WwrQ", "JU70RP1_tHo"],
+    "c_learning": ["wP5UNDeQ2ZQ", "mYyP745V7Gc", "gmy3xhiVw90", "bmubL7bsDmU"],
+    "c_notes": ["kLzrmJJdjIc", "nEhchaABuyA", "NODE14ea5RQ", "b1kB00uwbuY"],
+    "c_posture": ["MMvjnLijh5E", "c2vDCAloHfE", "5mOpoYnXxpE", "cpwSTLdfURE"],
+    "c_strength": ["y0BP_UrdfCw", "7Yg2YVNdd8c", "haAmJyTFMKE", "cjc1HucaAgU"],
+    "c_mobility": ["MZzg0eo9UlI", "mM8G4RN76Zo", "TkVUcZnmGzY", "Pb5ywB4Zh4o"],
+    "c_running": ["5XncM_iA7ek", "1GmqGefygSw", "JfPcgh1r4l0", "vJeuSknhwL4"],
+    "c_nutrition": ["WMO4kKrXImg", "WqnksCzzFkE", "YOSWtz-ez-I", "x27szp2pW2Y"],
+    "c_breath": ["Wu-lyusq5gA", "FdqX5j5Z3Ms", "o6Go6_iIKRU", "8OucbSp2BDo"],
+    "c_stress": ["UghTfyiFBrc", "VDRTIJYmYF8", "gEgeRRK2Nf4", "1aRquF-cyPM"],
+    "c_anxiety": ["TTCVrYONffw", "GmIVc3mHZLo", "Cg1sQDrbOK8", "7tcaiP8ClgI"],
+    "c_emotions": ["TYejOHhjDP4", "BRuVmbGZcg0", "rRutURqTGCs", "NkVC2B8t9e0"],
+    "c_habits": ["k0mTIA7xkas", "Zj2-VeXFLfo", "4DksBa3l350", "STHhNtYc-PE"],
+    "c_sleep_hygiene": ["VruqVp_3DDA", "WoCNPeQlNTY", "WAvIx0rHSOc", "0JHpcO2Tvi4"],
+    "c_meditation_skeptic": ["1fDp5ozGgHY", "spbwnQ0B8yQ", "L5kabS6DCi0", "6fnKq5d6058"],
+    "c_boundaries": ["Wvo9wImj8no", "yjtxtiy90oA", "9XusIU1Nyj8", "n0A1bncISb0"],
+    "c_vision": ["lFHIWS4gCwQ", "99c9nInvhiQ", "sS5AWdHjg2w", "SZvWHKeut0E"],
+    "c_time": ["59gxzvVKa3c", "CUFW4Sr0RnU", "e9xY9LOfr8M", "LkJcU6GY6e0"],
+    "c_finance": ["Lc-bcvLT-x0", "zAa7Z6gOPg4", "dEyJ9Ivy96Q", "TEgRZHWSsqI"],
+    "c_invest": ["eINRTo5op64", "kqHUSoHyOeo", "stW-EEQmpmg", "er84ZZ_ryHM"],
+    "c_negotiation": ["qcstQnPYXpY", "xNKEEDSFaD8", "gGgpX3GvW-U", "VmyYUGa9qBw"],
+    "c_writing": ["FLqR_khchuI", "3dU1FGhS5ps", "u17FMHbdRaI", "3rHwh0urObM"],
+    "c_career_growth": ["qNz8ikDYWIQ", "5ZPcm9Thk5I", "vFnYjR9fLL0", "NblQFbBmDzA"],
+    "c_personal_brand": ["JIL4g9u7jDo", "mWNXiULEdRM", "G4vPJxdkBD4", "V6e7EfBL83A"],
+    "c_smalltalk": ["Fe21JOTgvFQ", "CaKgQhER5mQ", "tyQURQB0UKU", "ZS5mlLGebmM"],
+    "c_listening": ["jFYh7t_53dI", "75xiiHJUQ-I", "aKx1Mc97iS0", "QWvijbXrCCQ"],
+    "c_conflict": ["ET7GCaKuRd8", "iT9qknl7nGc", "bIi3jMAlp70", "ZSdm0nrnWJQ"],
+    "c_networking": ["NQPIHRFfItI", "VR70LQ_uMjk", "eHI5EGsuVOk", "_duk1gLPXHE"],
+    "c_public": ["vIMNB0zYnOM", "6NpaLOa27XU", "h2na9kxT7Jo", "qZezrPa_nrA"],
+    "c_requests": ["bxyGKAcfjm4", "jXh77Ty0Dy0", "BKypqgkBVgw", "F-E-qF8roiM"],
+    "c_trust": ["YW9sejExqXI", "-Ml4hH-5pg0", "Y4TlpPItMV4", "J613Dlui7Do"],
+}
+
+for _cid, _vids in VIDEOS.items():
+    _lessons = CONTENT.get(_cid)
+    if not _lessons:
+        continue
+    if len(_lessons) != len(_vids):
+        raise SystemExit(
+            f"{_cid}: уроков {len(_lessons)}, роликов {len(_vids)} — не совпадает")
+    for _lesson, _vid in zip(_lessons, _vids):
+        _lesson["videoId"] = _vid
+
+
+# ---------------------------------------------------------------------------
 # ДОПОЛНИТЕЛЬНЫЕ КУРСЫ (были до генератора, 20 модулей без схем)
 # Для них текст уже достаточный, не хватало визуальной опоры и упражнений.
 # Формат: courseId -> { индекс урока (0-based): (schema, practice) }
