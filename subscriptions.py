@@ -243,6 +243,53 @@ def user_has_access(telegram_id: int) -> bool:
     return bool(sub and sub["active"])
 
 
+# ---------------------------------------------------------------------------
+# Бонусные дни (награды за приглашённых друзей)
+#
+# Храним не «сдвинутый trial_started_at», а отдельный счётчик bonus_days:
+# иначе ломается логика «осталось дней пробного периода», а бонус нельзя
+# было бы применить к оплаченной подписке.
+# ---------------------------------------------------------------------------
+
+def get_bonus_days(cur, telegram_id: int) -> int:
+    """Читает бонусные дни пользователя.
+
+    Принимает УЖЕ открытый курсор: вызывается внутри транзакции начисления,
+    чтобы чтение и запись шли согласованно, без лишнего подключения.
+    Возвращает 0, если пользователя нет.
+    """
+    cur.execute(
+        "SELECT bonus_days FROM users WHERE telegram_id = %s",
+        (telegram_id,),
+    )
+    row = cur.fetchone()
+    if not row or row.get("bonus_days") is None:
+        return 0
+    return int(row["bonus_days"])
+
+
+def add_bonus_days(cur, telegram_id: int, days: int) -> int:
+    """Начисляет бонусные дни пользователю и возвращает их новый итог.
+
+    Принимает УЖЕ открытый курсор: вызывающий сам решает, в какой
+    транзакции это будет сделано. Отрицательное значение не прибавляется —
+    «забрать» бонус через этот вызов нельзя.
+    """
+    if days <= 0:
+        raise ValueError("bonus days must be positive")
+    cur.execute(
+        """
+        UPDATE users
+           SET bonus_days = COALESCE(bonus_days, 0) + %s
+         WHERE telegram_id = %s
+        RETURNING bonus_days
+        """,
+        (days, telegram_id),
+    )
+    row = cur.fetchone()
+    return int(row["bonus_days"]) if row else 0
+
+
 def subscription_status_line(telegram_id: int) -> str:
     """Текст статуса для бота. Без исключений наружу."""
     try:

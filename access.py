@@ -6,6 +6,9 @@
   * у него активна оплаченная подписка;
   * пробный период (3 дня с первого запуска) ещё не закончился.
 
+К обоим срокам прибавляются БОНУСНЫЕ ДНИ за приглашённых друзей
+(поле `users.bonus_days`) — см. `apply_referral_bonus`.
+
 Иначе доступ закрыт и приложение показывает экран оплаты.
 
 Почему проверка живёт на сервере
@@ -32,6 +35,11 @@ logger = logging.getLogger("axiom.access")
 
 #: Длина пробного периода в днях. 0 — проб не даётся (доступ строго по оплате).
 TRIAL_DAYS = int(os.getenv("TRIAL_DAYS", "3"))
+
+#: Сколько дней доступа получает пригласивший за нового пользователя.
+REFERRER_BONUS_DAYS = 3
+#: Сколько дней доступа получает приглашённый.
+INVITEE_BONUS_DAYS = 2
 
 UTC = dt.timezone.utc
 
@@ -61,8 +69,13 @@ class AccessState:
         }
 
 
-def _trial_days_left(started_at: Optional[dt.datetime], now: dt.datetime) -> int:
+def _trial_days_left(started_at: Optional[dt.datetime], now: dt.datetime,
+                     bonus_days: int = 0) -> int:
     """Сколько полных дней пробного периода осталось.
+
+    `bonus_days` — бонусные дни (рефералы): они продлевают тот же срок,
+    но не создают пробный период с нуля — если человек ни разу не
+    запускал бота, бонусу не от чего отсчитываться.
 
     Возвращает 0, если пробный период не начат или уже истёк.
     """
@@ -70,7 +83,7 @@ def _trial_days_left(started_at: Optional[dt.datetime], now: dt.datetime) -> int
         return 0
     if started_at.tzinfo is None:
         started_at = started_at.replace(tzinfo=UTC)
-    ends = started_at + dt.timedelta(days=TRIAL_DAYS)
+    ends = started_at + dt.timedelta(days=TRIAL_DAYS + max(0, int(bonus_days)))
     if now >= ends:
         return 0
     remaining = ends - now
@@ -78,11 +91,47 @@ def _trial_days_left(started_at: Optional[dt.datetime], now: dt.datetime) -> int
     return max(1, int(-(-remaining.total_seconds() // 86400)))
 
 
+def _sub_with_bonus(sub: Optional[dict], bonus_days: int,
+                    now: dt.datetime) -> tuple[bool, Optional[dt.datetime], int]:
+    """Пересчитывает подписку с учётом бонусных дней.
+
+    Возвращает (активна, дата окончания с бонусом, осталось дней).
+
+    Бонус добавляется к дате окончания подписки, поэтому работает и для
+    активной подписки (она просто заканчивается позже), и для истёкшей:
+    если бонусных дней хватает, чтобы «дотянуть» до сегодня, подписка
+    снова активна — не пропадать же оплаченному бонусу.
+
+    Ошибка в данных не должна давать лишний доступ, поэтому при
+    некорректном expires_at считаем подписку неактивной.
+    """
+    if not sub or not sub.get("expires_at"):
+        return False, None, 0
+
+    expires_at = sub["expires_at"]
+    if not isinstance(expires_at, dt.datetime):
+        return False, None, 0
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+
+    bonus = max(0, int(bonus_days or 0))
+    if bonus:
+        expires_at = expires_at + dt.timedelta(days=bonus)
+
+    active = expires_at > now
+    return active, expires_at, payments.days_left(expires_at, now) if active else 0
+
+
 def check_access(telegram_id: int) -> AccessState:
     """Определяет, можно ли пользователю открыть приложение.
 
+    Бонусные дни за приглашённых друзей прибавляются и к пробному периоду,
+    и к оплаченной подписке.
+
     При ошибке БД доступ НЕ открывается (fail-closed): лучше отказать,
-    чем случайно раздать платный продукт бесплатно.
+    чем случайно раздать платный продукт бесплатно. Если не удалось
+    прочитать только бонусные дни, доступ считается БЕЗ бонуса — то есть
+    ошибка не может продлить срок.
     """
     now = dt.datetime.now(UTC)
 
@@ -95,9 +144,9 @@ def check_access(telegram_id: int) -> AccessState:
         logger.exception("access check failed")
         return AccessState(False, "no_user", False, 0, False, None, 0)
 
-    sub_active = bool(sub and sub["active"])
-    expires_at = sub["expires_at"] if sub else None
-    days_left = sub["days_left"] if sub else 0
+    bonus_days = _get_bonus_days(telegram_id)
+
+    sub_active, expires_at, days_left = _sub_with_bonus(sub, bonus_days, now)
 
     if sub_active:
         return AccessState(
@@ -107,7 +156,7 @@ def check_access(telegram_id: int) -> AccessState:
 
     # Подписки нет или истекла — смотрим пробный период
     trial_started = _get_trial_started_at(telegram_id)
-    trial_left = _trial_days_left(trial_started, now)
+    trial_left = _trial_days_left(trial_started, now, bonus_days)
 
     if trial_left > 0:
         return AccessState(
@@ -118,6 +167,8 @@ def check_access(telegram_id: int) -> AccessState:
     reason = "trial_expired" if trial_started else "no_trial"
     if TRIAL_DAYS <= 0:
         reason = "no_trial"
+    # Показываем дату окончания подписки (с бонусом), даже если она в
+    # прошлом: клиенту так понятнее, чем «доступ ниоткуда».
     return AccessState(
         allowed=False, reason=reason, in_trial=False, trial_days_left=0,
         subscription_active=False, expires_at=expires_at, days_left=0,
@@ -138,6 +189,16 @@ def _get_trial_started_at(telegram_id: int) -> Optional[dt.datetime]:
     if not row:
         return None
     return row.get("trial_started_at") or row.get("first_seen_at")
+
+
+def _get_bonus_days(telegram_id: int) -> int:
+    """Бонусные дни пользователя. Любая ошибка -> 0 (fail-closed, без бонуса)."""
+    try:
+        with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+            return subscriptions.get_bonus_days(cur, telegram_id)
+    except Exception:
+        logger.exception("не удалось прочитать бонусные дни")
+        return 0
 
 
 def start_trial_if_needed(telegram_id: int, username: str) -> Optional[dt.datetime]:
@@ -179,3 +240,209 @@ def trial_expiry_text(state: AccessState) -> str:
     if state.in_trial:
         return f"Пробный период: осталось {state.trial_days_left} дн."
     return "Пробный период закончился"
+
+
+# ---------------------------------------------------------------------------
+# Рефералы: награды за приглашённых друзей
+#
+# Правила
+# =======
+#   * пригласивший получает REFERRER_BONUS_DAYS, приглашённый —
+#     INVITEE_BONUS_DAYS;
+#   * начисление происходит РОВНО ОДИН РАЗ на пару (пригласивший,
+#     приглашённый). Строка в таблице `referrals` с UNIQUE (invitee_id)
+#     ставится первой: повторный /start по той же ссылке даёт конфликт
+#     и бонус не начисляется;
+#   * самоприглашение и приглашение «задним числом» (когда приглашённый
+#     уже пользовался ботом) отклоняются;
+#   * любая ошибка БД -> None. /start из-за награды упасть не может.
+# ---------------------------------------------------------------------------
+
+#: Сколько раз пробуем начислить бонус, если БД сообщила о гонке.
+#: Повтор безопасен: вторая попытка увидит уже занятую запись referrals
+#: и вернёт None, а не начислит бонус дважды.
+_REFERRAL_ATTEMPTS = 2
+
+
+def _is_unique_violation(exc: BaseException) -> bool:
+    """psycopg2.UniqueViolation или совместимое исключение другого драйвера."""
+    if exc.__class__.__name__ == "UniqueViolation":
+        return True
+    # SQLSTATE 23505 — unique_violation (работает и для обёрнутых ошибок)
+    return getattr(exc, "pgcode", None) == "23505"
+
+
+def _apply_referral_bonus_once(referrer_id: int, invitee_id: int) -> Optional[dict]:
+    """Одна попытка начисления. Может бросить исключение БД — его ловит обёртка."""
+    with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+        # 1) Запись о приглашении. Идемпотентность держится здесь:
+        #    invitee_id UNIQUE -> повторная вставка не пройдёт.
+        cur.execute(
+            """
+            INSERT INTO referrals (referrer_id, invitee_id, rewarded)
+            VALUES (%s, %s, FALSE)
+            ON CONFLICT (invitee_id) DO NOTHING
+            RETURNING id
+            """,
+            (referrer_id, invitee_id),
+        )
+        if cur.fetchone() is None:
+            logger.info(
+                "referral bonus skipped: %s уже был приглашён (referrer=%s)",
+                invitee_id, referrer_id,
+            )
+            return None
+
+        # 2) Приглашённый должен быть новичком: если он уже был в базе,
+        #    значит пользовался ботом раньше — «задним числом» не награждаем.
+        #    Проверяем ПОСЛЕ вставки, чтобы гонки разбирала уникальность.
+        cur.execute(
+            "SELECT created_at FROM users WHERE telegram_id = %s",
+            (invitee_id,),
+        )
+        if cur.fetchone() is not None:
+            logger.info("referral bonus rejected: %s уже зарегистрирован", invitee_id)
+            # Транзакция откатится, строка referrals тоже — повтора не будет.
+            raise _ReferralRejected("приглашённый уже пользовался ботом")
+
+        # 3) Пользователи обязаны существовать: у бонуса есть владелец.
+        #    Приглашённого создаём без username — его проставит /start.
+        subscriptions.ensure_user(cur, invitee_id, "")
+        subscriptions.ensure_user(cur, referrer_id, "")
+        # Пробный период должен начаться с этого же момента, иначе
+        # приглашённый потратит бонус на уже идущие дни.
+        now = dt.datetime.now(UTC)
+        cur.execute(
+            """
+            UPDATE users
+               SET trial_started_at = COALESCE(trial_started_at, %s),
+                   first_seen_at   = COALESCE(first_seen_at, %s)
+             WHERE telegram_id = %s
+            """,
+            (now, now, invitee_id),
+        )
+
+        # 4) Начисление дней.
+        referrer_total = subscriptions.add_bonus_days(
+            cur, referrer_id, REFERRER_BONUS_DAYS
+        )
+        invitee_total = subscriptions.add_bonus_days(
+            cur, invitee_id, INVITEE_BONUS_DAYS
+        )
+
+        # 5) Отмечаем запись как оплаченную.
+        cur.execute(
+            "UPDATE referrals SET rewarded = TRUE WHERE invitee_id = %s",
+            (invitee_id,),
+        )
+    logger.info(
+        "referral bonus applied: referrer=%s +%s (итого %s), invitee=%s +%s (итого %s)",
+        referrer_id, REFERRER_BONUS_DAYS, referrer_total,
+        invitee_id, INVITEE_BONUS_DAYS, invitee_total,
+    )
+    return {
+        "referrer_days": REFERRER_BONUS_DAYS,
+        "invitee_days": INVITEE_BONUS_DAYS,
+        "referrer_total_days": referrer_total,
+        "invitee_total_days": invitee_total,
+    }
+
+
+class _ReferralRejected(Exception):
+    """Внутренний сигнал: начислять не нужно, это не ошибка БД."""
+
+
+def apply_referral_bonus(referrer_id: int, invitee_id: int) -> Optional[dict]:
+    """Начисляет награду за реферала. Идемпотентно.
+
+    Возвращает:
+      * ``{'referrer_days': 3, 'invitee_days': 2, ...}`` — бонус начислен;
+      * ``None`` — бонус уже был, это самоприглашение, приглашённый
+        пользовался ботом раньше, или произошла ошибка БД.
+
+    Функция НИКОГДА не бросает исключений: её вызывает обработчик /start,
+    и сбой БД не должен мешать человеку войти в бота (fail-closed —
+    просто без бонуса).
+    """
+    try:
+        referrer = int(referrer_id)
+        invitee = int(invitee_id)
+    except (TypeError, ValueError):
+        logger.warning("referral bonus: некорректные id пригласившего/приглашённого")
+        return None
+
+    if referrer <= 0 or invitee <= 0:
+        logger.warning("referral bonus: id должен быть положительным")
+        return None
+    if referrer == invitee:
+        # Самоприглашение: иначе можно бесконечно продлевать себе доступ.
+        logger.info("referral bonus rejected: самоприглашение %s", referrer)
+        return None
+
+    for attempt in range(1, _REFERRAL_ATTEMPTS + 1):
+        try:
+            return _apply_referral_bonus_once(referrer, invitee)
+        except _ReferralRejected:
+            return None
+        except Exception as exc:
+            if _is_unique_violation(exc):
+                # Параллельный /start того же приглашённого успел раньше.
+                logger.info(
+                    "referral bonus skipped: конфликт уникальности по invitee=%s",
+                    invitee,
+                )
+                return None
+            if attempt < _REFERRAL_ATTEMPTS:
+                # Возможна гонка по блокировке (deadlock/serialization):
+                # повтор безопасен — уникальность не даст начислить дважды.
+                logger.warning(
+                    "referral bonus: ошибка БД, попытка %s/%s",
+                    attempt, _REFERRAL_ATTEMPTS, exc_info=True,
+                )
+                continue
+            logger.exception("не удалось начислить бонус за реферала")
+            return None
+    return None
+
+
+def revoke_referral_bonus(invitee_id: int) -> bool:
+    """Откатывает бонус за приглашённого, если доставку ему не удалось.
+
+    Строка `referrals` удаляется, `rewarded` обязательно должен быть TRUE
+    (иначе начисление не завершилось и откатывать нечего). Дни списываются
+    у обоих участников, но не ниже нуля и только ровно начисленные.
+
+    Функция НЕ бросает исключений и не должна ломать /start.
+    """
+    try:
+        with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+            cur.execute(
+                "DELETE FROM referrals WHERE invitee_id = %s AND rewarded = TRUE "
+                "RETURNING referrer_id",
+                (invitee_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return False
+            referrer_id = row["referrer_id"]
+            cur.execute(
+                """
+                UPDATE users
+                   SET bonus_days = GREATEST(COALESCE(bonus_days, 0) - %s, 0)
+                 WHERE telegram_id = %s
+                """,
+                (REFERRER_BONUS_DAYS, referrer_id),
+            )
+            cur.execute(
+                """
+                UPDATE users
+                   SET bonus_days = GREATEST(COALESCE(bonus_days, 0) - %s, 0)
+                 WHERE telegram_id = %s
+                """,
+                (INVITEE_BONUS_DAYS, invitee_id),
+            )
+    except Exception:
+        logger.exception("не удалось откатить бонус за реферала")
+        return False
+    logger.info("referral bonus revoked: invitee=%s", invitee_id)
+    return True

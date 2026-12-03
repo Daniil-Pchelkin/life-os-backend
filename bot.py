@@ -53,6 +53,7 @@ from aiogram.types import (CallbackQuery, InlineKeyboardButton,
 import envload
 
 import about
+import access
 import payments
 import subscriptions
 
@@ -89,6 +90,11 @@ TELEGRAM_PROXY = (os.getenv("TELEGRAM_PROXY") or "").strip()
 
 _USERNAME_MAX = 64
 STARS = "XTR"
+
+#: Награды за приглашённого друга: пригласившему и приглашённому.
+#: Источник правды — access.py (там же начисление); здесь только для текстов.
+_REFERRER_DAYS = access.REFERRER_BONUS_DAYS
+_INVITEE_DAYS = access.INVITEE_BONUS_DAYS
 
 
 def _fail(message: str) -> None:
@@ -305,6 +311,21 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
     user = message.from_user
     name = display_name(user)
 
+    # Награда за приглашение начисляется ДО приветствия: тогда в нём можно
+    # честно показать «+2 дня», а пригласившему — написать, сколько получил.
+    #
+    # Важно: только при ПЕРВОМ запуске бота. `apply_referral_bonus` сам
+    # отклоняет повторные /start (referrals.invitee_id UNIQUE), самоприглашение
+    # и «награду задним числом», и никогда не бросает исключений.
+    referral = None
+    if referrer_id and user and referrer_id != user.id and subscriptions.has_database():
+        try:
+            referral = access.apply_referral_bonus(referrer_id, user.id)
+        except Exception:
+            # fail-closed: сбой награды не должен мешать человеку войти
+            logger.exception("не удалось начислить бонус за реферала")
+            referral = None
+
     # Заводим пользователя и начинаем пробный период при первом /start.
     #
     # Важно: раньше это делал только эндпоинт /access. Но если человек
@@ -313,8 +334,6 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
     trial_line = ""
     if user and subscriptions.has_database():
         try:
-            import access
-
             started = access.start_trial_if_needed(
                 user.id, name.replace("&amp;", "&")
             )
@@ -323,6 +342,13 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
                 trial_line = "\n\n" + esc(access.trial_expiry_text(state), 120)
         except Exception:
             logger.exception("не удалось начать пробный период")
+
+    bonus_line = ""
+    if referral:
+        bonus_line = (
+            f"\n\n🎁 <b>+{referral['invitee_days']} дн. доступа по приглашению</b> "
+            "— уже добавлены к твоему сроку. Пригласи друга: /invite."
+        )
 
     text = (
         f"<b>AXIOM // LIFE_OS АКТИВИРОВАН</b>\n\n"
@@ -334,21 +360,41 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
         "• <code>CAPITAL</code> — Дело и Капитал\n"
         "• <code>SOCIAL</code> — Отношения и Социум\n\n"
         "Выполняй протоколы, поднимай ранг и вызывай других на PvP-дуэли.\n"
+        f"{bonus_line}"
         f"{trial_line}\n"
         "/help — все команды"
     )
 
-    if referrer_id and user and referrer_id != user.id:
+    notify_bot = getattr(message, "bot", None) or globals().get("bot")
+    if referrer_id and user and referrer_id != user.id and notify_bot is not None:
         # Уведомляем пригласившего — это главный рост через рефералов.
+        # Здесь же говорим, сколько дней начислено за нового участника
+        # (или что бонус уже был — чтобы не обещать лишнего).
+        if referral:
+            reward_text = (
+                f"🎁 <b>+{referral['referrer_days']} дн. доступа</b> начислены за нового "
+                "участника — просто продолжай пользоваться приложением.\n"
+            )
+            logger.info(
+                "реферал: пригласившему %s начислено %s дн за %s",
+                referrer_id, referral["referrer_days"], user.id,
+            )
+        else:
+            reward_text = "Бонус за этого участника уже начислен ранее.\n"
         try:
-            await message.bot.send_message(
+            await notify_bot.send_message(
                 referrer_id,
                 f"🎉 По твоей ссылке пришёл новый участник: <b>{name}</b>.\n"
-                "Спасибо, что делишься! /invite — пригласить ещё.",
+                f"{reward_text}"
+                "/invite — пригласить ещё.",
                 parse_mode=ParseMode.HTML,
             )
-        except (TelegramForbiddenError, Exception):
-            pass
+        except Exception:
+            # Бот заблокирован или лимит Telegram — награду отзывать не будем,
+            # это выигрышная операция для пригласившего, а не аномалия.
+            logger.warning(
+                "не удалось уведомить пригласившего %s", referrer_id, exc_info=True
+            )
 
     await message.answer(text, parse_mode=ParseMode.HTML, reply_markup=main_menu_kb())
 
@@ -514,8 +560,6 @@ async def cmd_sub(message: types.Message) -> None:
     status = subscriptions.subscription_status_line(message.from_user.id)
     trial_line = ""
     try:
-        import access
-
         state = access.check_access(message.from_user.id)
         trial_line = "\n\n" + esc(access.trial_expiry_text(state), 200)
         if not state.allowed:
@@ -557,6 +601,13 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
     )
 
 
+#: Текст о наградах за приглашение (единый для всех мест, где он нужен).
+REFERRAL_REWARD_TEXT = (
+    f"За каждого друга, который запустит бота: тебе +{_REFERRER_DAYS} дн. "
+    f"доступа, другу +{_INVITEE_DAYS} дн. доступа."
+)
+
+
 @router.message(Command("invite"))
 async def cmd_invite(message: types.Message) -> None:
     if not message.from_user:
@@ -570,6 +621,7 @@ async def cmd_invite(message: types.Message) -> None:
     await message.answer(
         "<b>ПРИГЛАСИ ДРУГА</b>\n\n"
         f"Твоя ссылка:\n<code>{esc(link, 200)}</code>\n\n"
+        f"🎁 {esc(REFERRAL_REWARD_TEXT, 200)}\n\n"
         "Отправь её другу — он попадёт сразу в приложение.",
         parse_mode=ParseMode.HTML,
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
