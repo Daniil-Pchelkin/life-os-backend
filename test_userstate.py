@@ -632,6 +632,24 @@ class TestConsentState(unittest.TestCase):
         self.assertLessEqual(out["consent"]["version"], 1000)
 
 
+class TestLastReminder(unittest.TestCase):
+    """Дата напоминания должна переживать сохранение из приложения.
+
+    Поле пишет бот через jsonb_set, но состояние перезаписывает приложение
+    целиком. Без сохранения здесь поле исчезало, и напоминание приходило
+    повторно в тот же день.
+    """
+
+    def test_last_reminder_survives(self):
+        out = userstate.sanitize_state({"lastReminder": "2026-12-03", "goals": []})
+        self.assertEqual(out["lastReminder"], "2026-12-03")
+
+    def test_garbage_date_dropped(self):
+        self.assertNotIn("lastReminder", userstate.sanitize_state({"lastReminder": "вчера"}))
+        self.assertNotIn("lastReminder", userstate.sanitize_state({"lastReminder": "2026-13-99"}))
+        self.assertNotIn("lastReminder", userstate.sanitize_state({"lastReminder": 12345}))
+
+
 class TestAllModulesRoundtrip(unittest.TestCase):
     """Главная проверка: данные всех новых модулей не теряются."""
 

@@ -519,6 +519,16 @@ def sanitize_state(raw: Any) -> Dict[str, Any]:
         if _is_date(date):
             out["coachPlanCache"] = {"date": date, "plan": cache.get("plan")}
 
+    # Дата последнего ежедневного напоминания.
+    # Поле пишет бот (jsonb_set), но состояние перезаписывает приложение
+    # целиком. Если не сохранять его здесь, поле исчезало при следующем
+    # сохранении из приложения — и напоминание приходило повторно в тот же
+    # день. Формат: ГГГГ-ММ-ДД.
+    if isinstance(raw.get("lastReminder"), str):
+        iso = _text(raw["lastReminder"], 10)
+        if _is_date(iso):
+            out["lastReminder"] = iso
+
     return out
 
 
