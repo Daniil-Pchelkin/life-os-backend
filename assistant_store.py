@@ -202,9 +202,11 @@ async def voice_handler(message: types.Message) -> None:
             or getattr(getattr(message, "voice", None), "transcript", None))
     if not isinstance(text, str) or not text.strip():
         await message.answer(
-            "Голосовое получил, но расшифровки к нему нет — разобрать не могу.\n\n"
-            "Отправь факт текстом или продиктуй короче: "
-            "<i>сделал 10 отжиманий</i>.",
+            "Голосовое получил, но текста в нём нет — расшифровку Telegram "
+            "к голосовым не прикладывает.\n\n"
+            "Продиктуй сам: нажми в приложении микрофон у поля ввода "
+            "(клавиатура телефона), а получившийся текст просто отправь "
+            "сюда. Или напиши: <i>сделал 10 отжиманий</i>.",
             parse_mode=ParseMode.HTML,
         )
         return
@@ -241,10 +243,9 @@ async def handle_fact(message: types.Message, text: str) -> bool:
 
     bot_id = message.bot.id if message.bot else 0
     code = put_draft(bot_id, message.chat.id, text, draft)
-    mode = ParseMode.HTML
     await message.answer(
         ai.summary_html(draft) + "\n\n<b>Записать это в приложение?</b>",
-        parse_mode=mode,
+        parse_mode=ParseMode.HTML,
         reply_markup=_kb(
             [InlineKeyboardButton(text="✅ Сохранить", callback_data="as.m:" + code),
              InlineKeyboardButton(text="❌ Отменить", callback_data="as.m:no")],
