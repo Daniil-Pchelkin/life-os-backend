@@ -44,6 +44,7 @@ CHECKS = [
     ("Дневник: абзацы клиент<->сервер", [NODE, "check_diary_roundtrip.js"]),
     ("Курсы: глубокий контент и схемы", [NODE, "check_deep_content.js"]),
     ("Курсы: разблокировка модулей и видео", [NODE, "check_modules.js"]),
+    ("Курсы: воспроизведение видео и таймер", [NODE, "check_video_playback.js"]),
     ("Курсы: привязка видеороликов", [NODE, "check_video_binding.js"]),
 ]
 
