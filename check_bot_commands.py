@@ -32,6 +32,23 @@ for handler in bot.router.message.handlers:
         if type(cmd_filter).__name__ == "CommandStart":
             registered.add("start")
 
+# Помощник регистрирует свои команды в отдельном роутере (assistant_store).
+try:
+    import assistant_store
+    _as_router = getattr(assistant_store, "ROUTER", None) or getattr(
+        assistant_store, "router", None)
+    if _as_router is not None and not _as_router.message.handlers:
+        # обработчики могли быть зарегистрированы в отдельном экземпляре
+        pass
+    if _as_router is not None:
+        for handler in _as_router.message.handlers:
+            for fo in getattr(handler, "filters", []) or []:
+                cmd_filter = unwrap(fo)
+                for cmd in getattr(cmd_filter, "commands", []) or []:
+                    registered.add(str(cmd))
+except Exception as exc:  # noqa: BLE001
+    errors.append(f"не удалось прочитать команды помощника: {exc}")
+
 print("Зарегистрированные команды:")
 for c in sorted(registered):
     print("  /" + c)

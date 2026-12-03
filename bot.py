@@ -55,6 +55,8 @@ import envload
 
 import about
 import access
+import ai
+import assistant_store
 import payments
 import subscriptions
 
@@ -151,6 +153,7 @@ def main_menu_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="⚡ ОТКРЫТЬ ПРИЛОЖЕНИЕ", web_app=WebAppInfo(url=WEBAPP_URL))],
+            [assistant_store.menu_button()],
             [
                 InlineKeyboardButton(text="💎 Подписка", callback_data="plans"),
                 InlineKeyboardButton(text="ℹ️ О боте", callback_data="about"),
@@ -411,6 +414,7 @@ async def cmd_help(message: types.Message) -> None:
         "<b>AXIOM // LIFE_OS — КОМАНДЫ</b>\n\n"
         "<b>Основное</b>\n"
         "/app — открыть Mini App\n"
+        "/assist — помощник: скажи фразу и запишу в приложение\n"
         "/about — что умеет бот и зачем он нужен\n"
         "/plans — тарифы и скидки\n"
         "/sub — статус моей подписки\n"
@@ -425,12 +429,15 @@ async def cmd_help(message: types.Message) -> None:
         "/stop — отключить рассылку\n"
         "/id — мой Telegram ID\n"
         "/help — этот список\n\n"
-        "Можно просто писать словами — я пойму.",
+        "Можно просто писать словами — я пойму.\n"
+        "Голосовое сообщение с расшифровкой тоже пойму: скажи факт и он "
+        "уйдёт в приложение после подтверждения.",
         parse_mode=ParseMode.HTML,
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[
                 [InlineKeyboardButton(text="⚡ ОТКРЫТЬ ПРИЛОЖЕНИЕ",
                                       web_app=WebAppInfo(url=WEBAPP_URL))],
+                [assistant_store.menu_button()],
                 [InlineKeyboardButton(text="💎 Тарифы", callback_data="plans")],
             ]
         ),
@@ -977,9 +984,20 @@ async def on_text(message: types.Message) -> None:
         )
         return
 
+    # Помощник: «голова болит», «сделал 10 отжиманий», «потратил 1500»...
+    # Разбор и карточка подтверждения — в assistant_store. Идёт после
+    # match_intent, чтобы «тарифы» всё ещё отвечали как справка.
+    try:
+        if await assistant_store.handle_fact(message, text):
+            return
+    except Exception:
+        logger.exception("помощник: разбор не удался")
+
     await message.answer(
         f"Принял: «{esc(text, 200)}».\n\n"
-        "Я не ИИ-собеседник, но по делу помогу:\n"
+        "Если это был факт для приложения — скажи его конкретнее: "
+        "что болит, сколько сделал, сколько потратил. Тогда я запишу.\n\n"
+        "• /assist — помощник: скажи фразу, запишу\n"
         "• «с чего начать» — маршрут новичка\n"
         "• «тарифы» — подписка и скидки\n"
         "• /help — все команды",
@@ -1330,11 +1348,16 @@ async def main() -> None:
               session=session)
     dp = Dispatcher()
     dp.include_router(router)
+    # Помощник: свой роутер, обработчики зарегистрированы в assistant_store
+    # при импорте. Свободный текст идёт через сборку on_text, чтобы не
+    # перехватывать ответы на вопросы бота.
+    dp.include_router(assistant_store.router)
 
     if BOT_USERNAME:
         try:
             await bot.set_my_commands([
                 types.BotCommand(command="app", description="Открыть приложение"),
+                types.BotCommand(command="assist", description="Помощник: скажи фразу — запишу"),
                 types.BotCommand(command="plans", description="Тарифы и скидки"),
                 types.BotCommand(command="sub", description="Моя подписка"),
                 types.BotCommand(command="promo", description="Ввести промокод"),

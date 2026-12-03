@@ -529,7 +529,89 @@ def sanitize_state(raw: Any) -> Dict[str, Any]:
         if _is_date(iso):
             out["lastReminder"] = iso
 
+    # Тренировки: пишут и эндпоинт /workouts/submit, и помощник.
+    if isinstance(raw.get("workouts"), list):
+        workouts = []
+        for item in raw["workouts"][:2000]:
+            if not isinstance(item, dict):
+                continue
+            name = _text(item.get("name"), 40)
+            if not name:
+                continue
+            wid = item.get("id")
+            if not (isinstance(wid, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", wid)):
+                wid = f"w{len(workouts)}"
+            amount = _number(item.get("amount"), 0, 1000000)
+            if amount is None:
+                continue
+            date = _text(item.get("date"), 10)
+            if not _is_date(date):
+                continue
+            workouts.append({
+                "id": wid,
+                "name": name,
+                "unit": _text(item.get("unit"), 16) or "раз",
+                "amount": round(amount, 2),
+                "date": date,
+                "at": _text(item.get("at"), 40),
+                "source": _text(item.get("source"), 20) or "app",
+            })
+        out["workouts"] = workouts
+
+    # Модули-расширения (finances, calories, health2, vocab, arena...).
+    # Каждый модуль нормализует своё хранилище сам, поэтому здесь только
+    # защита от мусора: объект, ограничение глубины и размера. Без этого
+    # поля состояние, сохранённое из приложения после записи ботом,
+    # стирало бы все данные новых модулей.
+    if isinstance(raw.get("modules"), dict):
+        modules = _clean_json(raw["modules"], depth=6, size_limit=MAX_STATE_BYTES // 2)
+        if isinstance(modules, dict) and modules:
+            out["modules"] = modules
+
     return out
+
+
+#: Ключ модуля: латиница, цифры, подчёркивание.
+_MODULE_KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
+
+
+def _clean_json(value: Any, depth: int, size_limit: int) -> Any:
+    """Рекурсивная чистка произвольного JSON.
+
+    Оставляет только числа, строки (обрезанные), булевы, None, списки и
+    словари известной формы. Защищает от «бомб» (огромные строки, глубокая
+    вложенность), которые через модули можно было бы протащить в базу.
+    """
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, (int, float)):
+        if isinstance(value, float) and (value != value or value in (float("inf"), float("-inf"))):
+            return None
+        if abs(value) > 10**12:
+            return None
+        return value
+    if isinstance(value, str):
+        return value[:size_limit]
+    if depth <= 0:
+        # Глубина кончилась: структуру режем, но скаляры уже обработаны выше.
+        return None
+    if isinstance(value, list):
+        out = []
+        for item in value[:500]:
+            cleaned = _clean_json(item, depth - 1, size_limit)
+            if cleaned is not None or item is None:
+                out.append(cleaned)
+        return out
+    if isinstance(value, dict):
+        out = {}
+        for key, item in list(value.items())[:200]:
+            # Ключ модуля всегда строкой: "id"/"sid"/"temp" подходят.
+            if not isinstance(key, str) or not _MODULE_KEY_RE.fullmatch(key):
+                continue
+            cleaned = _clean_json(item, depth - 1, size_limit)
+            out[key] = cleaned
+        return out
+    return None
 
 
 def get_state(telegram_id: int) -> Dict[str, Any] | None:
