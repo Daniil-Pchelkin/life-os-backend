@@ -32,12 +32,13 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import html
+import json
 import logging
 import os
 import random
 import re
 import sys
-from typing import Optional
+from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
 from aiogram import Bot, Dispatcher, F, Router, types
@@ -1063,6 +1064,224 @@ async def broadcast_loop(bot: Bot) -> None:
 
 
 # ===========================================================================
+# ЕЖЕДНЕВНОЕ НАПОМИНАНИЕ «ЧТО СДЕЛАТЬ СЕГОДНЯ»
+#
+# Что входит в напоминание (всё берётся из сохранённого user_state):
+#   * незакрытые цели на день (goals с horizon="day");
+#   * привычки, по которым сегодня ещё нет отметок (habitLog);
+#   * короткая подсказка, если ничего не заведено.
+#
+# Когда: раз в сутки в заданный час по Москве. Повтор в тот же день не
+# делается: дата последнего напоминания хранится в памяти процесса, а
+# чтобы оно не терялось при перезапуске — ещё и в самом state
+# (state.lastReminder). Отправляем только тем, у кого открыт чат с ботом
+# и не было /stop.
+# ===========================================================================
+
+#: Час по Москве, в который уходит ежедневное напоминание.
+REMIND_HOUR_MSK = int(os.getenv("REMIND_HOUR_MSK", "9"))
+
+#: Часовой пояс напоминаний (МСК, UTC+3, без перехода на летнее время).
+_MSK = dt.timezone(dt.timedelta(hours=3))
+
+
+def _today_msk() -> dt.date:
+    return dt.datetime.now(_MSK).date()
+
+
+def _reminder_text(state: Dict[str, Any], today: dt.date) -> Optional[str]:
+    """Собирает текст напоминания из сохранённого состояния.
+
+    Возвращает None, если напоминать не о чем И нет повода вообще —
+    тогда пользователю ничего не отправляется.
+    """
+    iso = today.isoformat()
+    parts: list[str] = []
+
+    # --- цели на день ---
+    goals = state.get("goals") if isinstance(state.get("goals"), list) else []
+    day_goals = [
+        g for g in goals
+        if isinstance(g, dict) and g.get("horizon") == "day" and not g.get("done")
+    ]
+    if day_goals:
+        lines = []
+        for g in day_goals[:5]:
+            title = str(g.get("title") or "").strip()
+            if not title:
+                continue
+            due = str(g.get("due") or "").strip()
+            # цель с прошедшим сроком помечаем — это важно видеть
+            mark = " ⚠️" if (due and due < iso) else ""
+            lines.append(f"   • {_html_escape(title)}{mark}")
+        if lines:
+            parts.append("🎯 <b>Цели на сегодня</b>\n" + "\n".join(lines))
+
+    # --- привычки без отметки сегодня ---
+    habits = state.get("habits") if isinstance(state.get("habits"), list) else []
+    habit_log = state.get("habitLog") if isinstance(state.get("habitLog"), list) else []
+    done_today = {
+        h.get("habitId") for h in habit_log
+        if isinstance(h, dict) and h.get("date") == iso and (h.get("count") or 0) > 0
+    }
+    pending = []
+    for h in habits:
+        if not isinstance(h, dict):
+            continue
+        hid = h.get("id")
+        name = str(h.get("name") or "").strip()
+        if not hid or not name or hid in done_today:
+            continue
+        pending.append(name)
+    if pending:
+        lines = [f"   • {_html_escape(n)}" for n in pending[:5]]
+        parts.append("🔥 <b>Не отмечено сегодня</b>\n" + "\n".join(lines))
+
+    # --- дневник ---
+    diary = state.get("diary") if isinstance(state.get("diary"), list) else []
+    if diary and not any(isinstance(d, dict) and d.get("date") == iso for d in diary):
+        parts.append("📓 <b>Дневник</b>\n   • записи за сегодня ещё нет")
+
+    if not parts:
+        return None
+
+    head = f"☀️ <b>ДОБРОЕ УТРО</b>\nМосква, {today.strftime('%d.%m.%Y')}\n"
+    body = "\n\n".join(parts)
+    tail = (
+        "\n\n"
+        + random.choice([
+            "Начни с одного пункта — остальное подтянется.",
+            "Маленький шаг сегодня лучше большого «завтра».",
+            "Один пункт закрыт — уже прогресс.",
+        ])
+        + "\n\n/app — открыть приложение.\n/stop — отключить напоминания."
+    )
+    return head + "\n" + body + tail
+
+
+def _html_escape(text: str) -> str:
+    """Экранирует пользовательский текст для parse_mode=HTML.
+
+    Названия целей и привычек вводит пользователь, а aiogram отправляет
+    сообщения с parse_mode=HTML — без экранирования символы < > & ломают
+    разметку и Telegram отвечает ошибкой 400.
+    """
+    return html.escape(text, quote=False)
+
+
+async def daily_reminder_loop(bot: Bot) -> None:
+    """Раз в сутки напоминает, что запланировано на сегодня.
+
+    Проверка «наступил ли нужный час» — раз в 10 минут: так напоминание
+    уйдёт вскоре после REMIND_HOUR_MSK, даже если процесс перезапускали.
+    Дубли за день отсекаются по дате последней отправки.
+    """
+    if not subscriptions.has_database():
+        return
+
+    sent_on: Dict[int, str] = {}   # telegram_id -> дата ISO последнего напоминания
+
+    while True:
+        try:
+            now_msk = dt.datetime.now(_MSK)
+            # Напоминаем только после наступления часа и не позже 23:59.
+            if now_msk.hour < REMIND_HOUR_MSK:
+                await asyncio.sleep(600)
+                continue
+
+            today = now_msk.date()
+            iso = today.isoformat()
+
+            with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+                cur.execute(
+                    """
+                    SELECT u.telegram_id, s.state
+                      FROM users u
+                      LEFT JOIN user_state s ON s.telegram_id = u.telegram_id
+                     WHERE COALESCE(u.broadcast_opt_in, TRUE) = TRUE
+                     LIMIT 5000
+                    """
+                )
+                rows = cur.fetchall()
+
+            sent = 0
+            for row in rows:
+                uid = row["telegram_id"]
+                if sent_on.get(uid) == iso:
+                    continue
+                raw = row["state"]
+                state: Dict[str, Any] = {}
+                if isinstance(raw, dict):
+                    state = raw
+                elif isinstance(raw, str):
+                    try:
+                        parsed = json.loads(raw)
+                        state = parsed if isinstance(parsed, dict) else {}
+                    except (json.JSONDecodeError, TypeError):
+                        state = {}
+
+                # Уже напоминали сегодня (например, до перезапуска бота).
+                if str(state.get("lastReminder") or "") == iso:
+                    sent_on[uid] = iso
+                    continue
+
+                text = _reminder_text(state, today)
+                if text is None:
+                    sent_on[uid] = iso
+                    continue
+
+                try:
+                    await bot.send_message(uid, text, parse_mode=ParseMode.HTML,
+                                           reply_markup=webapp_kb())
+                except TelegramRetryAfter as e:
+                    await asyncio.sleep(e.retry_after + 1)
+                    continue
+                except TelegramForbiddenError:
+                    # пользователь заблокировал бота — больше не пытаемся
+                    sent_on[uid] = iso
+                    continue
+                except Exception:
+                    logger.exception("daily reminder failed for %s", uid)
+                    continue
+
+                sent_on[uid] = iso
+                sent += 1
+                await asyncio.sleep(0.05)   # лимиты Telegram
+
+                # Отметку храним в state, чтобы не дублировать после рестарта.
+                try:
+                    _mark_reminded(uid, iso)
+                except Exception:
+                    logger.exception("не удалось записать lastReminder для %s", uid)
+
+            if sent:
+                logger.info("daily reminder sent to %s users", sent)
+        except Exception:
+            logger.exception("daily reminder loop failed")
+        await asyncio.sleep(600)
+
+
+def _mark_reminded(telegram_id: int, iso: str) -> None:
+    """Пишет state.lastReminder = сегодняшняя дата (точечно, без полной записи).
+
+    jsonb_set создаёт поле, не трогая остальной JSON: перезапись всего
+    состояния бота не нужна и рискованна (можно затереть свежие данные
+    из приложения).
+    """
+    with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+        cur.execute(
+            """
+            UPDATE user_state
+               SET state = jsonb_set(
+                       CASE WHEN jsonb_typeof(state) = 'object' THEN state ELSE '{}'::jsonb END,
+                       '{lastReminder}', to_jsonb(%s::text), true)
+             WHERE telegram_id = %s
+            """,
+            (iso, telegram_id),
+        )
+
+
+# ===========================================================================
 # Запуск
 # ===========================================================================
 
@@ -1131,6 +1350,7 @@ async def main() -> None:
     tasks = [
         asyncio.create_task(expiry_reminder_loop(bot)),
         asyncio.create_task(broadcast_loop(bot)),
+        asyncio.create_task(daily_reminder_loop(bot)),
     ]
     logger.info("starting polling (webapp host=%s)", urlparse(WEBAPP_URL).netloc)
     try:
