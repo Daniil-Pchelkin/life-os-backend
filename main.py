@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 from contextlib import contextmanager
 from typing import Iterator, Optional
 
@@ -33,6 +34,7 @@ from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 import access
+import arena
 import envload
 
 import payments
@@ -752,3 +754,708 @@ async def get_leaderboard(
         rows = cur.fetchall()
 
     return {"status": "success", "leaderboard": rows}
+
+
+# ===========================================================================
+# АРЕНА «ПОЛИГОН» (§9 в DESIGN_ARENA.md)
+# ===========================================================================
+#
+# Общие правила для ВСЕХ маршрутов ниже:
+#   * доступ — только через require_active_access (402 без подписки);
+#   * личность — ТОЛЬКО из подписанной initData: тело запроса не сообщает,
+#     кто он (старая дыра проекта: telegram_id приходил от клиента);
+#   * тело — pydantic Strict (extra="forbid"): лишнее поле отвергается
+#     схемой, а не молча проглатывается;
+#   * rate limit — общий limiter проекта, своих лимитеров арены НЕ заводим
+#     (§5 п.10): два независимых счётчика обходили бы друг друга;
+#   * ошибки — коды из §9: 400 / 402 / 403 / 404 / 409 / 429.
+#
+# Логика живёт в arena.py (чистый модуль без FastAPI). Здесь только
+# HTTP-обвязка: проверки, транзакция, награды. Тесты маршрутов подменяют
+# arena.* функции, поэтому в БД они не ходят.
+#
+# Награды начисляются через award_xp — ту же функцию, что курсы и тренировки
+# (§7: одна система наград, не вторая). Флаг xp_awarded у матча делает
+# начисление идемпотентным: повторный запрос итог не удвоит.
+
+#: Код ошибки правила арены -> HTTP-статус. Источник — спецификация §9.
+ARENA_ERROR_STATUS = {
+    400: status.HTTP_400_BAD_REQUEST,
+    403: status.HTTP_403_FORBIDDEN,
+    404: status.HTTP_404_NOT_FOUND,
+    409: status.HTTP_409_CONFLICT,
+    429: status.HTTP_429_TOO_MANY_REQUESTS,
+    500: status.HTTP_500_INTERNAL_SERVER_ERROR,
+    503: status.HTTP_503_SERVICE_UNAVAILABLE,
+}
+
+
+def arena_error(exc: "arena.ArenaError") -> HTTPException:
+    """Ошибка правил арены -> HTTPException с кодом из спецификации.
+
+    Текст не содержит пользовательских данных: детали (какое слово не
+    понравилось фильтру) остаются в логе. Иначе ответ API стал бы
+    словарём запрещённых слов.
+    """
+    return HTTPException(
+        status_code=ARENA_ERROR_STATUS.get(int(exc.status), 400),
+        detail=exc.detail,
+    )
+
+
+@contextmanager
+def arena_transaction() -> Iterator["RealDictCursor"]:
+    """Транзакция арены: читать-проверить-записать атомарно.
+
+    Обёртка нужна, чтобы маршруты не повторяли `get_conn() + transaction()`
+    по четыре раза и чтобы точка отказа БД была одна.
+    """
+    with get_conn() as conn, transaction(conn) as cur:
+        yield cur
+
+
+def arena_rank(rating: int) -> str:
+    """Ранг по рейтингу: клиент показывает его крупной цифрой."""
+    if rating >= 1800:
+        return "ЛЕГЕНДА"
+    if rating >= 1600:
+        return "ЭЛИТА"
+    if rating >= 1400:
+        return "ВЕТЕРАН"
+    if rating >= 1200:
+        return "ОПЕРАТОР"
+    return "НОВОБРАНЕЦ"
+
+
+def arena_winrate(wins: int, losses: int, draws: int) -> float:
+    """Винрейт 0..100 с одним знаком. Нет матчей — 0.0, а не деление на ноль."""
+    total = int(wins) + int(losses) + int(draws)
+    if total <= 0:
+        return 0.0
+    return round(int(wins) * 100.0 / total, 1)
+
+
+def arena_now_ms() -> int:
+    """Unix-время в миллисекундах: клиент выравнивает по нему смещение часов."""
+    return int(time.time() * 1000)
+
+
+def arena_empty_queue() -> dict:
+    """Очередь по векторам. Все пять ключей есть ВСЕГДА: {p: 0}.
+
+    Отсутствие ключа ломало бы рендер клиента; пустой — нормальное состояние.
+    """
+    return {pillar: 0 for pillar in VALID_PILLARS}
+
+
+#: Открытые вызовы на спор. Отдельная константа, а не строка внутри
+#: маршрута: check_arena_schema.py сверяет её колонки со schema.sql так же,
+#: как SQL-константы arena.py.
+ARENA_SQL_OPEN_SPARS = """
+SELECT id, host_id, host_name, pillar, topic_id, topic_text,
+       created_at, host_deadline
+  FROM arena_matches
+ WHERE kind = 'spar' AND status = 'pending' AND guest_id IS NULL
+ ORDER BY created_at DESC
+ LIMIT 30
+"""
+
+
+# ---------------------------------------------------------------------------
+# Схемы запросов.
+#
+# extra="forbid" (через Strict) — принципиально: попытка прислать
+# telegram_id, winner_id или xp_awarded отвергается схемой (422), а не
+# молча игнорируется. Это ловит клиентов, которые ещё не переехали на
+# «сервер решает сам».
+# ---------------------------------------------------------------------------
+
+class ArenaQueueBody(Strict):
+    """Встать в очередь на блиц. Клиент выбирает ТОЛЬКО вектор."""
+
+    pillar: str = Field(min_length=2, max_length=32)
+
+
+class ArenaCancelBody(Strict):
+    """Выйти из очереди. Чья это заявка — определяет сервер."""
+
+    match_id: int = Field(gt=0)
+
+
+class ArenaAnswerBody(Strict):
+    """Ответ на вопрос раунда.
+
+    Здесь НЕТ ни telegram_id, ни правильного ответа, ни времени: сервер
+    берёт их сам. Клиент присылает только номер вопроса и выбор.
+    """
+
+    q_index: int = Field(ge=0, le=63)
+    choice_index: int = Field(ge=0, le=3)
+
+
+class ArenaSparOpen(Strict):
+    """Создать вызов: тема (id из банка ИЛИ свой текст) + тезис."""
+
+    pillar: str = Field(min_length=2, max_length=32)
+    topic_id: Optional[str] = Field(default=None, max_length=32)
+    topic: Optional[str] = Field(default=None, max_length=120)
+    thesis: str = Field(min_length=1, max_length=1000)
+    hours: int = Field(default=24, ge=1, le=24)
+
+
+class ArenaSparAccept(Strict):
+    counter_thesis: str = Field(min_length=1, max_length=1000)
+
+
+class ArenaSparMessage(Strict):
+    body: str = Field(min_length=1, max_length=600)
+
+
+class ArenaSparSubmit(Strict):
+    """Сдача спора. Тело ПУСТОЕ намеренно: сдающий определяется подписью,
+    а поля «победитель» в запросе быть не может (§5 п.2). Лишнее — 422.
+    """
+
+
+class ArenaSparVote(Strict):
+    side: str = Field(pattern="^(host|guest)$")
+
+
+class ArenaReportBody(Strict):
+    match_id: int = Field(gt=0)
+    reason: str = Field(default="", max_length=300)
+
+
+class ArenaModerateBody(Strict):
+    match_id: int = Field(gt=0)
+    void: bool
+    reason: str = Field(default="", max_length=300)
+
+
+# ---------------------------------------------------------------------------
+# Маршруты.
+# ---------------------------------------------------------------------------
+
+@app.get("/arena")
+async def get_arena_state(
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Состояние арены: рейтинг, статистика, очередь, матчи, темы, топ.
+
+    Все поля контракта клиента присутствуют ВСЕГДА, даже если значение
+    пустое: `[]` и `{}` — нормальный ответ, отсутствие ключа — нет.
+    `status` — единый стиль проекта ("success"); `ok` дублирует его булевым
+    флагом, чтобы клиенту не приходилось сравнивать строки.
+
+    Если таблиц арены в БД ещё нет (миграция не применена), маршрут отдаёт
+    стартовое состояние с `available: false`, а НЕ 500: клиент не должен
+    видеть белый экран из-за невыполненного ALTER TABLE.
+    """
+    tg_id, username = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+
+    # Банк тем не зависит от БД — клиент получит его даже без базы.
+    topics = [
+        {"id": topic["id"], "text": topic["text"], "pillar": topic["pillar"]}
+        for topic in arena.SPAR_TOPICS
+    ]
+    payload = {
+        "status": "success",
+        "ok": True,
+        "available": True,
+        "rating": int(arena.START_RATING),
+        "rank": arena_rank(arena.START_RATING),
+        "matches_played": 0,
+        "wins": 0,
+        "losses": 0,
+        "draws": 0,
+        "winrate": 0.0,
+        "season_place": None,
+        "active_matches": [],
+        "queue": arena_empty_queue(),
+        "topics": topics,
+        "top": [],
+        "server_ms": arena_now_ms(),
+    }
+
+    try:
+        with arena_transaction() as cur:
+            stats = arena.get_rating(cur, tg_id)
+            queue = arena.queue_depth(cur)
+            active = arena.active_matches(cur, tg_id)
+            top = arena.leaderboard(cur, season=1, limit=5)
+            season_place = _arena_season_place(cur, username)
+    except HTTPException:
+        raise
+    except Exception:   # noqa: BLE001
+        # Таблица арены отсутствует или БД недоступна. Отдаём стартовое
+        # состояние и честно помечаем, что прогресс недоступен — выдуманный
+        # рейтинг не подставляем.
+        logger.exception("arena state read failed")
+        payload["available"] = False
+        return payload
+
+    rating = int(stats["rating"])
+    wins, losses, draws = int(stats["wins"]), int(stats["losses"]), int(stats["draws"])
+    payload.update({
+        "rating": rating,
+        "rank": arena_rank(rating),
+        "wins": wins,
+        "losses": losses,
+        "draws": draws,
+        "matches_played": wins + losses + draws,
+        "winrate": arena_winrate(wins, losses, draws),
+        # Место в сезоне. Рейтинг клиент НИКОГДА не пишет: он приходит
+        # только отсюда, с сервера.
+        "season_place": season_place,
+        "queue": {pillar: int(queue.get(pillar, 0)) for pillar in VALID_PILLARS},
+        "active_matches": active,
+        "top": [{"name": row["name"], "rating": int(row["rating"]),
+                 "wins": int(row["wins"])} for row in top],
+    })
+    return payload
+
+
+def _arena_season_place(cur, username: str) -> Optional[int]:
+    """Место пользователя в сезоне (1-based) или None, если его нет в топе.
+
+    Читаем полный сезонный лидерборд (лимит 100): честнее, чем «угадать»
+    место по рейтингу — при равных рейтингах порядок решают победы.
+    """
+    rows = arena.leaderboard(cur, season=1, limit=100)
+    my_name = arena.clean_name(username)
+    for row in rows:
+        if row["name"] == my_name:
+            return int(row["place"])
+    return None
+
+
+@app.post("/arena/blitz/queue")
+async def arena_blitz_queue(
+    data: ArenaQueueBody,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Встать в очередь (или мгновенно найти соперника).
+
+    Порядок проверок важен — сначала отказ, потом запись:
+      1. валидный вектор (400);
+      2. часовая квота матчей по БД (429, §5 п.7);
+      3. снять соперника из очереди, иначе — оставить свою заявку.
+    """
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    pillar = data.pillar
+    with arena_transaction() as cur:
+        try:
+            arena.ensure_valid_pillar(pillar)
+            arena.quota_guard(arena.count_matches_last_hour(cur, tg_id))
+            opponent = arena.find_opponent(cur, tg_id, username, pillar)
+            if opponent is not None:
+                return {
+                    "status": "success",
+                    "ok": True,
+                    "matched": True,
+                    "match_id": int(opponent["id"]),
+                    "pillar": pillar,
+                    "opponent": arena.clean_name(opponent.get("host_name")),
+                    "server_ms": arena_now_ms(),
+                }
+            queued = arena.enqueue_blitz(cur, tg_id, username, pillar)
+        except arena.ArenaError as exc:
+            raise arena_error(exc) from exc
+
+    return {
+        "status": "success",
+        "ok": True,
+        "matched": False,
+        "match_id": int(queued["match_id"]),
+        "pillar": pillar,
+        "existing": bool(queued.get("existing")),
+        "server_ms": arena_now_ms(),
+    }
+
+
+@app.post("/arena/blitz/cancel")
+async def arena_blitz_cancel(
+    data: ArenaCancelBody,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Выйти из очереди. Чужую заявку отменить нельзя — 404."""
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    with arena_transaction() as cur:
+        try:
+            cancelled = arena.cancel_queue(cur, tg_id, data.match_id)
+        except arena.ArenaError as exc:
+            raise arena_error(exc) from exc
+    if not cancelled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="Queue entry not found")
+    return {"status": "success", "ok": True, "cancelled": True,
+            "match_id": data.match_id}
+
+
+@app.get("/arena/spars")
+async def arena_open_spars(
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Открытые вызовы на спор: кто бросил, тема, вектор, дедлайн.
+
+    Отдаём только имя и тему — ни telegram_id, ни username (§5 п.11).
+    Свой вызов помечается `mine`, чтобы клиент показал его без «ПРИНЯТЬ».
+    """
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+
+    spars: list = []
+    try:
+        with arena_transaction() as cur:
+            cur.execute(ARENA_SQL_OPEN_SPARS)
+            for row in cur.fetchall():
+                spars.append({
+                    "id": int(row["id"]),
+                    "host": arena.clean_name(row["host_name"]),
+                    "pillar": row["pillar"],
+                    "topic": row["topic_text"],
+                    "topic_id": row["topic_id"],
+                    "created_at": arena.iso(row["created_at"]),
+                    "deadline": arena.iso(row["host_deadline"]),
+                    "mine": int(row["host_id"]) == int(tg_id),
+                })
+    except Exception:   # noqa: BLE001 — без БД отдаём пустой список, а не 500
+        logger.exception("arena open spars failed")
+        spars = []
+    return {"status": "success", "ok": True, "spars": spars,
+            "server_ms": arena_now_ms()}
+
+
+@app.get("/arena/match/{match_id}")
+async def arena_get_match(
+    match_id: int,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Состояние матча: текущий раунд, счёт, вопрос — и таймаут-сторож.
+
+    Этот же GET и есть сторож (§5): каждое чтение «добивает» просроченные
+    события. Поэтому матч не залипает в active, даже если оба игрока
+    закрыли приложение.
+
+    Пока матч не finished, в ответе НЕТ ни `correct_index`, ни `why`:
+    правильный ответ не покидает сервер до финала (§5 п.1).
+    """
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+
+    if not isinstance(match_id, int) or match_id <= 0:
+        raise HTTPException(status_code=400, detail="Invalid match id")
+
+    with arena_transaction() as cur:
+        try:
+            match = arena.reconcile(cur, match_id)
+        except arena.ArenaError as exc:
+            raise arena_error(exc) from exc
+        if not match:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="Match not found")
+        try:
+            role = arena.require_participant(match, tg_id)
+        except arena.ArenaError as exc:
+            # §9: матч, к которому нет отношения, — 404. Подтверждать
+            # существование чужого матча незачем.
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="Match not found") from exc
+
+        kind = str(match.get("kind"))
+        answers = arena.get_answers(cur, match_id) if kind == "blitz" else []
+        messages: list = []
+        judgement = None
+        if kind == "spar":
+            messages = arena.get_messages(cur, match_id)
+            judgement = arena.get_judgement(cur, match_id)
+
+    view = arena.public_match_view(match, role, answers,
+                                   judgement=judgement, messages=messages)
+    view.update({"status": "success", "ok": True, "server_ms": arena_now_ms()})
+    if kind == "spar":
+        # Разбор отдаётся словами для ЭТОЙ стороны: «вы / соперник»,
+        # а не host / guest — человек не должен гадать, где он.
+        view["judgement"] = arena.serialize_judgement(judgement, role)
+    return view
+
+
+@app.post("/arena/match/{match_id}/answer")
+async def arena_submit_answer(
+    match_id: int,
+    data: ArenaAnswerBody,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Ответ на вопрос раунда.
+
+    Клиент НЕ узнаёт, верен ли ответ: сервер пишет факт верности в БД и
+    отдаёт только «принято / не засчитано». Иначе можно было бы перебирать
+    варианты, пока не придёт «верно» (§5 п.1).
+    """
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    with arena_transaction() as cur:
+        try:
+            result = arena.submit_answer(cur, match_id, tg_id, data.q_index,
+                                         data.choice_index)
+        except arena.ArenaError as exc:
+            raise arena_error(exc) from exc
+
+    return {
+        "status": "success",
+        "ok": True,
+        "match_id": match_id,
+        "q_index": int(result["q_index"]),
+        # Правильного ответа здесь НЕТ: только факт приёма.
+        "accepted": result["status"] == "accepted",
+        "server_ms": arena_now_ms(),
+    }
+
+
+@app.post("/arena/spar/open")
+async def arena_spar_open(
+    data: ArenaSparOpen,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Создать вызов на спор.
+
+    Число открытых вызовов ограничено (SPAR_MAX_OPEN), проверка — по БД:
+    без неё один человек заваливает ленту вызовов.
+    """
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    if not data.topic_id and not (data.topic or "").strip():
+        raise HTTPException(status_code=400, detail="Topic is required")
+
+    with arena_transaction() as cur:
+        try:
+            arena.ensure_valid_pillar(data.pillar)
+            arena.spar_quota_guard(arena.count_open_spars(cur, tg_id))
+            created = arena.start_spar(
+                cur, tg_id, username, data.pillar,
+                topic=data.topic, topic_id=data.topic_id,
+                thesis=data.thesis, hours=data.hours,
+            )
+        except arena.ArenaError as exc:
+            raise arena_error(exc) from exc
+
+    return {
+        "status": "success",
+        "ok": True,
+        "match_id": int(created["match_id"]),
+        "pillar": created["pillar"],
+        "topic": created.get("topic"),
+        "topic_id": created.get("topic_id"),
+        "hours": int(created["hours"]),
+        "server_ms": arena_now_ms(),
+    }
+
+
+@app.post("/arena/spar/{match_id}/accept")
+async def arena_spar_accept(
+    match_id: int,
+    data: ArenaSparAccept,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Принять вызов и написать контр-тезис. Принять свой — 400 (§5 п.6)."""
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    with arena_transaction() as cur:
+        try:
+            accepted = arena.accept_spar(cur, match_id, tg_id, username,
+                                         data.counter_thesis)
+        except arena.ArenaError as exc:
+            raise arena_error(exc) from exc
+    return {"status": "success", "ok": True,
+            "match_id": int(accepted["match_id"]), "state": accepted["status"]}
+
+
+@app.post("/arena/spar/{match_id}/message")
+async def arena_spar_message(
+    match_id: int,
+    data: ArenaSparMessage,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Раунд аргументов: ≤600 символов, не чаще 1 за 60 секунд (§5 п.8)."""
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    with arena_transaction() as cur:
+        try:
+            posted = arena.post_message(cur, match_id, tg_id, data.body)
+        except arena.ArenaError as exc:
+            raise arena_error(exc) from exc
+    return {"status": "success", "ok": True, **posted}
+
+
+@app.post("/arena/spar/{match_id}/submit")
+async def arena_spar_submit(
+    match_id: int,
+    request: Request,
+    data: Optional[ArenaSparSubmit] = None,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Сдать спор на суд.
+
+    Сдающий определяется подписью; тело с «победителем» отвергается схемой
+    (422) — исход считает только сервер (§5 п.2).
+
+    Тело необязательно (клиент может отправить пустой POST), но ЕСЛИ оно
+    пришло, любое поле в нём — ошибка: Strict.extra="forbid". Без этого
+    запрос с `{"winner": "host"}` молча игнорировался бы, и клиент могли бы
+    заставить думать, что он влияет на исход.
+    """
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    with arena_transaction() as cur:
+        try:
+            judged = arena.submit_spar(cur, match_id, tg_id)
+        except arena.ArenaError as exc:
+            raise arena_error(exc) from exc
+        match = arena.get_match(cur, match_id) or {}
+        judgement = judged["judgement"]
+
+    role = "host" if int(match.get("host_id") or 0) == int(tg_id) else "guest"
+    if judged["outcome"] == "draw":
+        winner = "draw"
+    elif judged["outcome"] == role:
+        winner = "me"
+    else:
+        winner = "opponent"
+    return {
+        "status": "success",
+        "ok": True,
+        "match_id": match_id,
+        "winner": winner,
+        "rating_delta": int(judged["host_delta"] if role == "host"
+                            else judged["guest_delta"]),
+        "judgement": arena.serialize_judgement(judgement, role),
+    }
+
+
+@app.post("/arena/spar/{match_id}/vote")
+async def arena_spar_vote(
+    match_id: int,
+    data: ArenaSparVote,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Голос зрителя. Спорщики не голосуют (403), исход голос не меняет."""
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    with arena_transaction() as cur:
+        try:
+            voted = arena.cast_vote(cur, match_id, tg_id, data.side)
+        except arena.ArenaError as exc:
+            raise arena_error(exc) from exc
+        # Награда автору аргумента — через единую систему XP (§7).
+        award_xp(cur, int(voted["author_id"]), "ОПЕРАТОР", "connections", arena.XP_VOTE)
+
+    return {"status": "success", "ok": True, "match_id": match_id,
+            "side": voted["voted_side"], "xp_awarded": arena.XP_VOTE}
+
+
+@app.get("/arena/leaderboard")
+async def arena_leaderboard(
+    request: Request,
+    season: int = 1,
+    pillar: Optional[str] = None,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Сезонный лидерборд. Своя строка помечается `is_me`."""
+    tg_id, username = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+
+    if pillar in ("", "total"):
+        pillar = None
+    try:
+        with arena_transaction() as cur:
+            rows = arena.leaderboard(cur, season=season, limit=50, pillar=pillar)
+    except arena.ArenaError as exc:
+        raise arena_error(exc) from exc
+    except Exception:   # noqa: BLE001 — лидерборд без БД: пустой список
+        logger.exception("arena leaderboard failed")
+        rows = []
+
+    # Своя строка: имя может совпасть у разных людей, поэтому отмечаем
+    # только ПЕРВОЕ совпадение.
+    my_name = arena.clean_name(username)
+    marked_self = False
+    out = []
+    for row in rows:
+        is_me = (not marked_self) and row["name"] == my_name
+        marked_self = marked_self or is_me
+        out.append({
+            "place": int(row["place"]),
+            "name": row["name"],
+            "rating": int(row["rating"]),
+            "wins": int(row["wins"]),
+            "is_me": is_me,
+        })
+    return {"status": "success", "ok": True, "rows": out,
+            "server_ms": arena_now_ms()}
+
+
+@app.post("/arena/report")
+async def arena_report(
+    data: ArenaReportBody,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Жалоба на матч. Повторная от того же человека — 409.
+
+    Матч с 3+ жалобами от РАЗНЫХ людей помечается flagged и виден
+    модератору. Наказание по жалобам автоматически не назначается (§6):
+    иначе жалобы стали бы способом травить.
+    """
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    with arena_transaction() as cur:
+        try:
+            result = arena.report(cur, data.match_id, tg_id, data.reason)
+        except arena.ArenaError as exc:
+            raise arena_error(exc) from exc
+    return {"status": "success", "ok": True, **result}
+
+
+@app.post("/arena/moderate")
+async def arena_moderate(
+    data: ArenaModerateBody,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_moderator),
+):
+    """Аннулировать матч (только MODERATOR_IDS).
+
+    Модератор определяется тем же env-списком, что и модерация тренировок.
+    Пустой список = модерация недоступна никому (fail-closed), а не «всем».
+    """
+    moderator_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"m:{moderator_id}")
+
+    with arena_transaction() as cur:
+        try:
+            result = arena.moderate_void(cur, moderator_id, data.match_id,
+                                         data.void, data.reason)
+        except arena.ArenaError as exc:
+            raise arena_error(exc) from exc
+    return {"status": "success", "ok": True, **result}

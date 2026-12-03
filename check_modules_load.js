@@ -10,7 +10,7 @@ const path = require('path');
 const vm = require('vm');
 
 const JS_DIR = 'C:/Users/Daniil/Games/TelegramProject/life-os-frontend/js';
-const MODULES = ['goals', 'diary', 'mood', 'habits', 'coach2', 'consent'];
+const MODULES = ['goals', 'diary', 'mood', 'habits', 'coach2', 'consent', 'arena'];
 
 let failures = 0;
 function check(name, cond, detail) {
@@ -195,7 +195,7 @@ for (const name of MODULES) {
 }
 
 console.log('\n=== повторная загрузка (идемпотентность) ===');
-for (const name of ['goals', 'diary', 'mood', 'habits', 'coach2', 'consent']) {
+for (const name of MODULES) {
   const src = fs.readFileSync(path.join(JS_DIR, name + '.js'), 'utf8');
   let err = null;
   try { vm.runInContext(src, sandbox, { filename: name + '.js#2' }); }
@@ -205,7 +205,7 @@ for (const name of ['goals', 'diary', 'mood', 'habits', 'coach2', 'consent']) {
 
 console.log('\n=== state после загрузки ===');
 check('state не заменён на мусор', typeof sandbox.state === 'object' && sandbox.state !== null);
-check('__MODULES содержит все 6',
+check('__MODULES содержит все ' + MODULES.length,
       MODULES.every(m => sandbox.window.__MODULES[m] === true),
       Object.keys(sandbox.window.__MODULES));
 

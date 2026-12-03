@@ -394,3 +394,250 @@ CREATE TABLE IF NOT EXISTS referrals (
 CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals (referrer_id, created_at DESC);
 
 COMMIT;
+
+-- ===========================================================================
+-- АРЕНА «ПОЛИГОН»: блиц, споры, рейтинг
+--
+-- Почему это в БД, а не в localStorage
+-- ------------------------------------
+-- Раньше «арена» была выдумкой фронтенда: соперники — из state.rivals,
+-- рейтинг — в localStorage. С реальными людьми так нельзя: если исход боя
+-- считает клиент, победитель определяется тем, кто откроет DevTools.
+-- Поэтому матчи, ответы, рейтинг и решения судьи живут здесь.
+--
+-- Инварианты, которые держит СХЕМА (второй рубеж после кода):
+--   * один исход нельзя записать дважды  -> UNIQUE(match_id, telegram_id, q_index);
+--     плюс ON CONFLICT DO NOTHING в arena.submit_answer;
+--   * нельзя играть с самим собой        -> CHECK (host_id <> guest_id);
+--   * нельзя заблокировать самого себя   -> CHECK (a_id <> b_id) + нормализация пары;
+--   * спор не принимает дубль раунда     -> UNIQUE(match_id, author_id, round);
+--   * спор судится ровно один раз        -> UNIQUE на arena_judgements.match_id;
+--   * зритель голосует один раз          -> UNIQUE(match_id, voter_id).
+--
+-- Блок идемпотентный: CREATE TABLE IF NOT EXISTS, ADD COLUMN IF NOT EXISTS,
+-- DROP CONSTRAINT IF EXISTS + ADD. Таблица users создана ВЫШЕ, как и
+-- user_pillars и last_active — арена их только дополняет.
+-- ===========================================================================
+
+BEGIN;
+
+-- ---------------------------------------------------------------------------
+-- Расширение users: рейтинг и статистика арены.
+--
+-- Рейтинг живёт В users, а не в отдельной таблице: он нужен в каждом
+-- запросе лидерборда и в профиле, а JOIN на каждое чтение — лишний.
+-- NOT NULL DEFAULT 1200 — существующие строки получают стартовый рейтинг.
+-- ---------------------------------------------------------------------------
+ALTER TABLE users ADD COLUMN IF NOT EXISTS arena_rating INTEGER NOT NULL DEFAULT 1200;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS arena_wins INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS arena_losses INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS arena_draws INTEGER NOT NULL DEFAULT 0;
+
+-- Диапазон рейтинга дублирует arena.MIN_RATING / arena.MAX_RATING
+-- (check_arena_schema.py сверяет числа). Это защита «в глубину»: даже при
+-- ошибке в коде абсурдный рейтинг в таблицу не попадёт.
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_arena_rating_range;
+ALTER TABLE users ADD CONSTRAINT users_arena_rating_range
+    CHECK (arena_rating >= 100 AND arena_rating <= 5000);
+
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_arena_stats_non_negative;
+ALTER TABLE users ADD CONSTRAINT users_arena_stats_non_negative
+    CHECK (arena_wins >= 0 AND arena_losses >= 0 AND arena_draws >= 0);
+
+-- ---------------------------------------------------------------------------
+-- Матчи: и блиц, и спор живут в одной таблице.
+--
+-- Почему одна таблица, а не две: общие поля (участники, статус, дедлайны,
+-- рейтинговые дельты, флаги награды и модерации) совпадают, а различие —
+-- в kind. Две таблицы удвоили бы весь код модерации и отката рейтинга.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS arena_matches (
+    id BIGSERIAL PRIMARY KEY,
+    kind VARCHAR(8) NOT NULL CHECK (kind IN ('blitz', 'spar')),
+    pillar VARCHAR(32) CHECK (pillar IS NULL OR pillar IN
+        ('mind', 'body', 'inner_state', 'career', 'connections')),
+    -- Тема спора: topic_id — из банка SPAR_TOPICS, topic_text — снимок
+    -- текста на момент создания. Снимок нужен, чтобы правка контента не
+    -- меняла уже открытые споры.
+    topic_id VARCHAR(32),
+    topic_text VARCHAR(200),
+    status VARCHAR(12) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'active', 'finished', 'cancelled', 'voided')),
+    host_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    -- guest_id NULL, пока соперник не найден: очередь блица — это строки
+    -- со status='pending' и guest_id IS NULL (отдельная таблица очереди не
+    -- нужна и не должна появиться: две сущности разошлись бы).
+    guest_id BIGINT REFERENCES users(telegram_id) ON DELETE SET NULL,
+    host_name VARCHAR(64) NOT NULL,
+    guest_name VARCHAR(64),
+    host_score INTEGER NOT NULL DEFAULT 0,
+    guest_score INTEGER NOT NULL DEFAULT 0,
+    -- NULL в winner_id = ничья.
+    winner_id BIGINT,
+    round_ends_at TIMESTAMP WITH TIME ZONE,
+    round_started_at TIMESTAMP WITH TIME ZONE,
+    host_deadline TIMESTAMP WITH TIME ZONE,
+    guest_deadline TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    started_at TIMESTAMP WITH TIME ZONE,
+    finished_at TIMESTAMP WITH TIME ZONE,
+    -- Рейтинговые дельты сохраняются, чтобы модератор мог откатить ровно
+    -- начисленное. Обратный пересчёт испортил бы другие матчи: за время
+    -- между матчем и решением рейтинг успевает измениться.
+    host_delta INTEGER NOT NULL DEFAULT 0,
+    guest_delta INTEGER NOT NULL DEFAULT 0,
+    rating_counted BOOLEAN NOT NULL DEFAULT FALSE,
+    xp_awarded BOOLEAN NOT NULL DEFAULT FALSE,
+    flagged BOOLEAN NOT NULL DEFAULT FALSE,
+    suspicion INTEGER NOT NULL DEFAULT 0,
+    void_reason VARCHAR(300),
+    voided_at TIMESTAMP WITH TIME ZONE,
+    -- План вопросов блица фиксируется при создании: если контент обновится
+    -- посреди матча, игроки всё равно доиграют те же вопросы.
+    question_plan JSONB,
+    match_seed VARCHAR(32),
+    rounds_total INTEGER NOT NULL DEFAULT 6,
+    -- Суммарное время ответов: тай-брейк при равном счёте (§2.1).
+    host_ms INTEGER NOT NULL DEFAULT 0,
+    guest_ms INTEGER NOT NULL DEFAULT 0,
+    -- Сколько матчей было сыграно КАЖДОЙ стороной до этого: от этого зависит
+    -- K в Эло (новичок 32 / ветеран 24), и он должен быть зафиксирован,
+    -- чтобы результат не менялся от порядка пересчёта.
+    host_played INTEGER NOT NULL DEFAULT 0,
+    guest_played INTEGER NOT NULL DEFAULT 0,
+    CONSTRAINT arena_matches_no_self_play CHECK (guest_id IS NULL OR guest_id <> host_id),
+    CONSTRAINT arena_matches_scores_non_negative CHECK (host_score >= 0 AND guest_score >= 0),
+    CONSTRAINT arena_matches_suspicion_non_negative CHECK (suspicion >= 0),
+    CONSTRAINT arena_matches_guest_needs_name
+        CHECK (guest_id IS NULL OR guest_name IS NOT NULL),
+    CONSTRAINT arena_matches_kind_has_pillar
+        CHECK (kind <> 'blitz' OR pillar IS NOT NULL)
+);
+
+-- Индексы под конкретные запросы (список — из §8).
+CREATE INDEX IF NOT EXISTS idx_arena_matches_status_kind
+    ON arena_matches (status, kind);
+CREATE INDEX IF NOT EXISTS idx_arena_matches_host ON arena_matches (host_id);
+CREATE INDEX IF NOT EXISTS idx_arena_matches_guest ON arena_matches (guest_id);
+CREATE INDEX IF NOT EXISTS idx_arena_matches_created ON arena_matches (created_at DESC);
+-- Очередь: поиск соперника идёт по (kind, pillar, created_at) среди pending.
+CREATE INDEX IF NOT EXISTS idx_arena_matches_queue
+    ON arena_matches (kind, pillar, created_at)
+    WHERE status = 'pending';
+-- Квота матчей в час (§5 п.7) и «арена за 30 дней» для лидерборда.
+CREATE INDEX IF NOT EXISTS idx_arena_matches_recent
+    ON arena_matches (created_at DESC)
+    WHERE status IN ('pending', 'active');
+
+-- ---------------------------------------------------------------------------
+-- Ответы на вопросы блица.
+--
+-- UNIQUE(match_id, telegram_id, q_index) — это защита §5 п.3: один ответ
+-- на вопрос, второй физически вставить нельзя. В коде к этому добавлен
+-- ON CONFLICT DO NOTHING: повторный запрос получает 409, а не 500.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS arena_answers (
+    id BIGSERIAL PRIMARY KEY,
+    match_id BIGINT NOT NULL REFERENCES arena_matches(id) ON DELETE CASCADE,
+    telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    q_index INTEGER NOT NULL,
+    choice_index INTEGER NOT NULL,
+    -- Миллисекунды от НАЧАЛА раунда. Быстрее MIN_ANSWER_MS (350) ответ не
+    -- засчитывается и повышает suspicion матча.
+    ms INTEGER NOT NULL,
+    correct BOOLEAN NOT NULL DEFAULT FALSE,
+    points INTEGER NOT NULL DEFAULT 0,
+    submitted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    UNIQUE (match_id, telegram_id, q_index),
+    CONSTRAINT arena_answers_q_index_non_negative CHECK (q_index >= 0),
+    CONSTRAINT arena_answers_choice_range CHECK (choice_index >= 0 AND choice_index <= 3),
+    CONSTRAINT arena_answers_ms_range CHECK (ms >= 0),
+    CONSTRAINT arena_answers_points_range CHECK (points >= 0 AND points <= 150)
+);
+
+CREATE INDEX IF NOT EXISTS idx_arena_answers_match ON arena_answers (match_id);
+
+-- ---------------------------------------------------------------------------
+-- Сообщения спора: тезис (round = 0), контр-тезис (round = 0 другой стороны)
+-- и до трёх раундов аргументов (1..3).
+--
+-- UNIQUE(match_id, author_id, round) — «не больше одного сообщения в раунд
+-- от стороны» держится местом в таблице, а не только проверкой в коде.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS arena_messages (
+    id BIGSERIAL PRIMARY KEY,
+    match_id BIGINT NOT NULL REFERENCES arena_matches(id) ON DELETE CASCADE,
+    author_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    round INTEGER NOT NULL DEFAULT 0,
+    body TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    UNIQUE (match_id, author_id, round),
+    CONSTRAINT arena_messages_round_range CHECK (round >= 0 AND round <= 3),
+    -- Тезис до 1000 символов; ограничение в БД — «в глубину».
+    CONSTRAINT arena_messages_body_length CHECK (length(body) > 0 AND length(body) <= 1000)
+);
+
+CREATE INDEX IF NOT EXISTS idx_arena_messages_match ON arena_messages (match_id, round);
+
+-- ---------------------------------------------------------------------------
+-- Разбор спора: баллы, победитель и текстовое объяснение судьи.
+--
+-- Результат хранится ЦЕЛИКОМ (JSONB), а не пересчитывается при каждом
+-- чтении: если после суда поправить движок, уже сданные споры не должны
+-- «передумывать» исход. UNIQUE(match_id) — спор судится ровно один раз.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS arena_judgements (
+    id BIGSERIAL PRIMARY KEY,
+    match_id BIGINT NOT NULL UNIQUE REFERENCES arena_matches(id) ON DELETE CASCADE,
+    result JSONB NOT NULL,
+    judged_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+-- ---------------------------------------------------------------------------
+-- Голоса зрителей (§2.3). Исход НЕ решают — дают XP автору и влияют на
+-- репутацию. UNIQUE(match_id, voter_id): один зритель — один голос.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS arena_votes (
+    id BIGSERIAL PRIMARY KEY,
+    match_id BIGINT NOT NULL REFERENCES arena_matches(id) ON DELETE CASCADE,
+    voter_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    side VARCHAR(8) NOT NULL CHECK (side IN ('host', 'guest')),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    UNIQUE (match_id, voter_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_arena_votes_match ON arena_votes (match_id, side);
+CREATE INDEX IF NOT EXISTS idx_arena_votes_voter ON arena_votes (voter_id);
+
+-- ---------------------------------------------------------------------------
+-- Жалобы и блокировки.
+--
+-- UNIQUE(match_id, reporter_id) — один человек не может «накрутить» матч
+-- жалобами до пометки flagged; в коде это превращается в 409, а не в 500.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS arena_reports (
+    id BIGSERIAL PRIMARY KEY,
+    match_id BIGINT NOT NULL REFERENCES arena_matches(id) ON DELETE CASCADE,
+    reporter_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    reason VARCHAR(300) NOT NULL DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    UNIQUE (match_id, reporter_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_arena_reports_match ON arena_reports (match_id);
+
+-- Пара «не показывать друг другу» (§6). Хранится НОРМАЛИЗОВАННОЙ:
+-- a_id < b_id. Так одно направление блокировки исключает взаимный подбор
+-- соперника без проверки обоих порядков. Второй рубеж после кода:
+-- связь по идентификаторам + запрет самоблокировки.
+CREATE TABLE IF NOT EXISTS arena_blocks (
+    a_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    b_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    reason VARCHAR(200),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (a_id, b_id),
+    CONSTRAINT arena_blocks_normalized CHECK (a_id < b_id)
+);
+
+COMMIT;
+

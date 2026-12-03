@@ -31,6 +31,8 @@ CHECKS = [
     ("Бот: команды и кнопки зарегистрированы", [PY, "check_bot_commands.py"]),
     ("Схема БД: целостность и согласованность", [PY, "check_schema.py"]),
     ("SQL: разбор парсером PostgreSQL", [PY, "check_sql.py"]),
+    ("Арена: логика, анти-чит, контент", [PY, "-m", "unittest", "test_arena"]),
+    ("Арена: схема БД и константы", [PY, "check_arena_schema.py"]),
     ("Контент: целостность курсов и иконок", [PY, "check_content.py"]),
     ("Кодировка: нет испорченных файлов", [PY, "check_encoding.py"]),
     ("Фронтенд: синтаксис и XSS-пейлоады", [PY, "check_frontend.py"]),
@@ -46,12 +48,14 @@ CHECKS = [
     ("Курсы: разблокировка модулей и видео", [NODE, "check_modules.js"]),
     ("Курсы: воспроизведение видео и таймер", [NODE, "check_video_playback.js"]),
     ("Курсы: привязка видеороликов", [NODE, "check_video_binding.js"]),
+    ("Арена: клиент в песочнице и XSS с сервера", [NODE, "check_arena_ui.js"]),
 ]
 
 # Строки, по которым печатаем краткую сводку
 SUMMARY_PREFIXES = (
     "Ran ", "OK", "FAILED", "ALL ", "ВСЕ", "LOADSTATE", "HTML INTEGRITY",
     "SMOKE TEST", "FAILURES", "ПРОВАЛ", "ПРОБЛЕМЫ",
+    "КЛИЕНТ АРЕНЫ", "ALL ARENA", "ARENA",
 )
 
 failed = []

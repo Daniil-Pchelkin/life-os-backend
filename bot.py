@@ -360,7 +360,7 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
         "• <code>INNER</code> — Психика и Баланс\n"
         "• <code>CAPITAL</code> — Дело и Капитал\n"
         "• <code>SOCIAL</code> — Отношения и Социум\n\n"
-        "Выполняй протоколы, поднимай ранг и вызывай других на PvP-дуэли.\n"
+        "Выполняй протоколы, поднимай ранг и выходи на арену против живых людей.\n"
         f"{bonus_line}"
         f"{trial_line}\n"
         "/help — все команды"
@@ -418,7 +418,7 @@ async def cmd_help(message: types.Message) -> None:
         "<b>Практика</b>\n"
         "/tip — приём дня\n"
         "/motivate — пинок\n"
-        "/duel — PvP-арена\n"
+        "/duel — арена: бой или спор с человеком\n"
         "/stats — мои показатели\n\n"
         "<b>Развитие</b>\n"
         "/invite — пригласить друга\n"
@@ -449,10 +449,14 @@ async def cmd_app(message: types.Message) -> None:
 @router.message(Command("duel"))
 async def cmd_duel(message: types.Message) -> None:
     await message.answer(
-        "Перейди в раздел <b>[02] ARENA</b> внутри Mini App, "
-        "чтобы выбрать соперника и ставку XP.",
+        "<b>АРЕНА // ПВП С ЖИВЫМИ ЛЮДЬМИ</b>\n\n"
+        "Три режима:\n"
+        "• <b>БЛИЦ</b> — 5 вопросов, одинаковые обоим, побеждает точный и быстрый\n"
+        "• <b>СПОР</b> — выбираешь тему, пишете аргументы, судья разбирает кто прав\n"
+        "• <b>РЕЙТИНГ</b> — сезонная таблица, рейтинг по системе Эло\n\n"
+        "Открой раздел <b>[03] АРЕНА</b> и нажми «БЛИЦ».",
         parse_mode=ParseMode.HTML,
-        reply_markup=webapp_kb("[ ОТКРЫТЬ ARENA // PVP ]"),
+        reply_markup=webapp_kb("[ ОТКРЫТЬ АРЕНУ ]"),
     )
 
 
@@ -1337,7 +1341,7 @@ async def main() -> None:
                 types.BotCommand(command="invite", description="Пригласить друга"),
                 types.BotCommand(command="tip", description="Приём дня"),
                 types.BotCommand(command="motivate", description="Пинок"),
-                types.BotCommand(command="duel", description="PvP-арена"),
+                types.BotCommand(command="duel", description="Арена: бой или спор с человеком"),
                 types.BotCommand(command="stats", description="Мои показатели"),
                 types.BotCommand(command="id", description="Мой Telegram ID"),
                 types.BotCommand(command="about", description="О боте"),
