@@ -266,7 +266,7 @@ class TestFakeDBRoundtrip(unittest.TestCase):
 
     def test_save_rejects_state_above_limit(self):
         """Если лимит когда-нибудь всё же будет превышен — save_state
-        обязан отказать, а не записать в БД (там ограничение на 64 КБ)."""
+        обязан отказать, а не записать в БД (там то же ограничение)."""
         original_max = userstate.MAX_STATE_BYTES
         try:
             userstate.MAX_STATE_BYTES = 10   # искусственно жёсткий лимит
@@ -388,6 +388,254 @@ class TestCourseProgress(unittest.TestCase):
         many = {f"c_{i:04d}": {"done": list(range(200)), "cur": 0} for i in range(500)}
         out = userstate.sanitize_state({"courseProgress": many})
         self.assertLessEqual(len(out["courseProgress"]), 200)
+
+
+class TestGoalsState(unittest.TestCase):
+    """Цели: год / месяц / день."""
+
+    def test_goal_survives(self):
+        out = userstate.sanitize_state({"goals": [{
+            "id": "g1", "title": "Пробежать 10 км", "horizon": "year",
+            "done": False, "note": "к лету", "due": "2027-06-01",
+            "parentId": None, "createdAt": "2026-12-03",
+        }]})
+        g = out["goals"][0]
+        self.assertEqual(g["title"], "Пробежать 10 км")
+        self.assertEqual(g["horizon"], "year")
+
+    def test_bad_horizon_dropped(self):
+        out = userstate.sanitize_state({"goals": [
+            {"id": "g1", "title": "A", "horizon": "week"},
+            {"id": "g2", "title": "B", "horizon": "day"},
+        ]})
+        self.assertEqual([g["id"] for g in out["goals"]], ["g2"])
+
+    def test_empty_title_dropped(self):
+        out = userstate.sanitize_state({"goals": [
+            {"id": "g1", "title": "   ", "horizon": "day"},
+            {"id": "g2", "title": "Есть", "horizon": "day"},
+        ]})
+        self.assertEqual(len(out["goals"]), 1)
+
+    def test_title_truncated(self):
+        out = userstate.sanitize_state({"goals": [
+            {"id": "g1", "title": "я" * 500, "horizon": "day"}]})
+        self.assertLessEqual(len(out["goals"][0]["title"]), 120)
+
+    def test_xss_stripped_from_title(self):
+        out = userstate.sanitize_state({"goals": [{
+            "id": "g1", "title": "<script>alert(1)</script>", "horizon": "day"}]})
+        self.assertNotIn("<", out["goals"][0]["title"])
+        self.assertNotIn(">", out["goals"][0]["title"])
+
+    def test_orphan_parent_reset(self):
+        out = userstate.sanitize_state({"goals": [{
+            "id": "g1", "title": "Месяц", "horizon": "month",
+            "parentId": "не-существует"}]})
+        self.assertIsNone(out["goals"][0]["parentId"])
+
+    def test_duplicate_ids_dropped(self):
+        out = userstate.sanitize_state({"goals": [
+            {"id": "g1", "title": "A", "horizon": "day"},
+            {"id": "g1", "title": "B", "horizon": "day"},
+        ]})
+        self.assertEqual(len(out["goals"]), 1)
+
+    def test_done_is_strict_bool(self):
+        out = userstate.sanitize_state({"goals": [
+            {"id": "g1", "title": "A", "horizon": "day", "done": "да"}]})
+        self.assertIs(out["goals"][0]["done"], False)
+
+
+class TestDiaryState(unittest.TestCase):
+    """Личный дневник."""
+
+    def test_entry_survives(self):
+        out = userstate.sanitize_state({"diary": [{
+            "date": "2026-12-03", "text": "Сегодня было хорошо",
+            "mood": 8, "tags": ["спорт", "работа"]}]})
+        self.assertEqual(out["diary"][0]["text"], "Сегодня было хорошо")
+        self.assertEqual(out["diary"][0]["mood"], 8)
+        self.assertEqual(out["diary"][0]["tags"], ["спорт", "работа"])
+
+    def test_bad_date_dropped(self):
+        out = userstate.sanitize_state({"diary": [
+            {"date": "3 декабря", "text": "A"},
+            {"date": "2026-13-99", "text": "B"},
+            {"date": "2026-12-03", "text": "C"},
+        ]})
+        self.assertEqual([d["date"] for d in out["diary"]], ["2026-12-03"])
+
+    def test_duplicate_dates_keep_last(self):
+        out = userstate.sanitize_state({"diary": [
+            {"date": "2026-12-03", "text": "старое"},
+            {"date": "2026-12-03", "text": "новое"},
+        ]})
+        self.assertEqual(len(out["diary"]), 1)
+        self.assertEqual(out["diary"][0]["text"], "новое")
+
+    def test_text_truncated(self):
+        out = userstate.sanitize_state({"diary": [
+            {"date": "2026-12-03", "text": "я" * 5000}]})
+        self.assertLessEqual(len(out["diary"][0]["text"]), 2000)
+
+    def test_html_stripped_from_diary(self):
+        out = userstate.sanitize_state({"diary": [{
+            "date": "2026-12-03",
+            "text": "<img src=x onerror=alert(1)>текст"}]})
+        self.assertNotIn("<", out["diary"][0]["text"])
+        self.assertIn("текст", out["diary"][0]["text"])
+
+    def test_mood_out_of_range_null(self):
+        out = userstate.sanitize_state({"diary": [
+            {"date": "2026-12-03", "text": "A", "mood": 99}]})
+        self.assertEqual(out["diary"][0]["mood"], 10)
+
+    def test_tags_bounded(self):
+        out = userstate.sanitize_state({"diary": [{
+            "date": "2026-12-03", "text": "A",
+            "tags": [f"t{i}" for i in range(50)]}]})
+        self.assertLessEqual(len(out["diary"][0]["tags"]), 8)
+
+
+class TestMoodState(unittest.TestCase):
+    """График настроения."""
+
+    def test_entry_survives(self):
+        out = userstate.sanitize_state({"moodLog": [{
+            "date": "2026-12-03", "score": 7, "note": "нормально",
+            "energy": 4, "anxiety": 2}]})
+        entry = out["moodLog"][0]
+        self.assertEqual(entry["score"], 7)
+        self.assertEqual(entry["energy"], 4)
+
+    def test_score_clamped(self):
+        out = userstate.sanitize_state({"moodLog": [
+            {"date": "2026-12-03", "score": 99}]})
+        self.assertEqual(out["moodLog"][0]["score"], 10)
+
+    def test_score_required(self):
+        out = userstate.sanitize_state({"moodLog": [
+            {"date": "2026-12-03"}, {"date": "2026-12-04", "score": 5}]})
+        self.assertEqual(len(out["moodLog"]), 1)
+
+    def test_bad_date_dropped(self):
+        out = userstate.sanitize_state({"moodLog": [
+            {"date": "вчера", "score": 5}]})
+        self.assertEqual(out["moodLog"], [])
+
+
+class TestHabitsState(unittest.TestCase):
+    """Вредные привычки."""
+
+    def test_habit_survives(self):
+        out = userstate.sanitize_state({"habits": [{
+            "id": "h1", "name": "Сигареты", "kind": "bad",
+            "unit": "шт", "dailyLimit": 5, "costPerUnit": 20,
+            "startedAt": "2026-12-01", "quitDate": None}]})
+        h = out["habits"][0]
+        self.assertEqual(h["name"], "Сигареты")
+        self.assertEqual(h["kind"], "bad")
+        self.assertEqual(h["costPerUnit"], 20)
+
+    def test_kind_normalised(self):
+        out = userstate.sanitize_state({"habits": [
+            {"id": "h1", "name": "A", "kind": "weird"}]})
+        self.assertEqual(out["habits"][0]["kind"], "bad")
+
+    def test_empty_name_dropped(self):
+        out = userstate.sanitize_state({"habits": [
+            {"id": "h1", "name": ""}, {"id": "h2", "name": "Есть"}]})
+        self.assertEqual(len(out["habits"]), 1)
+
+    def test_log_filtered_by_habit(self):
+        out = userstate.sanitize_state({
+            "habits": [{"id": "h1", "name": "A"}],
+            "habitLog": [
+                {"date": "2026-12-03", "habitId": "h1", "count": 2},
+                {"date": "2026-12-03", "habitId": "ghost", "count": 5},
+            ],
+        })
+        self.assertEqual(len(out["habitLog"]), 1)
+        self.assertEqual(out["habitLog"][0]["habitId"], "h1")
+
+    def test_count_bounded(self):
+        out = userstate.sanitize_state({
+            "habits": [{"id": "h1", "name": "A"}],
+            "habitLog": [{"date": "2026-12-03", "habitId": "h1", "count": 99999}],
+        })
+        self.assertLessEqual(out["habitLog"][0]["count"], 1000)
+
+    def test_cost_bounded(self):
+        out = userstate.sanitize_state({"habits": [
+            {"id": "h1", "name": "A", "costPerUnit": 10**9}]})
+        self.assertLessEqual(out["habits"][0]["costPerUnit"], 100000)
+
+    def test_xss_stripped_from_name(self):
+        out = userstate.sanitize_state({"habits": [{
+            "id": "h1", "name": "<script>x</script>"}]})
+        self.assertNotIn("<", out["habits"][0]["name"])
+
+
+class TestConsentState(unittest.TestCase):
+    """Согласие на обработку персональных данных."""
+
+    def test_consent_survives(self):
+        out = userstate.sanitize_state({"consent": {
+            "accepted": True, "version": 1, "acceptedAt": "2026-12-03T10:00:00Z"}})
+        self.assertTrue(out["consent"]["accepted"])
+        self.assertEqual(out["consent"]["version"], 1)
+
+    def test_accepted_strict_bool(self):
+        out = userstate.sanitize_state({"consent": {"accepted": "да", "version": 1}})
+        self.assertIs(out["consent"]["accepted"], False)
+
+    def test_version_bounded(self):
+        out = userstate.sanitize_state({"consent": {"accepted": True, "version": 10**9}})
+        self.assertLessEqual(out["consent"]["version"], 1000)
+
+
+class TestAllModulesRoundtrip(unittest.TestCase):
+    """Главная проверка: данные всех новых модулей не теряются."""
+
+    def test_everything_survives(self):
+        raw = {
+            "goals": [{"id": "g1", "title": "Цель", "horizon": "year",
+                       "done": True, "note": "n", "due": "2027-01-01"}],
+            "diary": [{"date": "2026-12-03", "text": "Запись", "mood": 7,
+                       "tags": ["тег"]}],
+            "moodLog": [{"date": "2026-12-03", "score": 8, "note": "ok",
+                         "energy": 4, "anxiety": 2}],
+            "habits": [{"id": "h1", "name": "Привычка", "kind": "bad",
+                        "unit": "шт", "costPerUnit": 10}],
+            "habitLog": [{"date": "2026-12-03", "habitId": "h1", "count": 1}],
+            "consent": {"accepted": True, "version": 1, "acceptedAt": "2026-12-03"},
+        }
+        out = userstate.sanitize_state(raw)
+        for key in ("goals", "diary", "moodLog", "habits", "habitLog", "consent"):
+            self.assertIn(key, out, f"поле {key} потерялось")
+            self.assertTrue(out[key], f"поле {key} пустое после сохранения")
+
+    def test_realistic_state_fits_limit(self):
+        """Полный набор данных пользователя должен влезать в лимит."""
+        raw = {
+            "goals": [{"id": f"g{i}", "title": "Цель " + "я" * 60,
+                       "horizon": "day", "due": "2026-12-03"} for i in range(40)],
+            "diary": [{"date": f"2026-11-{d:02d}", "text": "я" * 400,
+                       "mood": 5, "tags": ["a", "b", "c"]} for d in range(1, 31)],
+            "moodLog": [{"date": f"2026-11-{d:02d}", "score": 6,
+                         "note": "заметка"} for d in range(1, 31)],
+            "habits": [{"id": f"h{i}", "name": "Привычка", "kind": "bad",
+                        "costPerUnit": 10} for i in range(5)],
+            "habitLog": [{"date": f"2026-11-{d:02d}", "habitId": "h0",
+                          "count": 2} for d in range(1, 31)],
+            "consent": {"accepted": True, "version": 1},
+        }
+        clean = userstate.sanitize_state(raw)
+        payload = json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
+        size = len(payload.encode("utf-8"))
+        self.assertLess(size, userstate.MAX_STATE_BYTES,
+                        f"типичное состояние {size} байт не влезает в лимит")
 
 
 if __name__ == "__main__":

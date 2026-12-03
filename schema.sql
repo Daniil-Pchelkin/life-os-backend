@@ -235,12 +235,22 @@ CREATE INDEX IF NOT EXISTS idx_users_broadcast ON users (telegram_id) WHERE broa
 CREATE TABLE IF NOT EXISTS user_state (
     telegram_id BIGINT PRIMARY KEY REFERENCES users(telegram_id) ON DELETE CASCADE,
     state JSONB NOT NULL DEFAULT '{}'::jsonb,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    -- защита от раздувания: состояние не должно весить больше 64 КБ
-    CONSTRAINT user_state_size_limit CHECK (octet_length(state::text) <= 65536)
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_state_updated ON user_state (updated_at DESC);
+
+-- Защита от раздувания состояния.
+-- Раньше лимит был 64 КБ прямо в CREATE TABLE. С появлением дневника,
+-- целей, настроения и привычек этого стало мало: сервер отвечал 413 и
+-- НЕ сохранял ничего, пользователь терял прогресс. Поднимаем до 256 КБ
+-- и пересоздаём ограничение на уже существующих базах (ALTER работает
+-- идемпотентно через DROP IF EXISTS).
+ALTER TABLE user_state
+    DROP CONSTRAINT IF EXISTS user_state_size_limit;
+
+ALTER TABLE user_state
+    ADD CONSTRAINT user_state_size_limit CHECK (octet_length(state::text) <= 262144);
 
 -- ---------------------------------------------------------------------------
 -- МОНЕТИЗАЦИЯ: подписки и платежи
@@ -338,5 +348,49 @@ ON CONFLICT (plan_id) DO UPDATE
         is_featured = EXCLUDED.is_featured,
         sort_order = EXCLUDED.sort_order,
         is_active = TRUE;
+
+COMMIT;
+
+-- ===========================================================================
+-- РЕФЕРАЛЫ: награды за приглашённых друзей
+--
+-- Пригласивший получает 3 дня доступа, приглашённый — 2 дня.
+-- Дни храним отдельным счётчиком `bonus_days`, а НЕ сдвигом
+-- trial_started_at: сдвиг ломает логику «осталось дней пробного периода»
+-- и не работает для оплаченной подписки. access.check_access()
+-- прибавляет bonus_days и к пробному периоду, и к дате окончания подписки.
+--
+-- Блок идемпотентный: его можно применять повторно (как и весь файл).
+-- ===========================================================================
+
+BEGIN;
+
+-- Бонусные дни пользователя. Накапливаются: 3 + 2 + 3 ... = столько дней.
+-- NOT NULL DEFAULT 0 — существующие строки получают 0 автоматически.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_days INTEGER NOT NULL DEFAULT 0;
+
+-- Защита «в глубину»: бонус не может уйти в минус даже при ошибке в коде.
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_bonus_days_non_negative;
+ALTER TABLE users ADD CONSTRAINT users_bonus_days_non_negative CHECK (bonus_days >= 0);
+
+-- Кто кого пригласил. Строка создаётся в момент ПЕРВОГО запуска
+-- приглашённого — награду задним числом получить нельзя.
+--
+-- invitee_id UNIQUE — ключевая защита идемпотентности: /start по той же
+-- ссылке (или любой другой) во второй раз уже не вставит строку, поэтому
+-- бонус не начислится повторно. Один приглашённый = одно начисление.
+CREATE TABLE IF NOT EXISTS referrals (
+    id BIGSERIAL PRIMARY KEY,
+    referrer_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    invitee_id BIGINT NOT NULL UNIQUE REFERENCES users(telegram_id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    -- TRUE выставляется только после фактического начисления дней.
+    -- Если транзакция упала, строка откатывается целиком — «полунаград» нет.
+    rewarded BOOLEAN NOT NULL DEFAULT FALSE,
+    CONSTRAINT referrals_no_self_invite CHECK (referrer_id <> invitee_id)
+);
+
+-- Подсчёт «сколько друзей привел пользователь» для /invite и статистики.
+CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals (referrer_id, created_at DESC);
 
 COMMIT;

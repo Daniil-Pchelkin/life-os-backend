@@ -43,6 +43,7 @@ const parts = [
   grab(/function sanitizeNumber[\s\S]*?\n        \}/),
   grab(/function sanitizeText[\s\S]*?\n        \}/),
   grab(/function sanitizeNumText[\s\S]*?\n        \}/),
+  grab(/function sanitizeDate[\s\S]*?\n        \}/),
   grab(/function loadState\(\)[\s\S]*?\n        \}\n\n        function saveState/),
 ];
 // Regexp выше захватывает заголовок saveState — отрезаем его.
@@ -73,6 +74,34 @@ const POISON = {
   sleepLog: [{ bed: '23:00', wake: '07:00', quality: 99, hours: 8, date: '02.12' }],
   quests: { date: '02.12.2026', done: ['course', 'bad__'], claimed: 'yes' },
   achievements: ['first_course', '__bad__'],
+  goals: [
+    { id: 'g1', title: '<img src=x onerror=alert(1)>', horizon: 'day', done: 'yes' },
+    { id: 'g2', title: 'Нормальная цель', horizon: 'year', done: true },
+    { id: 'g3', title: 'Плохой горизонт', horizon: 'week' },
+    'мусор',
+  ],
+  diary: [
+    { date: '2026-12-03', text: '<script>alert(1)</script>запись', mood: 99 },
+    { date: 'не-дата', text: 'A' },
+    'мусор',
+  ],
+  moodLog: [
+    { date: '2026-12-03', score: 7, note: '<b>ок</b>' },
+    { date: '2026-12-04', score: 999 },
+    { date: '2026-13-99', score: 5 },
+    'мусор',
+  ],
+  habits: [
+    { id: 'h1', name: '<script>x</script>', kind: 'bad', costPerUnit: 1e12 },
+    { id: 'h2', name: 'Нормальная', kind: 'good' },
+    'мусор',
+  ],
+  habitLog: [
+    { date: '2026-12-03', habitId: 'h1', count: 5 },
+    { date: '2026-12-03', habitId: 'ghost', count: 5 },
+    'мусор',
+  ],
+  consent: { accepted: 'да', version: 'x' },
   rivals: [
     { username: '<script>x</script>', mind: '<b>', body: -5, inner_state: 1, career: 2, connections: 3 },
     null,
@@ -131,6 +160,63 @@ check('sleepLog quality в 1..5', s.sleepLog.every(e => e.quality >= 1 && e.qual
 check('quests.done только валидные', s.quests.done.every(x => /^[a-z]{3,12}$/.test(x)), s.quests.done);
 check('quests.claimed булево', typeof s.quests.claimed === 'boolean', s.quests.claimed);
 check('achievements без мусора', !s.achievements.includes('__bad__'), s.achievements);
+
+console.log('\n--- новые модули: цели, дневник, настроение, привычки, согласие ---');
+// ВАЖНО: пустой массив — это НЕ успех. Если loadState не знает поле,
+// оно молча теряется при перезагрузке, и проверка вида «все элементы
+// безопасны» пройдёт вхолостую. Поэтому сначала требуем, чтобы данные
+// вообще восстановились, и только потом проверяем их безопасность.
+function safeArray(v) { return Array.isArray(v) ? v : []; }
+
+const goals = safeArray(s.goals);
+check('цели: восстановились (не пусто)', goals.length >= 2, goals.length);
+check('цели: горизонт только допустимый',
+      goals.every(g => ['year', 'month', 'day'].includes(g.horizon)),
+      goals.map(g => g.horizon));
+check('цели: заголовки без разметки',
+      goals.every(g => typeof g.title === 'string' && !/[<>]/.test(g.title)),
+      goals.map(g => g.title));
+check('цели: done строго boolean',
+      goals.every(g => typeof g.done === 'boolean'), goals.map(g => g.done));
+
+const diary = safeArray(s.diary);
+check('дневник: восстановился (не пусто)', diary.length >= 1, diary.length);
+check('дневник: тексты без разметки',
+      diary.every(d => !/[<>]/.test(d.text || '')), diary.map(d => d.text));
+check('дневник: только валидные даты',
+      diary.every(d => /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(d.date)), diary.map(d => d.date));
+check('дневник: mood в 1..10',
+      diary.every(d => d.mood == null || (d.mood >= 1 && d.mood <= 10)),
+      diary.map(d => d.mood));
+
+const mood = safeArray(s.moodLog);
+check('настроение: восстановилось (не пусто)', mood.length >= 2, mood.length);
+check('настроение: score в 1..10',
+      mood.every(m => m.score >= 1 && m.score <= 10), mood.map(m => m.score));
+check('настроение: только валидные даты',
+      mood.every(m => /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(m.date)), mood.map(m => m.date));
+check('настроение: заметки без разметки',
+      mood.every(m => !/[<>]/.test(m.note || '')), mood.map(m => m.note));
+
+const habits = safeArray(s.habits);
+check('привычки: восстановились (не пусто)', habits.length >= 1, habits.length);
+check('привычки: названия без разметки',
+      habits.every(h => typeof h.name === 'string' && !/[<>]/.test(h.name)),
+      habits.map(h => h.name));
+check('привычки: kind только bad/good',
+      habits.every(h => ['bad', 'good'].includes(h.kind)), habits.map(h => h.kind));
+check('привычки: стоимость ограничена',
+      habits.every(h => h.costPerUnit == null || h.costPerUnit <= 100000),
+      habits.map(h => h.costPerUnit));
+
+const hlog = safeArray(s.habitLog);
+check('лог привычек: восстановился (не пусто)', hlog.length >= 1, hlog.length);
+check('лог привычек: count ограничен',
+      hlog.every(e => e.count >= 0 && e.count <= 1000), hlog.map(e => e.count));
+
+check('согласие: accepted строго boolean',
+      !s.consent || typeof s.consent.accepted === 'boolean',
+      s.consent && s.consent.accepted);
 
 console.log('\nFAILURES: ' + failures);
 process.exit(failures ? 1 : 0);

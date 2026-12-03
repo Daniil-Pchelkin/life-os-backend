@@ -39,7 +39,12 @@ import subscriptions
 logger = logging.getLogger("axiom.userstate")
 
 #: Максимальный размер принимаемого JSON.
-MAX_STATE_BYTES = 64 * 1024
+#: Раньше было 64 КБ, но с появлением дневника, целей, настроения и
+#: привычек реальное состояние активного пользователя подходит к границе.
+#: При превышении сервер отвечал 413 и НЕ сохранял вообще ничего —
+#: пользователь терял весь прогресс молча. 256 КБ с запасом покрывают
+#: тяжёлый случай (дневник на год + 500 целей + история привычек).
+MAX_STATE_BYTES = 256 * 1024
 
 VALID_PILLARS = ("mind", "body", "inner_state", "career", "connections")
 
@@ -63,6 +68,8 @@ ENUM_FIELDS = {
 
 _KEY_RE = re.compile(r"^[a-z0-9_]+:d\d{1,3}$", re.IGNORECASE)
 _COURSE_ID_RE = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
+#: Дата в формате ГГГГ-ММ-ДД. Используется дневником, настроением и привычками.
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _text(value: Any, max_len: int) -> str:
@@ -71,6 +78,21 @@ def _text(value: Any, max_len: int) -> str:
     cleaned = "".join(ch for ch in value if ch.isprintable())
     cleaned = re.sub(r"[<>&\"'`\\]", "", cleaned)
     return cleaned.strip()[:max_len]
+
+
+def _is_date(value: Any) -> bool:
+    """Проверяет, что это реальная дата в формате ГГГГ-ММ-ДД.
+
+    Одной регулярки мало: «2026-13-99» ей соответствует, но датой не
+    является. Такая запись потом ломает сортировку и графики.
+    """
+    if not isinstance(value, str) or not _DATE_RE.fullmatch(value):
+        return False
+    try:
+        dt.datetime.strptime(value, "%Y-%m-%d")
+    except ValueError:
+        return False
+    return True
 
 
 def _number(value: Any, low: float, high: float) -> float | None:
@@ -322,6 +344,165 @@ def sanitize_state(raw: Any) -> Dict[str, Any]:
                 if item not in got:
                     got.append(item)
         out["achievements"] = got
+
+    # ------------------------------------------------------------------
+    # Модули: цели, дневник, настроение, привычки, согласие, план коуча.
+    # Без этих полей данные терялись при входе с другого устройства,
+    # поэтому каждый модуль валидируется здесь явно.
+    # ------------------------------------------------------------------
+
+    # Цели: год / месяц / день
+    if isinstance(raw.get("goals"), list):
+        goals = []
+        seen_ids = set()
+        for item in raw["goals"][:500]:
+            if not isinstance(item, dict):
+                continue
+            title = _text(item.get("title"), 120)
+            if not title:
+                continue
+            gid = item.get("id")
+            if not (isinstance(gid, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", gid)):
+                gid = f"g{len(goals)}"
+            if gid in seen_ids:
+                continue
+            horizon = item.get("horizon")
+            if horizon not in ("year", "month", "day"):
+                continue
+            seen_ids.add(gid)
+            parent = item.get("parentId")
+            if not (isinstance(parent, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", parent)):
+                parent = None
+            goals.append({
+                "id": gid,
+                "title": title,
+                "horizon": horizon,
+                "done": item.get("done") is True,
+                "note": _text(item.get("note"), 300),
+                "parentId": parent,
+                "due": _text(item.get("due"), 10),
+                "createdAt": _text(item.get("createdAt"), 30),
+            })
+        # ссылки на несуществующего родителя обнуляем: иначе «висячие» цели
+        existing = {g["id"] for g in goals}
+        for g in goals:
+            if g["parentId"] and g["parentId"] not in existing:
+                g["parentId"] = None
+        out["goals"] = goals
+
+    # Дневник: одна запись на дату
+    if isinstance(raw.get("diary"), list):
+        by_date = {}
+        for item in raw["diary"][:1000]:
+            if not isinstance(item, dict):
+                continue
+            date = _text(item.get("date"), 10)
+            if not _is_date(date):
+                continue
+            mood = _number(item.get("mood"), 1, 10)
+            tags = []
+            if isinstance(item.get("tags"), list):
+                for tag in item["tags"][:8]:
+                    t = _text(tag, 24)
+                    if t and t not in tags:
+                        tags.append(t)
+            # дубликаты дат: остаётся последняя запись
+            by_date[date] = {
+                "date": date,
+                "text": _text(item.get("text"), 2000),
+                "mood": int(mood) if mood is not None else None,
+                "tags": tags,
+                "createdAt": _text(item.get("createdAt"), 30),
+            }
+        out["diary"] = list(by_date.values())
+
+    # Настроение
+    if isinstance(raw.get("moodLog"), list):
+        by_date = {}
+        for item in raw["moodLog"][:2000]:
+            if not isinstance(item, dict):
+                continue
+            date = _text(item.get("date"), 10)
+            if not _is_date(date):
+                continue
+            score = _number(item.get("score"), 1, 10)
+            if score is None:
+                continue
+            energy = _number(item.get("energy"), 1, 5)
+            anxiety = _number(item.get("anxiety"), 1, 5)
+            by_date[date] = {
+                "date": date,
+                "score": int(score),
+                "note": _text(item.get("note"), 200),
+                "energy": int(energy) if energy is not None else None,
+                "anxiety": int(anxiety) if anxiety is not None else None,
+            }
+        out["moodLog"] = list(by_date.values())
+
+    # Вредные привычки
+    if isinstance(raw.get("habits"), list):
+        habits = []
+        for item in raw["habits"][:50]:
+            if not isinstance(item, dict):
+                continue
+            name = _text(item.get("name"), 60)
+            if not name:
+                continue
+            hid = item.get("id")
+            if not (isinstance(hid, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", hid)):
+                hid = f"h{len(habits)}"
+            limit = _number(item.get("dailyLimit"), 0, 1000)
+            cost = _number(item.get("costPerUnit"), 0, 100000)
+            habits.append({
+                "id": hid,
+                "name": name,
+                "kind": "good" if item.get("kind") == "good" else "bad",
+                "unit": _text(item.get("unit"), 16),
+                "dailyLimit": round(limit, 2) if limit is not None else None,
+                "costPerUnit": round(cost, 2) if cost is not None else None,
+                "startedAt": _text(item.get("startedAt"), 10),
+                "quitDate": _text(item.get("quitDate"), 10) or None,
+                "notes": _text(item.get("notes"), 200),
+            })
+        out["habits"] = habits
+
+    # Лог привычек: только записи по существующим привычкам
+    if isinstance(raw.get("habitLog"), list):
+        habit_ids = {h["id"] for h in out.get("habits", [])}
+        by_key = {}
+        for item in raw["habitLog"][:5000]:
+            if not isinstance(item, dict):
+                continue
+            date = _text(item.get("date"), 10)
+            hid = item.get("habitId")
+            if not _is_date(date):
+                continue
+            if not (isinstance(hid, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", hid)):
+                continue
+            count = _number(item.get("count"), 0, 1000)
+            if count is None:
+                continue
+            # если привычка не сохранилась (например, удалена) — запись мусор
+            if habit_ids and hid not in habit_ids:
+                continue
+            by_key[(date, hid)] = {"date": date, "habitId": hid, "count": int(count)}
+        out["habitLog"] = list(by_key.values())
+
+    # Согласие на обработку персональных данных
+    if isinstance(raw.get("consent"), dict):
+        c = raw["consent"]
+        out["consent"] = {
+            "accepted": c.get("accepted") is True,
+            "version": int(_number(c.get("version"), 0, 1000) or 0),
+            "acceptedAt": _text(c.get("acceptedAt"), 40) or None,
+        }
+
+    # Кэш плана коуча: кэшируется только на текущую дату
+    if isinstance(raw.get("coachPlanCache"), dict):
+        cache = raw["coachPlanCache"]
+        date = _text(cache.get("date"), 10)
+        if _is_date(date):
+            out["coachPlanCache"] = {"date": date, "plan": cache.get("plan")}
 
     return out
 
