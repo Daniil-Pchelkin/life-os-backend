@@ -30,10 +30,13 @@ script_open = len(re.findall(r"<script[\s>]", text_no_comments))
 script_close = len(re.findall(r"</script>", text_no_comments))
 print(f"<script>: open={script_open} close={script_close}")
 # Код может содержать строку '<script' внутри JS (например, создание тега
-# для загрузки модуля). Такой текст — не тег, но наивный подсчёт его
-# видит. Разрешаем расхождение ровно на число таких строк в коде.
-embedded_open = len(re.findall(r"""["']<script["']""", text_no_comments))
-embedded_close = len(re.findall(r"""["']</script["']""", text_no_comments))
+# для загрузки модуля) и в комментариях к коду. Такой текст — не тег, но
+# наивный подсчёт его видит. Разрешаем расхождение ровно на число таких
+# строк: в кавычках ('<script') и в бэктиках (`<script`), плюс упоминания
+# вида "<script> и в тексте" — считаем их по префиксу, иначе одна лишняя
+# строка в комментарии роняет проверку.
+embedded_open = len(re.findall(r"""["'`]\s*<script\b""", text_no_comments))
+embedded_close = len(re.findall(r"""["'`]\s*</script\b""", text_no_comments))
 if embedded_open or embedded_close:
     print(f"  (строк в JS: open={embedded_open} close={embedded_close})")
 # Открывающие теги, не являющиеся реальной разметкой: строки '<script'

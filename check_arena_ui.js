@@ -265,6 +265,41 @@ for (const opt of [{ telegram: null }, { apiBase: '' }]) {
         html.length > 20 && /[А-Яа-я]/.test(html), html.slice(0, 200));
 }
 
+/* --- 8б. мост с index.html ------------------------------------------- */
+
+/* РЕГРЕССИЯ: API_BASE_URL объявлен через `const` внутри основного скрипта
+   index.html, а модуль грузится отдельным <script>. const НЕ попадает на
+   window, поэтому модуль писал «Адрес сервера пуст», хотя адрес был задан,
+   и вся арена не работала. В index.html рядом с apiFetch теперь стоит
+   window.apiFetch = apiFetch; и window.API_BASE_URL = API_BASE_URL. */
+console.log('\n=== 8б. мост с index.html ===');
+{
+  const e = makeEnv({ answers: { '/arena': evilOverview } });
+  check('index.html выкладывает window.apiFetch',
+        typeof e.sandbox.window.apiFetch === 'function');
+  check('index.html выкладывает window.API_BASE_URL',
+        e.sandbox.window.API_BASE_URL === 'https://api.test', e.sandbox.window.API_BASE_URL);
+  check('accessIssue() не жалуется на сервер',
+        e.sandbox.ArenaModule.accessIssue() === null,
+        e.sandbox.ArenaModule.accessIssue());
+}
+{
+  // То, как это было сломано: адреса на window нет, а apiFetch есть.
+  const e = makeEnv({ answers: { '/arena': evilOverview } });
+  delete e.sandbox.window.API_BASE_URL;
+  const issue = e.sandbox.ArenaModule.accessIssue();
+  check('без window.API_BASE_URL арена всё равно работает (есть apiFetch)', issue === null, issue);
+}
+{
+  // Совсем без моста — должна быть понятная надпись, а не белый экран.
+  const e = makeEnv({ answers: {} });
+  delete e.sandbox.window.API_BASE_URL;
+  delete e.sandbox.window.apiFetch;
+  const issue = e.sandbox.ArenaModule.accessIssue();
+  check('без моста — понятное сообщение code=noserver',
+        issue && issue.code === 'noserver', issue);
+}
+
 /* --- 9. опасные запросы ----------------------------------------------- */
 
 /* Раньше клиент звал POST /arena/spar/open при каждом открытии вкладки —
