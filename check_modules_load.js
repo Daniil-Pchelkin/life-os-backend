@@ -10,7 +10,12 @@ const path = require('path');
 const vm = require('vm');
 
 const JS_DIR = 'C:/Users/Daniil/Games/TelegramProject/life-os-frontend/js';
-const MODULES = ['goals', 'diary', 'mood', 'habits', 'coach2', 'consent', 'arena'];
+/* Модули с window.__MODULES и их порядок загрузки — как в APP_MODULES. */
+const MODULES = ['goals', 'diary', 'mood', 'habits', 'coach2', 'consent', 'nav',
+                 'arena', 'vocab_data', 'vocab_extra', 'vocab',
+                 'health2', 'finance', 'calories'];
+/* Файлы только с данными: регистрации не делают, но обязаны грузиться. */
+const DATA_FILES = ['vocab_data', 'vocab_extra'];
 
 let failures = 0;
 function check(name, cond, detail) {
@@ -59,7 +64,8 @@ function makeDom() {
   const dock = makeEl('nav');
   dock.className = 'bottom-dock';
   const sections = {};
-  ['home', 'courses', 'arena', 'profile', 'health', 'coach', 'records'].forEach(v => {
+  ['home', 'courses', 'arena', 'profile', 'health', 'coach', 'records',
+   'vocab', 'finance'].forEach(v => {
     const s = makeEl('section');
     s.id = 'view-' + v;
     sections[v] = s;
@@ -189,8 +195,13 @@ for (const name of MODULES) {
   check(name + ': загрузился без исключения', error === null,
         error && (error.message + ' | ' + String(error.stack || '').split('\n')[1]));
   if (!error) {
-    check(name + ': зарегистрировался в __MODULES', sandbox.window.__MODULES[name] === true,
-          sandbox.window.__MODULES);
+    if (DATA_FILES.indexOf(name) >= 0) {
+      const g = name === 'vocab_data' ? sandbox.window.VOCAB_BASE : sandbox.window.VOCAB_EXTRA;
+      check(name + ': данные выставились', !!g, Object.keys(sandbox.window));
+    } else {
+      check(name + ': зарегистрировался в __MODULES', sandbox.window.__MODULES[name] === true,
+            sandbox.window.__MODULES);
+    }
   }
 }
 
@@ -205,8 +216,9 @@ for (const name of MODULES) {
 
 console.log('\n=== state после загрузки ===');
 check('state не заменён на мусор', typeof sandbox.state === 'object' && sandbox.state !== null);
-check('__MODULES содержит все ' + MODULES.length,
-      MODULES.every(m => sandbox.window.__MODULES[m] === true),
+const CODE_MODULES = MODULES.filter(m => DATA_FILES.indexOf(m) < 0);
+check('__MODULES содержит все ' + CODE_MODULES.length,
+      CODE_MODULES.every(m => sandbox.window.__MODULES[m] === true),
       Object.keys(sandbox.window.__MODULES));
 
 console.log('\n' + '-'.repeat(50));
