@@ -1115,6 +1115,17 @@ def _fmt_money(value: float) -> str:
     return ("%.2f" % value).replace(".", ",")
 
 
+def _num_human(value) -> str:
+    """Число без хвоста «.0»: 78.0 -> «78», 78.5 -> «78,5»."""
+    try:
+        f = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if abs(f - round(f)) < 0.005:
+        return str(int(round(f)))
+    return ("%.1f" % f).replace(".", ",")
+
+
 def describe(draft: Draft) -> List[str]:
     """Строки для карточки подтверждения: что бот понял."""
     lines: List[str] = []
@@ -1123,11 +1134,13 @@ def describe(draft: Draft) -> List[str]:
         name = SYMPTOM_NAMES.get(item["sid"], item["sid"])
         lines.append("🩺 " + name)
     for item in draft.items.get("temperature", []):
-        lines.append("🌡 Температура %s °C" % ("%.1f" % item["celsius"]))
+        lines.append("🌡 Температура %s °C" % _num_human(item["celsius"]))
     for item in draft.items.get("workout", []):
         lines.append("🏃 %s — %s %s" % (item["name"].capitalize(), item["amount"], item["unit"]))
     for item in draft.items.get("meal", []):
-        lines.append("🍽 %s %s г — %s ккал" % (item["n"], item["g"], item["kc"]))
+        grams = item["g"]
+        grams = int(grams) if float(grams).is_integer() else round(grams, 1)
+        lines.append("🍽 %s %s г — %s ккал" % (item["n"], grams, item["kc"]))
     for item in draft.items.get("water", []):
         lines.append("💧 Вода %s мл" % item["ml"])
     for item in draft.items.get("mood", []):
@@ -1140,9 +1153,9 @@ def describe(draft: Draft) -> List[str]:
         name = MONEY_NAMES.get(item["cat"], item["cat"])
         lines.append("💰 %s%s ₽ — %s" % (sign, _fmt_money(item["amount"]), name))
     for item in draft.items.get("weight", []):
-        lines.append("⚖ Вес %s кг" % item["kg"])
+        lines.append("⚖ Вес %s кг" % _num_human(item["kg"]))
     for item in draft.items.get("height", []):
-        lines.append("📏 Рост %s см" % item["cm"])
+        lines.append("📏 Рост %s см" % _num_human(item["cm"]))
     for item in draft.items.get("age", []):
         lines.append("🎂 Возраст %s лет" % item["years"])
     for item in draft.items.get("diary_note", []):
