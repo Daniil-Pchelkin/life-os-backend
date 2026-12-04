@@ -568,6 +568,14 @@ def sanitize_state(raw: Any) -> Dict[str, Any]:
         if isinstance(modules, dict) and modules:
             out["modules"] = modules
 
+    # Главная страница (js/home.js) держит своё небольшое хранилище в
+    # state.home. Без этой строки сервер отбрасывал поле при синхронизации,
+    # и выбранные на главной настройки молча терялись после записи из бота.
+    if isinstance(raw.get("home"), dict):
+        home = _clean_json(raw["home"], depth=3, size_limit=16 * 1024)
+        if isinstance(home, dict) and home:
+            out["home"] = home
+
     return out
 
 

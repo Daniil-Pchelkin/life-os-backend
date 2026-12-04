@@ -1260,12 +1260,14 @@ class TestQueue(unittest.TestCase):
         self.assertEqual(len(plan), arena.BLITZ_ROUNDS)
 
     def test_find_opponent_never_takes_own_entry(self):
-        """§5 п.6: запрос к самому себе — 400."""
+        """§5 п.6: свою заявку не берём — поиск просто ничего не находит.
+
+        Раньше здесь ждали ошибку 400, и живой клиент на нажатии
+        «ИСКАТЬ СОПЕРНИКА» показывал ошибку вместо постановки в очередь.
+        """
         cur = FakeCursor()
         cur.put({"id": 5, "host_id": 100, "pillar": "mind", "status": "pending"})
-        with self.assertRaises(arena.ArenaError) as ctx:
-            arena.find_opponent(cur, 100, "Анна", "mind")
-        self.assertEqual(ctx.exception.status, 400)
+        self.assertIsNone(arena.find_opponent(cur, 100, "Анна", "mind"))
 
     def test_find_opponent_claims_queue_entry(self):
         now = dt.datetime(2026, 6, 1, 12, tzinfo=UTC)
@@ -1755,6 +1757,18 @@ class TestArenaRouteBehaviour(_ArenaRouteBase):
                                         json={"pillar": "mind"}, headers=self.headers())
         self.assertEqual(response.status_code, 400)
 
+    def test_find_opponent_never_matches_self(self):
+        """Своя же заявка не должна превращаться в 400 — только в None.
+
+        Раньше find_opponent бросал ArenaError(400), и человек, нажавший
+        «ИСКАТЬ СОПЕРНИКА», получал «Нельзя играть с собой» вместо того,
+        чтобы просто встать в очередь.
+        """
+        import unittest.mock as mock
+        cur = mock.MagicMock()
+        cur.fetchone.return_value = {"id": 7, "host_id": 42, "host_name": "Я"}
+        self.assertIsNone(arena.find_opponent(cur, 42, "Я", "mind"))
+
     def test_queue_quota_is_enforced_with_429(self):
         with mock.patch.object(self.main.arena, "count_matches_last_hour",
                                return_value=arena.ARENA_MATCHES_PER_HOUR):
@@ -1850,8 +1864,10 @@ class TestArenaRouteBehaviour(_ArenaRouteBase):
         self.assertIs(response.json()["flagged"], True)
 
     def test_leaderboard_has_rows_and_is_me(self):
-        rows = [{"place": 1, "name": "daniil", "rating": 1500, "wins": 5},
-                {"place": 2, "name": "Борис", "rating": 1400, "wins": 3}]
+        rows = [{"place": 1, "telegram_id": 424242, "name": "daniil",
+                 "rating": 1500, "wins": 5},
+                {"place": 2, "telegram_id": 987654, "name": "Борис",
+                 "rating": 1400, "wins": 3}]
         with mock.patch.object(self.main.arena, "leaderboard", return_value=rows):
             response = self.client.get("/arena/leaderboard", headers=self.headers())
         self.assertEqual(response.status_code, 200)
@@ -1935,6 +1951,14 @@ class TestSchemaFile(unittest.TestCase):
 
     def test_no_self_play_check(self):
         self.assertIn("host_id <> guest_id", self.SQL)
+
+    def test_find_opponent_sql_skips_self(self):
+        """Поиск соперника не должен находить самого себя даже при NULL id."""
+        sql = arena.SQL_FIND_OPPONENT
+        # `<>` с NULL не отсеивает строку: NULL <> 5 → NULL → не TRUE,
+        # но и сама заявка могла остаться без фильтра — нужен явный IS DISTINCT FROM.
+        self.assertIn("IS DISTINCT FROM", sql)
+        self.assertNotRegex(sql, r"host_id\s*<>\s*%s")
 
 
 if __name__ == "__main__":

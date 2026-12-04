@@ -53,6 +53,11 @@ CHECKS = [
     ("Речь: базовый и дополнительный материал", [NODE, "check_vocab_extra.js"]),
     ("Новые модули: речь, здоровье, финансы, калории", [NODE, "check_new_modules.js"]),
     ("Курсы: зелёная отметка завершения", [NODE, "check_course_done_green.js"]),
+    ("Клиент арены: экраны, таймер, пустой рейтинг", [NODE, "check_arena_ui.js"]),
+    ("Главная: командный центр дня", [NODE, "check_home_ui.js"]),
+    ("Редизайн финансов, коуча и калорий", [NODE, "check_redesign_layout.js"]),
+    ("Здоровье: база состояний и детект", [NODE, "check_health_rules.js"]),
+    ("Помощник: словари и новые факты", [PY, "check_assist_vocab.py"]),
     ("Помощник: разбор фраз и запись в приложение", [PY, "-m", "unittest", "test_assistant"]),
     ("Помощник: сквозная проверка", [PY, "check_assistant.py"]),
 ]

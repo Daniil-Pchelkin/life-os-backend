@@ -3740,7 +3740,7 @@ SELECT * FROM arena_matches AS m
    AND m.kind = 'blitz'
    AND m.guest_id IS NULL
    AND m.pillar = %s
-   AND m.host_id <> %s
+   AND m.host_id IS DISTINCT FROM %s
    AND NOT EXISTS (
         SELECT 1 FROM arena_blocks b
          WHERE b.a_id = LEAST(m.host_id, %s)
@@ -3860,7 +3860,12 @@ SQL_LEADERBOARD = """
 SELECT u.telegram_id, u.username, u.arena_rating, u.arena_wins
   FROM users u
  WHERE COALESCE(u.arena_rating, %s) > 0
-   AND COALESCE(u.last_active, CURRENT_DATE) > CURRENT_DATE - %s
+   AND (
+        COALESCE(u.arena_wins, 0) > 0
+        OR COALESCE(u.arena_losses, 0) > 0
+        OR COALESCE(u.arena_draws, 0) > 0
+        OR COALESCE(u.arena_rating, %s) <> %s
+   )
  ORDER BY u.arena_rating DESC, u.arena_wins DESC, u.telegram_id ASC
  LIMIT %s
 """
@@ -4027,6 +4032,11 @@ def find_opponent(cur, telegram_id: int, username: Any, pillar: Any,
     `FOR UPDATE SKIP LOCKED` — два запроса не возьмут одного соперника,
     а ожидание блокировки не тормозит очередь. Своего соперника не берём:
     игра против себя запрещена (§5 п.6).
+
+    ЧУЖАЯ заявка НИКОГДА не бросает исключение: если фильтр по
+    `host_id` когда-нибудь пропустит свою строку (старые записи, нестандартный
+    тип id), поиск просто пропустит её и вернёт None — человек встанет в
+    очередь, а не получит 400 «нельзя играть с собой».
     """
     ensure_valid_pillar(pillar)
     cur.execute(SQL_FIND_OPPONENT, (pillar, int(telegram_id),
@@ -4037,7 +4047,8 @@ def find_opponent(cur, telegram_id: int, username: Any, pillar: Any,
     match = _row_dict(row)
     host_id = match.get("host_id")
     if host_id is not None and self_play_denied(telegram_id, host_id):
-        raise ArenaError(400, "Cannot play against yourself")
+        # Своя заявка в списке — не наша забота: её снимет очередь.
+        return None
 
     moment = ensure_utc(now) or utcnow()
     cur.execute(
@@ -4669,10 +4680,15 @@ def moderate_void(cur, moderator_id: int, match_id: Any, void: Any,
 
 def leaderboard(cur, season: Any = 1, limit: Any = 20,
                 pillar: Any = None) -> List[Dict[str, Any]]:
-    """Сезонный лидерборд (§3): рейтинг и победы за последние SEASON_DAYS дней.
+    """Сезонный лидерборд (§3): рейтинг и победы.
 
-    Рейтинг между сезонами не сбрасывается, поэтому «сезон» влияет на
-    окно активности (кто играл в этом сезоне), а не на порядок сортировки.
+    Рейтинг между сезонами не сбрасывается, поэтому «сезон» сейчас влияет
+    только на подпись, а не на состав. В список попадают все, кто реально
+    играл (победа/поражение/ничья или рейтинг, отличный от стартового), —
+    без фильтра по `last_active`: в маленьком приложении неделя
+    неактивности не должна прятать всех со стола рейтинга. Раньше именно
+    этот фильтр возвращал пустой список, и экран «РЕЙТИНГ» выглядел
+    сломанным.
     """
     if isinstance(season, bool) or not isinstance(season, int) or not (1 <= season <= 100):
         raise ArenaError(400, "Invalid season")
@@ -4680,7 +4696,8 @@ def leaderboard(cur, season: Any = 1, limit: Any = 20,
         raise ArenaError(400, "Invalid limit")
     if pillar is not None and pillar not in VALID_PILLARS:
         raise ArenaError(400, "Unknown pillar")
-    cur.execute(SQL_LEADERBOARD, (START_RATING, SEASON_DAYS, int(limit)))
+    cur.execute(SQL_LEADERBOARD, (START_RATING, START_RATING, START_RATING,
+                                  int(limit)))
     rows: List[Dict[str, Any]] = []
     for i, row in enumerate(cur.fetchall() or [], start=1):
         data = _row_dict(row)
@@ -4688,6 +4705,7 @@ def leaderboard(cur, season: Any = 1, limit: Any = 20,
         rows.append({
             "place": i,
             "name": clean_name(data.get("username")),
+            "telegram_id": data.get("telegram_id"),
             "rating": int(rating) if rating is not None else START_RATING,
             "wins": int(data.get("arena_wins") or 0),
         })

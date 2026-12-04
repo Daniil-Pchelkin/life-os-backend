@@ -1157,6 +1157,10 @@ async def get_arena_state(
         "queue": arena_empty_queue(),
         "topics": topics,
         "top": [],
+        # Число людей в очереди по всем векторам и ближайший по времени
+        # ожидающий — по этому клиент отличает «я один в очереди» от
+        # «кто-то ещё ищет».
+        "queue_total": 0,
         "server_ms": arena_now_ms(),
     }
 
@@ -1166,7 +1170,7 @@ async def get_arena_state(
             queue = arena.queue_depth(cur)
             active = arena.active_matches(cur, tg_id)
             top = arena.leaderboard(cur, season=1, limit=5)
-            season_place = _arena_season_place(cur, username)
+            season_place = _arena_season_place(cur, tg_id)
     except HTTPException:
         raise
     except Exception:   # noqa: BLE001
@@ -1191,6 +1195,7 @@ async def get_arena_state(
         # только отсюда, с сервера.
         "season_place": season_place,
         "queue": {pillar: int(queue.get(pillar, 0)) for pillar in VALID_PILLARS},
+        "queue_total": sum(int(queue.get(pillar, 0)) for pillar in VALID_PILLARS),
         "active_matches": active,
         "top": [{"name": row["name"], "rating": int(row["rating"]),
                  "wins": int(row["wins"])} for row in top],
@@ -1198,16 +1203,16 @@ async def get_arena_state(
     return payload
 
 
-def _arena_season_place(cur, username: str) -> Optional[int]:
+def _arena_season_place(cur, telegram_id: int) -> Optional[int]:
     """Место пользователя в сезоне (1-based) или None, если его нет в топе.
 
     Читаем полный сезонный лидерборд (лимит 100): честнее, чем «угадать»
     место по рейтингу — при равных рейтингах порядок решают победы.
+    Сравнение по `telegram_id`, а не по имени: имена могут совпадать.
     """
     rows = arena.leaderboard(cur, season=1, limit=100)
-    my_name = arena.clean_name(username)
     for row in rows:
-        if row["name"] == my_name:
+        if str(row.get("telegram_id")) == str(telegram_id):
             return int(row["place"])
     return None
 
@@ -1562,7 +1567,7 @@ async def arena_leaderboard(
     pillar: Optional[str] = None,
     identity: tuple[int, str] = Depends(require_active_access),
 ):
-    """Сезонный лидерборд. Своя строка помечается `is_me`."""
+    """Сезонный лидерборд. Своя строка помечается `is_me` по telegram_id."""
     tg_id, username = identity
     await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
 
@@ -1579,11 +1584,11 @@ async def arena_leaderboard(
 
     # Своя строка: имя может совпасть у разных людей, поэтому отмечаем
     # только ПЕРВОЕ совпадение.
-    my_name = arena.clean_name(username)
+    my_tg = str(tg_id)
     marked_self = False
     out = []
     for row in rows:
-        is_me = (not marked_self) and row["name"] == my_name
+        is_me = (not marked_self) and str(row.get("telegram_id")) == my_tg
         marked_self = marked_self or is_me
         out.append({
             "place": int(row["place"]),
@@ -1593,6 +1598,7 @@ async def arena_leaderboard(
             "is_me": is_me,
         })
     return {"status": "success", "ok": True, "rows": out,
+            "count": len(out),
             "server_ms": arena_now_ms()}
 
 

@@ -11,7 +11,7 @@ const vm = require('vm');
 
 const JS_DIR = 'C:/Users/Daniil/Games/TelegramProject/life-os-frontend/js';
 /* Модули с window.__MODULES и их порядок загрузки — как в APP_MODULES. */
-const MODULES = ['goals', 'diary', 'mood', 'habits', 'coach2', 'consent', 'nav',
+const MODULES = ['goals', 'diary', 'mood', 'habits', 'coach2', 'consent', 'nav', 'home',
                  'arena', 'vocab_data', 'vocab_extra', 'vocab',
                  'health2', 'finance', 'calories'];
 /* Файлы только с данными: регистрации не делают, но обязаны грузиться. */
@@ -75,6 +75,10 @@ function makeDom() {
   settingsModal.id = 'modal-settings';
   body.appendChild(settingsModal);
   body.appendChild(dock);
+  // панель модуля «home»: js/home.js вставляет её в #view-home ПЕРВОЙ
+  const homePanel = makeEl('div');
+  homePanel.id = 'home-panel';
+  sections.home.appendChild(homePanel);
 
   const document = {
     head, body,
@@ -83,6 +87,7 @@ function makeDom() {
     createTextNode: (t) => ({ textContent: t }),
     getElementById(id) {
       if (id === 'modal-settings') return settingsModal;
+      if (id === 'home-panel') return homePanel;
       if (sections[id.replace('view-', '')]) return sections[id.replace('view-', '')];
       return null;
     },
@@ -217,6 +222,8 @@ for (const name of MODULES) {
 console.log('\n=== state после загрузки ===');
 check('state не заменён на мусор', typeof sandbox.state === 'object' && sandbox.state !== null);
 const CODE_MODULES = MODULES.filter(m => DATA_FILES.indexOf(m) < 0);
+/* vocab_data и vocab_extra — только данные: флага в __MODULES у них нет,
+   но грузиться без исключения они обязаны (это проверили выше). */
 check('__MODULES содержит все ' + CODE_MODULES.length,
       CODE_MODULES.every(m => sandbox.window.__MODULES[m] === true),
       Object.keys(sandbox.window.__MODULES));
