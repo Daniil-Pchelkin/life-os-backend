@@ -591,7 +591,9 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
     raw = command.args
     if not raw:
         await message.answer(
-            "Отправь: <code>/promo КОД</code>\nНапример: <code>/promo START20</code>",
+            "Отправь: <code>/promo КОД</code>\n"
+            "Например: <code>/promo BONUS10</code>\n\n"
+            "Промокод может дать дни доступа к приложению или скидку на тариф.",
             parse_mode=ParseMode.HTML,
         )
         return
@@ -601,13 +603,88 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
             "Промокод должен состоять из латинских букв, цифр, «-» и «_» (3–32 символа)."
         )
         return
-    pct = subscriptions.resolve_promo(code)
-    if not pct:
-        await message.answer("Такой промокод не найден или уже не действует.")
+    if not message.from_user:
         return
+
+    info = subscriptions.lookup_promo(code)
+    status = info["status"]
+    if status != subscriptions.PROMO_OK:
+        reasons = {
+            subscriptions.PROMO_UNKNOWN: "Такого промокода нет. Проверь написание.",
+            subscriptions.PROMO_INACTIVE: "Этот промокод больше не действует.",
+            subscriptions.PROMO_EXHAUSTED: "Промокод уже разобрали — закончились использования.",
+            subscriptions.PROMO_EXPIRED: "Срок действия промокода истёк.",
+        }
+        await message.answer(reasons.get(status, "Промокод не подошёл."))
+        return
+
+    bonus_days = info["bonus_days"]
+    pct = info["discount_percent"]
+
+    # Если код даёт дни доступа — начисляем их сразу, здесь же.
+    if bonus_days > 0:
+        try:
+            result = subscriptions.redeem_promo(
+                message.from_user.id,
+                message.from_user.username or "",
+                code,
+                access.PROMO_MAX_GRANT_DAYS,
+            )
+        except subscriptions.StorageError:
+            await message.answer("Сервис временно недоступен, попробуй позже.")
+            return
+        except subscriptions.PromoRedeemError:
+            await message.answer(
+                "База не приняла промокод с первого раза. "
+                "Нажми ещё раз через минуту — код не потрачен."
+            )
+            return
+        except Exception:
+            logger.exception("promo redeem failed")
+            await message.answer("Не удалось применить промокод. Попробуй позже.")
+            return
+
+        if result["status"] == subscriptions.PROMO_USED_BY_ME:
+            await message.answer(
+                f"Код <code>{esc(code, 32)}</code> ты уже активировал — повторно он не сработает.",
+                parse_mode=ParseMode.HTML,
+            )
+            return
+        if result["status"] != subscriptions.PROMO_OK:
+            await message.answer("Промокод не подошёл. Возможно, его уже разобрали.")
+            return
+
+        granted = result["granted"]
+        if granted <= 0:
+            await message.answer(
+                f"Предел дней по промокодам уже набран "
+                f"(максимум {access.PROMO_MAX_GRANT_DAYS} дней). Доступ к приложению у тебя есть.",
+                parse_mode=ParseMode.HTML,
+            )
+            return
+
+        try:
+            state = access.check_access(message.from_user.id)
+            until = access.access_until_text(state)
+        except Exception:
+            until = ""
+        lines = [
+            f"✅ Промокод <code>{esc(code, 32)}</code> активирован.",
+            f"Доступ к приложению продлён на <b>{granted} дн.</b>",
+        ]
+        if until:
+            lines.append(until)
+        await message.answer(
+            "\n".join(lines),
+            parse_mode=ParseMode.HTML,
+            reply_markup=webapp_kb("[ ОТКРЫТЬ ПРИЛОЖЕНИЕ ]"),
+        )
+        return
+
+    # Код только со скидкой — показываем тарифы.
     await message.answer(
         f"✅ Промокод <code>{esc(code, 32)}</code> даёт <b>{pct}%</b> скидки на тариф.\n"
-        "Выбери тариф и укажи этот код при оплате.",
+        "Выбери тариф — скидка применится при оплате.",
         parse_mode=ParseMode.HTML,
         reply_markup=plans_kb(),
     )

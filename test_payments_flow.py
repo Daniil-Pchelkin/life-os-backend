@@ -38,10 +38,18 @@ class FakeCursor:
     def __init__(self, db):
         self.db = db
         self._result = []
+        self._rowcount = 0
+        self.last_sql = ""
+
+    @property
+    def rowcount(self):
+        return self._rowcount
 
     def execute(self, sql, params=()):
         s = " ".join(sql.split())
+        self.last_sql = s
         self._result = []
+        self._rowcount = 0
         db = self.db
 
         if s.startswith("INSERT INTO users"):
@@ -88,11 +96,95 @@ class FakeCursor:
         elif s.startswith("SELECT discount_percent"):
             promo = db["promo"].get(params[0])
             self._result = [dict(promo)] if promo else []
-        elif s.startswith("UPDATE promo_codes"):
+        elif s.startswith("SELECT bonus_days, discount_percent"):
+            # lookup_promo: колонки читаются поимённо из словаря.
             promo = db["promo"].get(params[0])
+            self._result = [dict(promo)] if promo else []
+        elif s.startswith("SELECT code, bonus_days"):
+            # redeem_promo: строка блокируется на время транзакции.
+            promo = db["promo"].get(params[0])
+            if promo:
+                row = dict(promo)
+                row["code"] = params[0]
+                self._result = [row]
+            else:
+                self._result = []
+        elif s.startswith("SELECT code FROM promo_redemptions"):
+            # redeem_promo заранее читает, какие коды человек уже брал.
+            tg = params[0]
+            self._result = [
+                {"code": r["code"]} for r in db["promo_redemptions"]
+                if r["telegram_id"] == tg
+            ]
+        elif s.startswith("SELECT 1 FROM promo_redemptions"):
+            tg, code = params
+            hit = any(r["telegram_id"] == tg and r["code"] == code
+                      for r in db["promo_redemptions"])
+            self._result = [{"?column?": 1}] if hit else []
+        elif "UPDATE promo_codes" in s and "RETURNING bonus_days" in s:
+            # Бронь использования: активность, срок и лимит проверяются
+            # прямо в UPDATE, чтобы не тратить запросы транзакции.
+            code, now = params
+            promo = db["promo"].get(code)
+            self._result = []
+            self._rowcount = 0
+            if promo and promo.get("is_active", True):
+                until = promo.get("valid_until")
+                if until is None or until > now:
+                    if promo["max_uses"] is None or promo["used_count"] < promo["max_uses"]:
+                        promo["used_count"] += 1
+                        self._result = [{"bonus_days": promo["bonus_days"]}]
+                        self._rowcount = 1
+        elif s.startswith("SELECT is_active, valid_until"):
+            promo = db["promo"].get(params[0])
+            self._result = [dict(promo)] if promo else []
+        elif s.startswith("INSERT INTO promo_redemptions"):
+            tg, code, days = params
+            if any(r["telegram_id"] == tg and r["code"] == code
+                   for r in db["promo_redemptions"]):
+                raise AssertionError("повторное использование кода")
+            db["promo_redemptions"].append(
+                {"telegram_id": tg, "code": code, "days_granted": days})
+        elif s.startswith("SELECT bonus_days FROM users"):
+            user = db["users"].get(params[0])
+            self._result = [{"bonus_days": user.get("bonus_days", 0)}] if user else []
+        elif s.startswith("SELECT promo_bonus_days FROM users"):
+            user = db["users"].get(params[0])
+            self._result = (
+                [{"promo_bonus_days": user.get("promo_bonus_days", 0)}] if user else [])
+        elif "UPDATE users" in s and "promo_bonus_days" in s:
+            # Один запрос: предел и начисление. SQL прибавляет
+            # min(days, cap - было) и возвращает ровно эту прибавку.
+            days, cap, days2, cap2, tg, days3, cap3, days4, cap4 = params
+            user = db["users"].setdefault(tg, {"username": ""})
+            before = user.get("promo_bonus_days", 0)
+            add = max(0, min(int(days), int(cap) - before))
+            user["bonus_days"] = user.get("bonus_days", 0) + add
+            user["promo_bonus_days"] = before + add
+            self._result = [{"granted": add}]
+            self._rowcount = 1
+        elif s.startswith("INSERT INTO promo_redemptions"):
+            tg, code, days = params
+            already = any(r["telegram_id"] == tg and r["code"] == code
+                          for r in db["promo_redemptions"])
+            if not already:
+                db["promo_redemptions"].append(
+                    {"telegram_id": tg, "code": code, "days_granted": days})
+                self._rowcount = 1
+            else:
+                self._rowcount = 0
+        elif s.startswith("UPDATE promo_codes SET used_count = used_count - 1"):
+            promo = db["promo"].get(params[0])
+            if promo:
+                promo["used_count"] = max(0, promo["used_count"] - 1)
+            self._rowcount = 1
+        elif s.startswith("UPDATE promo_codes SET used_count"):
+            promo = db["promo"].get(params[0])
+            self._rowcount = 0
             if promo:
                 if promo["max_uses"] is None or promo["used_count"] < promo["max_uses"]:
                     promo["used_count"] += 1
+                    self._rowcount = 1
         else:
             raise AssertionError(f"FakeCursor: неожиданный запрос: {s[:100]}")
 
@@ -297,6 +389,119 @@ class TestPromo(Setup):
         self._add_promo("X", max_uses=2)
         subscriptions.consume_promo("X")
         self.assertEqual(self.db["promo"]["X"]["used_count"], 1)
+
+
+class TestPromoRedemption(Setup):
+    """Промокод, дающий дни доступа.
+
+    Главное, что проверяем: код НАСТОЯЩЕ продлевает доступ (раньше он
+    только показывал процент скидки и доступа не давал), и что один и тот
+    же код нельзя активировать дважды.
+    """
+
+    CAP = 60
+
+    def setUp(self):
+        super().setUp()
+        self.db["promo_redemptions"] = []
+
+    def _add_promo(self, code, days=10, max_uses=None, used=0, active=True,
+                   until=None, pct=0):
+        self.db["promo"][code] = {
+            "code": code, "bonus_days": days, "discount_percent": pct,
+            "max_uses": max_uses, "used_count": used,
+            "valid_until": until, "is_active": active,
+        }
+        self.db["users"].setdefault(777, {"username": "БУЛЬМЕНК"})
+
+    def _redeem(self, code="BONUS10", tg=777):
+        return subscriptions.redeem_promo(tg, "bulmenk", code, self.CAP)
+
+    def test_grants_days(self):
+        self._add_promo("BONUS10", days=10)
+        result = self._redeem()
+        self.assertEqual(result["granted"], 10)
+        self.assertEqual(result["status"], subscriptions.PROMO_OK)
+        self.assertEqual(self.db["users"][777]["promo_bonus_days"], 10)
+        self.assertEqual(self.db["users"][777]["promo_bonus_days"], 10)
+        self.assertEqual(self.db["promo"]["BONUS10"]["used_count"], 1)
+
+    def test_second_use_by_same_user_gives_nothing(self):
+        self._add_promo("BONUS10", days=10)
+        self._redeem()
+        again = self._redeem()
+        self.assertEqual(again["granted"], 0)
+        self.assertEqual(again["status"], subscriptions.PROMO_USED_BY_ME)
+        self.assertEqual(self.db["users"][777]["promo_bonus_days"], 10)
+        self.assertEqual(self.db["promo"]["BONUS10"]["used_count"], 1)
+
+    def test_different_users_each_get_days(self):
+        self._add_promo("BONUS10", days=10)
+        self.db["users"].setdefault(888, {"username": "other"})
+        self._redeem(tg=777)
+        out = subscriptions.redeem_promo(888, "other", "BONUS10", self.CAP)
+        self.assertEqual(out["granted"], 10)
+        self.assertEqual(self.db["promo"]["BONUS10"]["used_count"], 2)
+
+    def test_cap_limits_accumulation(self):
+        self._add_promo("BIG", days=40)
+        self._add_promo("BIG2", days=40)
+        self.assertEqual(self._redeem("BIG")["granted"], 40)
+        # предел 60: второму коду достаётся только 20 дней
+        self.assertEqual(self._redeem("BIG2")["granted"], 20)
+        self.assertEqual(self.db["users"][777]["promo_bonus_days"], 60)
+
+    def test_cap_reached_reports_zero(self):
+        self._add_promo("BIG", days=60)
+        self._add_promo("BIG2", days=10)
+        self.assertEqual(self._redeem("BIG")["granted"], 60)
+        out = self._redeem("BIG2")
+        self.assertEqual(out["status"], subscriptions.PROMO_OK)
+        self.assertEqual(out["granted"], 0)
+        self.assertEqual(self.db["users"][777]["promo_bonus_days"], 60)
+
+    def test_exhausted_code_grants_nothing(self):
+        self._add_promo("LIMIT", days=10, max_uses=1, used=1)
+        out = self._redeem("LIMIT")
+        self.assertEqual(out["status"], subscriptions.PROMO_EXHAUSTED)
+        self.assertEqual(out["granted"], 0)
+        self.assertNotIn("bonus_days", self.db["users"][777])
+
+    def test_expired_code_grants_nothing(self):
+        self._add_promo("EXP", days=10, until=dt.datetime(2020, 1, 1, tzinfo=UTC))
+        out = self._redeem("EXP")
+        self.assertEqual(out["status"], subscriptions.PROMO_EXPIRED)
+        self.assertEqual(out["granted"], 0)
+
+    def test_inactive_code_grants_nothing(self):
+        self._add_promo("OLD", days=10, active=False)
+        out = self._redeem("OLD")
+        self.assertEqual(out["status"], subscriptions.PROMO_INACTIVE)
+        self.assertEqual(out["granted"], 0)
+
+    def test_unknown_code(self):
+        out = self._redeem("NOPE")
+        self.assertEqual(out["status"], subscriptions.PROMO_UNKNOWN)
+        self.assertEqual(out["granted"], 0)
+
+    def test_lookup_reports_days(self):
+        self._add_promo("BONUS10", days=10, pct=0)
+        info = subscriptions.lookup_promo("BONUS10")
+        self.assertEqual(info["status"], subscriptions.PROMO_OK)
+        self.assertEqual(info["bonus_days"], 10)
+        self.assertEqual(subscriptions.resolve_promo("BONUS10"), 0)
+
+    def test_lookup_none_is_unknown(self):
+        self.assertEqual(subscriptions.lookup_promo(None)["status"],
+                         subscriptions.PROMO_UNKNOWN)
+
+    def test_zero_or_negative_days_rejected(self):
+        self._add_promo("ZERO", days=0)
+        out = self._redeem("ZERO")
+        self.assertEqual(out["granted"], 0)
+        with self.assertRaises(ValueError):
+            with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+                subscriptions.add_promo_bonus_days(cur, 777, -5, self.CAP)
 
 
 if __name__ == "__main__":

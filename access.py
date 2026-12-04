@@ -41,6 +41,10 @@ REFERRER_BONUS_DAYS = 3
 #: Сколько дней доступа получает приглашённый.
 INVITEE_BONUS_DAYS = 2
 
+#: Максимум дней доступа, которые можно накопить промокодами.
+#: Нужен, чтобы код нельзя было использовать как бесконечную подписку.
+PROMO_MAX_GRANT_DAYS = 60
+
 UTC = dt.timezone.utc
 
 
@@ -156,15 +160,29 @@ def check_access(telegram_id: int) -> AccessState:
 
     # Подписки нет или истекла — смотрим пробный период
     trial_started = _get_trial_started_at(telegram_id)
-    trial_left = _trial_days_left(trial_started, now, bonus_days)
 
-    if trial_left > 0:
-        return AccessState(
-            allowed=True, reason="trial", in_trial=True, trial_days_left=trial_left,
-            subscription_active=False, expires_at=None, days_left=trial_left,
-        )
+    if trial_started is None:
+        # Человек ещё не начинал пробный период: бонусные дни от
+        # промокода/друзей САМИ создают срок доступа. Иначе промокод,
+        # выданный до первого запуска, выглядел бы как «нет доступа».
+        bonus = max(0, int(bonus_days or 0))
+        if bonus > 0:
+            return AccessState(
+                allowed=True, reason="promo", in_trial=True,
+                trial_days_left=bonus, subscription_active=False,
+                expires_at=now + dt.timedelta(days=bonus), days_left=bonus,
+            )
+        reason = "no_trial"
+    else:
+        trial_left = _trial_days_left(trial_started, now, bonus_days)
+        if trial_left > 0:
+            return AccessState(
+                allowed=True, reason="trial", in_trial=True,
+                trial_days_left=trial_left, subscription_active=False,
+                expires_at=None, days_left=trial_left,
+            )
+        reason = "trial_expired"
 
-    reason = "trial_expired" if trial_started else "no_trial"
     if TRIAL_DAYS <= 0:
         reason = "no_trial"
     # Показываем дату окончания подписки (с бонусом), даже если она в
@@ -240,6 +258,27 @@ def trial_expiry_text(state: AccessState) -> str:
     if state.in_trial:
         return f"Пробный период: осталось {state.trial_days_left} дн."
     return "Пробный период закончился"
+
+
+def access_until_text(state: AccessState) -> Optional[str]:
+    """Дата окончания доступа — «Доступ до 14.12.2026».
+
+    Нужна для понятного ответа на активацию промокода: человек должен
+    увидеть, до какого числа ему продлили. Возвращает None, если доступа
+    нет (тогда даты для показа нет).
+    """
+    if not state.allowed:
+        return None
+    if state.subscription_active and state.expires_at:
+        until = state.expires_at
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=UTC)
+        return "Доступ до " + until.astimezone(UTC).strftime("%d.%m.%Y")
+    if state.in_trial:
+        left = max(0, int(state.trial_days_left))
+        until = dt.datetime.now(UTC) + dt.timedelta(days=left)
+        return "Доступ до " + until.strftime("%d.%m.%Y") + f" (осталось {left} дн.)"
+    return None
 
 
 # ---------------------------------------------------------------------------

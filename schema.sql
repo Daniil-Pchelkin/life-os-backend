@@ -317,17 +317,34 @@ CREATE TABLE IF NOT EXISTS subscriptions (
 
 CREATE INDEX IF NOT EXISTS idx_subscriptions_expiry ON subscriptions (expires_at) WHERE is_active;
 
--- Промокоды (дополнительные скидки к тарифу).
+-- Промокоды.
+--   bonus_days       — сколько дней доступа даёт активация (новый тип кода).
+--   discount_percent — старая скидка на тариф (может быть NULL).
+-- Один код может быть либо «дни доступа», либо «скидка», либо и то и то.
 CREATE TABLE IF NOT EXISTS promo_codes (
     code VARCHAR(32) PRIMARY KEY,
-    discount_percent INTEGER NOT NULL,
+    bonus_days INTEGER NOT NULL DEFAULT 0,
+    discount_percent INTEGER NOT NULL DEFAULT 0,
     max_uses INTEGER,
     used_count INTEGER NOT NULL DEFAULT 0,
     valid_until TIMESTAMP WITH TIME ZONE,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    CONSTRAINT promo_discount_range CHECK (discount_percent > 0 AND discount_percent <= 90),
-    CONSTRAINT promo_used_non_negative CHECK (used_count >= 0)
+    CONSTRAINT promo_discount_range CHECK (discount_percent >= 0 AND discount_percent <= 90),
+    CONSTRAINT promo_used_non_negative CHECK (used_count >= 0),
+    CONSTRAINT promo_bonus_days_range CHECK (bonus_days >= 0 AND bonus_days <= 365)
 );
+
+-- Кто уже активировал код: один и тот же код одним человеком — один раз.
+CREATE TABLE IF NOT EXISTS promo_redemptions (
+    id BIGSERIAL PRIMARY KEY,
+    telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    code VARCHAR(32) NOT NULL REFERENCES promo_codes(code) ON DELETE CASCADE,
+    days_granted INTEGER NOT NULL,
+    redeemed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    UNIQUE (telegram_id, code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_promo_redemptions_code ON promo_redemptions (code);
 
 -- ---------------------------------------------------------------------------
 -- Сид-данные тарифов.
@@ -372,6 +389,39 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_days INTEGER NOT NULL DEFAULT 0
 -- Защита «в глубину»: бонус не может уйти в минус даже при ошибке в коде.
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_bonus_days_non_negative;
 ALTER TABLE users ADD CONSTRAINT users_bonus_days_non_negative CHECK (bonus_days >= 0);
+
+-- Сколько дней доступа человек уже получил ПРОМОКОДАМИ. Отдельная колонка,
+-- чтобы работал предел накопления по кодам и чтобы дни за друзей не
+-- считались промо-днями.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS promo_bonus_days INTEGER NOT NULL DEFAULT 0;
+
+-- --- Промокоды, дающие дни доступа ------------------------------------------
+-- Раньше код давал только скидку на тариф. Теперь он может выдавать дни
+-- доступа напрямую (см. `bonus_days` в promo_codes).
+ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS bonus_days INTEGER NOT NULL DEFAULT 0;
+
+-- Старое ограничение требовало discount_percent > 0. Коду «только дни
+-- доступа» скидка не нужна, поэтому правило ослаблено до >= 0.
+ALTER TABLE promo_codes DROP CONSTRAINT IF EXISTS promo_discount_range;
+ALTER TABLE promo_codes ADD CONSTRAINT promo_discount_range
+    CHECK (discount_percent >= 0 AND discount_percent <= 90);
+
+ALTER TABLE promo_codes DROP CONSTRAINT IF EXISTS promo_bonus_days_range;
+ALTER TABLE promo_codes ADD CONSTRAINT promo_bonus_days_range
+    CHECK (bonus_days >= 0 AND bonus_days <= 365);
+
+-- Кто уже активировал код. UNIQUE(telegram_id, code) — та же защита,
+-- что и у referrals: повторное нажатие не начислит дни второй раз.
+CREATE TABLE IF NOT EXISTS promo_redemptions (
+    id BIGSERIAL PRIMARY KEY,
+    telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    code VARCHAR(32) NOT NULL REFERENCES promo_codes(code) ON DELETE CASCADE,
+    days_granted INTEGER NOT NULL,
+    redeemed_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    UNIQUE (telegram_id, code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_promo_redemptions_code ON promo_redemptions (code);
 
 -- Кто кого пригласил. Строка создаётся в момент ПЕРВОГО запуска
 -- приглашённого — награду задним числом получить нельзя.
