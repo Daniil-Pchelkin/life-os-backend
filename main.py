@@ -1646,3 +1646,184 @@ async def arena_moderate(
         except arena.ArenaError as exc:
             raise arena_error(exc) from exc
     return {"status": "success", "ok": True, **result}
+
+
+# ===========================================================================
+# ЭКСПОРТ ИСТОРИИ В PDF + СВОДКА ОТЧЁТОВ
+# ---------------------------------------------------------------------------
+# Ниже — ТОЛЬКО новые маршруты. Ничего выше не меняется.
+#
+# POST /export/pdf — берёт состояние (то же, что клиент шлёт в PUT /state),
+# собирает PDF в памяти (никогда не пишет на диск сервера) и отдаёт файлом.
+# Доступ — как у любого другого маршрута с прогрессом: require_active_access
+# (без активной подписки — 402) и WRITE_LIMITER (это же создание файла).
+#
+# Почему импорты внутри маршрутов, а не в шапке файла: экспорт — функция
+# вспомогательная. Если рядом с сервером лежит старая версия export_pdf.py
+# или reports_core.py, приложение всё равно поднимется и просто честно
+# ответит 503 на сам экспорт, а не откажется стартовать целиком.
+# ===========================================================================
+
+import json as json          # noqa: E402  (новый код после маршрутов)
+
+from datetime import datetime as datetime  # noqa: E402
+
+from fastapi.concurrency import run_in_threadpool as run_in_threadpool  # noqa: E402
+
+from fastapi.responses import Response as PdfResponse  # noqa: E402
+
+PDF_STATE_MAX_BYTES = 2 * 1024 * 1024      # потолок тела запроса: 2 МБ
+PDF_STATE_MAX_DEPTH = 8                    # потолок вложенности json
+_exports_inflight = {"n": 0}
+_EXPORTS_INFLIGHT_MAX = 4                  # сколько PDF собирается одновременно
+
+
+class ExportPdfPayload(Strict):
+    """Тело POST /export/pdf: {"state": {...}}."""
+
+    state: dict = Field(default_factory=dict)
+
+
+def _pdf_check_size(raw: Any) -> None:
+    """Проверить объём состояния до генерации. Возвращает None, бросает HTTPException."""
+    if not isinstance(raw, dict):
+        raise HTTPException(status_code=422, detail="Invalid request body")
+    try:
+        size = len(json.dumps(raw, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Invalid request body")
+    if size > PDF_STATE_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="State too large")
+
+
+def _pdf_check_depth(value: Any, depth: int = 0) -> None:
+    """Защита от «матрёшки» из вложенных объектов (генератор рекурсивный)."""
+    if depth > PDF_STATE_MAX_DEPTH:
+        raise HTTPException(status_code=422, detail="State too deep")
+    if isinstance(value, dict):
+        for k, v in value.items():
+            _pdf_check_depth(v, depth + 1)
+    elif isinstance(value, list):
+        for item in value:
+            _pdf_check_depth(item, depth + 1)
+
+
+@app.post("/export/pdf")
+async def export_pdf_route(
+    payload: ExportPdfPayload,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Скачать всю историю в PDF.
+
+    Тело — состояние клиента (как в PUT /state). Сервер ничего не хранит:
+    PDF собирается в памяти на каждый запрос. Файл целиком на латинице
+    (русский текст — транслитом), потому что базовые шрифты PDF не умеют
+    кириллицу без встраивания шрифта: зависимость reportlab в проект не
+    добавлена, поэтому генератор написан вручную (см. export_pdf.py).
+    """
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    body = payload.state if isinstance(payload.state, dict) else {}
+    _pdf_check_size(body)
+    _pdf_check_depth(body)
+
+    if _exports_inflight["n"] >= _EXPORTS_INFLIGHT_MAX:
+        raise HTTPException(status_code=429, detail="Too many exports, try later")
+
+    try:
+        import export_pdf  # импорт внутри — см. комментарий выше
+    except Exception:
+        logger.exception("модуль export_pdf недоступен")
+        raise HTTPException(status_code=503, detail="Export unavailable")
+
+    _exports_inflight["n"] += 1
+    try:
+        # Генерация синхронная и быстрая, но большие состояния — в пул потоков,
+        # чтобы не держать event loop при разборе чужих данных.
+        data = await run_in_threadpool(export_pdf.generate_pdf, body, datetime.utcnow())
+    except Exception:
+        logger.exception("не удалось собрать PDF")
+        raise HTTPException(status_code=500, detail="PDF build failed")
+    finally:
+        _exports_inflight["n"] -= 1
+
+    if not isinstance(data, (bytes, bytearray)) or not bytes(data).startswith(b"%PDF"):
+        logger.error("export_pdf вернул не PDF: %r", type(data))
+        raise HTTPException(status_code=500, detail="PDF build failed")
+
+    filename = export_pdf.pdf_filename(datetime.utcnow())
+    logger.info("экспорт PDF: пользователь %s, %d байт", tg_id, len(data))
+    return PdfResponse(
+        content=bytes(data),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": 'attachment; filename="%s"' % filename,
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@app.get("/export/info")
+async def export_info(
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Есть ли экспорт на сервере и какого объёма он ждёт состояние.
+
+    Клиент спрашивает это, чтобы показать понятную ошибку заранее, а не
+    после неудачного скачивания.
+    """
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+    try:
+        import export_pdf
+        available = True
+        filename = export_pdf.pdf_filename(datetime.utcnow())
+    except Exception:
+        available = False
+        filename = "axiom-history.pdf"
+    return {
+        "status": "success",
+        "available": available,
+        "route": "/export/pdf",
+        "max_bytes": PDF_STATE_MAX_BYTES,
+        "filename": filename,
+        "note": "PDF собирается на латинице (транслит): базовые шрифты PDF без кириллицы",
+    }
+
+
+@app.post("/reports/summary")
+async def reports_summary(
+    payload: ExportPdfPayload,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Серверная сводка по периодам ДЕНЬ / МЕСЯЦ / ГОД.
+
+    Нужна, чтобы PDF и экран считали показатели одинаково. Сам экран отчётов
+    считает на клиенте; этот маршрут — тот же расчёт на сервере, полезен для
+    проверок и для будущих напоминаний в боте. Ничего не пишет в БД.
+    """
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+
+    body = payload.state if isinstance(payload.state, dict) else {}
+    _pdf_check_size(body)
+    _pdf_check_depth(body)
+
+    try:
+        import reports_core
+    except Exception:
+        logger.exception("модуль reports_core недоступен")
+        raise HTTPException(status_code=503, detail="Reports unavailable")
+
+    try:
+        summary = reports_core.summary_all(body, datetime.utcnow())
+    except Exception:
+        logger.exception("не удалось посчитать сводку")
+        raise HTTPException(status_code=500, detail="Report build failed")
+    return {"status": "success", "ok": True, "summary": summary}
+

@@ -256,10 +256,10 @@ check('панель вставлена ПЕРВОЙ в #view-home',
   dom0.sections.home.children[0] === dom0.document.getElementById('home-panel'),
   dom0.sections.home.children.map(c => c.className || c.id));
 check('панель помощника не тронута (сразу после главной)',
-  !!dom0.sections.home.children[1] && dom0.sections.home.children[1].id === 'assistant-panel',
+  !!dom0.sections.home.children[2] && dom0.sections.home.children[2].id === 'assistant-panel',
   dom0.sections.home.children.map(c => c.className || c.id));
 check('старый контент (.hud-grid) сохранён и идёт следом',
-  dom0.sections.home.children[2] === dom0.hud,
+  dom0.sections.home.children[3] === dom0.hud,
   dom0.sections.home.children.map(c => c.className || c.id));
 
 /* Двойная загрузка — идемпотентность */
@@ -314,11 +314,15 @@ console.log('\n=== 4. все шесть блоков в разметке ===');
   loadHome(sb);
   check('первый render() при загрузке', sb.window.HomeModule.render() === true);
   const html = panelHtml(dom) || '';
-  const blocks = ['СЕГОДНЯ', 'ТРИ КОЛЬЦА БАЛАНСА', 'СИЛА ДНЯ', 'ПУЛЬС НЕДЕЛИ', 'СЛЕДУЮЩИЙ ШАГ', 'БЫСТРЫЕ ДЕЙСТВИЯ'];
+  const blocks = ['СЕГОДНЯ', 'ТРИ КОЛЬЦА БАЛАНСА', 'СИЛА ДНЯ', 'ПУЛЬС', 'СЛЕДУЮЩИЙ ШАГ'];
   blocks.forEach(b => check('блок «' + b + '» есть', html.indexOf(b) >= 0));
   check('кольца: три svg', (html.match(/class="hm-ring/g) || []).length >= 3);
   check('пульс: семь столбиков', (html.match(/hm-bar-col/g) || []).length === 7);
-  check('плитки быстрых действий', (html.match(/class="hm-q"/g) || []).length >= 4);
+  /* «БЫСТРЫЕ ДЕЙСТВИЯ» убраны по просьбе пользователя: на главной остались
+     скелетон, помощник, пульс (фокус) и дневные блоки. Плитки действий
+     переехали в док — проверяем, что их нет и нет «система в сети». */
+  check('нет «БЫСТРЫЕ ДЕЙСТВИЯ» (убраны)', html.indexOf('БЫСТРЫЕ ДЕЙСТВИЯ') < 0);
+  check('нет строки «система в сети»', !/систем\w*\s+в\s+сети/i.test(html));
   check('кольца: подписи ТЕЛО / РАЗУМ / ДУХ',
     html.indexOf('ТЕЛО') >= 0 && html.indexOf('РАЗУМ') >= 0 && html.indexOf('ДУХ') >= 0);
 }

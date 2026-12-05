@@ -11,11 +11,13 @@ const vm = require('vm');
 
 const JS_DIR = 'C:/Users/Daniil/Games/TelegramProject/life-os-frontend/js';
 /* Модули с window.__MODULES и их порядок загрузки — как в APP_MODULES. */
-const MODULES = ['goals', 'diary', 'mood', 'habits', 'coach2', 'consent', 'nav', 'home',
-                 'arena', 'vocab_data', 'vocab_extra', 'vocab',
-                 'health2', 'finance', 'calories'];
+const MODULES = ['theme', 'fin_ui', 'streak', 'goals', 'diary', 'mood', 'habits', 'coach2',
+                 'consent', 'nav', 'home', 'arena', 'course_icons',
+                 'vocab_data', 'vocab_extra', 'vocab', 'course_plan_data',
+                 'health2', 'energy', 'explain', 'finance', 'calories',
+                 'reports', 'onboarding'];
 /* Файлы только с данными: регистрации не делают, но обязаны грузиться. */
-const DATA_FILES = ['vocab_data', 'vocab_extra'];
+const DATA_FILES = ['vocab_data', 'vocab_extra', 'course_plan_data'];
 
 let failures = 0;
 function check(name, cond, detail) {
@@ -65,20 +67,30 @@ function makeDom() {
   dock.className = 'bottom-dock';
   const sections = {};
   ['home', 'courses', 'arena', 'profile', 'health', 'coach', 'records',
-   'vocab', 'finance'].forEach(v => {
+   'vocab', 'finance', 'reports', 'energy'].forEach(v => {
     const s = makeEl('section');
     s.id = 'view-' + v;
     sections[v] = s;
     body.appendChild(s);
   });
+  // панели модулей: каждый модуль ищет свой контейнер и рисует в него
+  const panels = {};
+  ['home', 'vocab', 'finance', 'calories', 'health2', 'reports', 'energy', 'streak']
+    .forEach(name => {
+      const p = makeEl('div');
+      p.id = name + '-panel';
+      panels[name] = p;
+      const owner = { home: 'home', vocab: 'vocab', finance: 'finance',
+                      calories: 'finance', health2: 'health', reports: 'reports',
+                      energy: 'energy', streak: 'profile' }[name];
+      (sections[owner] || body).appendChild(p);
+    });
   const settingsModal = makeEl('div');
   settingsModal.id = 'modal-settings';
   body.appendChild(settingsModal);
   body.appendChild(dock);
   // панель модуля «home»: js/home.js вставляет её в #view-home ПЕРВОЙ
-  const homePanel = makeEl('div');
-  homePanel.id = 'home-panel';
-  sections.home.appendChild(homePanel);
+  const homePanel = panels.home;
 
   const document = {
     head, body,
@@ -87,7 +99,7 @@ function makeDom() {
     createTextNode: (t) => ({ textContent: t }),
     getElementById(id) {
       if (id === 'modal-settings') return settingsModal;
-      if (id === 'home-panel') return homePanel;
+      if (panels[id.replace(/-panel$/, '')]) return panels[id.replace(/-panel$/, '')];
       if (sections[id.replace('view-', '')]) return sections[id.replace('view-', '')];
       return null;
     },
@@ -102,7 +114,7 @@ function makeDom() {
     removeEventListener() {},
     readyState: 'complete',
   };
-  return { document, window: {}, head, body, dock, sections };
+  return { document, window: {}, head, body, dock, sections, panels };
 }
 
 /** Среда: state + минимальный API приложения. */

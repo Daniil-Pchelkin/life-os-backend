@@ -51,6 +51,22 @@ ids_used = set(re.findall(r"""getElementById\(["']([A-Za-z0-9_-]+)["']""", text)
 ids_defined = set(re.findall(r"""\bid="([A-Za-z0-9_-]+)\"""", text))
 # часть id создаётся динамически в шаблонных строках
 ids_dynamic = set(re.findall(r"""id=["']?([A-Za-z0-9_-]*?)\$\{""", text))
+# …либо модулями из js/*.js: их разметка живёт в отдельных файлах, а не в
+# index.html. Собираем все id="..." оттуда, чтобы theme-switch и подобные
+# не считались опечатками.
+js_dir = Path(__file__).parent.parent / "life-os-frontend" / "js"
+if js_dir.is_dir():
+    for js_path in js_dir.glob("*.js"):
+        try:
+            js_src = js_path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        ids_defined |= set(re.findall(r"""\bid=["']([A-Za-z0-9_-]+)["']""", js_src))
+        # внутренние константы вида SWITCH_ID = "theme-switch": модуль сам
+        # создаёт такой элемент из шаблона в рантайме
+        ids_defined |= set(re.findall(
+            r"""\b[A-Z][A-Z0-9_]*(?:_ID|_EL|_HOST)\s*=\s*["']([A-Za-z0-9_-]+)["']""",
+            js_src))
 missing = {i for i in ids_used if i not in ids_defined and not any(i.startswith(d) for d in ids_dynamic if d)}
 print(f"ids used={len(ids_used)} defined={len(ids_defined)} dynamic={len(ids_dynamic)}")
 if missing:

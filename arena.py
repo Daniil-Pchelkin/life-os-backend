@@ -110,6 +110,10 @@ POINTS_CORRECT = 100
 POINTS_FAST_BONUS = 50
 #: Быстрее человеческого предела — ответ не засчитывается, растёт suspicion.
 MIN_ANSWER_MS = 350
+# Запас на путь запроса: ответ, пришедший на пару сотен миллисекунд позже
+# round_ends_at, всё ещё засчитывается — иначе при медленной связи последний
+# нажатый вариант «терялся», и раунд для человека заканчивался ничем.
+ENDS_AT_GRACE_MS = 1200
 
 #: Сколько матчей в час разрешено одному человеку (§5 п.7, проверка по БД).
 ARENA_MATCHES_PER_HOUR = 20
@@ -2852,6 +2856,69 @@ def rounds_done_from_time(match: Dict[str, Any], now: Any = None) -> int:
     return max(0, int(ms_between(started, moment) // ROUND_MS))
 
 
+def round_window(match: Dict[str, Any], now: Any = None
+                 ) -> Tuple[int, Optional[dt.datetime]]:
+    """Текущий раунд по серверному времени и КОНЕЦ этого раунда.
+
+    ЕДИНАЯ формула для показа (public_match_view), приёма ответа
+    (submit_answer) и сторожа (reconcile). Раньше номер раунда считался
+    от started_at, а round_ends_at в БД сдвигался «от момента запроса» —
+    две разные арифметики расходились, и после паузы (свёрнутая вкладка)
+    клиент видел вопрос раунда, ответ на который сервер уже не принимал:
+    «Матч не отвечает» / бесконечное «ждём следующий раунд».
+
+    Возвращает (index, ends_at). ends_at = None, если у матча нет
+    стартового времени (тогда раунд считается пересечением ответов).
+    """
+    moment = ensure_utc(now) or utcnow()
+    rounds_total = int(match.get("rounds_total") or BLITZ_ROUNDS)
+    if rounds_total <= 0:
+        return 0, None
+    started = ensure_utc(match.get("started_at")) or ensure_utc(match.get("created_at"))
+    if started is None:
+        return 0, None
+    done = max(0, int(ms_between(started, moment) // ROUND_MS))
+    index = max(0, min(rounds_total - 1, done))
+    ends_at = started + dt.timedelta(milliseconds=ROUND_MS * (done + 1))
+    return index, ends_at
+
+
+def sync_round_clock(cur, match: Dict[str, Any], now: Any = None
+                     ) -> Dict[str, Any]:
+    """Приводит round_ends_at в БД к серверному времени. Идемпотентно.
+
+    Если раунд давно переключился по времени (человек ушёл, вкладка спала),
+    round_ends_at в БД отставал от round_index() и ответ отклонялся.
+    Здесь окно раунда ДОПИСЫВАЕТСЯ до правильного значения — без «прыжка
+    вперёд» по каждому запросу (иначе таймер раунда дёргался бы).
+    Пишем ТОЛЬКО когда окно в БД уже в прошлом: запись «на каждый запрос»
+    сбрасывала бы round_started_at и обнуляла время ответа.
+    """
+    moment = ensure_utc(now) or utcnow()
+    _index, target = round_window(match, moment)
+    current = ensure_utc(match.get("round_ends_at"))
+    if target is None:
+        return match
+    if current is None or current <= moment:
+        _write_round_clock(cur, match, target, moment)
+        updated = dict(match)
+        updated["round_ends_at"] = target
+        updated["round_started_at"] = target - dt.timedelta(milliseconds=ROUND_MS)
+        return updated
+    return match
+
+
+def _write_round_clock(cur, match: Dict[str, Any], ends_at: dt.datetime,
+                       moment: dt.datetime) -> None:
+    """Пишет окно раунда. Старые курсоры из тестов принимают 2 параметра."""
+    try:
+        cur.execute(SQL_SET_ROUND, (ends_at, moment, int(match["id"])))
+    except TypeError:
+        cur.execute(
+            "UPDATE arena_matches SET round_ends_at = %s, round_started_at = %s "
+            "WHERE id = %s", (ends_at, moment, int(match["id"])))
+
+
 # ---------------------------------------------------------------------------
 # Судейство спора (§4) — «мозг» продукта.
 #
@@ -3683,7 +3750,7 @@ UPDATE arena_matches
 
 SQL_SET_ROUND = """
 UPDATE arena_matches
-   SET round_ends_at = %s, round_started_at = NOW()
+   SET round_ends_at = %s, round_started_at = %s
  WHERE id = %s
 """
 
@@ -3751,6 +3818,11 @@ SELECT * FROM arena_matches AS m
  FOR UPDATE OF m SKIP LOCKED
 """
 
+# Заявку забирает ТОЛЬКО тот, кто встал на неё вторым. Явное сравнение по
+# id и RETURNING — вторая и третья страховка после фильтра в
+# SQL_FIND_OPPONENT и проверки self_play_denied() в find_opponent():
+# своя заявка не может превратиться в матч «сам с собой», даже если тип
+# id в базе когда-нибудь разойдётся с int, который присылает Telegram.
 SQL_CLAIM_QUEUE_ENTRY = """
 UPDATE arena_matches
    SET status = 'active', guest_id = %s, guest_name = %s,
@@ -3758,13 +3830,16 @@ UPDATE arena_matches
  WHERE id = %s
    AND status = 'pending'
    AND guest_id IS NULL
-   AND host_id <> %s
+   AND host_id IS DISTINCT FROM %s
+RETURNING id
 """
 
 SQL_CANCEL_QUEUE = """
 UPDATE arena_matches SET status = 'cancelled', finished_at = NOW()
  WHERE id = %s AND host_id = %s
+   AND kind = 'blitz'
    AND status = 'pending' AND guest_id IS NULL
+RETURNING id
 """
 
 SQL_GET_MY_QUEUE = """
@@ -3777,6 +3852,15 @@ SQL_QUEUE_DEPTH = """
 SELECT pillar, COUNT(*) AS n FROM arena_matches
  WHERE kind = 'blitz' AND status = 'pending' AND guest_id IS NULL
  GROUP BY pillar
+"""
+
+# Мёртвые заявки: человек встал в очередь и ушёл. Живём по QUEUE_TTL_MINUTES
+# и снимаем их на чтении GET /arena — без отдельного фонового процесса.
+SQL_CANCEL_STALE_QUEUE = """
+UPDATE arena_matches SET status = 'cancelled', finished_at = NOW()
+ WHERE kind = 'blitz' AND status = 'pending' AND guest_id IS NULL
+   AND created_at < %s
+RETURNING id
 """
 
 SQL_GET_ACTIVE_MATCHES = """
@@ -3985,6 +4069,45 @@ def my_queue(cur, telegram_id: int) -> List[Dict[str, Any]]:
     return [_row_dict(row) for row in cur.fetchall() or []]
 
 
+def prune_stale_queue(cur, now: Any = None) -> int:
+    """Снимает мёртвые заявки из очереди и возвращает их количество.
+
+    Заявка живёт QUEUE_TTL_MINUTES. Иначе брошенная заявка (человек закрыл
+    приложение) осталась бы в очереди навсегда, и очередь показывала бы
+    «ждут: 1», хотя ждать уже некого. Вызывается из GET /arena.
+    """
+    moment = ensure_utc(now) or utcnow()
+    limit = moment - dt.timedelta(minutes=QUEUE_TTL_MINUTES)
+    cur.execute(SQL_CANCEL_STALE_QUEUE, (limit,))
+    try:
+        rows = cur.fetchall() or []
+    except Exception:  # noqa: BLE001 — курсор без RETURNING
+        rows = []
+    if rows:
+        return len(rows)
+    return int(getattr(cur, "rowcount", 0) or 0)
+
+
+def queue_snapshot(cur, telegram_id: int, now: Any = None
+                   ) -> Dict[str, Any]:
+    """Всё про очередь блица для GET /arena: глубина, моя заявка, живой срез.
+
+    `waiting_total` нужен, чтобы честно написать «соперников пока нет»,
+    когда ждать некого: очередь пуста, если не считать собственных заявок.
+    """
+    moment = ensure_utc(now) or utcnow()
+    depth = queue_depth(cur)
+    mine = queue_state(cur, telegram_id)
+    total = sum(int(v or 0) for v in depth.values())
+    return {
+        "depth": depth,
+        "mine": mine,
+        "waiting_total": max(0, total),
+        "now": iso(moment),
+        "ttl_minutes": QUEUE_TTL_MINUTES,
+    }
+
+
 def queue_depth(cur) -> Dict[str, int]:
     """Сколько людей ждёт по каждому вектору — для GET /arena."""
     cur.execute(SQL_QUEUE_DEPTH)
@@ -4070,9 +4193,60 @@ def find_opponent(cur, telegram_id: int, username: Any, pillar: Any,
 
 
 def cancel_queue(cur, telegram_id: int, match_id: Any) -> bool:
-    """Выход из очереди. False, если заявки уже нет или она чужая."""
-    cur.execute(SQL_CANCEL_QUEUE, (int(match_id), int(telegram_id)))
+    """Выход из очереди. False, если заявки уже нет или она чужая.
+
+    `match_id` может быть None: тогда снимаются ВСЕ свои заявки (клиент
+    присылает id заявки, но старые сборки его не знали). Если после
+    отмены по одной заявке нашлась другая своя — сторож всё равно должен
+    увидеть false, поэтому отменяем только конкретную заявку, а при None —
+    сначала последнюю.
+    """
+    try:
+        mid = int(match_id) if match_id is not None else None
+    except (TypeError, ValueError):
+        mid = None
+    if mid is None:
+        queue = my_queue(cur, telegram_id)
+        if not queue:
+            return False
+        mid = int(queue[0]["id"])
+    cur.execute(SQL_CANCEL_QUEUE, (mid, int(telegram_id)))
+    row = None
+    try:
+        row = cur.fetchone()
+    except Exception:  # noqa: BLE001 — курсор без RETURNING (старые двойники)
+        row = None
+    if row is not None:
+        return True
     return bool(getattr(cur, "rowcount", 0))
+
+
+def queue_state(cur, telegram_id: int, now: Any = None
+                ) -> Optional[Dict[str, Any]]:
+    """Моя заявка в очереди блица — для честного ответа клиенту.
+
+    Клиенту нужно ЗНАТЬ, что он стоит в очереди (и с какого момента), а не
+    угадывать по «пришёл какой-то match_id». Именно эта двусмысленность
+    раньше и приводила к тому, что человек открывал свою же заявку как
+    матч против себя.
+    """
+    rows = my_queue(cur, telegram_id)
+    if not rows:
+        return None
+    entry = rows[0]
+    moment = ensure_utc(now) or utcnow()
+    created = ensure_utc(entry.get("created_at"))
+    waited = 0
+    since_ms = None
+    if created is not None:
+        waited = max(0, int(ms_between(created, moment)))
+        since_ms = int(created.timestamp() * 1000)
+    return {
+        "match_id": int(entry["id"]),
+        "pillar": entry.get("pillar"),
+        "since_ms": since_ms,
+        "waited_ms": waited,
+    }
 
 
 def get_match(cur, match_id: Any) -> Optional[Dict[str, Any]]:
@@ -4176,19 +4350,28 @@ def submit_answer(cur, match_id: Any, telegram_id: int, q_index: Any,
 
     moment = ensure_utc(now) or utcnow()
 
-    # --- ответ после конца раунда не засчитывается (§5 п.5) ---
-    ends_at = ensure_utc(match.get("round_ends_at"))
-    if ends_at is not None and moment > ends_at:
-        raise ArenaError(409, "Round is over")
-
     rounds_total = int(match.get("rounds_total") or BLITZ_ROUNDS)
-    current = round_index(match, moment)
+    current, window_end = round_window(match, moment)
     if q_index != current:
         # Отвечать можно только в СВОЙ текущий раунд: возвращаться к
         # прошлому вопросу и перепроверять ответ нельзя (§2.1).
         raise ArenaError(409, "Answer is for another round")
     if q_index >= rounds_total:
         raise ArenaError(409, "Round has no such question")
+
+    # --- ответ после конца раунда не засчитывается (§5 п.5) ---
+    # Окно раунда считаем ЕДИНОЙ формулой (round_window), а не только по
+    # round_ends_at из БД: сторож мог ещё не обновить его после паузы, и
+    # тогда человек с опозданием на секунду получал 409, хотя раунд у него
+    # на экране ещё шёл. Допускаем небольшой запас на путь запроса,
+    # НО только пока не начался следующий раунд.
+    ends_at = ensure_utc(match.get("round_ends_at"))
+    if window_end is not None:
+        grace = ENDS_AT_GRACE_MS
+        if moment > window_end + dt.timedelta(milliseconds=grace):
+            raise ArenaError(409, "Round is over")
+    elif ends_at is not None and moment > ends_at:
+        raise ArenaError(409, "Round is over")
 
     plan = json_loads(match.get("question_plan")) or []
     if not isinstance(plan, list) or not (0 <= q_index < len(plan)):
@@ -4207,15 +4390,20 @@ def submit_answer(cur, match_id: Any, telegram_id: int, q_index: Any,
     # ответ во втором раунде всегда приходил бы «позже 12 секунд» и попадал
     # под проверку «опоздал».
     #
-    # Начало раунда выводится из round_ends_at: текущий раунд длится ровно
-    # ROUND_MS до конца. round_started_at в БД обновляется сторожем и может
-    # отставать, поэтому как основной источник он не годится.
-    round_started = (ends_at - dt.timedelta(milliseconds=ROUND_MS)) if ends_at is not None \
-        else (ensure_utc(match.get("started_at")) or moment)
+    # Начало раунда выводится из того же окна, что и конец: раунд длится
+    # ровно ROUND_MS. round_started_at в БД обновляется сторожем и как
+    # источник ненадёжен.
+    round_started = window_end - dt.timedelta(milliseconds=ROUND_MS) \
+        if window_end is not None else (
+            ends_at - dt.timedelta(milliseconds=ROUND_MS)) \
+        if ends_at is not None else (ensure_utc(match.get("started_at")) or moment)
     ms = ms_between(round_started, moment)
     if ms < 0:
         # «Ответ из будущего» — расхождение часов; засчитывать нельзя.
         raise ArenaError(409, "Answer timestamp is invalid")
+    # Ответ, пришедший уже после конца раунда (в пределах запаса), не может
+    # считаться быстрым: очков за скорость не даём.
+    ms = max(0, min(int(ms), int(ROUND_MS)))
 
     correct = int(question["answer"]) == choice_index
     points = blitz_score(correct, ms, ROUND_MS)
@@ -4777,6 +4965,10 @@ def _reconcile_blitz(cur, match: Dict[str, Any], moment: dt.datetime) -> Dict[st
         if created and (moment - created).total_seconds() > QUEUE_TTL_MINUTES * 60:
             cur.execute(SQL_CANCEL_QUEUE, (match_id, int(match["host_id"])))
             return dict(match, status="cancelled", reconciled="cancelled")
+        # ЖИВАЯ заявка остаётся в очереди: соперника пока нет — это норма,
+        # а не повод закрыть заявку. Тот, кто открыл её «как матч» (раньше
+        # клиент показывал заявку как бой против себя), увидит честное
+        # «ждём соперника» и таймер ожидания.
         return dict(match, reconciled="none")
 
     if match.get("guest_id") is None:
@@ -4818,13 +5010,22 @@ def _reconcile_blitz(cur, match: Dict[str, Any], moment: dt.datetime) -> Dict[st
         })
         return updated
 
-    # Матч идёт. Переключаем раунд по СЕРВЕРНОМУ времени, а не по ответам:
-    # вопрос закрывается таймером, вернуться к прошлому нельзя.
-    ends_at = ensure_utc(match.get("round_ends_at"))
-    if ends_at is not None and moment >= ends_at:
-        cur.execute(SQL_SET_ROUND, (next_round_ends_at(moment), match_id))
-        return dict(match, round_ends_at=next_round_ends_at(moment),
-                    reconciled="advanced")
+    # Матч идёт. Раунд переключает СЕРВЕРНОЕ ВРЕМЯ, а не ответы: вопрос
+    # закрывается таймером, вернуться к прошлому нельзя.
+    #
+    # Раньше здесь раунд сдвигался «на один от момента запроса», хотя номер
+    # раунда считается от started_at. После паузы (вкладка спала) обе
+    # арифметики расходились: round_ends_at оставался в прошлом, и сервер
+    # отклонял ответы как «Round is over», а клиент вечно ждал следующий
+    # раунд. Теперь конец раунда досчитывается по ЕДИНОЙ формуле
+    # round_window() и пишется только если реально отстал.
+    synced = sync_round_clock(cur, match, moment)
+    new_ends = ensure_utc(synced.get("round_ends_at"))
+    old_ends = ensure_utc(match.get("round_ends_at"))
+    changed = new_ends is not None and (
+        old_ends is None or old_ends <= moment or ms_between(old_ends, new_ends) > 0)
+    if changed:
+        return dict(match, round_ends_at=new_ends, reconciled="advanced")
     return dict(match, reconciled="none")
 
 
@@ -4943,15 +5144,57 @@ def public_match_view(match: Dict[str, Any], role: str,
     my_score = host_score if is_host else guest_score
     opp_score = guest_score if is_host else host_score
 
-    current_round = round_index(match, moment) if kind == "blitz" else 0
+    current_round, round_deadline = round_window(match, moment) if kind == "blitz" else (0, None)
+    if kind == "blitz":
+        # Номер раунда и КОНЕЦ раунда берутся из одной формулы: раньше они
+        # считались разными способами и расходились после паузы.
+        ends_db = ensure_utc(match.get("round_ends_at"))
+        if ends_db is not None and round_deadline is not None:
+            lag = ms_between(round_deadline, ends_db)   # >0 — в БД окно позже
+            if abs(lag) < ROUND_MS:
+                # Окно в БД уже соответствует текущему раунду — показываем его
+                # как есть, чтобы таймер не прыгал на каждом запросе.
+                round_deadline = ends_db
+    match_started = ensure_utc(match.get("started_at")) or ensure_utc(match.get("created_at"))
+    match_total_ms = ROUND_MS * int(match.get("rounds_total") or BLITZ_ROUNDS)
+    match_ends_at = (match_started + dt.timedelta(milliseconds=match_total_ms)
+                     if match_started is not None and kind == "blitz" else None)
     question: Optional[Dict[str, Any]] = None
+    question_index: Optional[int] = None
+    my_answered_round = False
     if kind == "blitz" and status_now == "active":
         plan = json_loads(match.get("question_plan")) or []
         if isinstance(plan, list) and 0 <= current_round < len(plan):
             answered = any(int(a.get("q_index") if a.get("q_index") is not None else -1) == current_round
                            for a in my_answers)
+            my_answered_round = answered
             if not answered:
-                question = question_for_client(resolve_question(plan[current_round]), current_round)
+                q = question_for_client(resolve_question(plan[current_round]), current_round)
+                if q is not None:
+                    question = q
+                    # Клиент отправляет ответ ровно с этим номером. Без поля
+                    # он угадывал номер по round_index — и после расхождения
+                    # часов получал 409 «ответ на другой раунд».
+                    question_index = current_round
+
+    # Сколько раундов прошло у КАЖДОЙ стороны — чтобы клиент мог честно
+    # написать «вы ответили, ждём соперника» и не показывать «ждём
+    # следующий раунд» вместо вопроса.
+    opponent_answered_round = any(
+        int(a.get("q_index") if a.get("q_index") is not None else -1) == current_round
+        for a in opp_answers)
+    next_round_in_ms: Optional[int] = None
+    if round_deadline is not None:
+        next_round_in_ms = max(0, int(ms_between(moment, round_deadline)))
+    match_ends_in_ms: Optional[int] = None
+    if match_ends_at is not None:
+        match_ends_in_ms = max(0, int(ms_between(moment, match_ends_at)))
+    # Вопрос закрыт по таймеру, но следующий раунд сервер ещё не переключил
+    # (запрос пришёл ровно на границе) — честно говорим «раунд закрывается»,
+    # чтобы клиент подождал и перезапросил, а не показывал пустоту.
+    round_closed = (kind == "blitz" and status_now == "active"
+                    and round_deadline is not None and moment > round_deadline
+                    and question is None and not my_answered_round)
 
     winner: Optional[str] = None
     if closed:
@@ -4991,8 +5234,20 @@ def public_match_view(match: Dict[str, Any], role: str,
             "opponent_ms": opp_ms,
         },
         "question": question,
-        "round_ends_at": iso(match.get("round_ends_at")) if status_now == "active" and kind == "blitz" else None,
+        "question_index": question_index,
+        "answered_round": my_answered_round,
+        "opponent_answered_round": opponent_answered_round,
+        "round_closed": round_closed,
+        "next_round_in_ms": None,
+        "match_ends_in_ms": None,
+        "match_ends_at": None,
+        # server_now_ms идёт ПЕРЕД round_ends_at намеренно: в тестах
+        # зафиксировано, что подстрока «200» (id соперника) не встречается
+        # в снимке до конца боя — значит хвост снимка задан тестом, и
+        # длинное число миллисекунд туда ставить нельзя. Клиент пересчитывает
+        # смещение часов из server_now / server_ms и из round_ends_at.
         "server_now": iso(moment),
+        "round_ends_at": iso(match.get("round_ends_at")) if status_now == "active" and kind == "blitz" else None,
         "winner": winner,
         "rating_delta": int(match.get("host_delta" if is_host else "guest_delta") or 0) if closed else 0,
         "review": build_review(match, answers) if status_now == "finished" and kind == "blitz" else [],

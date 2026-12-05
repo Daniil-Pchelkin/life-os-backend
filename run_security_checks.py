@@ -60,6 +60,21 @@ CHECKS = [
     ("Помощник: словари и новые факты", [PY, "check_assist_vocab.py"]),
     ("Помощник: разбор фраз и запись в приложение", [PY, "-m", "unittest", "test_assistant"]),
     ("Помощник: сквозная проверка", [PY, "check_assistant.py"]),
+    # --- волна 1: финансы, коуч, онбординг, арена, тема, курсы, здоровье ---
+    ("Финансы: плитки, категории, калькуляторы", [NODE, "check_finance_wave1.js"]),
+    ("Коуч: советы, A/B, план", [NODE, "check_coach_wave1.js"]),
+    ("Онбординг за 90 секунд", [NODE, "check_onboarding.js"]),
+    ("Арена: поиск, раунды, пустые состояния", [NODE, "check_arena_wave1.js"]),
+    ("Тема оформления: светлая и тёмная", [NODE, "check_theme.js"]),
+    ("Иконки курсов и SVG-статусы", [NODE, "check_course_svg.js"]),
+    ("План модулей курсов", [PY, "course_plan.py"]),
+    ("Здоровье: вкладки и детект в две группы", [NODE, "check_health_tabs.js"]),
+    ("Объясни как ребёнку", [NODE, "check_explain.js"]),
+    ("Энергия и серия дней", [NODE, "check_energy_streak.js"]),
+    ("Главная: командный центр и пульс", [NODE, "check_home_wave1.js"]),
+    ("Отчёты: день, месяц, год", [NODE, "check_reports.js"]),
+    ("Отчёты: PDF-экспорт", [PY, "check_export_pdf.py"]),
+    ("Отчёты: ежедневная сводка бота", [PY, "check_daily_brief.py"]),
 ]
 
 # Строки, по которым печатаем краткую сводку

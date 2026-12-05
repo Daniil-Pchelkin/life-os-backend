@@ -166,11 +166,11 @@ for path in modules:
                 problems.append(f"{bad} ({why})")
 
     # 3.3 модуль обязан сообщить о загрузке; файлы только с данными
-    # (vocab_data, vocab_extra) регистрацию не делают — они публикуют
-    # window.VOCAB_BASE / window.VOCAB_EXTRA, и это проверяет
-    # check_vocab_extra.js.
-    if "__MODULES" not in src and not path.stem.startswith("vocab_data") \
-            and not path.stem.startswith("vocab_extra"):
+    # (vocab_data, vocab_extra, course_plan_data) регистрацию не делают —
+    # они публикуют window.VOCAB_BASE / window.VOCAB_EXTRA / window.COURSE_PLAN,
+    # и это проверяют check_vocab_extra.js и course_plan.py.
+    if "__MODULES" not in src and not path.stem.startswith(("vocab_data", "vocab_extra",
+                                                            "course_plan_data")):
         problems.append("не публикует window.__MODULES[name]")
 
     if problems:

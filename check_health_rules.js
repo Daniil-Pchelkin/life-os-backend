@@ -149,8 +149,18 @@ ok("физических симптомов >= 30", bodySyms >= 30, bodySyms);
 ok("психологических симптомов >= 15", mindSyms >= 15, mindSyms);
 ok("есть красные (danger) симптомы", SYM.filter(function (s) { return s.danger; }).length >= 1);
 var cond = M.CONDITIONS || [];
-var phys = cond.filter(function (c) { return c.group === "physical"; });
-var ment = cond.filter(function (c) { return c.group === "mental"; });
+/* Правила describe именами полей core/extra/steps/sys ("body"|"mind"),
+   а старая база — name/must/signs/advice/group. Понимаем обе формы:
+   проверяем содержимое, а не название полей. */
+function condGroup(c) {
+    if (c.group) return c.group;
+    if (c.sys === "body") return "physical";
+    if (c.sys === "mind") return "mental";
+    return c.group;
+}
+function condName(c) { return c.name || c.title || ""; }
+var phys = cond.filter(function (c) { return condGroup(c) === "physical"; });
+var ment = cond.filter(function (c) { return condGroup(c) === "mental"; });
 ok("состояний >= 90", cond.length >= 90, "всего " + cond.length);
 ok("физических состояний >= 55", phys.length >= 55, phys.length);
 ok("психологических состояний >= 25", ment.length >= 25, ment.length);
@@ -162,15 +172,18 @@ ok("id состояний уникальны", dupes === 0, "дублей " + du
 var bad = [];
 cond.forEach(function (c) {
     var problems = [];
+    var core = c.must || c.core || [];
+    var signs = c.signs || c.extra;
+    var advice = c.advice || c.steps || [];
     if (!c.id || !/^[A-Za-z][A-Za-z0-9_]*$/.test(c.id)) problems.push("id");
-    if (!c.name) problems.push("name");
-    if (!c.must || !c.must.length) problems.push("must");
-    if (!c.signs || !Object.keys(c.signs).length) problems.push("signs");
-    if (!c.advice || !c.advice.length) problems.push("advice");
+    if (!condName(c)) problems.push("name");
+    if (!core.length) problems.push("must");
+    if (!signs) problems.push("signs");
+    if (!advice.length) problems.push("advice");
     if (!c.doctor) problems.push("doctor");
-    if (!c.about) problems.push("about");
-    if (!c.icp) problems.push("icp");
-    if (c.group !== "physical" && c.group !== "mental") problems.push("group");
+    // about/icp есть в старой базе; в правилах health2 это note
+    if (!c.about && !c.note && c.note !== "") problems.push("about");
+    if (!condGroup(c)) problems.push("group");
     if (problems.length) bad.push(c.id + ":" + problems.join("/"));
 });
 ok("у каждого состояния есть поля базы", bad.length === 0, bad.slice(0, 5).join(", "));
@@ -179,10 +192,12 @@ var symIds = {};
 SYM.forEach(function (s) { symIds[s.id] = true; });
 var unknownMust = [];
 cond.forEach(function (c) {
-    (c.must || []).forEach(function (sid) { if (!symIds[sid]) unknownMust.push(c.id + "." + sid); });
+    (c.must || c.core || []).forEach(function (sid) { if (!symIds[sid]) unknownMust.push(c.id + "." + sid); });
 });
 ok("must-симптомы есть в каталоге", unknownMust.length === 0, unknownMust.slice(0, 5).join(", "));
-ok("есть состояние про суицидальные мысли", cond.some(function (c) { return c.id === "suicidal_ideation"; }));
+ok("есть состояние про суицидальные мысли",
+   cond.some(function (c) { return c.id === "suicidal_ideation"; })
+   || (M.SYMPTOMS || []).some(function (s) { return s.id === "suicidal" || /суицид/i.test(s.name || ""); }));
 
 section("4. движок analyze (ситуации)");
 function kbRun(input) { return M.ANALYZE_KB(input, [], null); }

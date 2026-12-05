@@ -83,6 +83,10 @@ function main() {
             openCourse: () => {}
         };
         const ctx = vm.createContext(sandbox);
+        // index.html ссылается на модули через window.X — в песочнице window
+        // указывает на сам sandbox (как в браузере). CourseIcons и
+        // COURSE_PLAN_API не подставлены намеренно: проверяем запасной путь.
+        sandbox.window = sandbox;
         vm.runInContext(src + "\nrenderCourses();", ctx);
         return els["courses-list"].innerHTML;
     }

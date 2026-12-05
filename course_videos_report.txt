@@ -1,0 +1,78 @@
+ОТЧЁТ ПО ВИДЕО КУРСОВ (index.html)
+=======================
+
+КАК УСТРОЕНЫ ВИДЕО В AXIOM
+- Каждый урок курса хранит ГОЛЫЙ 11-символьный идентификатор YouTube в поле video/videoId
+  (для c_english — в days[].video) и необязательный массив videos[{id,search,label}].
+- index.html:3037-3043 проверяет id регуляркой YT_ID_RE = /^[A-Za-z0-9_-]{11}$/ (safeYtId).
+- videoCard() (3054-3075) рисует слот data-vid; loadVideo() (3195-3300) подставляет
+  <iframe class="video-frame" src="https://www.youtube-nocookie.com/embed/<id>?rel=0&playsinline=1&enablejsapi=1&origin=...">
+  и запускает таймер просмотра.
+- Если id пустой/битый — рисуется noVideoFallback с кнопкой «Я ВЫПОЛНИЛ ЗАДАНИЕ», урок не блокируется.
+- CSP (index.html:22-35): frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com;
+  media-src 'self' blob: https://*.googlevideo.com. То есть встраивание youtube-nocookie уже разрешено,
+  правка CSP НЕ НУЖНА, пока видео остаются встраиваемыми роликами YouTube.
+
+ЧТО НАЙДЕНО (только чтение index.html)
+- Курсов: 39. Уроков/модулей: 230.
+- Уроков с основным видео: 53; без основного видео: 177.
+- Уникальных основных id: 48.
+- Основных id, повторяющихся в разных уроках: 5 -> ["o7dTwSX68iQ","XBUszYzfFkE","QPgLbkQtUdo","Ndy3mCHHyLw","5mOpoYnXxpE"].
+- Уникальных id всего (с videos[]): 72; повторно используемых: 49.
+- Уроков с videos[]: 82 (массив в 1-2 ролика).
+- Уроков с поисковым запросом videoSearch при наличии id: 53 (подсказка «поиск», если ролик удалён).
+
+ПРИЗНАКИ НЕРАБОЧИХ ССЫЛОК — ЧТО ПРОВЕРЕНО
+- youtube.com/watch в index.html: 0
+- youtu.be/: 0
+- youtube.com/embed (не nocookie): 0
+- youtube-nocookie.com/embed: 1 (собирается кодом при клике, не хранится в данных)
+- тегов <video>: 0; .mp4: 0; .webm: 0; .m3u8: 0
+- пустые/битые id по формату: 0 (все основные и дополнительные id проходят YT_ID_RE).
+- локальных видеофайлов в life-os-frontend: 0 — предлагать замену на локальные файлы НЕЛЬЗЯ.
+
+ТАК ЧТО ЖЕ СЛОМАНО
+1) Ссылок вида youtube.com/watch и https-«страниц» в данных НЕТ — механизм встраивания через iframe
+   youtube-nocookie корректен. Поэтому «сломанность» конкретного ролика определяется только
+   сервером YouTube (удалён / запрещено встраивание / приватный), статически этого не увидеть.
+2) Главная фактическая проблема — ПОВТОРЫ и ПУСТЫЕ места: у части уроков основное видео пустое,
+   а в videos[] лежат ролики, которые уже использованы в других уроках (часто не по теме).
+3) Для проверки работоспособности каждой ссылки в репозитории УЖЕ есть скрипты:
+   - life-os-backend/check_videos_full.py — проверяет каждый id через YouTube oEmbed
+     (200 = встраивается; 401/403 = владелец запретил встраивание; 404 = видео удалено/приватное);
+   - life-os-backend/check_videos.py — быстрый вариант.
+
+КАК ПРОВЕРИТЬ (рекомендация Lead)
+    cd life-os-backend && python check_videos_full.py
+    Отчёт печатает битые id; их нужно заменить в index.html (см. ниже) или оставить пустыми —
+    тогда урок покажет кнопку «Я ВЫПОЛНИЛ ЗАДАНИЕ» и останется проходимым.
+
+ПУСТЫЕ ОСНОВНЫЕ ВИДЕО (в videos[] есть ролики, но они ГЛУБЖЕ не проверены)
+- Всего уроков без основного видео: 177.
+- Больше всего их в курсах: c_meditation (12), c_psycho (13), c_body (12), c_mnemonics (4), c_memory_palace (4), c_reading (4), c_deep_focus (4), c_logic (4), c_learning (4), c_notes (4), c_posture (4), c_strength (4), c_mobility (4), c_running (4), c_nutrition (4), c_breath (4), c_stress (4), c_anxiety (4), c_emotions (4), c_habits (4), c_sleep_hygiene (4), c_meditation_skeptic (4), c_boundaries (4), c_vision (4), c_time (4), c_finance (4), c_invest (4), c_negotiation (4), c_writing (4), c_career_growth (4), c_personal_brand (4), c_smalltalk (4), c_listening (4), c_conflict (4), c_networking (4), c_public (4), c_requests (4), c_trust (4).
+- Из них совсем без видео (только кнопка «Я ВЫПОЛНИЛ»): 140.
+
+ПОВТОРЯЮЩИЕСЯ РОЛИКИ (один и тот же id в нескольких уроках)
+- o7dTwSX68iQ: основной ролик в c_meditation#2, c_body#6; также в videos[] у c_body#14.
+- XBUszYzfFkE: основной ролик в c_psycho#1, c_psycho#3; также в videos[] у c_meditation#16.
+- QPgLbkQtUdo: основной ролик в c_body#1, c_body#3; также в videos[] у c_body#16.
+- Ndy3mCHHyLw: основной ролик в c_body#4, c_body#5; также в videos[] у c_body#18.
+- 5mOpoYnXxpE: основной ролик в c_body#9, c_body#10; также в videos[] у c_meditation#18, c_body#12.
+
+КАК ЗАМЕНИТЬ ВИДЕО В index.html (для Lead, правки НЕ внесены)
+1. c_english: массив days[] (index.html:5845-5899). Каждый день — {day, title, en, art, text, vocab, video, videoSearch, videoLabel, videos}.
+   Замена: video: "<новый 11-символьный id>". Если ролик удалён — поставить video: "" (пустая строка),
+   а videoSearch оставить; урок всё равно откроется и покажет кнопку выполнения.
+2. Остальные курсы: lessons[] (файловые строки 5956+; структура {sub, title, text, tips, videoSearch, videoLabel, videoId}).
+   Замена: videoId: "<id>" или videoId: "". Для дополнительных роликов — массив videos: [{id, search, label}].
+3. Безопасный порядок: сначала python check_videos_full.py, затем точечная замена ТОЛЬКО битых id,
+   после — node life-os-backend/check_videos.py для повторной проверки.
+4. Править следует литералы в блоке // === NEW_COURSES_END === (строки 5844-6773 index.html).
+   enrichCourses() (6785-6858) потом перезапишет lesson.video значениями из DEEP_CONTENT.d.videoId,
+   если они там есть (6802), поэтому id из DEEP_CONTENT тоже проверяются тем же скриптом.
+5. CSP НЕ ТРОГАТЬ: frame-src уже разрешает https://www.youtube-nocookie.com и https://www.youtube.com,
+   img-src — превью *.ytimg.com/*.ggpht.com. Если Lead когда-нибудь перейдёт на обычные <video src>,
+   понадобится media-src для источника; сейчас локальных видео нет.
+
+НОВЫЕ ВИДЕО НЕ ВЫДУМЫВАЛИСЬ: в этом отчёте нет ни одного придуманного videoId.
+Проверять/подбирать новые ролики нужно через check_videos_full.py и oEmbed (без этого гарантий нет).
