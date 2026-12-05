@@ -314,7 +314,11 @@ check("ключи метрик латиницей ^[a-z][a-z0-9_]*$",
 
 section = "5. Советы на экране";
 var plan = M.buildPlan(600);
-var advices = M.advices(plan);
+/* Показ совета на экране засчитывается ровно один раз (showOnce), поэтому
+   повторные вызовы M.advices(plan) по тому же объекту плана показа не
+   добавляют — иначе счётчики зависели бы от того, сколько раз проверка
+   отрисовала панель. Пересобираем план перед каждым снимком советов. */
+var advices = M.advices(M.buildPlan(601));
 check("советов не больше 3", advices.length <= 3, advices.length);
 check("на проблемных данных советы есть", advices.length >= 1, advices.length);
 check("у каждого совета есть варианта, причина и действие",
@@ -323,7 +327,7 @@ check("у каждого совета есть варианта, причина 
 check("вариант в советах совпадает с закреплённым",
     advices.every(function (x) { return x.arm === richSt.modules.coach2.abArm[x.type]; }));
 var plan2 = M.buildPlan(600);
-var advices2 = M.advices(plan2);
+var advices2 = M.advices(M.buildPlan(602));
 check("повторный план даёт те же советы (детерминизм)",
     JSON.stringify(advices.map(function (x) { return [x.type, x.arm]; })) === JSON.stringify(advices2.map(function (x) { return [x.type, x.arm]; })));
 

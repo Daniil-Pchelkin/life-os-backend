@@ -5210,6 +5210,9 @@ def public_match_view(match: Dict[str, Any], role: str,
         "id": int(match.get("id") or 0),
         "kind": kind,
         "status": status_now,
+        # ЖДЁМ СОПЕРНИКА: заявка в очереди, второго игрока ещё нет. Флаг
+        # обязателен — иначе клиент видит host (себя) и дорисовывает бой.
+        "waiting_for_opponent": status_now == "pending" or guest_id is None,
         "pillar": match.get("pillar"),
         "topic": match.get("topic_text"),
         "topic_id": match.get("topic_id"),

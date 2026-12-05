@@ -165,6 +165,36 @@ def main() -> int:
         ok(f"заявка A создана (match {match_id})")
 
         print("\n== 3. Поиск соперника (не должен найти самого себя) ==")
+
+        # 3.0 КОНТРАКТ ДЛЯ КЛИЕНТА: пока заявка в очереди, сервер обязан
+        # сказать двумя способами, что соперника НЕТ:
+        #   * queue_snapshot() → mine.match_id = моя заявка (GET /arena);
+        #   * public_match_view() → waiting_for_opponent = True, guest без имени.
+        # Раньше queue_snapshot() вообще не вызывался, а в ответе на
+        # GET /arena/match/{id} host был моим именем, guest — None; клиент
+        # брал host как «соперника» и рисовал бой с самим собой.
+        rows = run("SELECT * FROM arena_matches WHERE id = %s", (match_id,))
+        pending_match = dict(rows[0]) if rows else {}
+        if pending_match:
+            if str(pending_match.get("guest_id")) not in ("None", ""):
+                fail("тестовая заявка уже с соперником — проверка контракта немыслима")
+            pending_match["status"] = "pending"
+            view = arena.public_match_view(pending_match, "host", [])
+            if view.get("waiting_for_opponent") is True:
+                ok("pending: public_match_view отдаёт waiting_for_opponent")
+            else:
+                fail(f"pending: waiting_for_opponent = {view.get('waiting_for_opponent')!r}")
+            guest = view.get("guest") or {}
+            if guest.get("name") is None:
+                ok("pending: у гостя нет имени (себя в соперники не подставляем)")
+            else:
+                fail(f"pending: гость = {guest.get('name')!r} (это я сам!)")
+            if str(view.get("status")) == "pending":
+                ok("pending: status честный — pending, а не active")
+            else:
+                fail(f"pending: status = {view.get('status')!r}")
+        else:
+            fail(f"заявка {match_id} исчезла из базы")
         found = run(
             "SELECT * FROM arena_matches AS m "
             " WHERE m.status = 'pending' AND m.kind = 'blitz' "

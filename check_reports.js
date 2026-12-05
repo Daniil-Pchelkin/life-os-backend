@@ -641,6 +641,125 @@ section('10. index.html: панель и подключение модуля');
   check('index.html ссылается на js/reports.js (модуль грузится по имени)', hasReportsFile || modsLine > 0, hasReportsFile);
 }
 
+/* Текст подписи под кнопкой PDF: сначала ищем узел #rp-pdf-note (нормальный
+   путь), а если его ещё нет — подпись модуль держит прямо в разметке. */
+function pdfNoteText(dom) {
+  let el = null;
+  try { el = dom.getElementById('rp-pdf-note'); } catch (e) { el = null; }
+  if (el && el.textContent) return String(el.textContent);
+  const panel = dom.getElementById('reports-panel');
+  const html = panel ? String(panel.innerHTML) : '';
+  const m = html.match(/<div class="rp-pdf-note[^"]*" id="rp-pdf-note">([\s\S]*?)<\/div>/);
+  return m ? m[1] : '';
+}
+
+/* ================================================================ 11 == */
+section('11. Скачивание PDF: адрес берётся из настоящего поля index.html');
+
+/* Заглушка XHR: запоминаем всё, что модуль отправил, и отвечаем сами.
+   Так проверяется именно адрес запроса — причина «404 на скачивании». */
+function makeXhrLog() {
+  const log = { opened: [], headers: [], sent: [], aborted: 0 };
+  log.XMLHttpRequest = function XMLHttpRequest() {
+    this.status = 0;
+    this.response = null;
+    this.responseType = '';
+    this.timeout = 0;
+    this.open = function (method, url) { log.opened.push([method, String(url)]); };
+    this.setRequestHeader = function (k, v) { log.headers.push([String(k), String(v)]); };
+    this.send = function (body) { log.sent.push(body); };
+    this.abort = function () { log.aborted += 1; };
+    log.last = this;
+  };
+  return log;
+}
+
+function loadWithXhr(stateValue, opts, xhrEnv) {
+  const document = makeDocument({ withReportsView: true });
+  const sandbox = makeSandbox(document, stateValue, opts || {});
+  Object.keys(xhrEnv).forEach((k) => { sandbox[k] = xhrEnv[k]; });
+  vm.createContext(sandbox);
+  let error = null;
+  try {
+    vm.runInContext(fs.readFileSync(REPORTS_JS, 'utf8'), sandbox, { filename: 'reports.js' });
+  } catch (e) { error = e; }
+  return { sb: sandbox, dom: document, error };
+}
+
+{
+  /* Настоящий index.html: window.apiFetch = apiFetch; window.API_BASE_URL = API_BASE_URL;
+     window.API_BASE при этом не существует. Раньше модуль читал именно его. */
+  const src = fs.readFileSync(INDEX_HTML, 'utf8');
+  check('index.html выставляет window.API_BASE_URL',
+        /window\.API_BASE_URL\s*=\s*API_BASE_URL/.test(src));
+  check('index.html НЕ выставляет window.API_BASE (причина прошлого 404)',
+        !/window\.API_BASE\s*=/.test(src));
+
+  const xh = makeXhrLog();
+  const r = loadWithXhr(baseState(), { apiBase: 'https://api.example.test/' },
+                        { XMLHttpRequest: xh.XMLHttpRequest, Telegram: { WebApp: { initData: 'query_id=1&hash=abc' } } });
+  check('pdf: модуль грузится с рабочим XHR', !r.error, r.error && String(r.error.message));
+  const R = r.sb.window.ReportsModule;
+  check('pdf: apiBase берётся из API_BASE_URL и без хвостового слэша',
+        R._ui.apiBase() === 'https://api.example.test', R._ui.apiBase());
+  let ok = false;
+  try { ok = R._ui.downloadPdf(); } catch (e) { ok = false; }
+  check('pdf: downloadPdf() отправил запрос', ok && xh.opened.length === 1, xh.opened);
+  const op = xh.opened[0] || [];
+  check('pdf: POST на абсолютный /export/pdf, а не на свой домен',
+        op[0] === 'POST' && op[1] === 'https://api.example.test/export/pdf', op);
+  const hdr = {};
+  xh.headers.forEach(([k, v]) => { hdr[k.toLowerCase()] = v; });
+  check('pdf: заголовок X-Telegram-Init-Data подставлен', hdr['x-telegram-init-data'] === 'query_id=1&hash=abc', hdr['x-telegram-init-data']);
+  check('pdf: Content-Type application/json', hdr['content-type'] === 'application/json', hdr['content-type']);
+  check('pdf: тело — state в формате JSON', typeof xh.sent[0] === 'string' && /^\{"state":/.test(xh.sent[0]), String(xh.sent[0]).slice(0, 40));
+  check('pdf: запасные поля API_BASE/API_URL не перетирают настоящее',
+        (() => {
+          const r2 = loadWithXhr(baseState(), { apiBase: 'https://real.test' }, { XMLHttpRequest: makeXhrLog().XMLHttpRequest });
+          r2.sb.API_BASE = 'https://old.test';
+          return r2.sb.window.ReportsModule._ui.apiBase() === 'https://real.test';
+        })());
+}
+
+{
+  /* Адреса нет — модуль не должен стрелять на свой домен и молча 404-ить. */
+  const xh = makeXhrLog();
+  const r = loadWithXhr(baseState(), { apiBase: '' }, { XMLHttpRequest: xh.XMLHttpRequest });
+  const sent = (() => { try { return r.sb.window.ReportsModule._ui.downloadPdf(); } catch (e) { return 'throw:' + e.message; } })();
+  check('pdf: без API_BASE_URL запрос не отправляется', sent === false && xh.opened.length === 0, [sent, xh.opened.length]);
+  const noBaseText = pdfNoteText(r.dom);
+  check('pdf: без API_BASE_URL честная ошибка на экране', /адрес сервера/i.test(noBaseText), noBaseText.slice(0, 120));
+}
+
+{
+  /* Ответ сервера: 200 с файлом, 404 и 401 — понятные подписи. */
+  const xh = makeXhrLog();
+  const r = loadWithXhr(baseState(), { apiBase: 'https://api.example.test' }, { XMLHttpRequest: xh.XMLHttpRequest });
+  const R = r.sb.window.ReportsModule;
+  R._ui.downloadPdf();
+  /* достаём экземпляр XHR, который модуль создал в downloadPdf() — его
+     запомнила заглушка, — и отвечаем как настоящий сервер */
+  const inst = xh.last;
+  check('pdf: заглушка увидела созданный XHR', !!inst, !!inst);
+  if (inst) {
+    inst.status = 200;
+    inst.response = { size: 1200, type: 'application/pdf' };
+    inst.onload();
+    check('pdf: 200 + файл — «готово» на экране', /готово/i.test(pdfNoteText(r.dom)), pdfNoteText(r.dom).slice(0, 80));
+    const inst2 = xh.last;
+    inst2.status = 404;
+    inst2.response = null;
+    inst2.onload();
+    const t404 = pdfNoteText(r.dom);
+    check('pdf: 404 объяснён по-человечески', /404/.test(t404) && /адрес/i.test(t404), t404.slice(0, 120));
+    const inst3 = xh.last;
+    inst3.status = 401;
+    inst3.response = null;
+    inst3.onload();
+    check('pdf: 401 — подсказка про подписку/вход', /подписк/i.test(pdfNoteText(r.dom)), pdfNoteText(r.dom).slice(0, 80));
+  }
+}
+
 /* ---------------------------------------------------------------- итог -- */
 
 if (failures.length) {

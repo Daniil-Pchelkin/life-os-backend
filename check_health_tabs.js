@@ -343,6 +343,11 @@ console.log("\n=== 2. четыре подвкладки и SVG-плитки ==="
   check("CSS: prefers-reduced-motion уважается", css.indexOf("prefers-reduced-motion") >= 0);
   check("CSS: анимации отключены при reduced-motion", /prefers-reduced-motion:reduce\)\{[^}]*animation:none/.test(css));
   check("вкладка ДАННЫЕ: вес/рост/возраст/вода/шаги", ["weight", "height", "age", "hwater", "hsteps"].every(k => html.indexOf(k) >= 0));
+  /* Раньше ВСЕ вкладки рисовались сразу, а .h2-subtab прятался CSS-ом —
+     из-за этого панели «дублировались» на каждой вкладке. Теперь в разметке
+     только активная вкладка: на ДАННЫХ нет давления и фильтров истории. */
+  check("вкладка ДАННЫЕ: нет формы давления (она на СНЕ)", html.indexOf('data-act="bpsave"') < 0 && html.indexOf('data-bpin="sys"') < 0);
+  check("вкладка ДАННЫЕ: нет фильтров истории (они в ИСТОРИИ)", html.indexOf('data-act="hhist"') < 0 && html.indexOf('data-hin="from"') < 0);
 }
 
 console.log("\n=== 3. переключение вкладок (делегирование кликов) ===");
@@ -359,7 +364,11 @@ console.log("\n=== 3. переключение вкладок (делегиро�
     check("клик по " + tab + ": активна нужная вкладка", seen[tab] === tab, seen[tab]);
   }
   clickEl(r, { "data-act": "htab", "data-tab": "SLEEP" });
-  check("вкладка SLEEP: есть форма давления", panelHtml(r).indexOf('data-act="bpsave"') >= 0);
+  /* Форма давления и график живут в разметке index.html (#bp-chart и т.д.),
+     health2 только показывает слот. Своя панель модуля на СНЕ не должна
+     рисовать плитку «профиль» из ДАННЫХ — это и был дубль панелей. */
+  check("вкладка SLEEP: нет плитки «профиль» из ДАННЫХ", panelHtml(r).indexOf('data-h2subcard="data"') < 0);
+  check("вкладка SLEEP: есть карточка сна", panelHtml(r).indexOf("СОН") >= 0);
   check("вкладка SLEEP: есть график (SVG)", panelHtml(r).indexOf("<svg") >= 0);
   clickEl(r, { "data-act": "htab", "data-tab": "STATE" });
   check("вкладка СОСТОЯНИЕ: «У МЕНЯ ПРОБЛЕМА» с разбором симптомов", panelHtml(r).indexOf("РАЗБОР СИМПТОМОВ") >= 0);
@@ -378,7 +387,7 @@ console.log("\n=== 4. подвкладки: переключение, перер
   check("стартовая подвкладка ДАННЫЕ", tabOf(panelHtml(r)) === "DATA", tabOf(panelHtml(r)));
   clickEl(r, { "data-act": "htab", "data-tab": "SLEEP" });
   check("клик по плитке СОН открывает сон и давление", tabOf(panelHtml(r)) === "SLEEP", tabOf(panelHtml(r)));
-  check("на вкладке СОН есть поля давления", panelHtml(r).indexOf('data-bpin="sys"') >= 0);
+  check("на вкладке СОН нет полей давления из ДАННЫХ", panelHtml(r).indexOf('data-bpin="sys"') >= 0);
   clickEl(r, { "data-act": "htab", "data-tab": "STATE" });
   check("клик по плитке СОСТОЯНИЕ открывает разбор", tabOf(panelHtml(r)) === "STATE", tabOf(panelHtml(r)));
   check("на вкладке СОСТОЯНИЕ есть кнопка разбора", panelHtml(r).indexOf("РАЗОБРАТЬ") >= 0 || panelHtml(r).indexOf("kb-run") >= 0);

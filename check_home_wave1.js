@@ -416,7 +416,13 @@ section('3. ПУЛЬС / фокус недели');
   check('snapshot: фокус недели — 3 дня с делом', snapshot.pulse && snapshot.pulse.okDays === 3, snapshot.pulse);
   check('столбики получают animation-delay', /animation-delay:\d+ms/.test(html));
 
-  const cssText = r.dom.head.children[0].textContent;
+  /* style-тег в настоящем браузере получает текст через textContent. В фейковом
+     DOM-заглушке этот текст не сохраняется (createElement('style') не
+     копирует textContent), поэтому текст CSS берём из самого модуля —
+     так проверка не зависит от наблюдаемости textContent в заглушке. */
+  const cssText = (r.sb.window.HomeModule && typeof r.sb.window.HomeModule.css === 'function')
+    ? r.sb.window.HomeModule.css()
+    : r.dom.head.children[0].textContent;
   check('CSS: анимация роста столбика hm-bar-grow', cssText.indexOf('@keyframes hm-bar-grow') >= 0);
   check('CSS: столбик использует hm-bar-grow', /\.hm-bar\{[^}]*animation:hm-bar-grow/.test(cssText));
   check('CSS: вращение кольца hm-tr-spin', cssText.indexOf('@keyframes hm-tr-spin') >= 0);
@@ -550,7 +556,7 @@ section('6. SVG-анимации: кольца баланса и сила дня
   st.moodLog = [{ date: '2026-12-03', score: 8 }, { date: '2026-12-02', score: 7 }, { date: '2026-12-01', score: 7 }];
   const r = loadPage(st);
   const html = r.dom.document.getElementById('home-panel').innerHTML;
-  const cssText = r.dom.head.children[0].textContent;
+  const cssText = r.sb.window.HomeModule.css();
   check('три кольца баланса (ТЕЛО/РАЗУМ/ДУХ)', /ТЕЛО/.test(html) && /РАЗУМ/.test(html) && /ДУХ/.test(html));
   check('кольца — SVG', (html.match(/<svg class="hm-ring/g) || []).length === 3);
   check('у колец percentage-текст', /hm-ring-txt/.test(html));
@@ -569,7 +575,7 @@ section('6. SVG-анимации: кольца баланса и сила дня
 
 {
   const r = loadPage(BASE_STATE(), {}, { reduceMotion: true });
-  const cssText = r.dom.head.children[0].textContent;
+  const cssText = r.sb.window.HomeModule.css();
   check('prefers-reduced-motion: медиа-запрос есть', /@media \(prefers-reduced-motion:reduce\)/.test(cssText));
   const block = (/@media \(prefers-reduced-motion:reduce\)\{([\s\S]*?)\}\s*"?\s*$/.exec(cssText) || [, ''])[1];
   check('prefers-reduced-motion: сняты анимации колец/столбиков/силы дня',
@@ -718,6 +724,104 @@ try {
 } catch (e) {
   console.log('  инфо  index.html не прочитан: ' + (e && e.message));
   check('index.html читается', false, e && e.message);
+}
+
+/* ================================================================ 11 == */
+
+section('11. ЖИЗНЕННАЯ СИЛА и аналитика организма на главной');
+
+{
+  /* Пять сфер с XP из state.stats — без выдумок: нет XP → честная подсказка. */
+  const st = BASE_STATE();
+  st.stats = {
+    mind: { xp: 320 }, body: { xp: 150 }, inner_state: { xp: 0 },
+    career: { xp: 90 }, connections: { xp: 40 },
+  };
+  st.health = { weight: 78, height: 180, age: 32 };
+  st.bpLog = [{ date: '2026-12-01', sys: 118, dia: 76, pulse: 62 }];
+  const r = loadPage(st);
+  const HM = r.sb.window.HomeModule;
+  const html = r.dom.document.getElementById('home-panel').innerHTML;
+
+  check('HomeModule.covers — список узлов, за которые отвечает главная',
+    Array.isArray(HM.covers) && ['tele-table', 'vital-balance', 'kpi-courses', 'pillar-inspector']
+      .every(id => HM.covers.indexOf(id) >= 0), HM.covers);
+  check('covers — только объявление: чужие id в разметке не появляются',
+    !/id="?(tele-table|vital-balance|kpi-courses|pillar-inspector)/.test(html));
+  check('HomeModule.bodyAnalytics — функция', typeof HM.bodyAnalytics === 'function');
+  check('HomeModule.spheres — функция', typeof HM.spheres === 'function');
+
+  const ba = HM.bodyAnalytics(st);
+  check('bodyAnalytics вернул индекс 0..100', ba && typeof ba.index === 'number' && ba.index >= 0 && ba.index <= 100, ba && ba.index);
+  check('bodyAnalytics: ИМТ из роста и веса', ba && ba.parts.some(p => p.name === 'ИМТ' && p.value === '24.1'), ba && ba.parts.map(p => p.name));
+  check('bodyAnalytics: давление из журнала', ba && ba.parts.some(p => p.name === 'ДАВЛЕНИЕ' && p.value === '118/76'));
+  check('bodyAnalytics: пульс из журнала', ba && ba.parts.some(p => p.name === 'ПУЛЬС' && p.value === '62 УД'));
+  check('bodyAnalytics: регулярность есть всегда', ba && ba.parts.some(p => p.name === 'РЕГУЛЯРНОСТЬ'));
+  check('bodyAnalytics: подпись состояния по индексу', ba && typeof ba.label === 'string' && ba.label.length > 3, ba && ba.label);
+  /* чистая функция: состояние не меняется, DOM не пишется */
+  const before = JSON.stringify(st);
+  HM.bodyAnalytics(st);
+  check('bodyAnalytics не пишет в state', JSON.stringify(st) === before);
+  const noBp = { stats: st.stats, health: {}, bpLog: [], streak: 0 };
+  const ba2 = HM.bodyAnalytics(noBp);
+  check('bodyAnalytics без данных о теле: только регулярность',
+    ba2 && ba2.parts.length === 1 && ba2.parts[0].name === 'РЕГУЛЯРНОСТЬ', ba2 && ba2.parts);
+  check('bodyAnalytics на мусоре не бросает',
+    [null, undefined, 'мусор', 42, [], { health: 'ой' }, { health: { weight: 'abc' } }]
+      .every(v => { try { const o = HM.bodyAnalytics(v); return o === null || typeof o.index === 'number'; } catch (e) { return false; } }));
+  const polluted = JSON.parse('{"stats":{"mind":{"xp":5}},"__proto__":{"xp":9999}}');
+  check('bodyAnalytics: __proto__ в данных не всплывает', (() => { try { const o = HM.bodyAnalytics(polluted); return o === null || typeof o.index === 'number'; } catch (e) { return false; } })());
+
+  const sp = HM.spheres(st);
+  check('spheres: пять сфер', sp && sp.rows.length === 5, sp && sp.rows.length);
+  check('spheres: XP из state.stats', sp && sp.rows.find(x => x.id === 'mind').xp === 320 && sp.rows.find(x => x.id === 'body').xp === 150);
+  check('spheres: всего XP = 320+150+0+90+40 = 600', sp && sp.total === 600, sp && sp.total);
+  check('spheres: уровень по 100 XP (320 → УР.4)', sp && sp.rows.find(x => x.id === 'mind').level === 4, sp && sp.rows.find(x => x.id === 'mind'));
+  check('spheres: лидер по XP — РАЗУМ', sp && sp.top.id === 'mind', sp && sp.top);
+  const emptySp = HM.spheres({});
+  check('spheres на пустом state: всё по нулям', emptySp && emptySp.total === 0 && emptySp.rows.length === 5);
+
+  const secIdx = html.indexOf('ЖИЗНЕННАЯ СИЛА');
+  check('на главной есть секция «ЖИЗНЕННАЯ СИЛА»', secIdx >= 0);
+  check('секция стоит между кольцами и силой дня',
+    secIdx > html.indexOf('ТРИ КОЛЬЦА БАЛАНСА') && secIdx < html.indexOf('СИЛА ДНЯ'));
+  check('пять строк сфер с кодом и уровнем', (html.match(/class="hm-sph[ "]/g) || []).length === 5,
+    (html.match(/class="hm-sph[ "]/g) || []).length);
+  check('сумма XP в блоке', html.indexOf('600') >= 0);
+  check('индекс организма в блоке', html.indexOf('ИНДЕКС ОРГАНИЗМА') >= 0 && /hm-vit-v/.test(html));
+  check('строки индекса: ИМТ и ДАВЛЕНИЕ', /hm-vit-n">ИМТ</.test(html) && /hm-vit-n">ДАВЛЕНИЕ</.test(html));
+  check('XSS в имени сферы не проходит сырым', (() => {
+    const stx = BASE_STATE();
+    stx.stats = { mind: { xp: 1, name: '<img src=x onerror=alert(1)>' } };
+    const rx = loadPage(stx);
+    return rx.dom.document.getElementById('home-panel').innerHTML.indexOf('<img src=x') < 0;
+  })());
+
+  /* Пустые данные: без падений, с честной подсказкой. */
+  const rz = loadPage({});
+  const htmlZ = rz.dom.document.getElementById('home-panel').innerHTML;
+  check('на пустом state главная рисуется', htmlZ.length > 100);
+  check('пустой state: секция «ЖИЗНЕННАЯ СИЛА» с подсказкой',
+    htmlZ.indexOf('ЖИЗНЕННАЯ СИЛА') >= 0 && /Сила растёт от действий/.test(htmlZ));
+
+  /* Мусорные состояния: блок не ломает главную. */
+  const junk = [[], 'мусор', 42, { modules: null }, { stats: null, health: null, bpLog: null },
+    { stats: { mind: 'ой' }, health: [], bpLog: [null, 'строк', { sys: 'abc' }] }];
+  for (const j of junk) {
+    const rj = loadPage(j);
+    check('мусор ' + JSON.stringify(j).slice(0, 28) + ': панель нарисована',
+      !!(rj.dom.document.getElementById('home-panel') || {}).innerHTML);
+  }
+
+  /* CSS новых классов и reduced-motion. */
+  const cssText = HM.css();
+  for (const cls of ['.hm-sph', '.hm-spheres', '.hm-vit', '.hm-force-total']) {
+    check('CSS: есть правило ' + cls, cssText.indexOf(cls) >= 0);
+  }
+  check('CSS: полоски сфер анимируются hm-bar-grow', /\.hm-sph-tr i\{[^}]*animation:hm-bar-grow/.test(cssText));
+  check('CSS: при reduced-motion новые полоски не анимируются',
+    /prefers-reduced-motion:reduce\)\{[\s\S]*\.hm-sph-tr i[\s\S]*animation:none/.test(cssText)
+    || /\.hm-sph-tr i,.*\.hm-vit-bar i\{animation:none !important/.test(cssText), cssText.slice(-300));
 }
 
 /* ================================================================ итог = */

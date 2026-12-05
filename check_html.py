@@ -68,9 +68,17 @@ if js_dir.is_dir():
             r"""\b[A-Z][A-Z0-9_]*(?:_ID|_EL|_HOST)\s*=\s*["']([A-Za-z0-9_-]+)["']""",
             js_src))
 missing = {i for i in ids_used if i not in ids_defined and not any(i.startswith(d) for d in ids_dynamic if d)}
+# Мёртвые зоны: панель БИО-СКАНЕРА (scanner-svg, pillar-inspector, tele-table,
+# vital-balance, kpi-courses) убрана с главной по просьбе пользователя, а
+# соответствующие функции остались с защитой `if (!host) return;`. Такой
+# id сознательно НЕ существует в разметке — ему место в списке, а не в ошибке.
+ALLOWED_MISSING_IDS = {
+    "scanner-svg", "pillar-inspector", "tele-table", "vital-balance", "kpi-courses",
+}
+unexpected = missing - ALLOWED_MISSING_IDS
 print(f"ids used={len(ids_used)} defined={len(ids_defined)} dynamic={len(ids_dynamic)}")
-if missing:
-    errors.append(f"getElementById на несуществующие id: {sorted(missing)}")
+if unexpected:
+    errors.append(f"getElementById на несуществующие id: {sorted(unexpected)}")
 
 # 3) CSP
 csp = re.search(r'http-equiv="Content-Security-Policy"\s+content="([^"]+)"', text, re.S)

@@ -1160,7 +1160,14 @@ async def get_arena_state(
         # Число людей в очереди по всем векторам и ближайший по времени
         # ожидающий — по этому клиент отличает «я один в очереди» от
         # «кто-то ещё ищет».
+        # queue_total — сколько ЛЮДЕЙ ждут по всем векторам.
         "queue_total": 0,
+        # САМО-БОЙ: без этого поля клиент не знал, что match_id из
+        # POST /arena/blitz/queue — это его же заявка, и открывал её как
+        # матч против себя. Контракт СТАБИЛЕН: ключ есть всегда, внутри
+        # None, когда заявки нет. queue_mine — плоское зеркало mine для
+        # старых клиентов (normQueueMine уже его разбирает).
+        "queue_mine": None,
         "server_ms": arena_now_ms(),
     }
 
@@ -1168,6 +1175,10 @@ async def get_arena_state(
         with arena_transaction() as cur:
             stats = arena.get_rating(cur, tg_id)
             queue = arena.queue_depth(cur)
+            # Моя заявка в очереди (id, с какого момента жду) — именно она
+            # позволяет клиенту отличить «я ищу соперника» от «я нашёл сам
+            # себя». queue_snapshot() уже собирает depth + mine + TTL.
+            queue_mine = arena.queue_snapshot(cur, tg_id).get("mine")
             active = arena.active_matches(cur, tg_id)
             top = arena.leaderboard(cur, season=1, limit=5)
             season_place = _arena_season_place(cur, tg_id)
@@ -1196,6 +1207,17 @@ async def get_arena_state(
         "season_place": season_place,
         "queue": {pillar: int(queue.get(pillar, 0)) for pillar in VALID_PILLARS},
         "queue_total": sum(int(queue.get(pillar, 0)) for pillar in VALID_PILLARS),
+        # Моя заявка (или None). Телеграм-id здесь НЕ отдаётся: только id
+        # заявки, вектор и сколько уже жду — §5 п.11 про чужих людей.
+        "queue_mine": (
+            {
+                "match_id": int(queue_mine["match_id"]),
+                "pillar": queue_mine.get("pillar"),
+                "since_ms": queue_mine.get("since_ms"),
+                "waited_ms": int(queue_mine.get("waited_ms") or 0),
+            }
+            if queue_mine else None
+        ),
         "active_matches": active,
         "top": [{"name": row["name"], "rating": int(row["rating"]),
                  "wins": int(row["wins"])} for row in top],

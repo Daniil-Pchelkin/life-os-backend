@@ -75,6 +75,11 @@ CHECKS = [
     ("Отчёты: день, месяц, год", [NODE, "check_reports.js"]),
     ("Отчёты: PDF-экспорт", [PY, "check_export_pdf.py"]),
     ("Отчёты: ежедневная сводка бота", [PY, "check_daily_brief.py"]),
+    ("Курсы: ровно 10 модулей (кроме английского)", [PY, "check_course_plan10.py"]),
+    ("Коуч: вкладки без достижений", [NODE, "check_coach_tabs.js"]),
+    ("Главная: панель уровней (hudbar)", [NODE, "check_hudbar.js"]),
+    ("Калории и вода в разделе здоровья", [NODE, "check_calories_in_health.js"]),
+    ("Здоровье: разметка по слотам вкладок", [PY, "check_health_live_dom.py"]),
 ]
 
 # Строки, по которым печатаем краткую сводку

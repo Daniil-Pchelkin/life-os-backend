@@ -813,6 +813,247 @@ section('13. Публичный API ArenaModule не сломан');
 
 /* ================================================================== */
 
+/* ---- 14. САМО-БОЙ: «я сам себе соперник» ----------------------- */
+section('14. Своя заявка из очереди никогда не открывается как бой с самим собой');
+
+/* Реальный ответ прода (снят на живом сервере для своей заявки в очереди):
+   status "pending", guest ПУСТОЙ — и раньше клиент подставлял соперником
+   host, т.е. меня же. Вопросов нет, ход не появляется никогда. */
+function pendingSelfPayload(extra) {
+  const now = Date.now();
+  return okBody(Object.assign({
+    id: 'Q-8', kind: 'blitz', status: 'pending', pillar: 'mind',
+    round_index: 0, rounds_total: 0,
+    host: { name: 'Даниил', score: null, answered: false, is_me: true },
+    guest: null,
+    my_side: 'host', me: { side: 'host' },
+    question: null, question_index: null,
+    server_now: new Date(now).toISOString(), server_ms: now, server_now_ms: now,
+  }, extra || {}));
+}
+
+async function run14() {
+  /* 14a. Самый прямой баг: ответ GET /arena/match/{id}, где соперника нет. */
+  const r = load({
+    fetch: (url) => {
+      if (url.indexOf('/arena/blitz/queue') >= 0) {
+        return okBody({ matched: false, match_id: 'Q-8', pillar: 'mind', server_ms: Date.now() });
+      }
+      if (url.indexOf('/arena/match/') >= 0) return pendingSelfPayload();
+      return emptyOverview();
+    },
+  });
+  check('arena.js загружается (self-fight)', r.error === null, r.error && r.error.message);
+  const A = r.sb.ArenaModule;
+  const UI = A._ui;
+  r.timers.reset();
+  A.render();
+
+  // --- путь 1: заявка выставлена как матч (как это делал старый код)
+  UI.tab = 'blitz';
+  UI.myMatchId = 'Q-8';
+  UI.myMatch = null;
+  UI.search.active = false;
+  A._loadMatch('Q-8');
+  await flushPromises(r.timers);
+
+  check('14a: бой НЕ открылся (myMatchId сброшен)', UI.myMatchId === null, UI.myMatchId);
+  check('14a: экран боя пуст (нет «моей» второй стороны)', UI.myMatch === null, UI.myMatch);
+  check('14a: включился честный поиск/ожидание', UI.search.active === true, UI.search.active);
+  check('14a: id заявки запомнен как ОЧЕРЕДЬ', String(UI.queueLeft && UI.queueLeft.match_id) === 'Q-8',
+    UI.queueLeft);
+  const waitTimers = r.timers.matchTimers();
+  check('14a: взведён ровно один таймер ожидания', waitTimers === 1, waitTimers);
+
+  // В разметке не должно быть ни «боя», ни моего имени в роли соперника.
+  const html = r.dom.arenaPanel.innerHTML || '';
+  check('14a: на экране поиск соперника', /ИЩЕМ СОПЕРНИКА/.test(html), html.slice(0, 200));
+  check('14a: нет карточки боя «ВЫ» против себя', !/ОТВЕТ ПРИНЯТ/.test(html));
+  check('14a: в разметке есть пояснение про очередь', /очеред/i.test(html), html.slice(0, 300));
+
+  // Таймер не должен опрашивать матч заявки — только очередь.
+  const before = r.sb.__requests.length;
+  r.timers.runTimeouts();
+  await flushPromises(r.timers);
+  const after = r.sb.__requests.slice(before);
+  const touchedMatch = after.some(q => q.url.indexOf('/arena/match/') >= 0);
+  check('14a: ожидание не опрашивает /arena/match/{заявка}', !touchedMatch,
+    after.map(q => q.url));
+  A._stopTimers();
+
+  /* 14b. Тот же self-fight, но парсер берёт ответ напрямую: юнит-проверка
+     normMatch() — она не зависит от таймеров и сети. */
+  const A2 = load({}).sb.ArenaModule;
+  const raw = pendingSelfPayload().data;
+  const m = A2.normMatch(raw);
+  check('14b: normMatch пометил selfPlay', !!m && m.selfPlay === true, m && m.selfPlay);
+  check('14b: normMatch пометил ожидание соперника', !!m && m.waitingForOpponent === true,
+    m && m.waitingForOpponent);
+  // Обе стороны с ОДНИМ именем, но гостем заполненным — тоже само-бой
+  // (бывает, если сервер сам подставит гостя из host).
+  const m2 = A2.normMatch(Object.assign({}, raw, {
+    guest: { name: 'Даниил', score: 0, answered: false }, status: 'active',
+  }));
+  check('14b: имя совпало → selfPlay', !!m2 && m2.selfPlay === true, m2 && m2.selfPlay);
+  // НАСТОЯЩИЙ бой не должен пометиться: разные имена.
+  const m3 = A2.normMatch(Object.assign({}, raw, {
+    status: 'active',
+    host: { name: 'Даниил', score: 0, answered: true, is_me: true },
+    guest: { name: 'Анна', score: 0, answered: false },
+  }));
+  check('14b: разные имена → обычный бой', !!m3 && m3.selfPlay === false, m3 && m3.selfPlay);
+  // И по telegram_id — даже если ники совпали у двух людей (не секрет:
+  // сравниваем только внутри клиента, наружу не выводим).
+  const m4 = A2.normMatch(Object.assign({}, raw, {
+    status: 'active',
+    host: { name: 'AAA', telegram_id: 777 },
+    guest: { name: 'BBB', telegram_id: 777 },
+  }));
+  check('14b: один telegram_id у обеих сторон → selfPlay', !!m4 && m4.selfPlay === true,
+    m4 && m4.selfPlay);
+  const m5 = A2.normMatch(Object.assign({}, raw, {
+    status: 'active',
+    host: { name: 'AAA', telegram_id: 1 },
+    guest: { name: 'BBB', telegram_id: 2 },
+  }));
+  check('14b: разные telegram_id → обычный бой', !!m5 && m5.selfPlay === false, m5 && m5.selfPlay);
+
+  /* 14c. «ОТКРЫТЬ БОЙ» по id своей заявки не открывает бой. */
+  const r3 = load({ fetch: (url) => (url.indexOf('/arena/match/') >= 0 ? pendingSelfPayload() : emptyOverview()) });
+  const A3 = r3.sb.ArenaModule;
+  r3.timers.reset();
+  A3._ui.queueLeft = { match_id: 'Q-8' };
+  A3._onOpponentFound('Q-8');
+  await flushPromises(r3.timers);
+  check('14c: onOpponentFound по очереди не открывает бой', A3._ui.myMatchId === null,
+    A3._ui.myMatchId);
+  check('14c: onOpponentFound оставляет поиск активным', A3._ui.search.active === true,
+    A3._ui.search.active);
+  A3._stopTimers();
+
+  /* 14d. GET /arena сообщает только мою заявку в очереди (status pending)
+     — findFoundMatch не должен принять её за найденного соперника. */
+  const A4 = load({}).sb.ArenaModule;
+  const overview = A4.normOverview(Object.assign(emptyOverview().data, {
+    active_matches: [{ id: 'Q-8', kind: 'blitz', status: 'pending', pillar: 'mind', opponent: null }],
+    match_id: 'Q-8',
+  }));
+  A4._ui.queueLeft = { match_id: 'Q-8' };
+  check('14d: pending-заявка не считается найденным матчем',
+    A4._findFoundMatch(overview) === null, A4._findFoundMatch(overview));
+  // А настоящий матч (status active) — считается.
+  const overview2 = A4.normOverview(Object.assign(emptyOverview().data, {
+    active_matches: [{ id: 'M-9', kind: 'blitz', status: 'active', pillar: 'mind', opponent: 'Анна' }],
+  }));
+  check('14d: настоящий бой найден', A4._findFoundMatch(overview2) === 'M-9',
+    A4._findFoundMatch(overview2));
+
+  /* 14e. Строка active_matches «pending» не показывается как «НЕЗАКРЫТЫЙ БОЙ». */
+  const r5 = load({ fetch: () => emptyOverview() });
+  const A5 = r5.sb.ArenaModule;
+  A5._ui.data = A5.normOverview(Object.assign(emptyOverview().data, {
+    active_matches: [{ id: 'Q-8', kind: 'blitz', status: 'pending', pillar: 'mind', opponent: null }],
+  }));
+  A5._ui.tab = 'blitz';
+  A5.render();
+  const html5 = r5.dom.arenaPanel.innerHTML || '';
+  check('14e: pending-заявка не даёт «ПРОДОЛЖИТЬ БОЙ»',
+    html5.indexOf('ПРОДОЛЖИТЬ БОЙ') < 0, html5.slice(0, 200));
+  check('14e: экран предлагает искать соперника', html5.indexOf('ИСКАТЬ СОПЕРНИКА') >= 0, html5.slice(0, 300));
+  // А настоящий незакрытый бой — даёт.
+  A5._ui.data = A5.normOverview(Object.assign(emptyOverview().data, {
+    active_matches: [{ id: 'M-9', kind: 'blitz', status: 'active', pillar: 'mind', opponent: 'Анна' }],
+  }));
+  A5.render();
+  check('14e: настоящий бой даёт «ПРОДОЛЖИТЬ БОЙ»',
+    (r5.dom.arenaPanel.innerHTML || '').indexOf('ПРОДОЛЖИТЬ БОЙ') >= 0);
+  A5._stopTimers();
+
+  /* 14f. Каждый из двух входов в бой (search→matched:true и /arena→active)
+     по-прежнему работает — защита не должна ломать нормальный поиск. */
+  const r6 = load({
+    fetch: (url) => {
+      if (url.indexOf('/arena/blitz/queue') >= 0) {
+        return okBody({ matched: true, match_id: 'M-1', pillar: 'mind', opponent: 'Анна', server_ms: Date.now() });
+      }
+      if (url.indexOf('/arena/match/') >= 0) return fightPayload();
+      return emptyOverview();
+    },
+  });
+  const A6 = r6.sb.ArenaModule;
+  r6.timers.reset();
+  A6._startSearch();
+  await flushPromises(r6.timers);
+  check('14f: честный matched:true открывает бой', A6._ui.myMatchId === 'M-1', A6._ui.myMatchId);
+  check('14f: бой против настоящего соперника (selfPlay false)',
+    !!A6._ui.myMatch && A6._ui.myMatch.selfPlay === false,
+    A6._ui.myMatch && A6._ui.myMatch.selfPlay);
+  check('14f: таймер боя взведён', r6.timers.matchTimers() === 1, r6.timers.matchTimers());
+  A6._stopTimers();
+}
+
+/* ---- 15. «Арена всё ещё содержит старые данные» ----------------- */
+section('15. Старые локальные данные не воскрешают матч');
+
+async function run15() {
+  // В localStorage мог лежать myMatchId прошлой версии приложения. Новая
+  // версия обязана его игнорировать: открытый матч живёт только в памяти
+  // вкладки и восстанавливается только с сервера.
+  const r = load({
+    state: {
+      modules: {
+        arena: {
+          tab: 'blitz', pillar: 'body',
+          myMatchId: 'OLD-1', myMatch: { id: 'OLD-1', status: 'active', me: { name: 'Я' } },
+          // мусор от прошлых версий
+          match: { id: 'OLD-2', host: 'Я', guest: 'Я' },
+          enemy: 'Я', rating: 9999, wins: 99,
+        },
+      },
+    },
+    fetch: () => emptyOverview(),
+  });
+  const A = r.sb.ArenaModule;
+  check('15: arena.js загружается со старым state', r.error === null, r.error && r.error.message);
+  check('15: myMatchId из localStorage не воскрешён', A._ui.myMatchId === null, A._ui.myMatchId);
+  check('15: myMatch из localStorage не воскрешён', A._ui.myMatch === null);
+  A.render();
+  const html = r.dom.arenaPanel.innerHTML || '';
+  check('15: на экране не висит старый бой', html.indexOf('СИНХРОНИЗАЦИЯ МАТЧА') < 0);
+  check('15: подставленного «старого» рейтинга нет', html.indexOf('9999') < 0);
+  check('15: показан экран выбора, а не бой', html.length > 0);
+  A._stopTimers();
+}
+
+/* ---- 16. onEnter не открывает pending-заявку как бой ------------ */
+section('16. Возврат во вкладку не открывает мою же заявку как бой');
+
+async function run16() {
+  const r = load({
+    fetch: (url) => {
+      if (url.indexOf('/arena/match/') >= 0) return pendingSelfPayload();
+      if (url.indexOf('/arena/blitz/queue') >= 0) {
+        return okBody({ matched: false, match_id: 'Q-8', pillar: 'mind' });
+      }
+      return okBody(Object.assign({}, emptyOverview().data, {
+        active_matches: [{ id: 'Q-8', kind: 'blitz', status: 'pending', pillar: 'mind', opponent: null }],
+      }));
+    },
+  });
+  const A = r.sb.ArenaModule;
+  r.timers.reset();
+  let thrown = null;
+  try { A.onEnter(); } catch (e) { thrown = e; }
+  check('16: onEnter не бросил', thrown === null, thrown && thrown.message);
+  await flushPromises(r.timers);
+  check('16: pending-заявка не стала матчем', A._ui.myMatchId === null, A._ui.myMatchId);
+  const html = r.dom.arenaPanel.innerHTML || '';
+  check('16: нет боя против себя в разметке', html.indexOf('ОТВЕТ ПРИНЯТ') < 0);
+  A._stopTimers();
+}
+
+/* ================================================================== */
+
 (async () => {
   await run2();
   await run4();
@@ -824,6 +1065,9 @@ section('13. Публичный API ArenaModule не сломан');
   await run10();
   await run11();
   await run12();
+  await run14();
+  await run15();
+  await run16();
 
   console.log('\n' + '-'.repeat(58));
   if (failures) {

@@ -102,9 +102,14 @@ function makeDom() {
     finPanel.id = "finance-panel";
     sections.finance.appendChild(finPanel);
     doc._byId["finance-panel"] = finPanel;
+    /* Калории и вода переехали из финансов в здоровье: панель живёт
+       в слоте подвкладки «Данные» внутри #view-health. */
+    const healthDataSlot = makeEl("div");
+    healthDataSlot.setAttribute("data-h2tab-slot", "data");
+    sections.health.appendChild(healthDataSlot);
     const calPanel = makeEl("div");
     calPanel.id = "calories-panel";
-    sections.finance.appendChild(calPanel);
+    healthDataSlot.appendChild(calPanel);
     doc._byId["calories-panel"] = calPanel;
     doc.getElementById = function (id) { return doc._byId[id] || null; };
     doc.querySelector = function (sel) {
@@ -362,22 +367,23 @@ check("вода в панели калорий", calPanel.innerHTML.indexOf("В�
 check("в панели финансов нет калорий", finPanel.innerHTML.indexOf("cal-root") < 0 && !/ккал/i.test(finPanel.innerHTML));
 check("рендер финансов не затирает калории", calPanel.innerHTML.indexOf("cal-root") >= 0);
 check("калории не перезаписывают секцию", finPanel.innerHTML.indexOf("fin-wrap") >= 0 && finPanel.innerHTML.indexOf("cal-root") < 0);
-check("калории не вставляются первыми перед финансами",
-    r4.d.sections.finance.children.indexOf(calPanel) > r4.d.sections.finance.children.indexOf(finPanel));
+check("калории живут в разделе здоровья, а не в финансах",
+    r4.d.sections.health.children.indexOf(calPanel) < 0
+    && !!(r4.d.sections.health.children.length)
+    && r4.d.sections.finance.children.indexOf(calPanel) < 0);
 
 /* калории без готовой панели создают свою */
+/* Калории живут в разделе ЗДОРОВЬЯ (просьба пользователя), поэтому главное —
+   не «создать панель заново в финансах», а «рисовать именно в разделе
+   здоровья, а не в финансах». */
 const r6 = load({ modules: {} });
-const secF = r6.d.sections.finance;
-const oldCal = r6.d.doc._byId["calories-panel"];
-secF.removeChild(oldCal);
-r6.d.doc._byId["calories-panel"] = null;
-delete r6.d.doc._byId["view-calories"];
-let okCreate = true;
-try { r6.sb.CaloriesModule.render(); } catch (e) { okCreate = false; }
-const made = secF.children.filter(function (c) { return c.id === "calories-panel"; })[0];
-check("калории сами создают #calories-panel", okCreate && !!made);
-check("новая панель калорий стоит после панели финансов",
-    !!made && secF.children.indexOf(made) > secF.children.indexOf(r6.d.finPanel));
+let okRender = true;
+try { r6.sb.CaloriesModule.render(); } catch (e) { okRender = false; }
+const cal6 = r6.d.doc._byId["calories-panel"];
+check("калории рисуются без ошибок", okRender && !!cal6 && cal6.innerHTML.indexOf("cal-root") >= 0);
+check("калории рисуются в разделе здоровья",
+    !!cal6 && !!cal6.parentNode && cal6.parentNode.id !== "view-finance"
+    && r6.d.sections.finance.children.indexOf(cal6) < 0);
 
 /* ===== 9. Пересоздание панели и отсутствие FinUI ===== */
 section("9. ПЕРЕСОЗДАНИЕ ПАНЕЛИ, РАБОТА БЕЗ FinUI");

@@ -230,6 +230,9 @@ const SCOPED = new Set([
   'ci-off', 'vi-d',
   // --ok используется только как запасное значение var(--ok, #8fd6b4)
   'ok',
+  // панель уровней (js/hudbar.js): --hb-off — инлайновое смещение
+  // dashoffset кольца прогресса конкретной плитки, не токен темы
+  'hb-off',
 ]);
 const themeVars = [...used].filter((v) => !SCOPED.has(v)).sort();
 

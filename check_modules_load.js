@@ -12,7 +12,7 @@ const vm = require('vm');
 const JS_DIR = 'C:/Users/Daniil/Games/TelegramProject/life-os-frontend/js';
 /* Модули с window.__MODULES и их порядок загрузки — как в APP_MODULES. */
 const MODULES = ['theme', 'fin_ui', 'streak', 'goals', 'diary', 'mood', 'habits', 'coach2',
-                 'consent', 'nav', 'home', 'arena', 'course_icons',
+                 'consent', 'nav', 'hudbar', 'home', 'arena', 'course_icons',
                  'vocab_data', 'vocab_extra', 'vocab', 'course_plan_data',
                  'health2', 'energy', 'explain', 'finance', 'calories',
                  'reports', 'onboarding'];
@@ -75,14 +75,14 @@ function makeDom() {
   });
   // панели модулей: каждый модуль ищет свой контейнер и рисует в него
   const panels = {};
-  ['home', 'vocab', 'finance', 'calories', 'health2', 'reports', 'energy', 'streak']
+  ['home', 'vocab', 'finance', 'calories', 'health2', 'reports', 'energy', 'streak', 'hudbar']
     .forEach(name => {
       const p = makeEl('div');
       p.id = name + '-panel';
       panels[name] = p;
       const owner = { home: 'home', vocab: 'vocab', finance: 'finance',
-                      calories: 'finance', health2: 'health', reports: 'reports',
-                      energy: 'energy', streak: 'profile' }[name];
+                      calories: 'health', health2: 'health', reports: 'reports',
+                      energy: 'energy', streak: 'profile', hudbar: 'home' }[name];
       (sections[owner] || body).appendChild(p);
     });
   const settingsModal = makeEl('div');
