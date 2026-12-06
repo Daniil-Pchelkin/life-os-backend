@@ -9,12 +9,21 @@ function grab(re, label) {
   return m[0];
 }
 
-const body = 'function courseArt(){return "";}\nfunction lessonArt(){return "";}\n' +
+const body = 'function courseArt(){return "";}\nfunction lessonArt(){return "";}\nvar window={};\n' +
   grab(/const DEEP_CONTENT = \{[\s\S]*?\r?\n        \};/, 'DEEP') + '\n' +
   grab(/const EXTRA_LESSON_ART = \{[\s\S]*?\r?\n        \};/, 'EXTRA') + '\n' +
   grab(/const EXTRA_VIDEO_QUERY = \{[\s\S]*?\r?\n        \};/, 'EXTRAQ') + '\n' +
   grab(/const COURSES = \[[\s\S]*?\r?\n        \];/, 'COURSES') + '\n' +
-  grab(/function enrichCourses\(\)[\s\S]*?\r?\n        \}\s*\r?\n        enrichCourses\(\);/, 'enrich') +
+  grab(/const DEEP_TEXT = \{[\s\S]*?\r?\n\};/, 'DEEPTEXT') + '\n' +
+  grab(/const DEEP_EXTRA = \{[\s\S]*?\r?\n\};/, 'DEEPEXTRA') + '\n' +
+  grab(/function moduleNumber\([\s\S]*?\r?\n        \}\r?\n/, 'moduleNumber') + '\n' +
+  grab(/function applyDeepText\([\s\S]*?\r?\n        \}\r?\n/, 'applyDeepText') + '\n' +
+  grab(/function applyDeepExtra\([\s\S]*?\r?\n        \}\r?\n/, 'applyDeepExtra') + '\n' +
+  grab(/function applyDeepVideo\([\s\S]*?\r?\n        \}\r?\n/, 'applyDeepVideo') + '\n' +
+  // enrichCourses() вызывает applyCoursePlan() уже после загрузки плана,
+  // поэтому берём саму функцию и вызываем её сами
+  grab(/function enrichCourses\(\)[\s\S]*?\r?\n        \}/, 'enrich') + '\n' +
+  'try { enrichCourses(); } catch (e) { console.error("enrich: " + e.message); }' +
   '\nmodule.exports={COURSES};';
 const mod = { exports: {} };
 new Function('module', body)(mod);

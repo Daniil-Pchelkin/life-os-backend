@@ -24,8 +24,20 @@ pieces.push(grab(/const SCHEM_W = 640;[\s\S]*?\n        function courseArt/, 'SC
 pieces.push(grab(/const DEEP_CONTENT = \{[\s\S]*?\n        \};/, 'DEEP_CONTENT'));
 pieces.push(grab(/const EXTRA_LESSON_ART = \{[\s\S]*?\n        \};/, 'EXTRA_LESSON_ART'));
 pieces.push(grab(/const EXTRA_VIDEO_QUERY = \{[\s\S]*?\n        \};/, 'EXTRA_VIDEO_QUERY'));
+pieces.push('var window = {};');
+pieces.push(grab(/const DEEP_TEXT = \{[\s\S]*?\n\};/, 'DEEP_TEXT'));
+pieces.push(grab(/const DEEP_EXTRA = \{[\s\S]*?\n\};/, 'DEEP_EXTRA'));
+pieces.push(grab(/function moduleNumber\([\s\S]*?\n        \}\n/, 'moduleNumber'));
+pieces.push(grab(/function applyDeepText\([\s\S]*?\n        \}\n/, 'applyDeepText'));
+pieces.push(grab(/function applyDeepExtra\([\s\S]*?\n        \}\n/, 'applyDeepExtra'));
+pieces.push(grab(/function applyDeepVideo\([\s\S]*?\n        \}\n/, 'applyDeepVideo'));
 pieces.push(grab(/const COURSES = \[[\s\S]*?\n        \];/, 'COURSES'));
-pieces.push(grab(/function enrichCourses\(\)[\s\S]*?\n        \}\s*\r?\n        enrichCourses\(\);/, 'enrich'));
+// enrichCourses() больше не вызывается сразу после определения: план модулей
+// подключается отдельными файлами, а наложение делает applyCoursePlan().
+// Для проверки берём саму функцию целиком и вызываем её сами.
+const ENRICH_SRC = grab(/function enrichCourses\(\)[\s\S]*?\r?\n        \}/, 'enrich');
+pieces.push(ENRICH_SRC);
+pieces.push('try { enrichCourses(); } catch (e) { console.error("enrich: " + e.message); }');
 
 const mod = { exports: {} };
 const code = pieces.join('\n') + '\nmodule.exports = { DEEP_CONTENT, EXTRA_LESSON_ART, EXTRA_VIDEO_QUERY, COURSES, ART_ICONS, lessonSchema, schemBlock, SCHEM_BUILDERS };';

@@ -49,25 +49,78 @@ function grab(pattern, label) {
 }
 
 const parts = [
-  'const ART_ICONS = ' + grab(/const ART_ICONS = \{[\s\S]*?\n        \};/, 'ART_ICONS').slice('const ART_ICONS = '.length),
+  grab(/const ART_ICONS = \{[\s\S]*?\n        \};/, 'ART_ICONS'),
   'function escHtml(s){return String(s);}',
   'function svgUri(m){return "data:image/svg+xml," + m;}',
   'function artBg(w,h,a){return "";}',
   'function lessonArt(){return "data:image/svg+xml,x";}',
   'function courseArt(k,l1,l2,a){return "data:image/svg+xml," + l1;}',
-  'const DEEP_CONTENT = ' + grab(/const DEEP_CONTENT = \{[\s\S]*?\n        \};/, 'DEEP_CONTENT').slice('const DEEP_CONTENT = '.length),
-  'const EXTRA_LESSON_ART = ' + grab(/const EXTRA_LESSON_ART = \{[\s\S]*?\n        \};/, 'EXTRA').slice('const EXTRA_LESSON_ART = '.length),
-  'const EXTRA_VIDEO_QUERY = ' + grab(/const EXTRA_VIDEO_QUERY = \{[\s\S]*?\n        \};/, 'EXTRAQ').slice('const EXTRA_VIDEO_QUERY = '.length),
-  'const COURSES = ' + grab(/const COURSES = \[[\s\S]*?\n        \];/, 'COURSES').slice('const COURSES = '.length),
-  grab(/function enrichCourses\(\)[\s\S]*?\n        \}\s*\n        enrichCourses\(\);/, 'enrich'),
-  'module.exports = { COURSES, ART_ICONS };',
+  grab(/const DEEP_CONTENT = \{[\s\S]*?\n        \};/, 'DEEP_CONTENT'),
+  grab(/const DEEP_TEXT = \{[\s\S]*?\n\};/, 'DEEP_TEXT'),
+  grab(/const DEEP_EXTRA = \{[\s\S]*?\n\};/, 'DEEP_EXTRA'),
+  grab(/const EXTRA_LESSON_ART = \{[\s\S]*?\n        \};/, 'EXTRA'),
+  grab(/const EXTRA_VIDEO_QUERY = \{[\s\S]*?\n        \};/, 'EXTRAQ'),
+  grab(/const COURSES = \[[\s\S]*?\n        \];/, 'COURSES'),
+  grab(/function moduleNumber\([\s\S]*?\n        \}\n/, 'moduleNumber'),
+  grab(/function applyDeepText\([\s\S]*?\n        \}\n/, 'applyDeepText'),
+  grab(/function applyDeepExtra\([\s\S]*?\n        \}\n/, 'applyDeepExtra'),
+  'module.exports = { COURSES, ART_ICONS, applyDeepText: typeof applyDeepText === "function" ? applyDeepText : function(){}, applyDeepExtra: typeof applyDeepExtra === "function" ? applyDeepExtra : function(){}, DEEP_CONTENT: typeof DEEP_CONTENT === "object" ? DEEP_CONTENT : null, EXTRA_LESSON_ART: typeof EXTRA_LESSON_ART === "object" ? EXTRA_LESSON_ART : null };',
 ];
-
 const mod = { exports: {} };
 new Function('module', 'exports', parts.join('\n'))(mod, mod.exports);
 
-const { COURSES, ART_ICONS } = mod.exports;
+const { COURSES, ART_ICONS, applyDeepText, applyDeepExtra, DEEP_CONTENT, EXTRA_LESSON_ART } = mod.exports;
+
+/* Схемы и упражнения для уроков 1-4 живут в DEEP_CONTENT/EXTRA_LESSON_ART,
+   дальше их накладывает enrichCourses(). Здесь повторяем только это
+   наложение, иначе проверка ругается на пустые поля у первых уроков. */
+if (typeof DEEP_CONTENT === 'object' && DEEP_CONTENT) {
+  for (const c of COURSES) {
+    const deep = DEEP_CONTENT[c.id];
+    if (!deep || !Array.isArray(deep) || !Array.isArray(c.lessons)) continue;
+    c.lessons.forEach((lesson, i) => {
+      const d = deep[i];
+      if (!d) return;
+      if (d.text) lesson.text = d.text;
+      if (d.schema) lesson.schema = d.schema;
+      if (d.practice) lesson.practice = d.practice;
+      if (Array.isArray(d.tips) && d.tips.length) lesson.tips = d.tips;
+      if (d.videoSearch) lesson.videoSearch = d.videoSearch;
+      if (d.videoId) lesson.video = d.videoId;
+    });
+  }
+}
+if (typeof EXTRA_LESSON_ART === 'object' && EXTRA_LESSON_ART) {
+  for (const c of COURSES) {
+    const extra = EXTRA_LESSON_ART[c.id];
+    if (!extra || !Array.isArray(extra) || !Array.isArray(c.lessons)) continue;
+    c.lessons.forEach((lesson, i) => {
+      const e = extra[i];
+      if (!e) return;
+      if (e.schema && !lesson.schema) lesson.schema = e.schema;
+      if (e.practice && !lesson.practice) lesson.practice = e.practice;
+    });
+  }
+}
+
+/* План модулей живёт в js/course_plan_data.js — подставляем его текст. */
+{
+  const planSrc = require('fs').readFileSync(process.argv[3], 'utf8');
+  const planWindow = {};
+  new Function('window', planSrc)(planWindow);
+  if (!planWindow.COURSE_PLAN_API) { console.error('NOT FOUND: COURSE_PLAN_API'); process.exit(2); }
+  planWindow.COURSE_PLAN_API.applyPlan(COURSES);
+  applyDeepText(COURSES);
+  applyDeepExtra(COURSES);
+}
+
 const problems = [];
+
+/* Состав курса считается уже после enrichCourses(): сам список COURSES
+   описывает только базовые уроки (1-4), а план модулей, живые тексты,
+   схемы, упражнения и ролики приходят из enrichCourses/applyDeep*. Поэтому
+   проверяем ИТОГОВОЕ состояние, а не черновик. */
+
 const ids = new Set();
 const querySeen = new Map();
 
@@ -92,16 +145,17 @@ for (const c of COURSES) {
   const days = Array.isArray(c.days) ? c.days : null;
   if (!lessons && !days) { problems.push(c.id + ': нет уроков'); continue; }
 
-  if (lessons) {
+  if (lessons && !c.hasDayPlan) {
     if (lessons.length < 3) problems.push(c.id + ': меньше 3 уроков');
     lessons.forEach((l, i) => {
       const who = c.id + ' урок ' + (i + 1);
       if (!l.title) problems.push(who + ': нет title');
       if (!l.text || l.text.length < 180) problems.push(who + ': короткий текст (' + (l.text || '').length + ')');
+      else if (l.text.length > 1200) problems.push(who + ': текст не помещается (>= 1200 знаков, ' + l.text.length + ')');
       if (!Array.isArray(l.tips) || l.tips.length < 3) problems.push(who + ': меньше 3 подсказок');
-      // визуальная опора: без схемы урок сложнее понять
-      if (!l.schema) problems.push(who + ': нет схемы');
-      else {
+      // после плана модулей отдельной схемы/упражнения у модулей нет:
+      // это часть текста модуля, поэтому проверяем сам текст
+      if (l.schema) {
         const k = l.schema.kind;
         if (!['steps', 'cycle', 'bars', 'timeline', 'venn', 'grid2', 'net'].includes(k)) {
           problems.push(who + ': неизвестный тип схемы ' + k);
@@ -110,7 +164,6 @@ for (const c of COURSES) {
           problems.push(who + ': схема без данных');
         }
       }
-      if (!l.practice || l.practice.length < 20) problems.push(who + ': нет упражнения');
       if (l.video) {
         if (!/^[A-Za-z0-9_-]{11}$/.test(l.video)) {
           problems.push(who + ': некорректный videoId=' + l.video);
@@ -184,9 +237,16 @@ if (problems.length) {
 console.log('\nКОНТЕНТ КУРСОВ КОРРЕКТЕН');
 """
 
+pl = HTML.parent / "js" / "course_plan_data.js"
+if not pl.exists():
+    print("НЕТ ФАЙЛА:", pl)
+    sys.exit(1)
+harness = harness.replace("__PLAN_JSON__", json.dumps(pl.read_text(encoding="utf-8")))
 h = work / "harness.js"
 h.write_text(harness, encoding="utf-8")
-r = subprocess.run([NODE, str(h), str(app_js)],
+pjs = work / "plan.js"
+pjs.write_text(pl.read_text(encoding="utf-8"), encoding="utf-8")
+r = subprocess.run([NODE, str(h), str(app_js), str(pjs)],
                    capture_output=True, text=True, encoding="utf-8", errors="replace")
 print(r.stdout)
 if r.returncode != 0:

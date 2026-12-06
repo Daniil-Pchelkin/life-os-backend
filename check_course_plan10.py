@@ -1,19 +1,19 @@
 """Файл: check_course_plan10.py
-ПРОВЕРКА: КУРСЫ — РОВНО 10 МОДУЛЕЙ (КРОМЕ АНГЛИЙСКОГО).
+ПРОВЕРКА: КУРСЫ — РОВНО 8 МОДУЛЕЙ (КРОМЕ АНГЛИЙСКОГО).
 
-Просьба пользователя: все курсы, кроме английского, состоят ровно из 10
+Просьба пользователя: все курсы, кроме английского, состоят ровно из 8
 модулей. Английский остаётся на 30 днях (у него своя система «день = урок»,
 и модуль плана его не трогает).
 
 Что проверяется:
   1. course_plan.py — сам ПЛАН: 39 курсов, c_english 30, все остальные ровно
-     10; названия и описания модулей на месте, без дублей внутри курса.
+     8; названия и описания модулей на месте, без дублей внутри курса.
   2. js/course_plan_data.js — сгенерированный модуль приложения: данные
-     совпадают с планом, applyPlan даёт 10 уроков у обычных курсов, не
+     совпадают с планом, applyPlan даёт 8 уроков у обычных курсов, не
      трогает английский со своими днями и не теряет тексты старых уроков.
      (Проверки JS требуют node в PATH; есть переменная окружения NODE_BIN.)
   3. index.html — карточки курсов: нет ли курса, у которого в разметке
-     осталось старое число модулей (20) вместо новых 10.
+     осталось старое число модулей (20) вместо новых 8.
 
 Запуск (из life-os-backend):
     python check_course_plan10.py
@@ -37,7 +37,7 @@ except Exception as exc:  # noqa: BLE001
     print("НЕ УДАЛОСЬ ИМПОРТИРОВАТЬ course_plan.py: %s" % exc)
     sys.exit(1)
 
-MODULES = 10
+MODULES = 8
 ENGLISH = 30
 ENGLISH_ID = "c_english"
 COURSES = 39
@@ -143,8 +143,8 @@ section("2. js/course_plan_data.js — данные в приложении")
 check("файл course_plan_data.js найден", os.path.isfile(DATA_JS), DATA_JS)
 js_src = read_text(DATA_JS) if os.path.isfile(DATA_JS) else ""
 
-check("в модуле описан план и правило 10 модулей",
-      "COURSE_PLAN" in js_src and "Правило" in js_src and re.search(r"\b10\b", js_src) is not None)
+check("в модуле описан план и правило 8 модулей",
+      "COURSE_PLAN" in js_src and "Правило" in js_src and re.search(r"\b8\b", js_src) is not None)
 for name in ("function planToLessons", "function applyPlan", "function applyPlanDetailed",
              "COURSE_PLAN_API", "hasDayPlan"):
     check("в модуле есть %s" % name, name in js_src)
@@ -239,21 +239,21 @@ console.log(JSON.stringify(out));
 
     for cid in ("c_meditation", "c_psycho", "c_body"):
         c = by_id.get(cid, {})
-        check("%s: 10 уроков из плана" % cid, c.get("lessons") == MODULES, c.get("lessons"))
+        check("%s: 8 уроков из плана" % cid, c.get("lessons") == MODULES, c.get("lessons"))
         check("%s: подпись «МОДУЛЬ NN» и описание темы из плана" % cid,
               str(c.get("sub", "")).upper().startswith("МОД") and len(str(c.get("planDesc", ""))) >= 10,
               "%s / %s" % (c.get("sub"), c.get("planDesc")))
     check("тексты прежних уроков переносятся в модуль, а не теряются",
           "Текст первого урока" in str(by_id.get("c_meditation", {}).get("text", "")),
           by_id.get("c_meditation", {}).get("text"))
-    check("текст курса «N модулей» пересчитан на 10",
-          re.match(r"\s*10 модул", str(by_id.get("c_body", {}).get("desc", ""))) is not None,
+    check("текст курса «N модулей» пересчитан на 8",
+          re.match(r"\s*8 модул", str(by_id.get("c_body", {}).get("desc", ""))) is not None,
           by_id.get("c_body", {}).get("desc"))
     check("applyPlan не падает на курсе без уроков",
           not [p for p in probe.get("problems", []) if "исключение" in p],
           "; ".join(probe.get("problems", []))[:200])
     detailed = probe.get("detailed")
-    check("applyPlanDetailed даёт отчёт: 10 модулей и сколько с текстом",
+    check("applyPlanDetailed даёт отчёт: 8 модулей и сколько с текстом",
           isinstance(detailed, list) and bool(detailed) and detailed[0].get("modules") == MODULES
           and "withText" in detailed[0] and "oldLessons" in detailed[0],
           json.dumps(detailed, ensure_ascii=False)[:200])
@@ -276,14 +276,14 @@ if start >= 0 and end > start:
     check("в COURSES %d курсов" % COURSES, len(displayed) == COURSES, len(displayed))
     check("c_english показывает свои 30 дней", "30" in str(displayed.get(ENGLISH_ID, "")),
           displayed.get(ENGLISH_ID))
-    left20 = [cid for cid, text in displayed.items()
-              if cid != ENGLISH_ID and re.search(r"МОДУЛ", text) and str(MODULES) not in text]
-    check("в карточках курсов не осталось старого числа модулей (20)",
-          not left20, "поправить в index.html: " + ", ".join(left20))
+    left_old = [cid for cid, text in displayed.items()
+                if cid != ENGLISH_ID and re.search(r"МОДУЛ", text) and str(MODULES) not in text]
+    check("в карточках курсов стоит новое число модулей (8)",
+          not left_old, "поправить в index.html: " + ", ".join(left_old))
     too_many = [cid for cid, text in displayed.items()
                 if cid != ENGLISH_ID and re.search(r"(\d+)", text)
                 and int(re.search(r"(\d+)", text).group(1)) > 4 * MODULES]
-    check("в карточках нет чисел, которых у курса из 10 модулей быть не может",
+    check("в карточках нет чисел, которых у курса из 8 модулей быть не может",
           not too_many, ", ".join(too_many[:4]))
     check("course_plan_data.js подключается модулем (APP_MODULES)",
           "course_plan_data.js" in html or re.search(r'"course_plan_data"\s*,', html) is not None)
@@ -298,5 +298,5 @@ if FAILS:
         print("  - %s" % f)
     sys.exit(1)
 
-print("КУРСЫ: РОВНО 10 МОДУЛЕЙ (КРОМЕ АНГЛИЙСКОГО) — ВСЁ ХОРОШО (%d)" % OK)
+print("КУРСЫ: РОВНО 8 МОДУЛЕЙ (КРОМЕ АНГЛИЙСКОГО) — ВСЁ ХОРОШО (%d)" % OK)
 sys.exit(0)

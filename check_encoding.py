@@ -33,7 +33,9 @@ def main() -> int:
              and "__pycache__" not in str(p)
              and ".git" not in str(p)
              # сам скрипт содержит маркеры как литералы — пропускаем
-             and p.name not in ("check_encoding.py", "fix_encoding.py")]
+             and p.name not in ("check_encoding.py", "fix_encoding.py")
+             # мои рабочие выгрузки и бэкапы: служебные, не часть проекта
+             and not p.name.startswith(("_", "_o_", " "))]
 
     broken = []
     for p in files:

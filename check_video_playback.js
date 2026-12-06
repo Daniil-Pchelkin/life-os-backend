@@ -57,12 +57,16 @@ check('возвращённый iframe имеет нужные атрибуты'
       && /allowfullscreen/.test(renderDayPlan));
 
 console.log('\n=== 3) таймер не выбрасывает из видео ===\n');
+/* Модуль засчитывают две функции: completeModule решает, можно ли (замок,
+   вопрос), а applyModuleCompletion пишет прогресс. Перерисовку экрана делает
+   только та ветка, которую вызывает completeModule. */
 const completeModule = grab(/function completeModule\(idx, fromTimer\)[\s\S]*?\r?\n        \}/, 'completeModule');
+const applyCompletion = grab(/function applyModuleCompletion\(c, idx, fromTimer\)[\s\S]*?\r?\n        \}/, 'applyModuleCompletion');
 check('при срабатывании таймера экран НЕ перерисовывается',
-      /if \(!fromTimer\) renderCourseLessons\(c\)/.test(completeModule),
-      /renderCourseLessons\(c\);/.test(completeModule) ? 'безусловная перерисовка' : '');
+      /if \(!fromTimer\)/.test(applyCompletion) && /renderCourseLessons\(c\)/.test(applyCompletion),
+      /if \(!fromTimer\)/.test(applyCompletion) ? 'нет renderCourseLessons после проверки' : 'нет проверки fromTimer');
 check('модуль всё равно засчитывается и сохраняется',
-      /saveState\(\)/.test(completeModule));
+      /saveState\(\)/.test(applyCompletion) && /p\.done\.push/.test(applyCompletion));
 
 console.log('\n=== 4) длительность ролика берётся из iframe API ===\n');
 check('enablejsapi в src плеера', /enablejsapi=1/.test(loadVideo));

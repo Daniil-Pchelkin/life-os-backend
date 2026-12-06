@@ -44,6 +44,13 @@ function isDayVideoWatched(){ return false; }
 function schemBlock(){ return ""; }
 function videoBlock(){ return ""; }
 function escHtml(s){ return String(s == null ? "" : s); }
+/* Настоящие функции проверки модуля: без них completeModule() ветвится
+   по вопросам и сам модуль не засчитывается. Для проверки прогрессии
+   считаем, что вопросов нет (их проверяет check_course_content.py). */
+function courseModuleStrict(c, idx){ return true; }
+function courseModuleQuizQuestions(c, n){ return []; }
+function courseModuleQuizCount(c){ return Array.isArray(c && c.moduleQuiz) ? c.moduleQuiz.length : 0; }
+function courseModuleMarkQuizDone(c, idx){}
 ${progBlock}
 return { getState:()=>state, setCourse:(c)=>{activeCourse=c;}, savedCount,
          courseProgressOf, isLessonDone, isLessonUnlocked, firstOpenLesson,
