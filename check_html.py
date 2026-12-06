@@ -74,6 +74,9 @@ missing = {i for i in ids_used if i not in ids_defined and not any(i.startswith(
 # id сознательно НЕ существует в разметке — ему место в списке, а не в ошибке.
 ALLOWED_MISSING_IDS = {
     "scanner-svg", "pillar-inspector", "tele-table", "vital-balance", "kpi-courses",
+    # полоска «часть приложения не загрузилась» создаётся в рантайме
+    # функцией showModuleBanner() при сбое загрузки модуля
+    "module-banner",
 }
 unexpected = missing - ALLOWED_MISSING_IDS
 print(f"ids used={len(ids_used)} defined={len(ids_defined)} dynamic={len(ids_dynamic)}")
