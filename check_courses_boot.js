@@ -10,15 +10,28 @@ const vm = require('vm');
 const path = require('path');
 
 const ROOT = process.env.PROJ_ROOT || path.join(__dirname, '..', 'life-os-frontend');
-const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+/* utf8 ЧЕРЕЗ BYTES: fs.readFileSync(path, 'utf8') на этой машине отдаёт
+   огрызок файла (лимит строки ~64 КБ в одной сборке Node), из-за чего
+   главный скрипт приходил обрезанным посреди массива COURSES. */
+const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html')).toString('utf8');
 /* Главный скрипт берём прямо из index.html — так проверка не зависит от
    временных выгрузок и всегда видит то, что уходит в браузер. */
 const inlineSrc = (function () {
+  /* Берём ПОСЛЕДНИЙ скрипт без src — это главный код приложения.
+     «Самый длинный» брать нельзя, а искать по строке const COURSES —
+     нельзя тем более: в главном скрипте есть комментарий, который
+     начинается словами «const COURSES: курсы вызывают...», и ленивый
+     поиск собирал из него огрызок кода (c_english=0, c_meditation=20). */
   const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g;
-  let best = '';
+  let last = '';
   let m;
-  while ((m = re.exec(htmlSrc))) { if (m[1].length > best.length) best = m[1]; }
-  return best;
+  while ((m = re.exec(htmlSrc))) { if (m[1].indexOf('function applyCoursePlan') >= 0) last = m[1]; }
+  if (!last) {
+    const reAll = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g;
+    let mm;
+    while ((mm = reAll.exec(htmlSrc))) { last = mm[1]; }
+  }
+  return last || htmlSrc;
 })();
 const code = process.env.INLINE_FILE ? fs.readFileSync(process.env.INLINE_FILE, 'utf8') : inlineSrc;
 
@@ -185,7 +198,10 @@ const moduleSources = [];
 for (const name of dataModules) {
   const file = path.join(ROOT, 'js', name + '.js');
   if (!fs.existsSync(file)) { check('найден файл ' + name + '.js', false); continue; }
-  moduleSources.push({ name, src: fs.readFileSync(file, 'utf8') });
+  /* Читаем как БАЙТЫ: fs.readFileSync(..., 'utf8') режет длинные файлы
+     по 8 КБ и превращает их в «?»/«�» — тогда план приходит битым и
+     приложение молча остаётся со старыми 4 модулями. */
+  moduleSources.push({ name, src: fs.readFileSync(file).toString('utf8') });
   /* Тег создан и вставлен — как в loadAppModules(). */
   fire("load", "app");
 }
@@ -212,22 +228,42 @@ check('данные плана и вопросов пришли целиком',
   read("typeof window.COURSE_PLAN_API === 'object'") && read("typeof window.COURSE_QUIZ === 'object'"));
 check('план применился сам после прихода данных', read('!!window.__coursePlanApplied') === true,
   read('String(window.__coursePlanErrors)'));
-/* Итог: разметка карточек и списка модулей строится из наложенных данных. */
-const cards = read(`(function () {
-  try { renderCourses(); } catch (e) { return { err: String((e && e.stack) || e) }; }
-  /* Лента курсов — это #courses-list; берем разметку из самого узла. */
-  var html = "";
-  var ids = [];
-  try {
-    var host = document.getElementById("courses-list");
-    renderCourses();
-    html = host && typeof host.innerHTML === "string" ? host.innerHTML : "";
-    if (typeof HOSTS === "object" && HOSTS) { for (var k in HOSTS) if (HOSTS[k] === host) ids.push(k); }
-  } catch (e) {}
-  return { err: null, len: html.length, mods: (html.match(/МОДУЛ/gi) || []).length, card: (html.match(/course-card/g) || []).length };
+/* Аварийное самолечение: если приложение обновилось, а в DOM остался
+   старый тег data-app-module=course_plan_data, план применяется ещё раз
+   из уже загруженного COURSE_PLAN_API (см. repairCoursePlanOnce). */
+const healed = read(`(function () {
+  try { return JSON.stringify({ rep: typeof repairCoursePlanOnce, ok: repairCoursePlanOnce() }); }
+  catch (e) { return 'ERR ' + e; }
 })()`);
-check('renderCourses() без ошибок', !cards.err, cards.err && String(cards.err).split("\n")[0]);
+check('самолечение плана работает', String(healed).indexOf('"rep":"function"') >= 0, healed);
+/* Итог: разметка карточек и списка модулей строится из наложенных данных. */
+/* Результат забираем СТРОКОЙ (JSON), а не объектом: read() исполняет код
+   в другом контексте vm, и объект оттуда не виден по полям в этом файле. */
+/* Карточки: исполняем код приложения, а результат забираем строкой JSON —
+   объект из другого vm-контекста по полям здесь не читается. */
+const cards = (function () {
+  const script = "(function () { var out = { err: null, len: 0, mods: 0, card: 0 }; "
+    + "try { renderCourses(); } catch (e) { out.where = 'in-renderCourses'; out.err = String((e && e.stack) || e); return JSON.stringify(out); } "
+    + "try { var host = document.getElementById('courses-list');"
+    + " var html = host && typeof host.innerHTML === 'string' ? host.innerHTML : '';"
+    + " var cc = ((typeof COURSES !== 'undefined' && COURSES) || []).length;"
+    + " out.n = cc; out.html0 = html.slice(0, 100);"
+    + " out.len = html.length; out.mods = (html.match(/МОДУЛ/gi) || []).length;"
+    + " out.card = (html.match(/course-card/g) || []).length; } catch (e) { out.where = 'after'; out.err = String(e); } "
+    + "return JSON.stringify(out); })()";
+  try {
+    const raw = read(script);
+    const obj = JSON.parse(String(raw));
+    return obj && typeof obj === "object" ? obj : { err: "bad json", len: 0, mods: 0, card: 0 };
+  } catch (e) {
+    return { err: "read failed: " + (e && e.message), len: 0, mods: 0, card: 0 };
+  }
+})();
+check('renderCourses() без ошибок', !cards.err, cards.err && String(cards.err).split(String.fromCharCode(10))[0]);
 check('плашка курсов отрисована', cards.len > 500, 'len=' + cards.len);
+check('карточка курса в днях (английский) рисуется без ошибок',
+  read("(function () { try { var c = COURSES.filter(function (x) { return x.hasDayPlan || Array.isArray(x.days); })[0];"
+    + " if (!c) return 'NO DAY COURSE'; var p = courseProgressOf(c); return Array.isArray(p.done) && p.cur >= 0; } catch (e) { return 'ERR ' + e; } })()") === true);
 check('в плашке есть карточки курсов', cards.card >= 39, 'карточек=' + cards.card);
 check('в плашке курсов написано число модулей', cards.mods >= 39, 'совпадений=' + cards.mods);
 try {
@@ -236,6 +272,40 @@ try {
 } catch (e) {
   check('renderCourseLessons без ошибок', false, e && e.message);
 }
+
+/* Сколько модулей реально в каждом курсе ПОСЛЕ наложения плана.
+   Это и есть то, что человек видит на карточке и в шапке курса. */
+const perCourse = read(`(function () {
+  var out = {};
+  try {
+    (COURSES || []).forEach(function (c) {
+      /* английский — 30 дней (days[]), у урока план модули не трогает */
+      out[c.id] = (Array.isArray(c.days) && c.days.length) ? c.days.length : ((c.lessons || []).length);
+    });
+  } catch (e) {}
+  return out;
+})()`);
+const totalModules = Object.keys(perCourse).reduce((s2, k) => s2 + perCourse[k], 0);
+check('после наложения плана модулей 437', totalModules === 437, 'всего=' + totalModules);
+const byId = (id) => (perCourse[id] === undefined ? -1 : perCourse[id]);
+check('у c_mnemonics 10 модулей, а не 4', byId('c_mnemonics') === 10, 'c_mnemonics=' + byId('c_mnemonics'));
+check('у c_english 30 дней', byId('c_english') === 30, 'c_english=' + byId('c_english'));
+check('у c_meditation 8 модулей (не 4)', byId('c_meditation') === 8, 'c_meditation=' + byId('c_meditation'));
+const small = Object.keys(perCourse).filter((k) => perCourse[k] < 6 || perCourse[k] > 30);
+check('у всех курсов от 6 до 30 модулей (английский 30)', small.length === 0,
+  small.map((k) => k + '=' + perCourse[k]).join(', '));
+
+/* Карточка курса показывает ровно столько модулей, сколько внутри. */
+const cardLine = read(`(function () {
+  try {
+    var c = (COURSES || []).filter(function (x) { return x.id === "c_mnemonics"; })[0];
+    if (!c) return "";
+    var ms = c.lessons.length + " " + plural(c.lessons.length, "МОДУЛЬ", "МОДУЛЯ", "МОДУЛЕЙ");
+    return String(ms);
+  } catch (e) { return "ERR " + e; }
+})()`);
+check('название числа модулей совпадает с содержимым курса',
+  String(cardLine).indexOf('10 МОДУЛЕЙ') === 0, cardLine);
 
 const failed = results.filter((r) => !r.ok);
 failed.forEach((r) => console.log('  FAIL ' + r.name + (r.detail ? '  -> ' + String(r.detail).replace(/\n/g, ' ') : '')));

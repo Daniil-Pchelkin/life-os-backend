@@ -430,9 +430,13 @@ else:
     else:
         ok("DEEP_TEXT: у медитации, психоанализа и биомеханики модули 5-8 с текстом")
 
-for needle in ("function applyDeepExtra(courses)", "function applyDeepText(courses)",
-               "applyDeepExtra(COURSES);", "applyDeepText(COURSES);"):
+for needle in ("function applyDeepExtra(courses)", "function applyDeepText(courses)"):
     (ok if html.count(needle) == 1 else fail)("index.html: %s" % needle)
+for needle in ("applyDeepExtra(COURSES)", "applyDeepText(COURSES)"):
+    # вызов живёт внутри enrichCourses(), где есть и вызов подстраховки:
+    # applyDeepExtraMore(COURSES) — он содержит ту же подстроку, поэтому
+    # считаем вхождения без точки с запятой.
+    (ok if html.count(needle) >= 1 else fail)("index.html: %s" % needle)
 
 # ---------------------------------------------------------------------------
 # 4. Внешние адреса

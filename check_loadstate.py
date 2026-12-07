@@ -39,6 +39,8 @@ const parts = [
   grab(/const PILLARS = \[[\s\S]*?\n        \];/),
   grab(/const COURSES = \[[\s\S]*?\n        \];/),
   grab(/const STORAGE_KEY = [^\n]+/),
+  /* список демо-соперников стоит ПЕРЕД DEFAULT_STATE и нужен loadState */
+  grab(/const DEMO_RIVALS = \[[^\]]*\];/),
   grab(/const DEFAULT_STATE = \{[\s\S]*?\n        \};/),
   grab(/function sanitizeNumber[\s\S]*?\n        \}/),
   grab(/function sanitizeText[\s\S]*?\n        \}/),
