@@ -11,13 +11,27 @@ const vm = require('vm');
 
 const JS_DIR = 'C:/Users/Daniil/Games/TelegramProject/life-os-frontend/js';
 /* Модули с window.__MODULES и их порядок загрузки — как в APP_MODULES. */
-const MODULES = ['theme', 'fin_ui', 'streak', 'goals', 'diary', 'mood', 'habits', 'coach2',
+const MODULES = ['theme', 'fin_ui', 'streak', 'goals', 'diary', 'mood', 'habits',
+                 'course_deep_extra', 'course_plan_data',
+                 'course_quiz_extra', 'course_quiz_8', 'coach2',
                  'consent', 'nav', 'hudbar', 'home', 'arena', 'course_icons',
-                 'vocab_data', 'vocab_extra', 'vocab', 'course_plan_data',
-                 'health2', 'energy', 'explain', 'finance', 'calories',
+                 'vocab_data', 'vocab_extra', 'vocab',
+                 'health2', 'energy', 'explain_topics', 'explain', 'finance', 'calories',
                  'reports', 'onboarding'];
 /* Файлы только с данными: регистрации не делают, но обязаны грузиться. */
-const DATA_FILES = ['vocab_data', 'vocab_extra', 'course_plan_data'];
+const DATA_FILES = ['vocab_data', 'vocab_extra', 'course_plan_data',
+                   'course_quiz_extra', 'course_quiz_8', 'explain_topics',
+                   'course_deep_extra'];
+/* Что именно обязан опубликовать каждый файл с данными. */
+const DATA_GLOBALS = {
+  vocab_data: ['VOCAB_BASE'],
+  vocab_extra: ['VOCAB_EXTRA'],
+  course_plan_data: ['COURSE_PLAN', 'COURSE_PLAN_API'],
+  course_quiz_extra: ['COURSE_QUIZ'],
+  course_quiz_8: ['COURSE_QUIZ'],
+  explain_topics: ['EXPLAIN_TOPICS_EXTRA'],
+  course_deep_extra: ['DEEP_TEXT_EXTRA', 'DEEP_EXTRA_MORE'],
+};
 
 let failures = 0;
 function check(name, cond, detail) {
@@ -213,8 +227,10 @@ for (const name of MODULES) {
         error && (error.message + ' | ' + String(error.stack || '').split('\n')[1]));
   if (!error) {
     if (DATA_FILES.indexOf(name) >= 0) {
-      const g = name === 'vocab_data' ? sandbox.window.VOCAB_BASE : sandbox.window.VOCAB_EXTRA;
-      check(name + ': данные выставились', !!g, Object.keys(sandbox.window));
+      const want = DATA_GLOBALS[name] || [];
+      const missing = want.filter(k => !sandbox.window[k]);
+      check(name + ': данные выставились (' + want.join(', ') + ')', want.length > 0 && !missing.length,
+            missing.length ? missing : Object.keys(sandbox.window).slice(0, 40));
     } else {
       check(name + ': зарегистрировался в __MODULES', sandbox.window.__MODULES[name] === true,
             sandbox.window.__MODULES);

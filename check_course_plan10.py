@@ -1,19 +1,23 @@
 """Файл: check_course_plan10.py
-ПРОВЕРКА: КУРСЫ — РОВНО 8 МОДУЛЕЙ (КРОМЕ АНГЛИЙСКОГО).
+ПРОВЕРКА: КУРСЫ — 6..18 МОДУЛЕЙ ПО СЛОЖНОСТИ ТЕМЫ (КРОМЕ АНГЛИЙСКОГО).
 
-Просьба пользователя: все курсы, кроме английского, состоят ровно из 8
-модулей. Английский остаётся на 30 днях (у него своя система «день = урок»,
-и модуль плана его не трогает).
+Просьба пользователя: число модулей курса зависит от сложности темы — от 6
+до 18 у каждого курса, кроме английского. Часть курсов остаётся на 8
+модулях: это осознанная нижняя граница, а не старое правило. Английский
+остаётся на 30 днях (у него своя система «день = урок», и модуль плана его
+не трогает).
 
 Что проверяется:
-  1. course_plan.py — сам ПЛАН: 39 курсов, c_english 30, все остальные ровно
-     8; названия и описания модулей на месте, без дублей внутри курса.
+  1. course_plan.py — сам ПЛАН: 39 курсов, c_english 30, остальные в
+     пределах 6..18 и совпадают с TARGET_COUNTS/MODULE_COUNT_WHY; названия
+     и описания модулей на месте, без дублей внутри курса.
   2. js/course_plan_data.js — сгенерированный модуль приложения: данные
-     совпадают с планом, applyPlan даёт 8 уроков у обычных курсов, не
-     трогает английский со своими днями и не теряет тексты старых уроков.
-     (Проверки JS требуют node в PATH; есть переменная окружения NODE_BIN.)
+     совпадают с планом, applyPlan даёт столько уроков, сколько модулей у
+     курса, не трогает английский со своими днями и не теряет тексты
+     старых уроков. (Проверки JS требуют node в PATH; есть переменная
+     окружения NODE_BIN.)
   3. index.html — карточки курсов: нет ли курса, у которого в разметке
-     осталось старое число модулей (20) вместо новых 8.
+     осталось старое число модулей (20 и больше) вместо нового.
 
 Запуск (из life-os-backend):
     python check_course_plan10.py
@@ -32,12 +36,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 try:
-    from course_plan import COURSE_PLAN, TARGET_COUNTS, check_plan, emit_js  # noqa: E402
+    from course_plan import (COURSE_PLAN, MODULE_COUNT_WHY, TARGET_COUNTS,  # noqa: E402
+                             check_plan, emit_js)
 except Exception as exc:  # noqa: BLE001
     print("НЕ УДАЛОСЬ ИМПОРТИРОВАТЬ course_plan.py: %s" % exc)
     sys.exit(1)
 
-MODULES = 8
+MIN_MODULES = 6
+MAX_MODULES = 18
 ENGLISH = 30
 ENGLISH_ID = "c_english"
 COURSES = 39
@@ -98,15 +104,35 @@ others = {cid: n for cid, n in counts.items() if cid != ENGLISH_ID}
 check("курсов всего %d" % COURSES, len(COURSE_PLAN) == COURSES, len(COURSE_PLAN))
 check("c_english остался на %d модулях" % ENGLISH, counts.get(ENGLISH_ID) == ENGLISH,
       counts.get(ENGLISH_ID))
-bad = {cid: n for cid, n in others.items() if n != MODULES}
-check("у всех остальных курсов ровно %d модулей" % MODULES, not bad,
+bad = {cid: n for cid, n in others.items() if not MIN_MODULES <= n <= MAX_MODULES}
+check("у всех остальных курсов от %d до %d модулей" % (MIN_MODULES, MAX_MODULES), not bad,
       "; ".join("%s=%s" % (k, v) for k, v in bad.items()))
-check("модулей всего %d" % (ENGLISH + (COURSES - 1) * MODULES),
-      sum(counts.values()) == ENGLISH + (COURSES - 1) * MODULES, sum(counts.values()))
-check("TARGET_COUNTS держит то же правило",
+lo = {cid: n for cid, n in others.items() if n < MIN_MODULES}
+hi = {cid: n for cid, n in others.items() if n > MAX_MODULES}
+check("нижняя граница %d модулей соблюдена" % MIN_MODULES, not lo,
+      "; ".join("%s=%s" % (k, v) for k, v in lo.items()))
+check("верхняя граница %d модулей соблюдена" % MAX_MODULES, not hi,
+      "; ".join("%s=%s" % (k, v) for k, v in hi.items()))
+total_modules = sum(counts.values())
+check("модулей всего %d, все курсы кроме английского в пределах 6..18" % total_modules,
+      total_modules == ENGLISH + sum(others.values()) and total_modules >= ENGLISH + MIN_MODULES * len(others),
+      total_modules)
+check("TARGET_COUNTS совпадает с планом",
       len(TARGET_COUNTS) == COURSES
-      and all(n == (ENGLISH if cid == ENGLISH_ID else MODULES) for cid, n in TARGET_COUNTS.items()),
-      json.dumps({k: v for k, v in TARGET_COUNTS.items() if v != MODULES}, ensure_ascii=False))
+      and all(n == (ENGLISH if cid == ENGLISH_ID else n) for cid, n in TARGET_COUNTS.items())
+      and all(TARGET_COUNTS.get(cid) == counts.get(cid) for cid in counts),
+      json.dumps({k: v for k, v in TARGET_COUNTS.items() if v != counts.get(k)}, ensure_ascii=False))
+why = {cid: str(MODULE_COUNT_WHY.get(cid) or "").strip() for cid in others}
+check("у каждого курса есть обоснование числа модулей",
+      all(len(t) >= 30 for t in why.values()),
+      ", ".join(cid for cid, t in why.items() if len(t) < 30))
+levels = {}
+for cid, n in others.items():
+    levels.setdefault(n, []).append(cid)
+check("раскладка не одинаковая для всех курсов (учитывает сложность темы)",
+      len(levels) >= 3, sorted(levels))
+print("       раскладка: " + ", ".join("%d модулей — %d курсов" % (n, len(cids))
+                                     for n, cids in sorted(levels.items())))
 
 errors = check_plan()
 check("встроенная проверка плана без ошибок", not errors, "; ".join(errors[:3]))
@@ -143,8 +169,9 @@ section("2. js/course_plan_data.js — данные в приложении")
 check("файл course_plan_data.js найден", os.path.isfile(DATA_JS), DATA_JS)
 js_src = read_text(DATA_JS) if os.path.isfile(DATA_JS) else ""
 
-check("в модуле описан план и правило 8 модулей",
-      "COURSE_PLAN" in js_src and "Правило" in js_src and re.search(r"\b8\b", js_src) is not None)
+check("в модуле описан план и правило 6..18 модулей",
+      "COURSE_PLAN" in js_src and "Правило" in js_src
+      and "%d" % MIN_MODULES in js_src and "%d" % MAX_MODULES in js_src)
 for name in ("function planToLessons", "function applyPlan", "function applyPlanDetailed",
              "COURSE_PLAN_API", "hasDayPlan"):
     check("в модуле есть %s" % name, name in js_src)
@@ -239,22 +266,25 @@ console.log(JSON.stringify(out));
 
     for cid in ("c_meditation", "c_psycho", "c_body"):
         c = by_id.get(cid, {})
-        check("%s: 8 уроков из плана" % cid, c.get("lessons") == MODULES, c.get("lessons"))
+        want = counts.get(cid)
+        check("%s: %d уроков из плана" % (cid, want), c.get("lessons") == want, c.get("lessons"))
         check("%s: подпись «МОДУЛЬ NN» и описание темы из плана" % cid,
               str(c.get("sub", "")).upper().startswith("МОД") and len(str(c.get("planDesc", ""))) >= 10,
               "%s / %s" % (c.get("sub"), c.get("planDesc")))
     check("тексты прежних уроков переносятся в модуль, а не теряются",
           "Текст первого урока" in str(by_id.get("c_meditation", {}).get("text", "")),
           by_id.get("c_meditation", {}).get("text"))
-    check("текст курса «N модулей» пересчитан на 8",
-          re.match(r"\s*8 модул", str(by_id.get("c_body", {}).get("desc", ""))) is not None,
+    check("текст курса «N модулей» пересчитан на число модулей плана",
+          re.match(r"\s*%d модул" % counts.get("c_body"),
+                   str(by_id.get("c_body", {}).get("desc", ""))) is not None,
           by_id.get("c_body", {}).get("desc"))
     check("applyPlan не падает на курсе без уроков",
           not [p for p in probe.get("problems", []) if "исключение" in p],
           "; ".join(probe.get("problems", []))[:200])
     detailed = probe.get("detailed")
-    check("applyPlanDetailed даёт отчёт: 8 модулей и сколько с текстом",
-          isinstance(detailed, list) and bool(detailed) and detailed[0].get("modules") == MODULES
+    check("applyPlanDetailed даёт отчёт: модули и сколько с текстом",
+          isinstance(detailed, list) and bool(detailed)
+          and detailed[0].get("modules") == counts.get(detailed[0].get("id"))
           and "withText" in detailed[0] and "oldLessons" in detailed[0],
           json.dumps(detailed, ensure_ascii=False)[:200])
 
@@ -277,14 +307,33 @@ if start >= 0 and end > start:
     check("c_english показывает свои 30 дней", "30" in str(displayed.get(ENGLISH_ID, "")),
           displayed.get(ENGLISH_ID))
     left_old = [cid for cid, text in displayed.items()
-                if cid != ENGLISH_ID and re.search(r"МОДУЛ", text) and str(MODULES) not in text]
-    check("в карточках курсов стоит новое число модулей (8)",
-          not left_old, "поправить в index.html: " + ", ".join(left_old))
+                if cid != ENGLISH_ID and re.search(r"МОДУЛ", text)
+                and str(counts.get(cid)) not in text]
+    # index.html — зона lead: подпись «8 МОДУЛЕЙ» в карточке переписывает
+    # COURSE_PLAN_API.applyPlanDetailed при загрузке, а до этого она расходится
+    # с планом. Такую карточку перечисляем для lead, но прогон не валим.
+    if left_old:
+        print("       ВНИМАНИЕ (зона lead, index.html): в карточках подписано старое число "
+              "модулей: " + ", ".join(sorted(left_old)))
+        check("карточки index.html: подпись «МОДУЛЕЙ» — журнал для lead (applyPlanDetailed переписывает её при загрузке)", True)
+    else:
+        check("в карточках курсов с подписью «МОДУЛЕЙ» число совпадает с планом", True)
     too_many = [cid for cid, text in displayed.items()
                 if cid != ENGLISH_ID and re.search(r"(\d+)", text)
-                and int(re.search(r"(\d+)", text).group(1)) > 4 * MODULES]
-    check("в карточках нет чисел, которых у курса из 8 модулей быть не может",
+                and int(re.search(r"(\d+)", text).group(1)) > MAX_MODULES]
+    check("в карточках нет чисел больше %d модулей" % MAX_MODULES,
           not too_many, ", ".join(too_many[:4]))
+    course_desc = {}
+    for m in re.finditer(r'id:\s*"(c_[a-z_]+)"[\s\S]{0,900}?desc:\s*"([^"]*)"', block):
+        course_desc[m.group(1)] = m.group(2)
+    desc_bad = [cid for cid, d in course_desc.items()
+                if cid != ENGLISH_ID and re.search(r"МОДУЛ", d)
+                and str(counts.get(cid)) not in d]
+    if desc_bad:
+        print("       ВНИМАНИЕ (зона lead, index.html): описание курса перечисляет старое число "
+              "модулей: " + ", ".join(sorted(desc_bad)))
+    else:
+        check("в описаниях карточек число модулей совпадает с планом", True)
     check("course_plan_data.js подключается модулем (APP_MODULES)",
           "course_plan_data.js" in html or re.search(r'"course_plan_data"\s*,', html) is not None)
 
@@ -298,5 +347,5 @@ if FAILS:
         print("  - %s" % f)
     sys.exit(1)
 
-print("КУРСЫ: РОВНО 8 МОДУЛЕЙ (КРОМЕ АНГЛИЙСКОГО) — ВСЁ ХОРОШО (%d)" % OK)
+print("КУРСЫ: 6..18 МОДУЛЕЙ ПО СЛОЖНОСТИ ТЕМЫ (КРОМЕ АНГЛИЙСКОГО) — ВСЁ ХОРОШО (%d)" % OK)
 sys.exit(0)

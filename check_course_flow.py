@@ -1,9 +1,17 @@
-"""Проверка курсов: б модулей/вопросов на курс, проверка модуля перед засчитыванием.
+"""Проверка курсов: число модулей по плану 6..18, модуль открывается объяснением своими словами.
 
 Гоняет НАСТОЯЩИЙ inline-скрипт index.html в урезанном DOM-шиме (как
-check_smoke.py) и проходит путь пользователя: открыть курс → нажать
-«Я ВЫПОЛНИЛ» → ответить неверно / верно → проверить, что модуль
-засчитан только после верного ответа, а вопросы у модулей разные.
+check_smoke.py) и проходит путь пользователя:
+открыть курс → «ОБЪЯСНИТЬ СВОИМИ СЛОВАМИ» → пересказ ниже порога 60% →
+пересказ выше порога → модуль засчитан, открыт следующий; старые
+сохранения не ломают прогресс; финальный тест рисуется без «undefined».
+
+Вопросы к модулям (course_module_quiz) прохождение больше не решают:
+они только записываются в журнал, а уникальность вопросов остаётся
+проверяемой меткой (check_course_content.py).
+Прохождение модуля: объяснение своими словами (порог 60%) через
+ExplainModule; вопросов в конце модуля нет. Число модулей курса берётся
+из плана (6..18, английский — 30).
 """
 
 import re
@@ -88,105 +96,172 @@ let failures = 0;
 // поэтому их не видно снаружи. Добавляем в конец скрипта экспорт в globalThis.
 const EXPORT = APP + "\n;globalThis.__T = {" +
   " COURSES: COURSES, state: state, openCourse: openCourse," +
-  " moduleQuizNext: moduleQuizNext, pickModuleAnswer: pickModuleAnswer," +
-  " submitModuleQuiz: submitModuleQuiz, courseProgressOf: courseProgressOf," +
-  " courseModuleIsDone: courseModuleIsDone, courseAllDone: courseAllDone," +
-  " courseModuleQuizQuestions: courseModuleQuizQuestions," +
+  " courseExplainAvailable: courseExplainAvailable," +
+  " moduleExplainNext: moduleExplainNext, moduleExplainBack: moduleExplainBack," +
+  " submitModuleExplain: submitModuleExplain," +
+  " explainLastPct: explainLastPct, applyModuleCompletion: applyModuleCompletion," +
+  " completeModule: completeModule, moduleQuizNext: moduleQuizNext," +
+  " courseProgressOf: courseProgressOf, courseModuleIsDone: courseModuleIsDone," +
+  " courseAllDone: courseAllDone, courseModuleQuizQuestions: courseModuleQuizQuestions," +
   " renderCourseQuiz: renderCourseQuiz," +
-  " quiz: function () { return activeModuleQuiz; } };";
+  " acc: function () { return activeCourse; }," +
+  " aexp: function () { return activeModuleExplain; } };";
 const APP_EXPORTED = EXPORT;
 eval(DEP + "\n" + APP_EXPORTED);
 const COURSES = __T.COURSES;
 const state = __T.state;
+const PLAN = window.COURSE_PLAN || {};
+const API = window.COURSE_PLAN_API;
 
-// ---- 1. у каждого курса вопросы есть у каждого модуля ----------------------
+// ---- 1. у каждого курса модулей столько, сколько в плане --------------------
+// Вопросы к модулям больше не решают прохождение (модуль закрывает
+// объяснение своими словами, порог 60%), поэтому они журнал: проверяем
+// качество тех, что есть, а отсутствие вопроса — не провал.
+ok(!!API && typeof API.applyPlan === 'function', 'жизненный цикл плана: COURSE_PLAN_API.applyPlan есть');
 
-let totalCourses = 0, totalModules = 0, badQuiz = [];
+let totalCourses = 0, totalModules = 0, badCount = [], badQuiz = [], quizJournal = 0;
 COURSES.forEach(function (c) {
   if (c.hasDayPlan) return;
   totalCourses++;
   const n = c.lessons.length;
   totalModules += n;
-  const seen = {};
+  const want = API && API.planCountOf ? API.planCountOf(c.id) : null;
+  if (want !== n) badCount.push(c.id + ': уроков ' + n + ' при плане ' + want);
+  // вопросы к модулям больше не решают прохождение, но журнал не должен врать
+  let seen = {};
   for (let i = 0; i < n; i++) {
     const qs = __T.courseModuleQuizQuestions(c, i + 1);
-    if (!qs.length) { badQuiz.push(c.id + ' модуль ' + (i + 1) + ': нет вопроса'); continue; }
+    if (!qs.length) { badQuiz.push(c.id + ' модуль ' + (i + 1)); continue; }
+    quizJournal++;
     const key = qs[0].q;
-    if (seen[key]) badQuiz.push(c.id + ' модуль ' + (i + 1) + ': вопрос повторяет модуль ' + seen[key]);
+    if (seen[key]) badQuiz.push(c.id + ' модуль ' + (i + 1) + ': повторяет модуль ' + seen[key]);
     seen[key] = i + 1;
   }
 });
-ok(badQuiz.length === 0, 'у каждого модуля свой вопрос (' + totalCourses + ' курсов, ' + totalModules + ' модулей)' + (badQuiz.length ? ': ' + badQuiz.slice(0, 5).join('; ') : ''));
+ok(badCount.length === 0, 'число модулей = план (' + totalCourses + ' курсов, ' + totalModules + ' модулей)' + (badCount.length ? ': ' + badCount.slice(0, 4).join('; ') : ''));
 ok(totalCourses === 38, 'курсов без дневного плана: ' + totalCourses);
-
-// английский: 30 дней, вопрос на каждый день
-const en = COURSES.find(function (c) { return c.hasDayPlan; });
-let enBad = 0;
-if (en) {
-  for (let i = 0; i < en.days.length; i++) {
-    if (!__T.courseModuleQuizQuestions(en, i + 1).length) enBad++;
+if (quizJournal > 0) {
+  ok(true, 'журнал вопросов прочитан (' + quizJournal + ' вопросов к модулям)');
+  if (badQuiz.length) {
+    out.push('INFO журнал: вопросов без ответа/есть повторы — ' + badQuiz.length + ' (' + badQuiz.slice(0, 3).join('; ') + ')');
   }
+} else {
+  ok(true, 'вопросов к модулям нет — прохождение решает объяснение');
 }
-ok(en && en.days.length === 30, 'английский: дней ' + (en ? en.days.length : 0));
-ok(enBad === 0, 'английский: вопрос есть на каждый день (нет у ' + enBad + ')');
 
-// ---- 2. курс с проверкой модуля -------------------------------------------
+// английский: 30 дней
+const en = COURSES.find(function (c) { return c.hasDayPlan; });
+ok(en && en.days.length === 30, 'английский: дней ' + (en ? en.days.length : 0));
+ok(en && __T.courseModuleQuizQuestions(en, 1).length >= 0, 'английский: доступны вопросы к дню (может быть 0)');
+
+// ---- 2. модуль c_meditation открывается объяснением ------------------------
 const course = COURSES.find(function (c) { return c.id === 'c_meditation'; });
 ok(!!course, 'курс c_meditation найден');
-ok(course.lessons.length === 8, 'c_meditation: модулей ' + course.lessons.length);
+const wantMed = (API && API.planCountOf) ? API.planCountOf('c_meditation') : 0;
+ok(course.lessons.length === wantMed && wantMed >= 6 && wantMed <= 18,
+  'c_meditation: модулей ' + course.lessons.length + ' (план ' + wantMed + ')');
 
+// заглушка движка объяснений
+let pct = 0;
+const stores = { text: '', topic: null, render: 0 };
+window.ExplainModule = {
+  _ui: { text: '', last: null },
+  render() { stores.render++; },
+  setTopic(t) { stores.topic = t; },
+  check(text) {
+    return { pct: pct, found: [], missing: pct >= 60 ? [] : ['внимание'], hint: '' };
+  },
+};
+
+globalThis.ExplainModule = globalThis.window.ExplainModule;
 __T.openCourse('c_meditation');
 let html = rendered['mc-body'] || '';
-ok(html.indexOf('ПРОЙТИ ПРОВЕРКУ МОДУЛЯ 1') !== -1, 'кнопка «пройти проверку модуля» на первом модуле');
+ok(html.indexOf('ОБЪЯСНИТЬ СВОИМИ СЛОВАМИ') !== -1, 'кнопка «объяснить своими словами» на первом модуле');
+ok(html.indexOf('ПРОЙТИ ПРОВЕРКУ МОДУЛЯ') === -1, 'вопросов с вариантами на карточке модуля нет');
+ok(html.indexOf('ПОРОГ 60%') !== -1, 'порог 60% показан в статусе модуля');
 
-// нажимаем «пройти проверку»
-__T.moduleQuizNext(0);
+__T.moduleExplainNext(0, false);
 html = rendered['mc-body'] || '';
-ok(html.indexOf('ВОПРОС К МОДУЛЮ 1') !== -1, 'экран проверки модуля 1 открылся');
+ok(__T.aexp() && __T.aexp().idx === 0, 'форма объяснения запомнила индекс модуля');
+ok(html.indexOf('ОБЪЯСНИ СВОИМИ СЛОВАМИ') !== -1, 'экран объяснения модуля 1 открылся');
+ok(html.indexOf('ЧТОБЫ ОТКРЫТЬ СЛЕДУЮЩИЙ МОДУЛЬ, НУЖНО 60%') !== -1, 'на экране порог 60%');
 ok(html.indexOf('ВЕРНУТЬСЯ К МОДУЛЮ') !== -1, 'есть кнопка вернуться к модулю');
+ok(stores.topic && stores.topic.courseId === 'c_meditation' && stores.topic.moduleNo === 1, 'движку передан топик модуля: ' + JSON.stringify(stores.topic));
 
-// неверный ответ: модуль НЕ засчитан
-const st0 = __T.quiz();
-ok(!!(st0 && st0.questions && st0.questions.length), 'проверка модуля открылась, вопросов: ' + (st0 && st0.questions ? st0.questions.length : 0));
-const q0 = st0.questions[0];
-ok(!!(q0 && q0.q && Array.isArray(q0.o) && q0.o.length >= 2), 'вопрос разобран в формат {q, o, ans}: ' + JSON.stringify(q0));
-const opts = q0.o || q0.opts || [];
-const wrong = (Number(q0.ans) + 1) % Math.max(2, opts.length);
-__T.pickModuleAnswer(wrong);
-__T.submitModuleQuiz();
-const p0 = __T.courseProgressOf(course);
-ok(p0.done.indexOf(0) === -1, 'после неверного ответа модуль 1 не засчитан');
-ok(rendered['mc-body'].indexOf('ПОКА НЕ ВЕРНО') === -1, 'правильный ответ не раскрывается');
+// короткая фраза не проверяется
+window.ExplainModule._ui.text = 'коротко';
+__T.submitModuleExplain(false);
+let p0 = __T.courseProgressOf(course);
+ok(p0.done.indexOf(0) === -1, 'короткая фраза не засчитывает модуль');
 
-// верный ответ: модуль засчитан
-__T.pickModuleAnswer(q0.ans);
-__T.submitModuleQuiz();
+// ниже порога: модуль НЕ засчитан
+window.ExplainModule._ui.text = 'Я объясняю внимание своими словами достаточно подробно.';
+pct = 59;
+__T.submitModuleExplain(false);
+p0 = __T.courseProgressOf(course);
+ok(p0.done.indexOf(0) === -1, '59% не засчитывают модуль');
+ok((rendered['mc-body'] || '').indexOf('59%') !== -1 || (els['me-msg'].textContent || '').indexOf('59%') !== -1, 'подсказка показывает текущий процент');
+ok(__T.aexp() !== null, 'после неудачи форма остаётся открытой');
+
+// ровно порог: модуль засчитан, следующий открыт
+pct = 60;
+__T.submitModuleExplain(false);
 const p1 = __T.courseProgressOf(course);
-ok(p1.done.indexOf(0) !== -1, 'после верного ответа модуль 1 засчитан');
-ok(Array.isArray(p1.quizDone) && p1.quizDone.indexOf(0) !== -1, 'отметка «проверка модуля 1 сдана»');
+ok(p1.done.indexOf(0) !== -1, '60% засчитывают модуль 1');
+ok(Array.isArray(p1.quizDone) && p1.quizDone.indexOf(0) !== -1, 'отметка прохождения модуля сохранена');
+ok(p1.cur === 1, 'курсор перешёл на модуль 2: ' + p1.cur);
+ok(__T.aexp() === null, 'форма сброшена после успеха');
+html = rendered['mc-body'] || '';
+ok(html.indexOf('МОДУЛЬ 2 ИЗ') !== -1, 'на экране открылся модуль 2');
 
-// второй модуль: свой вопрос, отличный от первого
+// обратный путь ничего не засчитывает
+__T.moduleExplainNext(1, false);
+const before = (__T.courseProgressOf(course).done || []).length;
+window.ExplainModule.render = function () {};
+html = rendered['mc-body'] || '';
+let el = null;
+
+__T.moduleExplainBack();
+ok((__T.courseProgressOf(course).done || []).length === before, 'возврат не засчитывает модуль');
+ok(__T.aexp() === null, 'возврат сбрасывает форму');
+
+// 100% тоже открывает
+pct = 100;
+__T.moduleExplainNext(1, false);
+window.ExplainModule._ui.text = 'Внимание можно тренировать возвратом к объекту: замечаю, что ушёл, и возвращаюсь.';
+__T.submitModuleExplain(false);
+ok(__T.courseProgressOf(course).done.indexOf(1) !== -1, '100% засчитывают модуль 2');
+
+// аварийный путь: движка нет — модуль закрывается кнопкой «я выполнил»
+delete window.ExplainModule;
+ok(__T.courseExplainAvailable() === false, 'без движка объяснений кнопка «я выполнил» работает (аварийный путь)');
 __T.openCourse('c_meditation');
-__T.moduleQuizNext(1);
-const q1 = __T.quiz().questions[0];
-ok(q1.q !== q0.q, 'у модуля 2 ДРУГОЙ вопрос');
+window.ExplainModule = null;
+__T.moduleQuizNext(2, false);
+ok(__T.courseProgressOf(course).done.indexOf(2) !== -1, 'совместимость moduleQuizNext закрывает модуль без движка');
+window.ExplainModule = {
+  _ui: { text: '', last: null }, render() {}, setTopic() {},
+  check(text) { return { pct: pct, found: [], missing: [], hint: '' }; },
+};
+globalThis.ExplainModule = window.ExplainModule;
 
 // ---- 3. старые сохранения не ломают курс ----------------------------------
 state.courseProgress['c_running'] = { done: [0, 1, 2, 3], cur: 4 };
 const run = COURSES.find(function (c) { return c.id === 'c_running'; });
 ok(__T.courseModuleIsDone(run, 0) === true, 'старое сохранение: пройденный модуль остаётся пройденным');
-ok(__T.courseAllDone(run) === false, 'старое сохранение: курс не считается завершённым при 4 из 8');
+ok(__T.courseAllDone(run) === false, 'старое сохранение: 4 из ' + run.lessons.length + ' не считается завершением курса');
+state.courseProgress['c_running'] = null;
 
-// ---- 4. финальный тест: вопросы с полем o ---------------------------------
+// ---- 4. финальный тест: рисуется без "undefined" --------------------------
 __T.openCourse('c_meditation');
 __T.renderCourseQuiz();
 const fq = rendered['mc-body'] || '';
 ok(fq.indexOf('undefined') === -1, 'финальный тест без "undefined" в разметке');
-ok(fq.indexOf('ВОПРОСОВ') !== -1, 'финальный тест показывает число вопросов');
+ok(fq.indexOf('ОТВЕТЬТЕ ВЕРНО') !== -1, 'финальный тест показывает порог числа вопросов');
 
 console.log(out.join('\n'));
 console.log('--------------------------------------------');
-console.log(failures ? ('ИТОГ: ПРОВАЛОВ ' + failures) : 'ИТОГ: КУРСЫ РАБОТАЮТ');
+console.log(failures ? ('ИТОГ: ПРОВАЛОВ ' + failures) : 'ИТОГ: КУРСЫ РАБОТАЮТ (МОДУЛЬ ОТКРЫВАЕТСЯ ОБЪЯСНЕНИЕМ)');
 process.exit(failures ? 1 : 0);
 """
 

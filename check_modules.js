@@ -51,6 +51,11 @@ function courseModuleStrict(c, idx){ return true; }
 function courseModuleQuizQuestions(c, n){ return []; }
 function courseModuleQuizCount(c){ return Array.isArray(c && c.moduleQuiz) ? c.moduleQuiz.length : 0; }
 function courseModuleMarkQuizDone(c, idx){}
+function courseExplainAvailable(){
+  try { if (typeof window !== "undefined" && window.ExplainModule && typeof window.ExplainModule.render === "function") return true; } catch (e) {}
+  return typeof ExplainModule !== "undefined" && ExplainModule && typeof ExplainModule.render === "function";
+}
+function moduleExplainNext(idx, fromTimer){ applyModuleCompletion(activeCourse, Number(idx) || 0, !!fromTimer); }
 ${progBlock}
 return { getState:()=>state, setCourse:(c)=>{activeCourse=c;}, savedCount,
          courseProgressOf, isLessonDone, isLessonUnlocked, firstOpenLesson,

@@ -12,6 +12,10 @@
 
 Запуск:  python check_course_modules.py
 Итог:    ИТОГ: МОДУЛИ КУРСОВ В ПОРЯДКЕ  /  ИТОГ: ПРОБЛЕМЫ (N)
+Раскладка: у английского — 30 дней, у остальных 38 курсов — от 6 до 18
+модулей по сложности темы (число задаёт course_plan.TARGET_COUNTS).
+Вопросы к модулям больше не решают прохождение: модуль открывает
+объяснение своими словами (порог 60%), поэтому вопросы — журнал.
 """
 from __future__ import annotations
 
@@ -90,15 +94,29 @@ if errs:
 else:
     ok("план без ошибок (39 курсов, %d модулей)" % sum(plan.plan_count(c) for c in plan.COURSE_PLAN))
 
-# Задуманные числа
-for cid, want in (("c_english", 30), ("c_meditation", 8), ("c_psycho", 8), ("c_body", 8)):
-    got = plan.plan_count(cid)
-    (ok if got == want else fail)("модулей у %s: %d (задумано %d)" % (cid, got, want))
+# Задуманные числа: у каждого курса столько модулей, сколько в TARGET_COUNTS,
+# у английского — 30 дней, у остальных 38 курсов 6..18 по сложности темы.
+bad_counts = []
 for cid in plan.COURSE_PLAN:
-    if cid in ("c_english", "c_meditation", "c_psycho", "c_body"):
-        continue
     got = plan.plan_count(cid)
-    (ok if got == 8 else fail)("модулей у %s: %d (задумано 8)" % (cid, got))
+    want = plan.TARGET_COUNTS.get(cid)
+    if want is None:
+        bad_counts.append("%s: нет в TARGET_COUNTS" % cid)
+    elif got != want:
+        bad_counts.append("%s: %d, задумано %d" % (cid, got, want))
+    elif cid == plan.ENGLISH_ID:
+        if got != 30:
+            bad_counts.append("%s: %d, у английского должно быть 30" % (cid, got))
+    elif not (6 <= got <= 18):
+        bad_counts.append("%s: %d вне 6..18" % (cid, got))
+(ok if not bad_counts else fail)(
+    "модулей в каждом курсе столько, сколько задумано (6..18, английский 30)"
+    + ("" if not bad_counts else ": " + "; ".join(bad_counts[:5])))
+hist = {}
+for cid in plan.COURSE_PLAN:
+    n = plan.plan_count(cid)
+    hist[n] = hist.get(n, 0) + 1
+ok("раскладка: " + ", ".join("%d модулей — %d курсов" % (k, hist[k]) for k in sorted(hist)))
 
 # ---------------------------------------------------------------------------
 # 2 и 3. JS
@@ -128,7 +146,7 @@ const hasExtra = load(quizExtra);
 const has8 = load(quiz8);
 const api = sandbox.window.COURSE_PLAN_API;
 const quiz = sandbox.window.COURSE_QUIZ || {};
-const out = { hasPlan, hasExtra, has8, apiKeys: api ? Object.keys(api) : [], quizIds: Object.keys(quiz).length, problems: [], counts: {} };
+const out = { hasPlan, hasExtra, has8, apiKeys: api ? Object.keys(api) : [], quizIds: Object.keys(quiz).length, problems: [], counts: {}, noQuestion: {} };
 if (api) {
     const C = sandbox.window.COURSE_PLAN_COUNT || {};
     out.counts = C;
@@ -157,11 +175,15 @@ ids.forEach(function (cid) {
         if (seenQ[key]) out.problems.push(tag + ': вопрос повторяется');
         seenQ[key] = true;
     });
-    // каждый модуль плана должен иметь вопрос
+    // Вопросы к модулям — журнал: прохождение модуля решает объяснение своими
+    // словами (порог 60%), поэтому отсутствие вопроса не ошибка. Проверяем
+    // только, что вопросов не больше, чем модулей, и номера внутри плана.
     const count = (sandbox.window.COURSE_PLAN_COUNT || {})[cid] || 0;
-    for (let m = 1; m <= count; m++) {
-        if (!ms[m]) out.problems.push(cid + ': нет вопроса к модулю ' + m);
-    }
+    if (list.length > count) out.problems.push(cid + ': вопросов больше модулей (' + list.length + ' > ' + count + ')');
+    list.forEach(function (item) {
+        if (item && Number.isInteger(item.m) && (item.m < 1 || item.m > count)) out.problems.push(cid + ': вопрос к модулю вне плана ' + item.m);
+    });
+    out.noQuestion[cid] = Math.max(0, count - list.length);
     // соседние модули: разный правильный ответ
     const sorted = list.slice().sort(function (a, b) { return a.m - b.m; });
     for (let i = 1; i < sorted.length; i++) {
@@ -220,7 +242,17 @@ process.stdout.write(JSON.stringify(out));
             if len(probs) > 25:
                 fail("вопросы: ... ещё %d" % (len(probs) - 25))
         else:
-            ok("вопросы: у каждого модуля свой вопрос, варианты и ответы в порядке")
+            ok("вопросы: варианты, ответы и номера модулей в порядке")
+        no_q = data.get("noQuestion") or {}
+        total_no = sum(v for v in no_q.values())
+        if total_no:
+            with_q = len([c for c, v in no_q.items() if v == 0])
+            print("        журнал: вопрос есть у %d курсов из %d; модулей без вопроса — %d "
+                  "(прохождение решает объяснение своими словами, порог 60%%)"
+                  % (with_q, len(no_q), total_no))
+            ok("вопросы к модулям — журнал, прохождение от них не зависит")
+        else:
+            ok("вопрос есть у каждого модуля плана")
 
 # ---------------------------------------------------------------------------
 # 4. index.html подключает файлы вопросов

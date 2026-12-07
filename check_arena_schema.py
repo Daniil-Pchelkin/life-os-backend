@@ -78,8 +78,14 @@ except ImportError:  # pragma: no cover — pglast есть в окружени�
 #: Блок арены начинается с заголовка-маркера в файле, чтобы не зависить
 #: от номера строки (файл растёт другими агентами).
 ARENA_SQL_START = "-- АРЕНА «ПОЛИГОН»"
+#: Блок арены КОНЧАЕТСЯ там, где начинаются таблицы других разделов
+#: (прогресс курсов, промокоды и т. д.): без этой границы таблицы соседей
+#: выглядели как «объявлены в schema.sql, но не в arena.SCHEMA_TABLES».
+ARENA_SQL_END = "-- Модули курсов: проверка «объясни своими словами»"
 if ARENA_SQL_START in SCHEMA_SRC:
-    arena_sql = SCHEMA_SRC[SCHEMA_SRC.index(ARENA_SQL_START):]
+    _start = SCHEMA_SRC.index(ARENA_SQL_START)
+    _end = SCHEMA_SRC.find(ARENA_SQL_END, _start)
+    arena_sql = SCHEMA_SRC[_start:_end if _end > 0 else len(SCHEMA_SRC)]
     print(f"  блок арены найден, {arena_sql.count(chr(10)) + 1} строк")
 else:
     arena_sql = ""

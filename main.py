@@ -26,12 +26,12 @@ from contextlib import contextmanager
 from typing import Any, Iterator, Optional
 
 import psycopg2
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from psycopg2.extras import RealDictCursor
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 import access
 import ai
@@ -42,6 +42,10 @@ import payments
 import security
 import subscriptions
 import userstate
+
+import course_explain_models
+import courses_explain
+from course_explain_models import ExplainAnswer
 
 # .env подгружаем ДО чтения конфигурации. Приоритет — у настоящего окружения.
 envload.load_env()
@@ -831,6 +835,213 @@ async def complete_course(
             award_xp(cur, tg_id, username, pillar, xp_awarded)
 
     return {"status": "success", "first_completion": bool(inserted), "xp_awarded": xp_awarded if inserted else 0}
+
+# ---------------------------------------------------------------------------
+# Модули курсов: проверка «объясни своими словами»
+#
+# Оценка считается тем же алгоритмом, что и на клиенте (explain.js): доля
+# найденных понятий модуля. Сервер НЕ доверяет понятиям из запроса — они
+# берутся из courses_explain.COURSE_KEYS/MODULE_KEYS, иначе клиент прислал
+# бы одно «лишнее» слово и получил 100%. XP начисляется только за первый
+# зачёт модуля и не больше модульного поощрения.
+# ---------------------------------------------------------------------------
+
+EXPLAIN_LIMIT = courses_explain.ExplainLimit()
+EXPLAIN_DEDUP = courses_explain.ExplainDedup()
+
+
+@app.get("/courses/explain/threshold")
+async def explain_threshold(
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Порог прохождения модуля и границы текста — одни для клиента и сервера."""
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+    return {
+        "status": "success",
+        "ok": True,
+        "threshold": courses_explain.DEFAULT_THRESHOLD,
+        "thresholds": dict(courses_explain.THRESHOLDS),
+        "min_text": courses_explain.MIN_TEXT,
+        "max_text": courses_explain.MAX_TEXT,
+        "min_words": courses_explain.MIN_WORDS,
+        "module_xp": courses_explain.MODULE_XP,
+        "attempts_per_hour": courses_explain.EXPLAIN_PER_HOUR,
+    }
+
+
+@app.get("/courses/module/progress")
+async def module_progress(
+    request: Request,
+    course_id: str = Query(..., min_length=1, max_length=64),
+    modules: int = Query(default=1, ge=1, le=MAX_LIMIT),
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Прогресс по модулям курса: лучший процент и зачёт каждого модуля."""
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+
+    # Повторная проверка модели: строка запроса приходит мимо pydantic
+    # (в Query стоит только длина), а идентификатор курса обязан быть
+    # безопасным. Ошибка валидации — 422, а не 500.
+    try:
+        params = course_explain_models.ModuleProgressQuery(
+            course_id=course_id, modules=modules,
+        )
+    except ValidationError:
+        raise HTTPException(status_code=422, detail="Invalid request parameters")
+    total = course_explain_models.module_count(params.modules)
+    threshold = courses_explain.DEFAULT_THRESHOLD
+
+    with get_conn() as conn, transaction(conn) as cur:
+        cur.execute(
+            courses_explain.COURSE_MODULE_PROGRESS_SQL["select"],
+            (tg_id, params.course_id),
+        )
+        rows = cur.fetchall() or []
+
+    items = courses_explain.progress_modules(rows, total, threshold)
+    passed = sum(1 for item in items if item["passed"])
+    unlocked = courses_explain.next_unlocked(rows, total, threshold)
+    return {
+        "status": "success",
+        "ok": True,
+        "course_id": params.course_id,
+        "threshold": threshold,
+        "modules_total": total,
+        "modules_passed": passed,
+        "percent": courses_explain.percent(passed, total),
+        # Первый непройденный модуль (1-based): на него откроется следующий.
+        "unlocked_upto": unlocked,
+        "next_module": unlocked,
+        "completed": bool(total and passed >= total),
+        "modules": items,
+    }
+
+
+def _course_pillar(row) -> str:
+    """Столп XP для курса: pillar_name из courses, если он допустим."""
+    candidate = None
+    if isinstance(row, dict):
+        candidate = row.get("pillar_name")
+    elif row is not None:
+        try:
+            candidate = row[0]
+        except (TypeError, IndexError):
+            candidate = None
+    if candidate in VALID_PILLARS:
+        return candidate
+    return VALID_PILLARS[0]
+
+
+@app.post("/courses/module/explain")
+async def check_explain(
+    data: ExplainAnswer,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Проверка «объясни своими словами» и зачёт модуля при 60% и выше."""
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+
+    dedup_key = "{0}|{1}|{2}|{3}".format(
+        tg_id, data.course_id, data.module_no,
+        courses_explain.attempt_hash(data.course_id, data.module_no, data.text),
+    )
+    cached = EXPLAIN_DEDUP.get(dedup_key)
+    if cached is not None:
+        # Двойной клик: отдаём прошлый результат, второй XP не начисляем.
+        return cached
+
+    if not EXPLAIN_LIMIT.take(str(tg_id)):
+        raise HTTPException(status_code=429, detail="Explain attempt limit reached")
+
+    threshold = courses_explain.DEFAULT_THRESHOLD
+    total = course_explain_models.module_count(data.modules)
+    keys = courses_explain.keys_for(data.course_id, data.module_no, data.module_title)
+    result = courses_explain.evaluate(data.text, keys, threshold)
+    passed = bool(result["passed"])
+
+    # Модуль за пределами курса — ошибка запроса, а не повод писать прогресс.
+    if data.module_no > total:
+        raise HTTPException(status_code=404, detail="Module not found")
+
+    with get_conn() as conn, transaction(conn) as cur:
+        # 3 запроса на транзакцию: Neon рвёт соединение на четвёртом.
+        cur.execute("SELECT pillar_name FROM courses WHERE course_id = %s;", (data.course_id,))
+        course = cur.fetchone()
+
+        cur.execute(
+            courses_explain.COURSE_MODULE_PROGRESS_SQL["select"],
+            (tg_id, data.course_id),
+        )
+        rows = cur.fetchall() or []
+
+        cur.execute(
+            courses_explain.COURSE_MODULE_PROGRESS_SQL["upsert"],
+            (tg_id, data.course_id, data.module_no, int(result["pct"]),
+             "NOW()" if passed else None),
+        )
+
+    best_pct = int(result["pct"])
+    previously_passed = False
+    for row in rows:
+        if courses_explain._row_get(row, "module_no", 0) != data.module_no:
+            continue
+        best_pct = max(best_pct, int(courses_explain._row_get(row, "best_pct", 1) or 0))
+        if int(courses_explain._row_get(row, "best_pct", 1) or 0) >= threshold:
+            previously_passed = True
+        if courses_explain._row_get(row, "passed_at", 2):
+            previously_passed = True
+
+    xp_awarded = 0
+    if passed and not previously_passed:
+        with get_conn() as conn, transaction(conn) as cur:
+            award_xp(cur, tg_id, username, _course_pillar(course), courses_explain.MODULE_XP)
+        xp_awarded = courses_explain.MODULE_XP
+
+    merged = []
+    for row in rows:
+        number = courses_explain._row_get(row, "module_no", 0)
+        merged.append({
+            "module_no": number,
+            "best_pct": courses_explain._row_get(row, "best_pct", 1) or 0,
+            "passed_at": courses_explain._row_get(row, "passed_at", 2),
+        })
+    for item in merged:
+        if item["module_no"] == data.module_no:
+            item["best_pct"] = max(int(item["best_pct"] or 0), int(result["pct"]))
+            if passed and not item["passed_at"]:
+                item["passed_at"] = True
+    if not any(item["module_no"] == data.module_no for item in merged):
+        merged.append({"module_no": data.module_no, "best_pct": int(result["pct"]),
+                       "passed_at": True if passed else None})
+
+    payload = {
+        "status": "success",
+        "ok": True,
+        "course_id": data.course_id,
+        "module_no": data.module_no,
+        "pct": int(result["pct"]),
+        "passed": passed,
+        "best_pct": best_pct,
+        "first_pass": bool(passed and not previously_passed),
+        "xp_awarded": xp_awarded,
+        "awarded": xp_awarded,
+        "threshold": threshold,
+        "found": list(result["found"]),
+        "missing": list(result["missing"]),
+        "verdict": result["verdict"],
+        "hint": result["hint"],
+        "keys_used": len(keys),
+        "modules_total": total,
+        # Следующий открытый модуль (1-based): клиент открывает сразу его.
+        "next_unlocked": courses_explain.next_unlocked(merged, total, threshold),
+        "next_module": courses_explain.next_unlocked(merged, total, threshold),
+    }
+    EXPLAIN_DEDUP.put(dedup_key, payload)
+    return payload
 
 
 # Фиксированное вознаграждение за подтверждённую тренировку.

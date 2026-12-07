@@ -75,6 +75,14 @@ function main() {
             PILLARS: [{ id: "mind", code: "M", short: "УМ" }],
             escHtml: (s) => String(s).replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c])),
             safeUrl: (u) => u,
+            plural: (n, one, few, many) => {
+                const v = Math.abs(Number(n) || 0) % 100, d = v % 10;
+                if (v > 10 && v < 20) return many;
+                if (d === 1) return one;
+                if (d >= 2 && d <= 4) return few;
+                return many;
+            },
+            modulesLabel: (n) => (Number(n) || 0) + " " + "МОДУЛЕЙ",
             courseAllDone: (c) => {
                 const p = gameState.courseProgress[c.id] || { done: [] };
                 return (p.done || []).length >= c.lessons.length;

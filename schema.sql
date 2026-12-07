@@ -689,5 +689,37 @@ CREATE TABLE IF NOT EXISTS arena_blocks (
     CONSTRAINT arena_blocks_normalized CHECK (a_id < b_id)
 );
 
+-- Модули курсов: проверка «объясни своими словами» (§courses/module).
+-- best_pct — лучший процент по модулю, passed_at — момент первого
+-- зачёта (порог 60%). Заменить лучший результат нельзя: GREATEST в
+-- апдейте оставляет максимум, поэтому одну и ту же награду за модуль
+-- нельзя получить повторно.
+CREATE TABLE IF NOT EXISTS course_module_progress (
+    telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    course_id VARCHAR(64) NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+    module_no INTEGER NOT NULL CHECK (module_no >= 1),
+    best_pct INTEGER NOT NULL DEFAULT 0 CHECK (best_pct >= 0 AND best_pct <= 100),
+    passed_at TIMESTAMP WITH TIME ZONE,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (telegram_id, course_id, module_no)
+);
+
+-- Журнал попыток: по нему считается часовая квота и видно, что человек
+-- упорно не попадает в понятия. Сам текст объяснения НЕ храним: это
+-- личные слова, а для проверки хватает хэша и процента.
+CREATE TABLE IF NOT EXISTS course_module_attempts (
+    id BIGSERIAL PRIMARY KEY,
+    telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    course_id VARCHAR(64) NOT NULL,
+    module_no INTEGER NOT NULL CHECK (module_no >= 1),
+    attempt_hash CHAR(64) NOT NULL,
+    pct INTEGER NOT NULL CHECK (pct >= 0 AND pct <= 100),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_module_attempts_recent
+    ON course_module_attempts (telegram_id, created_at);
+
+
 COMMIT;
 
