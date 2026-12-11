@@ -78,6 +78,61 @@ python check_schema.py
 
 ---
 
+## Импорт файлов и скрытые таймеры (обновление 2)
+
+Встроенная читалка (PDF/TXT/EPUB/FB2) хранит сам файл в **IndexedDB**
+браузера: сервер не принимает и не отдаёт книги-файлы. В `books`
+появились только метаданные:
+
+| Колонка | Тип | Назначение |
+| --- | --- | --- |
+| `format` | `VARCHAR(8)` | `pdf` / `txt` / `epub` / `fb2` / `''` |
+| `page_count` | `INTEGER` | число страниц файла |
+| `page_timings` | `JSONB` | скрытые таймеры: `[{"page": 1, "seconds": 42}, ...]` |
+| `file_size` | `BIGINT` | размер файла в байтах (для UI) |
+| `cover_seed` | `VARCHAR(32)` | seed обложки, чтобы карточка не «прыгала» |
+
+Миграция идемпотентна и выполняется тем же `schema.sql`:
+
+```sql
+ALTER TABLE books ADD COLUMN IF NOT EXISTS format VARCHAR(8) NOT NULL DEFAULT '';
+ALTER TABLE books ADD COLUMN IF NOT EXISTS page_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE books ADD COLUMN IF NOT EXISTS page_timings JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE books ADD COLUMN IF NOT EXISTS file_size BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE books ADD COLUMN IF NOT EXISTS cover_seed VARCHAR(32) NOT NULL DEFAULT '';
+```
+
+Проверка после применения:
+
+```sql
+SELECT column_name, data_type
+FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = 'books'
+  AND column_name IN
+      ('format', 'page_count', 'page_timings', 'file_size', 'cover_seed');
+```
+
+Новые API-ручки (под тем же `require_active_access`):
+
+```
+POST /books/import            — метаданные импортированного файла
+POST /books/{id}/progress     — страница + minutes + pageTimings (слияние)
+PUT  /books/{id}/timings      — только тайминги, без смены страницы
+GET  /books/stats?days=30     — добавился блок "tempo"
+```
+
+`pageTimings` сливается по страницам: один визит ограничен 5 минутами
+(остальное — AFK), накопленное по странице — сутками, вся история — 2000
+записей (старые вытесняются). Темп в `/books/stats.tempo`:
+`secondsPerPage`, `pagesPerHour`, `medianSeconds`, `samplePages`.
+
+> Ограничение переносимости: PDF/EPUB/TXT-файлы **не** синхронизируются
+> между устройствами — только метаданные и прогресс. На новом устройстве
+> книга откроется с сохранённой страницы, но файл нужно импортировать
+> заново (или он будет помечен «файл не найден на этом устройстве»).
+
+---
+
 ## После миграции
 
 1. Перезапустите бэкенд (`uvicorn main:app` / деплой), чтобы новые роуты

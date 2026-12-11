@@ -136,6 +136,43 @@ class TestSanitizeState(unittest.TestCase):
         }})
         self.assertEqual(out["health"]["sex"], "m")
         self.assertEqual(out["health"]["lung"], 4.5)
+        # Вес, рост и возраст — то, что правит раздел «Здоровье → Данные».
+        # Раньше тест проверял только sex/lung, поэтому их потеря в фильтре
+        # осталась бы незамеченной.
+        self.assertEqual(out["health"]["age"], "30")
+        self.assertEqual(out["health"]["height"], "180")
+        self.assertEqual(out["health"]["weight"], "75")
+
+    def test_health_weight_height_age_survive_roundtrip(self):
+        """Сохранённый профиль доезжает до хранилища в обоих местах.
+
+        health2.js пишет вес/рост/возраст и в root.health, и в
+        modules.health2.profile. Сервер должен сохранить оба места:
+        иначе после перезагрузки/синхронизации экран «Данные» показывает
+        старые значения.
+        """
+        raw = {
+            "health": {"sex": "f", "age": "29", "height": "182", "weight": "78.5"},
+            "modules": {
+                "health2": {
+                    "ver": 1,
+                    "profile": {
+                        "weight": "78.5", "height": "182", "age": "29",
+                        "sex": "f", "temp": "36.6", "steps": 4200,
+                        "stepsDate": "11.12.2026",
+                    },
+                },
+            },
+        }
+        out = userstate.sanitize_state(raw)
+        self.assertEqual(out["health"]["weight"], "78.5")
+        self.assertEqual(out["health"]["height"], "182")
+        self.assertEqual(out["health"]["age"], "29")
+        profile = out["modules"]["health2"]["profile"]
+        self.assertEqual(profile["weight"], "78.5")
+        self.assertEqual(profile["height"], "182")
+        self.assertEqual(profile["age"], "29")
+        self.assertEqual(profile["sex"], "f")
 
     def test_health_bad_sex_rejected(self):
         out = userstate.sanitize_state({"health": {"sex": "xyz"}})
@@ -648,6 +685,52 @@ class TestLastReminder(unittest.TestCase):
         self.assertNotIn("lastReminder", userstate.sanitize_state({"lastReminder": "вчера"}))
         self.assertNotIn("lastReminder", userstate.sanitize_state({"lastReminder": "2026-13-99"}))
         self.assertNotIn("lastReminder", userstate.sanitize_state({"lastReminder": 12345}))
+
+
+class TestCoachDoneLog(unittest.TestCase):
+    """Отметки плана коуча должны переживать сохранение состояния.
+
+    Раньше они жили только в localStorage: сервер поле не знал, поэтому
+    после перезахода (или на другом устройстве) галочки сбрасывались и коуч
+    снова предлагал те же задания.
+    """
+
+    def test_marks_survive_roundtrip(self):
+        raw = {"coachDoneLog": {
+            "2026-12-11": {
+                "ids": {"cb1a2b3c4d": True, "cb9f8e7d6c": True},
+                "xp": {"cb1a2b3c4d": 20},
+                "blocks": [{"id": "cb1a2b3c4d", "title": "Прогулка",
+                            "kind": "body", "time": "09:00",
+                            "duration": 20, "xp": 20}],
+                "total": 5, "closed": False,
+                "at": "2026-12-11T09:30:00Z",
+            }
+        }}
+        out = userstate.sanitize_state(raw)
+        row = out["coachDoneLog"]["2026-12-11"]
+        self.assertIs(row["ids"]["cb1a2b3c4d"], True)
+        self.assertEqual(row["xp"]["cb1a2b3c4d"], 20)
+        self.assertEqual(row["total"], 5)
+        self.assertEqual(row["blocks"][0]["title"], "Прогулка")
+
+    def test_garbage_dropped(self):
+        out = userstate.sanitize_state({"coachDoneLog": {
+            "вчера": {"ids": {"cb1": True}},
+            "2026-12-11": {
+                "ids": {"<script>": True, "cbzz": "yes"},
+                "blocks": [{"id": "evil", "title": "x"}],
+                "total": 10**9,
+            },
+        }})
+        log = out["coachDoneLog"]
+        self.assertNotIn("вчера", log)
+        self.assertEqual(log["2026-12-11"]["ids"], {})
+        self.assertEqual(log["2026-12-11"]["blocks"], [])
+        self.assertLessEqual(log["2026-12-11"]["total"], 200)
+
+    def test_empty_log_omitted(self):
+        self.assertNotIn("coachDoneLog", userstate.sanitize_state({"coachDoneLog": {}}))
 
 
 class TestAllModulesRoundtrip(unittest.TestCase):

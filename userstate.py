@@ -519,6 +519,55 @@ def sanitize_state(raw: Any) -> Dict[str, Any]:
         if _is_date(date):
             out["coachPlanCache"] = {"date": date, "plan": cache.get("plan")}
 
+    # Отметки плана дня коуча (js/coach2.js). До этого они жили только в
+    # localStorage: после сохранения из приложения сервер отбрасывал поле, и
+    # после перезахода/на другом устройстве галочки исчезали, а коуч снова
+    # предлагал те же задания. Ключ — дата, внутри стабильные id блоков.
+    if isinstance(raw.get("coachDoneLog"), dict):
+        log: Dict[str, Any] = {}
+        for date, row in list(raw["coachDoneLog"].items())[:30]:
+            if not _is_date(date) or not isinstance(row, dict):
+                continue
+            ids: Dict[str, bool] = {}
+            src_ids = row.get("ids")
+            if isinstance(src_ids, dict):
+                for bid, val in list(src_ids.items())[:200]:
+                    if val is True and isinstance(bid, str) and re.fullmatch(r"cb[0-9a-z]{1,16}", bid):
+                        ids[bid] = True
+            xp: Dict[str, int] = {}
+            src_xp = row.get("xp")
+            if isinstance(src_xp, dict):
+                for bid, val in list(src_xp.items())[:200]:
+                    amount = _number(val, 0, 500)
+                    if isinstance(bid, str) and re.fullmatch(r"cb[0-9a-z]{1,16}", bid) and amount:
+                        xp[bid] = int(amount)
+            blocks = []
+            if isinstance(row.get("blocks"), list):
+                for item in row["blocks"][:200]:
+                    if not isinstance(item, dict):
+                        continue
+                    bid = item.get("id")
+                    if not (isinstance(bid, str) and re.fullmatch(r"cb[0-9a-z]{1,16}", bid)):
+                        continue
+                    blocks.append({
+                        "id": bid,
+                        "title": _text(item.get("title"), 90),
+                        "kind": _text(item.get("kind"), 24),
+                        "time": _text(item.get("time"), 5),
+                        "duration": int(_number(item.get("duration"), 0, 240) or 0),
+                        "xp": int(_number(item.get("xp"), 0, 200) or 0),
+                    })
+            log[date] = {
+                "ids": ids,
+                "xp": xp,
+                "blocks": blocks,
+                "total": int(_number(row.get("total"), 0, 200) or 0),
+                "closed": int(_number(row.get("closed"), 0, 200) or 0),
+                "at": _text(row.get("at"), 40),
+            }
+        if log:
+            out["coachDoneLog"] = log
+
     # Дата последнего ежедневного напоминания.
     # Поле пишет бот (jsonb_set), но состояние перезаписывает приложение
     # целиком. Если не сохранять его здесь, поле исчезало при следующем

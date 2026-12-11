@@ -769,6 +769,17 @@ CREATE TABLE IF NOT EXISTS books (
         CHECK (rating IS NULL OR (rating >= 1 AND rating <= 5)),
     started_at DATE,
     finished_at DATE,
+    -- Файлы книг (PDF/TXT/EPUB/FB2): сам файл лежит в IndexedDB клиента,
+    -- в БД — только метаданные. page_timings — скрытые таймеры страниц
+    -- ([{"page": 1, "seconds": 42}, ...], максимум 2000 записей).
+    format VARCHAR(8) NOT NULL DEFAULT ''
+        CHECK (format IN ('', 'pdf', 'txt', 'epub', 'fb2')),
+    page_count INTEGER NOT NULL DEFAULT 0
+        CHECK (page_count >= 0 AND page_count <= 10000),
+    page_timings JSONB NOT NULL DEFAULT '[]'::jsonb,
+    file_size BIGINT NOT NULL DEFAULT 0
+        CHECK (file_size >= 0),
+    cover_seed VARCHAR(32) NOT NULL DEFAULT '',
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     -- Если total_pages = 0, постраничный прогресс не ведётся. Иначе
@@ -778,6 +789,14 @@ CREATE TABLE IF NOT EXISTS books (
 
 CREATE INDEX IF NOT EXISTS idx_books_telegram_status
     ON books (telegram_id, status);
+
+-- Миграция для уже существующих баз (CREATE TABLE выше не изменит их).
+-- Все ALTER идемпотентны: повторный запуск безопасен.
+ALTER TABLE books ADD COLUMN IF NOT EXISTS format VARCHAR(8) NOT NULL DEFAULT '';
+ALTER TABLE books ADD COLUMN IF NOT EXISTS page_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE books ADD COLUMN IF NOT EXISTS page_timings JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE books ADD COLUMN IF NOT EXISTS file_size BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE books ADD COLUMN IF NOT EXISTS cover_seed VARCHAR(32) NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS reading_logs (
     id BIGSERIAL PRIMARY KEY,

@@ -2199,7 +2199,7 @@ async def export_info(
         filename = export_pdf.pdf_filename(datetime.utcnow())
     except Exception:
         available = False
-        filename = "axiom-history.pdf"
+        filename = "synapse-history.pdf"
     return {
         "status": "success",
         "available": available,
@@ -2271,6 +2271,13 @@ _CATEGORY = Literal[
 _BOOK_STATUS = Literal["reading", "planned", "done", "dropped"]
 
 
+class PageTiming(ReadingStrict):
+    """Один визит на страницу в скрытых таймерах читалки."""
+
+    page: int = Field(ge=1, le=10000)
+    seconds: int = Field(ge=0, le=86400)
+
+
 class BookCreate(ReadingStrict):
     title: str = Field(min_length=1, max_length=200)
     author: str = Field(default="", max_length=200)
@@ -2282,6 +2289,13 @@ class BookCreate(ReadingStrict):
     rating: Optional[int] = Field(default=None, ge=1, le=5)
     started_at: Optional[date] = Field(default=None, alias="startedAt")
     finished_at: Optional[date] = Field(default=None, alias="finishedAt")
+    format: str = Field(default="", max_length=8)
+    page_count: int = Field(default=0, ge=0, le=10000, alias="pageCount")
+    page_timings: List[PageTiming] = Field(
+        default_factory=list, alias="pageTimings", max_length=2000
+    )
+    file_size: int = Field(default=0, ge=0, le=10**10, alias="fileSize")
+    cover_seed: str = Field(default="", max_length=32, alias="coverSeed")
 
 
 class BookUpdate(ReadingStrict):
@@ -2295,12 +2309,46 @@ class BookUpdate(ReadingStrict):
     rating: Optional[int] = Field(default=None, ge=1, le=5)
     started_at: Optional[date] = Field(default=None, alias="startedAt")
     finished_at: Optional[date] = Field(default=None, alias="finishedAt")
+    format: Optional[str] = Field(default=None, max_length=8)
+    page_count: Optional[int] = Field(default=None, ge=0, le=10000, alias="pageCount")
+    page_timings: Optional[List[PageTiming]] = Field(
+        default=None, alias="pageTimings", max_length=2000
+    )
+    file_size: Optional[int] = Field(
+        default=None, ge=0, le=10**10, alias="fileSize"
+    )
+    cover_seed: Optional[str] = Field(default=None, max_length=32, alias="coverSeed")
+
+
+class ImportPayload(ReadingStrict):
+    """POST /books/import: метаданные файла; сам файл — в IndexedDB."""
+
+    title: str = Field(min_length=1, max_length=200)
+    author: str = Field(default="", max_length=200)
+    format: Literal["pdf", "txt", "epub", "fb2"]
+    page_count: int = Field(ge=1, le=10000, alias="pageCount")
+    file_size: int = Field(default=0, ge=0, le=10**10, alias="fileSize")
+    cover_seed: str = Field(default="", max_length=32, alias="coverSeed")
+    category: _CATEGORY = "Другое"
+    status: _BOOK_STATUS = "reading"
+    cover_url: str = Field(default="", max_length=1000, alias="coverUrl")
+    current_page: int = Field(default=0, ge=0, le=10000, alias="currentPage")
+    total_pages: int = Field(default=0, ge=0, le=10000, alias="totalPages")
 
 
 class ProgressPayload(ReadingStrict):
     page: int = Field(ge=0, le=10000)
     minutes: int = Field(default=0, ge=0, le=10000)
     log: bool = True
+    page_timings: List[PageTiming] = Field(
+        default_factory=list, alias="pageTimings", max_length=2000
+    )
+
+
+class TimingsPayload(ReadingStrict):
+    page_timings: List[PageTiming] = Field(
+        alias="pageTimings", min_length=1, max_length=2000
+    )
 
 
 class SessionPayload(ReadingStrict):
@@ -2446,6 +2494,21 @@ async def books_create(
     return {"status": "success", "book": book}
 
 
+@app.post("/books/import")
+async def books_import(
+    data: ImportPayload,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Импорт файла: сохраняем только метаданные (blob остаётся на клиенте)."""
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    book = _reading_call(
+        reading.import_book, tg_id, username, data.model_dump(by_alias=False)
+    )
+    return {"status": "success", "book": book}
+
+
 @app.delete("/books/notes/{note_id}")
 async def books_delete_note(
     note_id: int,
@@ -2511,6 +2574,7 @@ async def books_progress(
         data.page,
         minutes=data.minutes,
         log=data.log,
+        page_timings=[t.model_dump() for t in data.page_timings],
     )
     if result is None:
         raise HTTPException(status_code=404, detail="Book not found")
@@ -2518,6 +2582,27 @@ async def books_progress(
     if result["log"] is not None:
         payload["log"] = result["log"]
     return payload
+
+
+@app.put("/books/{book_id}/timings")
+async def books_timings(
+    book_id: int,
+    data: TimingsPayload,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Доливка скрытых таймеров без изменения current_page."""
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    book = _reading_call(
+        reading.set_timings,
+        tg_id,
+        book_id,
+        [t.model_dump() for t in data.page_timings],
+    )
+    if book is None:
+        raise HTTPException(status_code=404, detail="Book not found")
+    return {"status": "success", "book": book}
 
 
 @app.get("/books/{book_id}/notes")

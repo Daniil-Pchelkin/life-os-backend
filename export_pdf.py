@@ -22,7 +22,7 @@ Standard Cyrillic через TTF.
 ----------
 * generate_pdf(state) -> bytes               — только PDF-байты
 * build_pdf(state, now=None) -> bytes        — то же, но с «сегодня»
-* pdf_filename(now) -> str                    — axiom-history-ГГГГ-ММ-ДД.pdf
+* pdf_filename(now) -> str                    — synapse-history-ГГГГ-ММ-ДД.pdf
 * PdfLimits — потолки объёма и длины (защита от мусора)
 * _escape / _tr — экранирование PDF-строк и транслит
 
@@ -105,9 +105,9 @@ def _pdf_text(text: Any, bold: bool = False, size: float = 10.0) -> str:
 
 
 def pdf_filename(now: Any = None) -> str:
-    """Имя файла: axiom-history-ГГГГ-ММ-ДД.pdf (по «сегодня»)."""
+    """Имя файла: synapse-history-ГГГГ-ММ-ДД.pdf (по «сегодня»)."""
     d = _as_date(now) or date.today()
-    return "axiom-history-%04d-%02d-%02d.pdf" % (d.year, d.month, d.day)
+    return "synapse-history-%04d-%02d-%02d.pdf" % (d.year, d.month, d.day)
 
 
 def _as_date(value: Any) -> Optional[date]:

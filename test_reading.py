@@ -47,9 +47,22 @@ def book_row(**over):
         "started_at": dt.date(2026, 5, 1),
         "finished_at": None,
         "created_at": dt.datetime(2026, 5, 1, 9, 0, 0),
+        "format": "",
+        "page_count": 320,
+        "page_timings": [],
+        "file_size": 0,
+        "cover_seed": "",
     }
     row.update(over)
     return row
+
+
+def _timings(value):
+    """JSONB-строка/список -> список (как его вернул бы psycopg2)."""
+    if isinstance(value, str):
+        import json
+        return json.loads(value or "[]")
+    return value or []
 
 
 def log_row(**over):
@@ -203,6 +216,43 @@ class TestBuildStats(unittest.TestCase):
                                   days=14, today=TODAY)
         json.dumps(out)
 
+    def test_tempo_from_page_timings(self):
+        books = [book_row(page_timings=[
+            {"page": 1, "seconds": 60},
+            {"page": 2, "seconds": 180},
+        ])]
+        out = reading.build_stats(books, [], None, days=14, today=TODAY)
+        self.assertEqual(out["tempo"]["samplePages"], 2)
+        self.assertEqual(out["tempo"]["totalSeconds"], 240)
+        self.assertEqual(out["tempo"]["secondsPerPage"], 120.0)
+        self.assertEqual(out["tempo"]["pagesPerHour"], 30.0)
+        self.assertEqual(out["tempo"]["medianSeconds"], 120.0)
+
+
+class TestTimingTempo(unittest.TestCase):
+    def test_empty_tempo_is_zero(self):
+        self.assertEqual(reading.timing_tempo(None)["pagesPerHour"], 0)
+        self.assertEqual(reading.timing_tempo([])["medianSeconds"], 0)
+
+    def test_median_even_count(self):
+        tempo = reading.timing_tempo([
+            {"page": 1, "seconds": 10},
+            {"page": 2, "seconds": 30},
+        ])
+        self.assertEqual(tempo["medianSeconds"], 20.0)
+        self.assertEqual(tempo["secondsPerPage"], 20.0)
+
+    def test_coerce_ignores_garbage(self):
+        self.assertEqual(reading._coerce_timings("not json"), [])
+        self.assertEqual(reading._coerce_timings({"page": 1}), [])
+        self.assertEqual(reading._coerce_timings([
+            {"page": 0, "seconds": 10},
+            {"page": 1, "seconds": 0},
+            {"page": 2, "seconds": -5},
+            {"page": "x", "seconds": 5},
+            {"page": 3, "seconds": 5},
+        ]), [{"page": 3, "seconds": 5}])
+
 
 # ---------------------------------------------------------------------------
 # Сериализация snake_case -> camelCase
@@ -215,10 +265,16 @@ class TestSerialisers(unittest.TestCase):
             list(out),
             ["id", "title", "author", "coverUrl", "category", "status",
              "totalPages", "currentPage", "rating", "startedAt", "finishedAt",
-             "createdAt"],
+             "createdAt", "format", "pageCount", "pageTimings", "fileSize",
+             "coverSeed", "tempo"],
         )
         self.assertEqual(out["coverUrl"], "https://example.com/cover.jpg")
         self.assertEqual(out["totalPages"], 320)
+        self.assertEqual(out["format"], "")
+        self.assertEqual(out["pageCount"], 320)
+        self.assertEqual(out["pageTimings"], [])
+        self.assertEqual(out["fileSize"], 0)
+        self.assertEqual(out["tempo"]["samplePages"], 0)
         self.assertEqual(out["startedAt"], "2026-05-01")
         self.assertIsNone(out["finishedAt"])
         self.assertTrue(out["createdAt"].startswith("2026-05-01T09:00:00"))
@@ -392,7 +448,8 @@ class FakeCursor:
 
         if s.startswith("INSERT INTO books ("):
             (tg, title, author, cover_url, category, status, total_pages,
-             current_page, rating, started_at, finished_at) = params
+             current_page, rating, started_at, finished_at, book_format,
+             page_count, page_timings, file_size, cover_seed) = params
             book_id = db.next_id("books")
             row = {
                 "id": book_id, "telegram_id": tg, "title": title,
@@ -400,6 +457,9 @@ class FakeCursor:
                 "status": status, "total_pages": total_pages,
                 "current_page": current_page, "rating": rating,
                 "started_at": started_at, "finished_at": finished_at,
+                "format": book_format, "page_count": page_count,
+                "page_timings": _timings(page_timings),
+                "file_size": file_size, "cover_seed": cover_seed,
                 "created_at": db.now, "updated_at": db.now,
             }
             db.books[book_id] = row
@@ -466,7 +526,8 @@ class FakeCursor:
             self._rows = [
                 {"id": r["id"], "status": r["status"],
                  "category": r["category"], "finished_at": r["finished_at"],
-                 "created_at": r["created_at"]}
+                 "created_at": r["created_at"],
+                 "page_timings": r.get("page_timings", [])}
                 for r in db.books.values() if r["telegram_id"] == params[0]
             ]
             return
@@ -481,7 +542,8 @@ class FakeCursor:
 
         if s.startswith("UPDATE books SET title"):
             (title, author, cover_url, category, status, total_pages,
-             current_page, rating, started_at, finished_at, book_id,
+             current_page, rating, started_at, finished_at, book_format,
+             page_count, page_timings, file_size, cover_seed, book_id,
              telegram_id) = params
             row = self._book(book_id, telegram_id)
             if row is None:
@@ -492,20 +554,36 @@ class FakeCursor:
                 "category": category, "status": status,
                 "total_pages": total_pages, "current_page": current_page,
                 "rating": rating, "started_at": started_at,
-                "finished_at": finished_at, "updated_at": db.now,
+                "finished_at": finished_at, "format": book_format,
+                "page_count": page_count,
+                "page_timings": _timings(page_timings),
+                "file_size": file_size, "cover_seed": cover_seed,
+                "updated_at": db.now,
             })
             self._rows = [row]
             return
 
-        if s.startswith("UPDATE books SET current_page = %s, started_at = CASE"):
-            page, book_id, telegram_id = params
+        if s.startswith("UPDATE books SET current_page = %s, page_timings"):
+            page, timings_json, book_id, telegram_id = params
             row = self._book(book_id, telegram_id)
             if row is None:
                 self._rows = []
                 return
             row["current_page"] = page
+            row["page_timings"] = _timings(timings_json)
             if row["started_at"] is None and row["status"] == "reading":
                 row["started_at"] = dt.date.today()
+            self._rows = [row]
+            return
+
+        if s.startswith("UPDATE books SET page_timings = %s::jsonb"):
+            timings_json, book_id, telegram_id = params
+            row = self._book(book_id, telegram_id)
+            if row is None:
+                self._rows = []
+                return
+            row["page_timings"] = _timings(timings_json)
+            row["updated_at"] = db.now
             self._rows = [row]
             return
 
@@ -728,6 +806,107 @@ class TestProgressAndSessions(FakeDBTestCase):
         self.assertIsNone(reading.add_session(1, "u", 77, 10, 5, 5))
 
 
+class TestImportAndTimings(FakeDBTestCase):
+    def test_import_creates_metadata_book(self):
+        book = reading.import_book(1, "u", {
+            "title": "Война и мир", "author": "Толстой", "format": "PDF",
+            "page_count": 1300, "file_size": 2_500_000,
+            "cover_seed": "abc123", "category": "Художественная",
+        })
+        self.assertEqual(book["format"], "pdf")
+        self.assertEqual(book["pageCount"], 1300)
+        self.assertEqual(book["totalPages"], 1300)
+        self.assertEqual(book["currentPage"], 0)
+        self.assertEqual(book["status"], "reading")
+        self.assertEqual(book["fileSize"], 2_500_000)
+        self.assertEqual(book["coverSeed"], "abc123")
+        self.assertEqual(book["pageTimings"], [])
+        self.assertEqual(book["category"], "Художественная")
+
+    def test_import_rejects_unknown_format_and_zero_pages(self):
+        with self.assertRaises(ValueError):
+            reading.import_book(1, "u", {"title": "T", "format": "docx",
+                                         "page_count": 10})
+        with self.assertRaises(ValueError):
+            reading.import_book(1, "u", {"title": "T", "format": "pdf",
+                                         "page_count": 0})
+        with self.assertRaises(ValueError):
+            reading.import_book(1, "u", {"title": "T", "format": "pdf"})
+
+    def test_progress_merges_timings_and_caps_afk(self):
+        book = reading.create_book(1, "u", {
+            "title": "PDF", "format": "pdf", "total_pages": 10,
+            "status": "reading",
+        })
+        result = reading.set_progress(
+            1, "u", book["id"], 2,
+            page_timings=[
+                {"page": 1, "seconds": 600},   # AFK: обрезается до 300
+                {"page": 2, "seconds": 40},
+            ],
+        )
+        self.assertEqual(
+            result["book"]["pageTimings"],
+            [{"page": 1, "seconds": 300}, {"page": 2, "seconds": 40}],
+        )
+        self.assertEqual(result["book"]["tempo"]["samplePages"], 2)
+        self.assertEqual(result["book"]["tempo"]["secondsPerPage"], 170.0)
+
+        # второй визит на ту же страницу суммируется
+        result = reading.set_progress(
+            1, "u", book["id"], 2,
+            page_timings=[{"page": 1, "seconds": 20}],
+        )
+        self.assertEqual(result["book"]["pageTimings"][0],
+                         {"page": 1, "seconds": 320})
+
+    def test_set_timings_keeps_current_page(self):
+        book = reading.create_book(1, "u", {
+            "title": "PDF", "format": "pdf", "total_pages": 10,
+            "current_page": 4,
+        })
+        updated = reading.set_timings(1, book["id"],
+                                      [{"page": 4, "seconds": 55}])
+        self.assertEqual(updated["currentPage"], 4)
+        self.assertEqual(updated["pageTimings"],
+                         [{"page": 4, "seconds": 55}])
+        self.assertEqual(updated["tempo"]["pagesPerHour"], 65.5)
+        # чужая книга
+        self.assertIsNone(reading.set_timings(2, book["id"],
+                                              [{"page": 4, "seconds": 5}]))
+
+    def test_timings_reject_bad_values(self):
+        book = reading.create_book(1, "u", {"title": "T"})
+        with self.assertRaises(ValueError):
+            reading.set_timings(1, book["id"], [{"page": 0, "seconds": 5}])
+        with self.assertRaises(ValueError):
+            reading.set_timings(1, book["id"],
+                                [{"page": 1, "seconds": 999999}])
+        with self.assertRaises(ValueError):
+            reading.set_progress(1, "u", book["id"], 1,
+                                 page_timings="not a list")
+
+    def test_timings_history_capped(self):
+        existing = [{"page": i, "seconds": 1} for i in range(1, 2001)]
+        merged = reading._merge_page_timings(
+            existing, [{"page": 9999, "seconds": 5}]
+        )
+        self.assertEqual(len(merged), reading.MAX_TIMINGS)
+        self.assertEqual(merged[0]["page"], 2)
+        self.assertEqual(merged[-1], {"page": 9999, "seconds": 5})
+
+    def test_update_book_keeps_timings(self):
+        book = reading.create_book(1, "u", {
+            "title": "T", "format": "pdf", "page_count": 100,
+            "page_timings": [{"page": 1, "seconds": 30}],
+        })
+        updated = reading.update_book(1, book["id"], {"rating": 5})
+        self.assertEqual(updated["rating"], 5)
+        self.assertEqual(updated["pageTimings"],
+                         [{"page": 1, "seconds": 30}])
+        self.assertEqual(updated["pageCount"], 100)
+
+
 class TestNotes(FakeDBTestCase):
     def test_add_list_delete(self):
         book = reading.create_book(1, "u", {"title": "Книга"})
@@ -835,7 +1014,9 @@ class TestRoutesRegistered(unittest.TestCase):
         ("GET", "/books"), ("POST", "/books"),
         ("GET", "/books/stats"), ("GET", "/books/goal"), ("PUT", "/books/goal"),
         ("PUT", "/books/{book_id}"), ("DELETE", "/books/{book_id}"),
+        ("POST", "/books/import"),
         ("POST", "/books/{book_id}/progress"),
+        ("PUT", "/books/{book_id}/timings"),
         ("GET", "/books/{book_id}/notes"), ("POST", "/books/{book_id}/notes"),
         ("DELETE", "/books/notes/{note_id}"),
         ("POST", "/reading/sessions"),

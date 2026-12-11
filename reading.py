@@ -17,6 +17,7 @@ main.py оставался тонким и не дублировал маппи�
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
@@ -49,6 +50,14 @@ MAX_UID = 64
 MAX_GRAPH_TITLE = 200
 MAX_GRAPH_BODY = 4000
 
+#: Форматы файлов, которые принимает импорт (reader.js/readers).
+IMPORT_FORMATS = ("pdf", "txt", "epub", "fb2")
+
+#: Пределы скрытых таймеров чтения.
+MAX_TIMINGS = 2000            # записей {page, seconds} на книгу
+MAX_VISIT_SECONDS = 300       # один визит на страницу: > 5 мин считаем AFK
+MAX_PAGE_SECONDS = 86400      # накопленное время страницы (сутки)
+
 #: Поля книги, которые можно создать/обновить (snake_case, как в БД).
 BOOK_FIELDS = (
     "title",
@@ -61,6 +70,11 @@ BOOK_FIELDS = (
     "rating",
     "started_at",
     "finished_at",
+    "format",
+    "page_count",
+    "page_timings",
+    "file_size",
+    "cover_seed",
 )
 
 _BOOK_DEFAULTS: Dict[str, Any] = {
@@ -74,6 +88,11 @@ _BOOK_DEFAULTS: Dict[str, Any] = {
     "rating": None,
     "started_at": None,
     "finished_at": None,
+    "format": "",
+    "page_count": 0,
+    "page_timings": [],
+    "file_size": 0,
+    "cover_seed": "",
 }
 
 
@@ -101,8 +120,70 @@ def _iso_dt(value: Any) -> Optional[str]:
     return str(value)
 
 
+def _coerce_timings(value: Any) -> List[Dict[str, int]]:
+    """JSONB/строка/список -> чистый список `{page, seconds}`.
+
+    Мусор и отрицательные значения отбрасываются: статистика темпа не
+    должна падать из-за старых/битых данных в jsonb.
+    """
+    if value is None:
+        return []
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (TypeError, ValueError):
+            return []
+    if not isinstance(value, (list, tuple)):
+        return []
+    out: List[Dict[str, int]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        try:
+            page = int(item.get("page"))
+            seconds = int(item.get("seconds"))
+        except (TypeError, ValueError):
+            continue
+        if page < 1 or page > MAX_PAGES or seconds <= 0:
+            continue
+        out.append({"page": page, "seconds": min(seconds, MAX_PAGE_SECONDS)})
+    return out
+
+
+def timing_tempo(timings: Any) -> Dict[str, Any]:
+    """Среднее/медиана по страницам: секунды на страницу, страниц в час.
+
+    `timings` — уже агрегированные записи (одна страница = одна запись),
+    поэтому делим на число записей, а не на число визитов.
+    """
+    entries = _coerce_timings(timings)
+    seconds = [e["seconds"] for e in entries]
+    if not seconds:
+        return {
+            "samplePages": 0,
+            "totalSeconds": 0,
+            "secondsPerPage": 0,
+            "pagesPerHour": 0,
+            "medianSeconds": 0,
+        }
+    total = sum(seconds)
+    mean = total / len(seconds)
+    ordered = sorted(seconds)
+    mid = len(ordered) // 2
+    median = ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+    return {
+        "samplePages": len(seconds),
+        "totalSeconds": total,
+        "secondsPerPage": round(mean, 1),
+        "pagesPerHour": round(3600 / mean, 1) if mean else 0,
+        "medianSeconds": round(median, 1),
+    }
+
+
 def book_dict(row: Any) -> Dict[str, Any]:
     """Строка books -> Book из контракта."""
+    timings = _coerce_timings(row.get("page_timings"))
+    tempo = timing_tempo(timings)
     return {
         "id": row["id"],
         "title": row["title"] or "",
@@ -116,6 +197,13 @@ def book_dict(row: Any) -> Dict[str, Any]:
         "startedAt": _iso_date(row["started_at"]),
         "finishedAt": _iso_date(row["finished_at"]),
         "createdAt": _iso_dt(row["created_at"]),
+        # --- импортированные файлы и скрытые таймеры -----------------------
+        "format": (row.get("format") or "").lower(),
+        "pageCount": int(row.get("page_count") or 0),
+        "pageTimings": timings,
+        "fileSize": int(row.get("file_size") or 0),
+        "coverSeed": row.get("cover_seed") or "",
+        "tempo": tempo,
     }
 
 
@@ -222,6 +310,63 @@ def _text(value: Any, name: str, max_len: int, *, allow_empty: bool = True) -> s
     return cleaned
 
 
+def _validate_timings(value: Any, *, max_entry: int = MAX_PAGE_SECONDS) -> List[Dict[str, int]]:
+    """Строгая проверка pageTimings (для записи), ValueError на мусоре."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (TypeError, ValueError):
+            raise ValueError("pageTimings must be valid JSON")
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("pageTimings must be a list")
+    if len(value) > MAX_TIMINGS:
+        raise ValueError(f"pageTimings: no more than {MAX_TIMINGS} items")
+    out: List[Dict[str, int]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise ValueError("pageTimings items must be objects")
+        page = _as_int(item.get("page"), "pageTimings.page", 1, MAX_PAGES)
+        seconds = _as_int(item.get("seconds"), "pageTimings.seconds", 0, max_entry)
+        if seconds > 0:
+            out.append({"page": page, "seconds": seconds})
+    return out
+
+
+def _merge_page_timings(existing: Any, incoming: Any) -> List[Dict[str, int]]:
+    """Сливает новые визиты со старыми: одна строка на страницу.
+
+    Новый визит ограничен MAX_VISIT_SECONDS (5 минут): всё, что дольше,
+    считается AFK и не портит средний темп. Накопленное по странице
+    ограничено сутками. При переполнении выбрасываются самые старые
+    записи (начало списка), чтобы сохранять недавнюю историю.
+    """
+    visits = _validate_timings(incoming, max_entry=MAX_PAGE_SECONDS)
+    merged = _coerce_timings(existing)
+    index = {entry["page"]: pos for pos, entry in enumerate(merged)}
+    for visit in visits:
+        seconds = min(visit["seconds"], MAX_VISIT_SECONDS)
+        if seconds <= 0:
+            continue
+        pos = index.get(visit["page"])
+        if pos is None:
+            index[visit["page"]] = len(merged)
+            merged.append({"page": visit["page"], "seconds": seconds})
+        else:
+            merged[pos]["seconds"] = min(
+                merged[pos]["seconds"] + seconds, MAX_PAGE_SECONDS
+            )
+    if len(merged) > MAX_TIMINGS:
+        merged = merged[-MAX_TIMINGS:]
+    return merged
+
+
+def _timings_json(value: Any) -> str:
+    """Список таймингов -> строка для `%s::jsonb`."""
+    return json.dumps(_coerce_timings(value), ensure_ascii=False, separators=(",", ":"))
+
+
 def _normalize_book(data: Dict[str, Any], *, merged: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Проверяет и нормализует поля книги. Возвращает только BOOK_FIELDS.
 
@@ -259,6 +404,22 @@ def _normalize_book(data: Dict[str, Any], *, merged: Optional[Dict[str, Any]] = 
     started_at = _as_date(state.get("started_at"))
     finished_at = _as_date(state.get("finished_at"))
 
+    book_format = _text(state.get("format", ""), "format", 8).lower()
+    if book_format and book_format not in IMPORT_FORMATS:
+        raise ValueError("format must be one of: " + ", ".join(IMPORT_FORMATS))
+    page_count = _as_int(state.get("page_count", 0), "pageCount", 0, MAX_PAGES)
+    file_size = _as_int(state.get("file_size", 0), "fileSize", 0, 10**10)
+    cover_seed = _text(state.get("cover_seed", ""), "coverSeed", 32)
+    if "page_timings" in data:
+        page_timings = _validate_timings(state.get("page_timings"))
+    else:
+        page_timings = _coerce_timings(state.get("page_timings"))
+    # Файловая книга без отдельного totalPages: страницы = pageCount.
+    if not total_pages and page_count:
+        total_pages = page_count
+        if total_pages and current_page > total_pages:
+            raise ValueError("currentPage must not exceed totalPages")
+
     return {
         "title": title,
         "author": author,
@@ -270,6 +431,11 @@ def _normalize_book(data: Dict[str, Any], *, merged: Optional[Dict[str, Any]] = 
         "rating": rating,
         "started_at": started_at,
         "finished_at": finished_at,
+        "format": book_format,
+        "page_count": page_count,
+        "page_timings": page_timings,
+        "file_size": file_size,
+        "cover_seed": cover_seed,
     }
 
 
@@ -388,6 +554,13 @@ def build_stats(
         for c in ordered
     ]
 
+    # Скрытые таймеры страниц: средний темп по всем книгам. Считается по
+    # page_timings (jsonb), поэтому одинаково работает и без ручных сессий.
+    tempo_entries: List[Dict[str, int]] = []
+    for b in books:
+        tempo_entries.extend(_coerce_timings(b.get("page_timings")))
+    tempo = timing_tempo(tempo_entries)
+
     return {
         "booksReadTotal": books_read_total,
         "booksReadYear": books_read_year,
@@ -400,6 +573,7 @@ def build_stats(
         "streakDays": streak,
         "daily": daily,
         "categories": categories,
+        "tempo": tempo,
     }
 
 
@@ -452,8 +626,10 @@ def create_book(telegram_id: int, username: str, data: Dict[str, Any]) -> Dict[s
             """
             INSERT INTO books (telegram_id, title, author, cover_url, category,
                                status, total_pages, current_page, rating,
-                               started_at, finished_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                               started_at, finished_at, format, page_count,
+                               page_timings, file_size, cover_seed)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s, %s, %s::jsonb, %s, %s)
             RETURNING *
             """,
             (
@@ -468,10 +644,37 @@ def create_book(telegram_id: int, username: str, data: Dict[str, Any]) -> Dict[s
                 fields["rating"],
                 fields["started_at"],
                 fields["finished_at"],
+                fields["format"],
+                fields["page_count"],
+                _timings_json(fields["page_timings"]),
+                fields["file_size"],
+                fields["cover_seed"],
             ),
         )
         row = cur.fetchone()
     return book_dict(row)
+
+
+def import_book(telegram_id: int, username: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    """POST /books/import: метаданные файла, сам файл живёт в IndexedDB.
+
+    Создаёт книгу формата pdf/txt/epub/fb2. Если статус не задан — сразу
+    `reading`, потому что импорт означает «начинаю читать».
+    """
+    if not isinstance(data, dict):
+        raise ValueError("invalid import payload")
+    book_format = _text(data.get("format", ""), "format", 8).lower()
+    if book_format not in IMPORT_FORMATS:
+        raise ValueError("format must be one of: " + ", ".join(IMPORT_FORMATS))
+    payload = dict(data)
+    payload["format"] = book_format
+    payload.setdefault("status", "reading")
+    payload.setdefault("category", "Другое")
+    page_count = _as_int(payload.get("page_count", 0), "pageCount", 1, MAX_PAGES)
+    payload["page_count"] = page_count
+    if not payload.get("total_pages"):
+        payload["total_pages"] = page_count
+    return create_book(telegram_id, username, payload)
 
 
 def update_book(telegram_id: int, book_id: int, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -489,6 +692,8 @@ def update_book(telegram_id: int, book_id: int, data: Dict[str, Any]) -> Optiona
                SET title = %s, author = %s, cover_url = %s, category = %s,
                    status = %s, total_pages = %s, current_page = %s,
                    rating = %s, started_at = %s, finished_at = %s,
+                   format = %s, page_count = %s, page_timings = %s::jsonb,
+                   file_size = %s, cover_seed = %s,
                    updated_at = NOW()
              WHERE id = %s AND telegram_id = %s
             RETURNING *
@@ -504,6 +709,11 @@ def update_book(telegram_id: int, book_id: int, data: Dict[str, Any]) -> Optiona
                 fields["rating"],
                 fields["started_at"],
                 fields["finished_at"],
+                fields["format"],
+                fields["page_count"],
+                _timings_json(fields["page_timings"]),
+                fields["file_size"],
+                fields["cover_seed"],
                 book_id,
                 telegram_id,
             ),
@@ -530,6 +740,7 @@ def set_progress(
     *,
     minutes: int = 0,
     log: bool = True,
+    page_timings: Any = None,
 ) -> Optional[Dict[str, Any]]:
     """POST /books/{id}/progress.
 
@@ -538,6 +749,10 @@ def set_progress(
 
     `pages` в логе — разница между новой и старой страницей: прогресс
     «прыгнул» на 50 страниц, значит прочитано 50, а не 250.
+
+    `page_timings` — пачка скрытых таймеров `[{page, seconds}]`, которая
+    сливается с уже сохранённой в jsonb. Так прогресс и время страниц
+    уезжают на сервер одним запросом при листании.
     """
     page = _as_int(page, "page", 0, MAX_PAGES)
     minutes = _as_int(minutes, "minutes", 0, 10000)
@@ -552,11 +767,13 @@ def set_progress(
             raise ValueError("page must not exceed totalPages")
         old_page = int(row["current_page"] or 0)
         read_pages = max(0, page - old_page)
+        timings = _merge_page_timings(row.get("page_timings"), page_timings)
 
         cur.execute(
             """
             UPDATE books
                SET current_page = %s,
+                   page_timings = %s::jsonb,
                    started_at = CASE
                        WHEN started_at IS NULL AND status = 'reading' THEN CURRENT_DATE
                        ELSE started_at
@@ -565,7 +782,7 @@ def set_progress(
              WHERE id = %s AND telegram_id = %s
             RETURNING *
             """,
-            (page, book_id, telegram_id),
+            (page, _timings_json(timings), book_id, telegram_id),
         )
         book = book_dict(cur.fetchone())
 
@@ -583,6 +800,30 @@ def set_progress(
             log_row = log_dict(cur.fetchone())
 
     return {"book": book, "log": log_row}
+
+
+def set_timings(telegram_id: int, book_id: int, page_timings: Any) -> Optional[Dict[str, Any]]:
+    """PUT /books/{id}/timings: доливка скрытых таймеров без смены страницы.
+
+    Нужна, когда читатель закрывают/сворачивают на той же странице: время
+    страницы надо сохранить, а `current_page` не изменился.
+    """
+    with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+        row = _fetch_book(cur, telegram_id, book_id)
+        if row is None:
+            return None
+        timings = _merge_page_timings(row.get("page_timings"), page_timings)
+        cur.execute(
+            """
+            UPDATE books
+               SET page_timings = %s::jsonb, updated_at = NOW()
+             WHERE id = %s AND telegram_id = %s
+            RETURNING *
+            """,
+            (_timings_json(timings), book_id, telegram_id),
+        )
+        updated = cur.fetchone()
+    return book_dict(updated)
 
 
 def add_session(
@@ -726,7 +967,7 @@ def stats(telegram_id: int, days: int = 30) -> Dict[str, Any]:
     days = max(1, min(int(days), 366))
     with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
         cur.execute(
-            "SELECT id, status, category, finished_at, created_at "
+            "SELECT id, status, category, finished_at, created_at, page_timings "
             "FROM books WHERE telegram_id = %s",
             (telegram_id,),
         )

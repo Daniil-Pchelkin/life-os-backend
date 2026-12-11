@@ -13,7 +13,7 @@
   * в исходнике main.py новые маршруты стоят ПОСЛЕ последнего старого
     (маршруты только добавлены в конец, ничего не переписано) и
     используют require_active_access + лимитер, как остальные;
-  * filename в Content-Disposition — axiom-history-ГГГГ-ММ-ДД.pdf.
+  * filename в Content-Disposition — synapse-history-ГГГГ-ММ-ДД.pdf.
 """
 
 import ast
@@ -153,10 +153,10 @@ except Exception as exc:  # noqa: BLE001
 
 section("5. имя файла")
 
-check("имя файла по дате", export_pdf.pdf_filename(NOW) == "axiom-history-2026-12-05.pdf",
+check("имя файла по дате", export_pdf.pdf_filename(NOW) == "synapse-history-2026-12-05.pdf",
       export_pdf.pdf_filename(NOW))
 check("имя файла без даты — тоже шаблон",
-      re.match(r"^axiom-history-\d{4}-\d{2}-\d{2}\.pdf$", export_pdf.pdf_filename()) is not None)
+      re.match(r"^synapse-history-\d{4}-\d{2}-\d{2}\.pdf$", export_pdf.pdf_filename()) is not None)
 
 section("6. объём: большое состояние")
 

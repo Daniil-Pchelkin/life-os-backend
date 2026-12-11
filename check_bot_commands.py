@@ -77,10 +77,12 @@ print(f"\nОбязательные команды: {len(REQUIRED) - len(missing_
 has_payment = any("successful_payment" in str(h.filters) or
                   "F.successful_payment" in str(h.filters)
                   for h in bot.router.message.handlers)
-precheckout = len(bot.router.pre_checkout_query.handlers)
-print(f"pre_checkout_query handlers: {precheckout}")
-if precheckout < 1:
-    errors.append("нет обработчика pre_checkout_query — оплата не пройдёт")
+# Оплата только СБП: счёт выставляет бэкенд, а подтверждение приходит вебхуком.
+# Обработчики pre_checkout_query/successful_payment от Telegram Stars удалены намеренно.
+print("pre_checkout_query handlers: %d (Stars убраны, оплата через СБП)" % len(bot.router.pre_checkout_query.handlers))
+sbp_handlers = [h for h in bot.router.callback_query.handlers if "sbp" in str(getattr(h, "callback", "")) or "sbp" in str(h.filters)]
+if not sbp_handlers:
+    print("ВНИМАНИЕ: callback для СБП не найден по фильтрам (проверьте buy)")
 
 # 5) callback-кнопки: проверяем, что каждое callback_data из разметки
 #    находит свой обработчик в роутере.
