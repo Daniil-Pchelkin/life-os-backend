@@ -271,10 +271,10 @@ def plan_line(plan: Plan) -> str:
     """Строка витрины для одного тарифа."""
     if plan.discount_percent > 0:
         return (
-            f"{plan.title} — {format_rub(plan.price_kop)} "
+            f"{plan.title}: {format_rub(plan.price_kop)} "
             f"(было {format_rub(plan.base_kop)}, −{plan.discount_percent}%)"
         )
-    return f"{plan.title} — {format_rub(plan.price_kop)}"
+    return f"{plan.title}: {format_rub(plan.price_kop)}"
 
 
 def catalog_text() -> str:
@@ -285,29 +285,29 @@ def catalog_text() -> str:
         "<b>Подписка AXIOM // LIFE_OS</b>",
         "",
         "Что входит:",
-        "• курсы и 30-дневные программы — целиком, без «первого урока бесплатно»",
+        "• курсы и 30-дневные программы целиком, без «первого урока бесплатно»",
         "• видео-уроки и разборы",
         "• арена: бои и споры с живыми людьми",
         "• экспорт прогресса и поддержка, которая отвечает",
         "",
-        "<b>Тарифы. Платишь по СБП из приложения банка — карта не нужна:</b>",
+        "<b>Тарифы. Платишь по СБП из приложения банка, карта не нужна:</b>",
     ]
     for p in ordered_plans():
         title = _esc(p.title, 60)
         if p.discount_percent > 0:
             lines.append(
-                f"• <b>{title}</b> — {format_rub(p.price_kop)} "
+                f"• <b>{title}</b>: {format_rub(p.price_kop)} "
                 f"<s>{format_rub(p.base_kop)}</s> <b>−{p.discount_percent}%</b>"
                 f" <i>({format_rub(p.per_month_kop)}/мес)</i>"
             )
         else:
-            lines.append(f"• <b>{title}</b> — {format_rub(p.price_kop)}")
+            lines.append(f"• <b>{title}</b>: {format_rub(p.price_kop)}")
     lines += [
         "",
-        "Дольше срок — дешевле месяц. И это разовая покупка: само ничего "
+        "Дольше срок, дешевле месяц. И это разовая покупка: само ничего "
         "не спишется.",
         "",
-        "Ткни в тариф — покажу QR. Сканируешь, подтверждаешь, подписка "
+        "Ткни в тариф, покажу QR. Сканируешь, подтверждаешь, подписка "
         "включается сразу.",
     ]
     return "\n".join(lines)

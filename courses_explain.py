@@ -266,7 +266,7 @@ def hint(text: str, ok: bool, score: int, missing: Sequence[str]) -> str:
     raw = "" if text is None else str(text)
     word, _tone = verdict(score)
     if not raw.strip():
-        return "Напиши 2-3 предложения своими словами — проверю по ключевым понятиям урока."
+        return "Напиши 2-3 предложения своими словами. Проверю по ключевым понятиям урока."
     if not ok:
         return f"Слишком коротко. Нужно хотя бы {MIN_TEXT} символов и три слова."
     if word == VERDICT_GOOD:

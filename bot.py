@@ -194,9 +194,9 @@ def parse_ref(payload: Optional[str]) -> Optional[int]:
 
 PROMO_TEXTS = [
     "Пять минут сегодня лучше пяти часов в воскресенье. Проверено на тех, кто «начнёт с понедельника».",
-    "Ты не начинаешь заново. Ты продолжаешь — просто с паузой.",
-    "Скучные доходят до конца. Не потому что они скучные, а потому что не переизобретают систему каждый вторник.",
-    "Дисциплина — это не про силу воли. Это про выключить телефон, когда не хочется.",
+    "Ты не начинаешь заново. Продолжаешь, просто с паузой.",
+    "Скучные доходят до конца. Они не переизобретают систему каждый вторник.",
+    "Дисциплина не про силу воли. Это выключить телефон, когда не хочется.",
     "Один урок. Один день. Потом ещё один. Гениально, да?",
 ]
 
@@ -217,21 +217,21 @@ INTENTS = [
         # \b после «здравств» не совпадёт со словом целиком.
         r"(привет|прив|здравств|\bхай\b|hello|\bhi\b|добр(ое|ый)\s+(утро|день|вечер)|\bйоу?\b|\bку\b)",
         [
-            "Привет, {name}. Не буду спрашивать, как прошёл день, — ты сам мне это расскажешь. /app открывает приложение, /help — остальное.",
-            "О, {name}. Привет. Если пришёл за мотивацией, её у меня на пять минут, "
-            "дальше начинается работа. /app — начать, /plans — если сначала хочешь посмотреть цену.",
-            "Здравствуй, {name}. Ты пришёл в трекер, а не к психологу: тут надо делать, "
-            "а не разговаривать. Но сначала можно посмотреть, что внутри — /about.",
+            "Привет, {name}. Про день не спрашиваю: сам расскажешь. /app откроет приложение, /help покажет остальное.",
+            "О, {name}. Привет. Мотивации у меня на пять минут, "
+            "дальше работа. /app откроет, /plans покажет цены, если хочешь сначала глянуть.",
+            "Здравствуй, {name}. Тут надо делать. Разговаривать не обязательно. "
+            "Хотя сначала можно глянуть, что внутри: /about.",
         ],
     ),
     (
         "thanks",
         r"\b(спасиб|благодар|thanks|thank you|спс|пасиб)\b",
         [
-            "Не за что, {name}. Мне важно не твоё «спасибо», а чтобы через месяц ты "
+            "Не за что, {name}. Хочу, чтобы через месяц ты "
             "не спрашивал себя «и где я был». /app.",
-            "Пожалуйста. И это… не благодари, а сделай сегодня хоть что-нибудь. "
-            "/motivate — если совсем не идёт.",
+            "Пожалуйста. Лучше сделай сегодня хоть что-нибудь. "
+            "/motivate, если совсем не идёт.",
         ],
     ),
     (
@@ -239,10 +239,10 @@ INTENTS = [
         r"(как\s+(дела|ты|жизнь|сам)|how are you)",
         [
             "Работаю. Не жалуюсь: у меня нет нервной системы, только сервер и твои "
-            "уведомления. А ты как? Если третий день не можешь собраться — /tip, "
-            "там приём на две минуты.",
+            "уведомления. А ты как? Если третий день не можешь собраться, /tip. "
+            "Приём на две минуты.",
             "Лучше всех, если честно. Мне не надо платить за квартиру. "
-            "Расскажи лучше, как у тебя: /tip или /plans — на выбор.",
+            "Расскажи, как у тебя: /tip или /plans.",
         ],
     ),
     (
@@ -250,9 +250,9 @@ INTENTS = [
         r"(кто\s+(ты|вы)|что\s+(ты\s+такое|такое)|about|\bбот\b)",
         [
             "AXIOM // LIFE_OS. Трекер в Telegram: записываю отжимания, траты, сон "
-            "и настроение, потом показываю графики и рейтинг. /app — посмотреть, "
-            "/plans — сколько стоит.",
-            "Я AXIOM. Не психолог, не коуч и не «твой путь к успеху». Просто бот, "
+            "и настроение, потом показываю графики и рейтинг. /app всё покажет, "
+            "/plans сколько стоит.",
+            "Я AXIOM. Не психолог и не коуч. Просто бот, "
             "который не даёт забыть, что ты собирался начать. /app.",
         ],
     ),
@@ -260,10 +260,10 @@ INTENTS = [
         "price",
         r"(цена|стоимость|сколько\s+стоит|тариф|подписк|price|cost|купить|оплат)",
         [
-            "От 149 ₽ за месяц. Год — 999 ₽, это 83 ₽ в месяц, дешевле кофе "
-            "в центре. Платишь по СБП, карта не нужна. Все тарифы — /plans.",
-            "149 ₽ за месяц, 649 ₽ за полгода, 999 ₽ за год. И это не подписка "
-            "с автосписанием: заплатил — пользуешься, само ничего не спишется. /plans.",
+            "От 149 ₽ за месяц. Год 999 ₽, это 83 ₽ в месяц, дешевле кофе "
+            "в центре. Платишь по СБП, карта не нужна. Все тарифы: /plans.",
+            "149 ₽ за месяц, 649 ₽ за полгода, 999 ₽ за год. Никакого "
+            "автосписания: заплатил, пользуешься. Само ничего не спишется. /plans.",
         ],
     ),
     (
@@ -282,9 +282,9 @@ INTENTS = [
         "motivation",
         r"(мотивац|мотиваш|не\s+хочу|лень|устал|надоело|сдаться|бросить)",
         [
-            "Лень — это не недостаток характера, это пустой бак. Не надо искать "
-            "мотивацию, надо налить бензина: пять минут, одно действие. "
-            "/tip — приём, после которого легче.",
+            "Лень не недостаток характера. Просто кончились силы. Не ищи "
+            "мотивацию: пять минут, одно действие. "
+            "/tip: приём, после которого легче.",
             "Заметил за всё время: бросают не те, у кого нет силы воли. Бросают те, "
             "кто начинает слишком бодро. Сделай сегодня минимум и разреши себе завтра "
             "бросить. Посмотри, что будет. /tip.",
@@ -293,7 +293,7 @@ INTENTS = [
     (
         "help",
         r"(\bпомощь\b|\bпомоги\b|\bhelp\b|что\s+умеешь|команд)",
-        ["Все команды — /help. Или пиши словами, я не кусаюсь."],
+        ["Все команды в /help. Или пиши словами, я не кусаюсь."],
     ),
 ]
 
@@ -369,23 +369,23 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
     bonus_line = ""
     if referral:
         bonus_line = (
-            f"\n\n🎁 <b>+{referral['invitee_days']} дн. доступа по приглашению</b> "
-            "— уже начислил. Позови ещё: /invite."
+            f"\n\n🎁 <b>+{referral['invitee_days']} дн. доступа по приглашению</b>"
+            ". Уже начислил. Позови ещё: /invite."
         )
 
     text = (
         f"<b>{name}, ты внутри</b>\n\n"
         "Если коротко, что тут есть:\n"
-        "• <code>MIND</code> — разум\n"
-        "• <code>BODY</code> — тело\n"
-        "• <code>INNER</code> — психика\n"
-        "• <code>CAPITAL</code> — дело и деньги\n"
-        "• <code>SOCIAL</code> — люди\n\n"
-        "Всё живёт в приложении: /app. Там же рейтинг, дуэли и арена.\n"
-        "Прокачивай по одному вектору — за все пять сразу берутся только в рекламе.\n"
+        "• <code>MIND</code>: разум\n"
+        "• <code>BODY</code>: тело\n"
+        "• <code>INNER</code>: психика\n"
+        "• <code>CAPITAL</code>: дело и деньги\n"
+        "• <code>SOCIAL</code>: люди\n\n"
+        "Всё живёт в приложении: /app. Там рейтинг, дуэли и арена.\n"
+        "Прокачивай по одному вектору. За все пять сразу берутся только в рекламе.\n"
         f"{bonus_line}"
         f"{trial_line}\n"
-        "/help — если что-то потерялось"
+        "/help, если что-то потерялось"
     )
 
     notify_bot = getattr(message, "bot", None) or globals().get("bot")
@@ -395,22 +395,22 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
         # (или что бонус уже был — чтобы не обещать лишнего).
         if referral:
             reward_text = (
-                f"Тебе за это <b>+{referral['referrer_days']} дн. доступа</b> — "
-                "уже начислил.\n"
+                f"Тебе за это <b>+{referral['referrer_days']} дн. доступа</b>. "
+                "Уже начислил.\n"
             )
             logger.info(
                 "реферал: пригласившему %s начислено %s дн за %s",
                 referrer_id, referral["referrer_days"], user.id,
             )
         else:
-            reward_text = ("Бонус за этого участника уже начислен ранее — "
-                           "второй раз не даю, так честнее.\n")
+            reward_text = ("Бонус за этого участника уже начислен. "
+                           "Второй раз не даю, так честнее.\n")
         try:
             await notify_bot.send_message(
                 referrer_id,
                 f"🎉 По твоей ссылке пришёл новый участник: <b>{name}</b>.\n"
                 f"{reward_text}"
-                "/invite — позвать ещё.",
+                "/invite: позвать ещё.",
                 parse_mode=ParseMode.HTML,
             )
         except Exception:
@@ -433,25 +433,25 @@ async def cmd_help(message: types.Message) -> None:
     await message.answer(
         "<b>Что я умею</b>\n\n"
         "<b>Приложение</b>\n"
-        "/app — открыть\n"
-        "/assist — сказать фразу словами, я запишу в дневник: «сделал 10 отжиманий», "
+        "/app: открыть\n"
+        "/assist: скажи фразу словами, я запишу в дневник. «Сделал 10 отжиманий», "
         "«потратил 1500 на еду»\n"
-        "/about — зачем это всё и сколько стоит\n\n"
+        "/about: зачем это всё и сколько стоит\n\n"
         "<b>Деньги</b>\n"
-        "/plans — тарифы и скидки\n"
-        "/sub — что с моей подпиской\n"
-        "/promo — промокод\n\n"
+        "/plans: тарифы и скидки\n"
+        "/sub: что с моей подпиской\n"
+        "/promo: промокод\n\n"
         "<b>По мелочи</b>\n"
-        "/tip — приём дня\n"
-        "/motivate — пинок\n"
-        "/duel — арена: бой или спор\n"
-        "/stats — мои цифры\n"
-        "/invite — позвать друга\n"
-        "/id — твой Telegram ID\n"
-        "/stop — отключить рассылку\n"
-        "/help — этот список\n\n"
+        "/tip: приём дня\n"
+        "/motivate: пинок\n"
+        "/duel: арена, бой или спор\n"
+        "/stats: мои цифры\n"
+        "/invite: позвать друга\n"
+        "/id: твой Telegram ID\n"
+        "/stop: отключить рассылку\n"
+        "/help: этот список\n\n"
         "Команды можно не запоминать: пиши словами, я пойму.\n"
-        "Голосовое тоже пойму, если в нём есть расшифровка — скажи факт, а я покажу, "
+        "Голосовое тоже пойму, если в нём есть расшифровка. Скажи факт, а я покажу, "
         "что собираюсь записать.",
         parse_mode=ParseMode.HTML,
         reply_markup=InlineKeyboardMarkup(
@@ -478,11 +478,11 @@ async def cmd_app(message: types.Message) -> None:
 async def cmd_duel(message: types.Message) -> None:
     await message.answer(
         "<b>Арена</b>\n"
-        "Никаких ботов и «ИИ-соперников» — только живые люди.\n\n"
-        "<b>БЛИЦ</b> — пять вопросов, одинаковых обоим. Кто точнее и быстрее, тот "
+        "Никаких ботов. Только живые люди.\n\n"
+        "<b>БЛИЦ</b>: пять вопросов, одинаковых обоим. Кто точнее и быстрее, тот "
         "забрал XP.\n"
-        "<b>СПОР</b> — выбираешь тему, оба пишут аргументы, судья решает.\n"
-        "<b>РЕЙТИНГ</b> — сезонная таблица по системе Эло.\n\n"
+        "<b>СПОР</b>: выбираешь тему, оба пишут аргументы, судья решает.\n"
+        "<b>РЕЙТИНГ</b>: сезонная таблица по системе Эло.\n\n"
         "Открой [03] АРЕНА и ткни в «БЛИЦ».",
         parse_mode=ParseMode.HTML,
         reply_markup=webapp_kb("[ Открыть арену ]"),
@@ -503,16 +503,16 @@ async def cmd_id(message: types.Message) -> None:
 @router.message(Command("tip"))
 async def cmd_tip(message: types.Message) -> None:
     tips = [
-        "<b>Правило двух минут</b>\nЕсли дело занимает меньше двух минут — сделай сразу. "
+        "<b>Правило двух минут</b>\nЕсли дело занимает меньше двух минут, сделай сразу. "
         "Посуда, письмо, звонок. Иначе эта мелочь будет висеть на тебе весь день.",
         "<b>Дыхание 4-7-8</b>\nВдох на четыре, задержка на семь, выдох на восемь. "
-        "Три цикла. Придумал Эндрю Вейл, но работает и без веры в метод — просто физиология.",
+        "Три цикла. Придумал Эндрю Вейл, но работает и без веры в метод: просто физиология.",
         "<b>Помодоро</b>\n25 минут работы, 5 отдыха. Франческо Чирилло придумал это "
         "в конце 80-х, и с тех пор ничего лучше не придумали.",
         "<b>Три вещи за день</b>\nВечером запиши три вещи, которые сегодня нормально "
-        "прошли. Не «достижения» — просто нормально. Через месяц перечитаешь и удивишься.",
-        "<b>Одна задача</b>\nУтром выбери одну вещь, которая сделает день не идеальным, "
-        "а нормальным. Сделай её до обеда.",
+        "прошли. Не «достижения», просто нормально. Через месяц перечитаешь и удивишься.",
+        "<b>Одна задача</b>\nУтром выбери одну вещь, которая сделает день "
+        "нормальным. Сделай её до обеда.",
     ]
     await message.answer(random.choice(tips), parse_mode=ParseMode.HTML)
 
@@ -549,13 +549,13 @@ async def cmd_stats(message: types.Message) -> None:
             pillars = cur.fetchall()
     except Exception:
         logger.exception("stats failed")
-        await message.answer("Не смог достать статистику — что-то с базой. Попробуй через минуту.")
+        await message.answer("Не смог достать статистику. Что-то с базой, попробуй через минуту.")
         return
 
     if not row:
         await message.answer(
             "Пока пусто. Я знаю о тебе только то, что ты нажал /stats. "
-            "Открой /app и сделай первый урок — тогда будет что смотреть.",
+            "Открой /app и сделай первый урок, тогда будет что смотреть.",
             reply_markup=webapp_kb(),
         )
         return
@@ -575,7 +575,7 @@ def plans_kb() -> InlineKeyboardMarkup:
     """Кнопки выбора тарифа со скидками (цены в рублях)."""
     rows = []
     for p in payments.ordered_plans():
-        label = f"{p.title} — {payments.format_rub(p.price_kop)}"
+        label = f"{p.title}: {payments.format_rub(p.price_kop)}"
         if p.discount_percent > 0:
             label += f"  (−{p.discount_percent}%)"
         if p.featured:
@@ -604,7 +604,7 @@ async def cmd_sub(message: types.Message) -> None:
         trial_line = "\n\n" + esc(access.trial_expiry_text(state), 200)
         if not state.allowed:
             trial_line += ("\n\nДоступ закрыт. Оформи подписку, если хочешь "
-                           "вернуться, — /plans.")
+                           "вернуться: /plans.")
     except Exception:
         logger.exception("trial status failed")
 
@@ -640,13 +640,13 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
     status = info["status"]
     if status != subscriptions.PROMO_OK:
         reasons = {
-            subscriptions.PROMO_UNKNOWN: "Такого кода нет. Перепроверь — может, лишний "
+            subscriptions.PROMO_UNKNOWN: "Такого кода нет. Перепроверь: может, лишний "
                                          "пробел или другая раскладка.",
             subscriptions.PROMO_INACTIVE: "Этот код уже отключили. Не твоя вина.",
-            subscriptions.PROMO_EXHAUSTED: "Код разобрали — кончился лимит использований.",
+            subscriptions.PROMO_EXHAUSTED: "Код разобрали. Кончился лимит использований.",
             subscriptions.PROMO_EXPIRED: "Срок кода истёк. Бывает.",
         }
-        await message.answer(reasons.get(status, "Код не подошёл. Придумай другой — "
+        await message.answer(reasons.get(status, "Код не подошёл. Возьми другой "
                                                 "или спроси у того, кто дал."))
         return
 
@@ -667,7 +667,7 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
             return
         except subscriptions.PromoRedeemError:
             await message.answer(
-                "База не приняла код с первого раза — он не потрачен. "
+                "База не приняла код с первого раза, он не потрачен. "
                 "Нажми ещё раз через минуту."
             )
             return
@@ -679,7 +679,7 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
         if result["status"] == subscriptions.PROMO_USED_BY_ME:
             await message.answer(
                 f"Код <code>{esc(code, 32)}</code> ты уже вводил. Второй раз "
-                "не сработает — так задумано.",
+                "не сработает, так задумано.",
                 parse_mode=ParseMode.HTML,
             )
             return
@@ -690,7 +690,7 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
         granted = result["granted"]
         if granted <= 0:
             await message.answer(
-                f"Ты упёрся в лимит дней по промокодам — максимум "
+                f"Ты упёрся в лимит дней по промокодам: максимум "
                 f"{access.PROMO_MAX_GRANT_DAYS}. Доступ у тебя и так есть.",
                 parse_mode=ParseMode.HTML,
             )
@@ -703,7 +703,7 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
             until = ""
         lines = [
             f"Код <code>{esc(code, 32)}</code> сработал.",
-            f"+{granted} дн. доступа — уже начислил.",
+            f"+{granted} дн. доступа. Уже начислил.",
         ]
         if until:
             lines.append(until)
@@ -717,7 +717,7 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
     # Код только со скидкой — показываем тарифы.
     await message.answer(
         f"Код <code>{esc(code, 32)}</code> даёт <b>{pct}%</b> скидки.\n"
-        "Выбери тариф — скидка применится сама.",
+        "Выбери тариф, скидка применится сама.",
         parse_mode=ParseMode.HTML,
         reply_markup=plans_kb(),
     )
@@ -726,7 +726,7 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
 #: Текст о наградах за приглашение (единый для всех мест, где он нужен).
 REFERRAL_REWARD_TEXT = (
     f"За друга, который запустит бота: тебе +{_REFERRER_DAYS} дн. доступа, "
-    f"ему +{_INVITEE_DAYS} дн. Только не приглашай себя со второго аккаунта — "
+    f"ему +{_INVITEE_DAYS} дн. Только не приглашай себя со второго аккаунта: "
     "я это вижу."
 )
 
@@ -736,7 +736,7 @@ async def cmd_invite(message: types.Message) -> None:
     if not message.from_user:
         return
     link = invite_link(message.from_user.id)
-    share_text = ("AXIOM // LIFE_OS — трекер, который не даёт бросить. "
+    share_text = ("AXIOM // LIFE_OS. Трекер, который не даёт бросить. "
                   "Разум, тело, психика, деньги, люди.")
     share_url = (
         "https://t.me/share/url?url=" + link.replace(":", "%3A").replace("/", "%2F")
@@ -746,7 +746,7 @@ async def cmd_invite(message: types.Message) -> None:
         "<b>Позови друга</b>\n\n"
         f"Твоя ссылка:\n<code>{esc(link, 200)}</code>\n\n"
         f"🎁 {esc(REFERRAL_REWARD_TEXT, 200)}\n\n"
-        "Отправь другу. Он зайдёт — и сразу получит свои дни, а ты свои.",
+        "Отправь другу. Он зайдёт и сразу получит свои дни, а ты свои.",
         parse_mode=ParseMode.HTML,
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="📤 Поделиться", url=share_url)],
@@ -771,7 +771,7 @@ def order_kb(token: str) -> InlineKeyboardMarkup:
 def order_caption(plan: payments.Plan, amount_kop: int, token: str) -> str:
     """Текст к QR-коду. Короткий: у подписи к фото лимит 1024 символа."""
     return (
-        f"<b>{esc(plan.title, 40)} — {payments.format_rub(amount_kop)}</b>\n\n"
+        f"<b>{esc(plan.title, 40)}: {payments.format_rub(amount_kop)}</b>\n\n"
         "1. Открой приложение банка → «Оплата по QR»\n"
         "2. Сканируй код и подтверди\n"
         "3. Вернись сюда и нажми «Я оплатил»\n\n"
@@ -788,7 +788,7 @@ async def cb_buy(callback: CallbackQuery) -> None:
     plan_id = (callback.data or "").split(":", 1)[1] if ":" in (callback.data or "") else ""
     plan = payments.get_plan(plan_id)
     if plan is None:
-        await callback.answer("Такого тарифа нет. Может, кнопка устарела — /plans.",
+        await callback.answer("Такого тарифа нет. Может, кнопка устарела: /plans.",
                               show_alert=True)
         return
 
@@ -804,7 +804,7 @@ async def cb_buy(callback: CallbackQuery) -> None:
         # а в лог пишем, чего не хватает администратору.
         logger.error("sbp is not configured: %s", sbp.config_hint())
         await callback.answer(
-            "Оплата сейчас не работает. Я уже знаю почему — чинят. "
+            "Оплата сейчас не работает. Я уже знаю почему, чинят. "
             "Попробуй позже.", show_alert=True
         )
         return
@@ -826,7 +826,7 @@ async def cb_buy(callback: CallbackQuery) -> None:
         payment = await asyncio.to_thread(
             sbp.create_payment,
             amount,
-            f"AXIOM // LIFE_OS — {plan.title}",
+            f"AXIOM // LIFE_OS: {plan.title}",
             token,
             callback.from_user.id,
         )
@@ -906,14 +906,14 @@ async def cb_check_order(callback: CallbackQuery) -> None:
         if isinstance(expires_at, dt.datetime):
             until = expires_at.astimezone(dt.timezone.utc).strftime("%d.%m.%Y")
         if status == "already":
-            text = "Этот платёж уже зачтён ✅ Второй раз не начислю — но спасибо."
+            text = "Этот платёж уже зачтён ✅ Второй раз не начислю, но спасибо."
         else:
             text = (
                 f"<b>Готово, подписка активна</b>\n\n"
                 f"{esc(plan_title, 40)}\n"
                 + (f"Оплачено до {until}\n\n" if until else "\n")
                 + f"Спасибо, {esc(display_name(callback.from_user), 60)}. "
-                "Теперь главное — не забросить на третьей неделе."
+                "Теперь главное: не забросить на третьей неделе."
             )
         # Сообщение с QR — это фото: правим подпись. Если не получилось
         # (сообщение уже изменено, это текст) — пробуем обычное редактирование.
@@ -939,18 +939,18 @@ async def cb_check_order(callback: CallbackQuery) -> None:
     if status == "amount_mismatch":
         logger.error("sbp amount mismatch token=%s", token)
         await callback.answer(
-            "Сумма не сошлась с заказом. Начислять наугад не буду — напиши "
+            "Сумма не сошлась с заказом. Начислять наугад не буду, напиши "
             "в поддержку, разберёмся.",
             show_alert=True,
         )
         return
     if status == "canceled":
-        await callback.answer("Платёж отменён. Не страшно — выбери тариф заново, "
+        await callback.answer("Платёж отменён. Не страшно, выбери тариф заново, "
                               "если передумал.", show_alert=True)
         return
     if status == "expired":
         await callback.message.answer(
-            "⌛ QR истёк. Выбери тариф — сделаю новый.",
+            "⌛ QR истёк. Выбери тариф, сделаю новый.",
             reply_markup=plans_kb(),
         )
         await callback.answer()
@@ -961,7 +961,7 @@ async def cb_check_order(callback: CallbackQuery) -> None:
 
     # pending и прочие промежуточные статусы.
     await callback.answer(
-        "Платежа пока не вижу. Банк иногда думает полминуты — подожди и нажми "
+        "Платежа пока не вижу. Банк иногда думает полминуты: подожди и нажми "
         "ещё раз. Если оплачено, подписка включится сама.",
         show_alert=True,
     )
@@ -985,7 +985,7 @@ async def cmd_stop(message: types.Message) -> None:
     except Exception:
         logger.exception("opt-out failed")
     await message.answer(
-        "Всё, рассылку выключил. Вернуть — /resume.",
+        "Всё, рассылку выключил. Вернуть: /resume.",
     )
 
 
@@ -1001,7 +1001,7 @@ async def cmd_resume(message: types.Message) -> None:
                 )
         except Exception:
             logger.exception("opt-in failed")
-    await message.answer("Снова на связи. /stop — если передумаешь.")
+    await message.answer("Снова на связи. /stop, если передумаешь.")
 
 
 # --- callback-кнопки -------------------------------------------------------
@@ -1036,7 +1036,7 @@ async def cb_invite(callback: CallbackQuery) -> None:
         await callback.message.answer(
             "<b>Твоя ссылка</b>\n"
             f"<code>{esc(link, 200)}</code>\n\n"
-            "Отправь другу — он получит дни, ты тоже.",
+            "Отправь другу: он получит дни, ты тоже.",
             parse_mode=ParseMode.HTML,
         )
     await callback.answer()
@@ -1153,7 +1153,7 @@ async def on_text(message: types.Message) -> None:
         return
 
     if len(text) > MAX_FREE_TEXT:
-        await message.answer("Слишком длинно — я такое не переварю. "
+        await message.answer("Слишком длинно, я такое не переварю. "
                              "Сократи до пары предложений.")
         return
 
@@ -1161,7 +1161,7 @@ async def on_text(message: types.Message) -> None:
     # они объявлены; неизвестная «/foo» придёт как текст.
     if text.startswith("/"):
         await message.answer(
-            "Такой команды нет. /help — что есть.",
+            "Нет такой команды. Смотри /help.",
             reply_markup=main_menu_kb(),
         )
         return
@@ -1186,12 +1186,12 @@ async def on_text(message: types.Message) -> None:
 
     await message.answer(
         f"Услышал: «{esc(text, 200)}».\n\n"
-        "Но что с этим делать — не понял. Если это факт для дневника, скажи "
+        "Но что с этим делать, не понял. Если это факт для дневника, скажи "
         "конкретнее: что болит, сколько сделал, сколько потратил. Тогда сохраню.\n\n"
-        "• /assist — примеры фраз\n"
-        "• «с чего начать» — маршрут новичка\n"
-        "• «тарифы» — подписка и скидки\n"
-        "• /help — все команды",
+        "• /assist: примеры фраз\n"
+        "• «с чего начать»: маршрут новичка\n"
+        "• «тарифы»: подписка и скидки\n"
+        "• /help: все команды",
         parse_mode=ParseMode.HTML,
         reply_markup=main_menu_kb(),
     )
@@ -1258,8 +1258,8 @@ async def expiry_reminder_loop(bot: Bot) -> None:
                 try:
                     await bot.send_message(
                         row["telegram_id"],
-                        "⏳ Подписка заканчивается через пару дней. Нужна — /plans. "
-                        "Не нужна — тоже нормально, просто предупреждаю.",
+                        "⏳ Подписка заканчивается через пару дней. Нужна: /plans. "
+                        "Не нужна, тоже нормально, просто предупреждаю.",
                     )
                 except TelegramForbiddenError:
                     pass
@@ -1285,7 +1285,7 @@ async def broadcast_loop(bot: Bot) -> None:
             text = (
                 "💡 <b>Приём недели</b>\n\n"
                 + random.choice(PROMO_TEXTS)
-                + "\n\n/app — если решишь применить."
+                + "\n\n/app, чтобы применить."
             )
             sent = 0
             for uid in ids:
@@ -1392,11 +1392,11 @@ def _reminder_text(state: Dict[str, Any], today: dt.date) -> Optional[str]:
     tail = (
         "\n\n"
         + random.choice([
-            "Начни с одного пункта. Остальное подтянется — или нет, но один уже будет.",
+            "Начни с одного пункта. Остальное подтянется. Или нет, но один уже будет.",
             "Маленький шаг сегодня лучше большого «в понедельник».",
-            "Закрой один пункт — и хватит на сегодня. Серьёзно.",
+            "Закрой один пункт, и хватит на сегодня. Серьёзно.",
         ])
-        + "\n\n/app — открыть приложение.\n/stop — отключить напоминания."
+        + "\n\n/app: открыть приложение.\n/stop: отключить напоминания."
     )
     return head + "\n" + body + tail
 
@@ -1567,7 +1567,7 @@ async def main() -> None:
         try:
             await bot.set_my_commands([
                 types.BotCommand(command="app", description="Открыть приложение"),
-                types.BotCommand(command="assist", description="Скажи фразу — запишу"),
+                types.BotCommand(command="assist", description="Скажи фразу, я запишу"),
                 types.BotCommand(command="plans", description="Тарифы и скидки"),
                 types.BotCommand(command="sub", description="Что с подпиской"),
                 types.BotCommand(command="promo", description="Промокод"),

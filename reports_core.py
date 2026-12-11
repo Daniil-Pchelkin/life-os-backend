@@ -500,7 +500,7 @@ def summary_lines(report: Dict[str, Any]) -> List[str]:
 
     if not report["hasData"]:
         return ["Нет данных за период: %s." % report["label"],
-                "Отметьте настроение, привычки или траты — отчёт появится сам."]
+                "Отметь настроение, привычки или траты. Отчёт появится сам."]
 
     mood = cur["mood"]
     if mood["count"]:
@@ -515,7 +515,7 @@ def summary_lines(report: Dict[str, Any]) -> List[str]:
     if cur["habits"]["days"]:
         line = "Привычки: %d дн. с отметками" % cur["habits"]["days"]
         if cur["habits"]["top"]:
-            line += ", чаще всего — %s (%d дн.)" % (cur["habits"]["top"]["name"],
+            line += ", чаще всего %s (%d дн.)" % (cur["habits"]["top"]["name"],
                                                  cur["habits"]["top"]["days"])
         lines.append(line + ".")
     else:

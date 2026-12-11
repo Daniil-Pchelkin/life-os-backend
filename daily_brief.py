@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Optional, Tuple
 # часть замысла: утренний отчёт должен читаться за 10 секунд).
 MAX_TEXT = 900
 
-DEFAULT_LINES = ["Отметь дело — и день пойдёт в плюс."]
+DEFAULT_LINES = ["Отметь дело, и день пойдёт в плюс."]
 
 _ISO_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _DOT_RE = re.compile(r"^(\d{2})\.(\d{2})\.(\d{4})$")
@@ -381,7 +381,7 @@ def build_brief(state: Any, now: Any = None) -> Dict[str, Any]:
     yesterday_lines: List[str] = []
     if mood is not None:
         word = "хорошо" if mood >= 7 else ("ровно" if mood >= 4 else "тяжело")
-        yesterday_lines.append("настроение %d/10 — %s" % (mood, word))
+        yesterday_lines.append("настроение %d/10, %s" % (mood, word))
     if sleep is not None:
         yesterday_lines.append("сон %s ч" % ("%.1f" % sleep).replace(".", ","))
     if habits_done > 0:
@@ -414,7 +414,7 @@ def build_brief(state: Any, now: Any = None) -> Dict[str, Any]:
     elif goals:
         first = "один шаг к цели: %s" % _cut(goals[0], 48)
     else:
-        first = "отметить настроение — 10 секунд"
+        first = "отметить настроение, 10 секунд"
 
     ok = bool(yesterday_lines or important or goals or tasks or habit_list or mood is not None)
 
@@ -454,7 +454,7 @@ def brief_text(state: Any, now: Any = None, limit: int = MAX_TEXT) -> str:
     try:
         text = _render(brief, now)
     except Exception:
-        text = "Доброе утро. Открой AXIOM — там ждёт одно дело."
+        text = "Доброе утро. Открой AXIOM, там ждёт одно дело."
     text = escape_html(text).replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>")
     text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text).strip()
     text = re.sub(r"[^\S\n]+", " ", text)          # табы и лишние пробелы -> один пробел
@@ -478,7 +478,7 @@ def _render(brief: Dict[str, Any], now: Any) -> str:
     if yesterday:
         parts.append("<b>Вчера:</b> " + " · ".join(yesterday))
     else:
-        parts.append("<b>Вчера:</b> пусто. Начнём с сегодня — там ещё не поздно.")
+        parts.append("<b>Вчера:</b> пусто. Начнём с сегодня, там ещё не поздно.")
 
     important = brief.get("important") or []
     if important:

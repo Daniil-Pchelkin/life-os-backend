@@ -665,7 +665,7 @@ async def health():
     # подписью Telegram завершится ошибкой проверки.
     if not result["bot_token_set"]:
         result["status"] = "misconfigured"
-        result["hint"] = "BOT_TOKEN не задан — добавьте его в переменные веб-сервиса"
+        result["hint"] = "BOT_TOKEN не задан: добавь его в переменные веб-сервиса"
         logger.critical("health: BOT_TOKEN не задан в веб-сервисе API")
     if not database_url():
         return result
@@ -870,9 +870,9 @@ async def sbp_check(request: Request, token: str):
     state = str(result.get("status") or "")
     paid = state == "paid"
     messages = {
-        "paid": "Оплата получена — подписка активирована ✅",
+        "paid": "Оплата получена. Подписка активирована ✅",
         "already": "Этот платёж уже учтён ✅",
-        "pending": "Платёж пока не поступил. Если ты только что оплатил — подожди 15–30 секунд.",
+        "pending": "Платёж пока не поступил. Если ты только что оплатил, подожди 15–30 секунд.",
         "canceled": "Платёж отменён. Выбери тариф заново в боте.",
         "failed": "Платёж не прошёл. Попробуй ещё раз.",
         "expired": "Время оплаты истекло. Выбери тариф заново в боте.",
@@ -885,7 +885,7 @@ async def sbp_check(request: Request, token: str):
         "status": "success",
         "state": state,
         "paid": paid,
-        "message": messages.get(state, "Проверяю платёж — попробуй ещё раз через минуту."),
+        "message": messages.get(state, "Проверяю платёж. Попробуй ещё раз через минуту."),
         "amount_kop": int(order.get("amount_kop") or 0),
     }
 

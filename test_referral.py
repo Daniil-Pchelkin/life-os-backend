@@ -655,7 +655,7 @@ class TestBotStartFlow(Base):
 
         self.assertNotIn("+2 дн. доступа по приглашению", message.answers[-1])
         _, text = fake_bot.sent[-1]
-        self.assertIn("уже начислен ранее", text)
+        self.assertIn("уже начислен", text)
         self.assertEqual(self.bonus(1001), 3, "второй раз не начислено")
 
     def test_db_error_does_not_break_start(self):

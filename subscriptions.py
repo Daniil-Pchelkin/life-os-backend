@@ -452,19 +452,19 @@ def subscription_status_line(telegram_id: int) -> str:
     try:
         sub = get_subscription(telegram_id)
     except StorageError:
-        return "Не могу посмотреть подписку — база не отвечает. Попробуй позже."
+        return "Не могу посмотреть подписку, база не отвечает. Попробуй позже."
     except Exception:
         logger.exception("failed to read subscription")
-        return "Не могу посмотреть подписку — база не отвечает. Попробуй позже."
+        return "Не могу посмотреть подписку, база не отвечает. Попробуй позже."
 
     if not sub:
-        return "Подписки нет. Пробного периода, похоже, тоже — /plans."
+        return "Подписки нет. Пробного периода, похоже, тоже. /plans."
     if sub["active"]:
         until = sub["expires_at"].astimezone(dt.timezone.utc).strftime("%d.%m.%Y")
         plan = payments.get_plan(sub["plan_id"])
         title = plan.title if plan else sub["plan_id"]
         return f"Подписка до {until}, тариф «{title}». Осталось {sub['days_left']} дн."
-    return "Подписка закончилась. Продлить можно когда угодно — /plans."
+    return "Подписка закончилась. Продлить можно когда угодно. /plans."
 
 
 # ---------------------------------------------------------------------------

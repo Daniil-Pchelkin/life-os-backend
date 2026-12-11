@@ -85,10 +85,10 @@ def page_html(token: str, order: dict, plan: Optional[payments.Plan], state: str
     has_qr = bool(order.get("qr_text"))
 
     if paid:
-        banner = '<div class="state ok">✅ Оплата получена — подписка активирована</div>'
+        banner = '<div class="state ok">✅ Оплата получена. Подписка активирована</div>'
     elif dead:
-        banner = ('<div class="state bad">⌛ Этот QR больше не действует — '
-                  'вернись в бота и выбери тариф заново</div>')
+        banner = ('<div class="state bad">⌛ Этот QR больше не действует. '
+                  'Вернись в бота и выбери тариф заново</div>')
     else:
         banner = '<div class="state wait" id="wait">Ожидаю оплату…</div>'
 
@@ -104,8 +104,8 @@ def page_html(token: str, order: dict, plan: Optional[payments.Plan], state: str
     if not paid and not dead:
         pay_btn = (
             '<button class="btn" id="check" type="button">✅ Я оплатил</button>'
-            '<div class="note" id="checknote">Проверю платёж у ЮKassa — '
-            'обычно это 3–5 секунд</div>'
+            '<div class="note" id="checknote">Проверю платёж у ЮKassa. '
+            'Обычно это 3–5 секунд</div>'
         )
     elif dead:
         pay_btn = ('<a class="btn ghost" href="https://t.me" rel="noreferrer">'
@@ -113,7 +113,7 @@ def page_html(token: str, order: dict, plan: Optional[payments.Plan], state: str
 
     timer = ""
     if not paid and not dead:
-        timer = '<div class="timer" id="timer">—</div>'
+        timer = '<div class="timer" id="timer">0:00</div>'
 
     created = order.get("created_at")
     expires_at = None
@@ -127,7 +127,7 @@ def page_html(token: str, order: dict, plan: Optional[payments.Plan], state: str
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>Оплата — AXIOM // LIFE_OS</title>
+<title>Оплата AXIOM // LIFE_OS</title>
 <style>{_STYLE}</style>
 </head>
 <body>
@@ -145,7 +145,7 @@ def page_html(token: str, order: dict, plan: Optional[payments.Plan], state: str
   </ul>
   {timer}
   {pay_btn}
-  <div class="note">Оплата проходит через ЮKassa. Карта не нужна —<br>
+  <div class="note">Оплата проходит через ЮKassa. Карта не нужна,<br>
   деньги списываются со счёта в банке.</div>
 </main>
 <script>
@@ -181,7 +181,7 @@ def page_html(token: str, order: dict, plan: Optional[payments.Plan], state: str
     if (!paid) return;
     document.querySelectorAll('.state').forEach(function(el) {{ el.className = 'state ok'; }});
     var s = document.getElementById('wait');
-    if (s) {{ s.textContent = '✅ Оплата получена — подписка активирована'; }}
+    if (s) {{ s.textContent = '✅ Оплата получена. Подписка активирована'; }}
     if (checkBtn) checkBtn.classList.add('hide');
     var note = document.getElementById('checknote');
     if (note) note.classList.add('hide');
@@ -213,7 +213,7 @@ def page_html(token: str, order: dict, plan: Optional[payments.Plan], state: str
         if (d && (d.paid || d.state === 'paid')) {{ done(true); return; }}
         if (note) note.textContent = (d && d.message) || 'Платёж пока не поступил.';
         if (note) setTimeout(function() {{
-          note.textContent = 'Проверю платёж у ЮKassa — обычно это 3–5 секунд';
+          note.textContent = 'Проверю платёж у ЮKassa. Обычно это 3–5 секунд';
         }}, 6000);
       }})
       .catch(function() {{

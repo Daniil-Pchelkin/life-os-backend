@@ -3215,17 +3215,17 @@ def _precision_score(src: Dict[str, Any], text: str = "") -> Dict[str, Any]:
     penalties: List[Tuple[str, int, str]] = []
     if src["words"] > 260:
         penalties.append(("long", 25,
-                          f"слишком длинно: {src['words']} слов — мысль размывается"))
+                          f"слишком длинно: {src['words']} слов, мысль размывается"))
     if src["words"] < 12:
         penalties.append(("short", 20,
-                          f"слишком коротко: {src['words']} слов — оценивать почти нечего"))
+                          f"слишком коротко: {src['words']} слов, оценивать почти нечего"))
     if src["water"] > 0.05:
         penalties.append(("water", min(25, int(src["water"] * 60)),
                           f"{int(round(src['water'] * 100))}% слов занято фразами-«водой»"))
     if src["repetition"] > 0.30:
         penalties.append(("repeat", min(20, int(src["repetition"] * 40)),
                           f"{int(round(src['repetition'] * 100))}% знаменательных слов "
-                          "повторяются — тавтология вместо аргумента"))
+                          "повторяются: тавтология вместо аргумента"))
     score = 100
     for _, points, _ in penalties:
         score -= points
@@ -3299,8 +3299,7 @@ def judge_side(texts: Sequence[str],
         scores["precision"] = _clip(scores["precision"] - caps_penalty)
         precision["penalties"].append(
             ("caps", caps_penalty,
-             f"заглавными набрано {int(round(caps * 100))}% текста — это читается "
-             "как крик, а не как аргумент")
+             f"заглавными набрано {int(round(caps * 100))}% текста. Крик вместо аргумента")
         )
 
     # Оснований без доказательств — меньше: красивое «потому что» без
@@ -3319,7 +3318,7 @@ def judge_side(texts: Sequence[str],
         checks["empathy"].append(
             _item("quoted", "своя формулировка", 0, False,
                   f"около {int(round(src['copied'] * 100))}% текста дословно "
-                  "повторяет оппонента — эмпатия не начислена")
+                  "повторяет оппонента. Эмпатия не начислена")
         )
 
     per_turn = [len(_turn_words(t)) for t in turns]
@@ -3384,12 +3383,12 @@ def side_explanation(side: str, own: Dict[str, int], other: Dict[str, int],
     good = [item for item in checks.get(best, []) if item.get("ok")]
     if good and own[best] >= 40:
         detail = "; ".join(item["note"] for item in good[:2])
-        lines.append(f"Сильная ось — «{_AXIS_RU[best]}» ({own[best]} из 100): {detail}.")
+        lines.append(f"Сильная ось «{_AXIS_RU[best]}» ({own[best]} из 100): {detail}.")
     elif best == "precision" and own[best] >= 40:
         # «Чёткость» — это отсутствие шума, а не приём. Отмечаем фактом.
         lines.append(
-            f"Чёткость относительно в порядке ({own[best]} из 100): текст читается "
-            "по делу, но этого одного мало — нужна опора на факты."
+            f"Чёткость в порядке ({own[best]} из 100): текст читается по делу, "
+            "но этого мало. Нужна опора на факты."
         )
     elif not good:
         lines.append(
@@ -3400,8 +3399,8 @@ def side_explanation(side: str, own: Dict[str, int], other: Dict[str, int],
         # Сильные приёмы есть, но ось набрана скорее «механически» — не
         # выдаём это за сильную сторону, даём конкретный следующий шаг.
         lines.append(
-            f"Опора есть, но её мало: «{_AXIS_RU[best]}» — {own[best]} из 100. "
-            "Следующий шаг — усилить именно этот приём по существу."
+            f"Опора есть, но её мало: «{_AXIS_RU[best]}», {own[best]} из 100. "
+            "Следующий шаг: усилить этот приём по существу."
         )
 
     weakest = _weakest_axis(own)
@@ -3409,7 +3408,7 @@ def side_explanation(side: str, own: Dict[str, int], other: Dict[str, int],
     if missing:
         item = missing[0]
         lines.append(
-            f"Слабая ось — «{_AXIS_RU[weakest]}» ({own[weakest]} из 100): "
+            f"Слабая ось «{_AXIS_RU[weakest]}» ({own[weakest]} из 100): "
             f"{item['note']}. Это самая дешёвая прибавка на следующий раз."
         )
 
@@ -3431,8 +3430,8 @@ def side_explanation(side: str, own: Dict[str, int], other: Dict[str, int],
     if copied >= 0.30:
         lines.append(
             f"Повтор цитаты: около {int(round(copied * 100))}% формулировок совпали "
-            "с репликами оппонента. Пересказ чужих слов очков не даёт — "
-            "сформулируйте мысль своими словами."
+            "с репликами оппонента. Пересказ чужих слов очков не даёт. "
+            "Сформулируй мысль своими словами."
         )
     return lines
 
@@ -3491,26 +3490,26 @@ def judge_debate(host_texts: Any, guest_texts: Any) -> Dict[str, Any]:
         empty_ru = "Первая сторона" if host_side["empty"] else "Вторая сторона"
         explanation.append(
             f"{empty_ru} не представила аргументов: 0 по всем осям. Это не "
-            "оценка человека — просто нет текста для разбора."
+            "оценка человека, просто нет текста для разбора."
         )
-    explanation.append("ПЕРВАЯ СТОРОНА — что сработало и что добавить:")
+    explanation.append("ПЕРВАЯ СТОРОНА: что сработало и что добавить")
     explanation.extend(host_lines)
-    explanation.append("ВТОРАЯ СТОРОНА — что сработало и что добавить:")
+    explanation.append("ВТОРАЯ СТОРОНА: что сработало и что добавить")
     explanation.extend(guest_lines)
 
     highlights: List[str] = []
     if winner == "draw":
         if host_total == 0 and guest_total == 0:
-            explanation.append("Итог: ничья 0 : 0 — оценивать нечего.")
+            explanation.append("Итог: ничья 0 : 0, оценивать нечего.")
             highlights.append("Обе стороны без аргументов.")
         else:
             explanation.append(
                 f"Итог: ничья {host_total} : {guest_total}. Разница меньше "
-                f"{DRAW_THRESHOLD} баллов — это шум оценки, а не перевес."
+                f"{DRAW_THRESHOLD} баллов. Это шум, не перевес."
             )
             highlights.append(
                 f"Разница {abs(host_total - guest_total)} баллов из {host_total + guest_total} "
-                "— в пределах погрешности."
+                "В пределах погрешности."
             )
     else:
         win_scores = scores[winner]
@@ -3523,7 +3522,7 @@ def judge_debate(host_texts: Any, guest_texts: Any) -> Dict[str, Any]:
         )
         win_ru = "первая сторона" if winner == "host" else "вторая сторона"
         explanation.append(
-            f"Итог: победила {win_ru} — {win_total} : {lose_total}. Решающий "
+            f"Итог: победила {win_ru} со счётом {win_total} : {lose_total}. Решающий "
             f"перевес по оси «{_AXIS_RU[winning_axis]}»: "
             f"{win_scores[winning_axis]} против {lose_scores[winning_axis]}."
         )
@@ -3543,7 +3542,7 @@ def judge_debate(host_texts: Any, guest_texts: Any) -> Dict[str, Any]:
             if lose_scores[axis] - win_scores[axis] >= 20:
                 highlights.append(
                     f"У проигравшей стороны сильнее «{_AXIS_RU[axis]}» "
-                    f"({lose_scores[axis]}) — эту часть стоит удержать."
+                    f"({lose_scores[axis]}). Эту часть стоит удержать."
                 )
                 break
 
