@@ -744,6 +744,103 @@ CREATE TABLE IF NOT EXISTS course_module_attempts (
 CREATE INDEX IF NOT EXISTS idx_course_module_attempts_recent
     ON course_module_attempts (telegram_id, created_at);
 
+-- ---------------------------------------------------------------------------
+-- «Книги»: библиотека, прогресс чтения, сессии, заметки и годовая цель.
+--
+-- Контракт: docs/reading-graph-spec.md. Все строки привязаны к владельцу
+-- (telegram_id), поэтому чужую книгу нельзя ни прочитать, ни изменить:
+-- каждый запрос в reading.py фильтруется по telegram_id.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS books (
+    id BIGSERIAL PRIMARY KEY,
+    telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    title VARCHAR(200) NOT NULL,
+    author VARCHAR(200) NOT NULL DEFAULT '',
+    cover_url TEXT NOT NULL DEFAULT '',
+    category VARCHAR(32) NOT NULL DEFAULT 'Другое'
+        CHECK (category IN ('Психология', 'Бизнес', 'Дисциплина', 'Философия', 'Художественная', 'Другое')),
+    status VARCHAR(16) NOT NULL DEFAULT 'planned'
+        CHECK (status IN ('reading', 'planned', 'done', 'dropped')),
+    total_pages INTEGER NOT NULL DEFAULT 0
+        CHECK (total_pages >= 0 AND total_pages <= 10000),
+    current_page INTEGER NOT NULL DEFAULT 0
+        CHECK (current_page >= 0 AND current_page <= 10000),
+    rating INTEGER
+        CHECK (rating IS NULL OR (rating >= 1 AND rating <= 5)),
+    started_at DATE,
+    finished_at DATE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    -- Если total_pages = 0, постраничный прогресс не ведётся. Иначе
+    -- текущая страница не может перескочить книгу.
+    CONSTRAINT books_current_page_le_total CHECK (total_pages = 0 OR current_page <= total_pages)
+);
+
+CREATE INDEX IF NOT EXISTS idx_books_telegram_status
+    ON books (telegram_id, status);
+
+CREATE TABLE IF NOT EXISTS reading_logs (
+    id BIGSERIAL PRIMARY KEY,
+    telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    book_id BIGINT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    pages INTEGER NOT NULL DEFAULT 0
+        CHECK (pages >= 0 AND pages <= 10000),
+    minutes INTEGER NOT NULL DEFAULT 0
+        CHECK (minutes >= 0 AND minutes <= 10000),
+    page_end INTEGER
+        CHECK (page_end IS NULL OR (page_end >= 0 AND page_end <= 10000)),
+    logged_on DATE NOT NULL DEFAULT CURRENT_DATE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_reading_logs_telegram_date
+    ON reading_logs (telegram_id, logged_on);
+
+CREATE TABLE IF NOT EXISTS book_notes (
+    id BIGSERIAL PRIMARY KEY,
+    telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    book_id BIGINT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    page INTEGER
+        CHECK (page IS NULL OR (page >= 0 AND page <= 10000)),
+    text TEXT NOT NULL
+        CHECK (length(btrim(text)) > 0 AND length(text) <= 4000),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_book_notes_telegram_book
+    ON book_notes (telegram_id, book_id);
+
+-- Годовая цель: одна строка на пользователя. При смене года фронт
+-- обновляет year/target_books, историю целей не храним (по контракту).
+CREATE TABLE IF NOT EXISTS reading_goal (
+    telegram_id BIGINT PRIMARY KEY REFERENCES users(telegram_id) ON DELETE CASCADE,
+    year INTEGER NOT NULL
+        CHECK (year >= 2000 AND year <= 2100),
+    target_books INTEGER NOT NULL DEFAULT 0
+        CHECK (target_books >= 0 AND target_books <= 10000)
+);
+
+-- ---------------------------------------------------------------------------
+-- «Граф мыслей»: заметки с тегами. uid — идентификатор, который генерирует
+-- клиент (в т.ч. для merge локальных и серверных заметок), уникален в
+-- пределах пользователя.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS graph_notes (
+    id BIGSERIAL PRIMARY KEY,
+    telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    uid VARCHAR(64) NOT NULL CHECK (length(btrim(uid)) > 0),
+    title VARCHAR(200) NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '' CHECK (length(body) <= 4000),
+    tags TEXT[] NOT NULL DEFAULT '{}'
+        CHECK (cardinality(tags) <= 10),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    UNIQUE (telegram_id, uid)
+);
+
+CREATE INDEX IF NOT EXISTS idx_graph_notes_telegram
+    ON graph_notes (telegram_id, updated_at);
+
 
 COMMIT;
 

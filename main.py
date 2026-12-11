@@ -24,7 +24,8 @@ import os
 import re
 import time
 from contextlib import contextmanager
-from typing import Any, Iterator, Optional
+from datetime import date
+from typing import Any, Iterator, List, Literal, Optional
 
 import psycopg2
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
@@ -41,6 +42,7 @@ import envload
 
 import payment_flow
 import payments
+import reading
 import sbp
 import sbp_web
 import security
@@ -2239,4 +2241,400 @@ async def reports_summary(
         logger.exception("не удалось посчитать сводку")
         raise HTTPException(status_code=500, detail="Report build failed")
     return {"status": "success", "ok": True, "summary": summary}
+
+
+# ---------------------------------------------------------------------------
+# «Книги» и «Граф мыслей»
+# ---------------------------------------------------------------------------
+#
+# Контракт: docs/reading-graph-spec.md. Вся работа с БД — в reading.py,
+# здесь только HTTP-слой: pydantic-валидация, авторизация, rate limit и
+# маппинг «ошибка хранилища -> 503». camelCase-поля принимаются через
+# alias, наружу reading.py уже отдаёт готовые к JSON dict-ы.
+
+class ReadingStrict(Strict):
+    """Строгие модели новых разделов.
+
+    `populate_by_name` позволяет тестам и внутреннему коду создавать
+    модели по snake_case, а клиенту — присылать camelCase из контракта.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid", str_strip_whitespace=True, populate_by_name=True
+    )
+
+
+_CATEGORY = Literal[
+    "Психология", "Бизнес", "Дисциплина",
+    "Философия", "Художественная", "Другое",
+]
+_BOOK_STATUS = Literal["reading", "planned", "done", "dropped"]
+
+
+class BookCreate(ReadingStrict):
+    title: str = Field(min_length=1, max_length=200)
+    author: str = Field(default="", max_length=200)
+    cover_url: str = Field(default="", max_length=1000, alias="coverUrl")
+    category: _CATEGORY = "Другое"
+    status: _BOOK_STATUS = "planned"
+    total_pages: int = Field(default=0, ge=0, le=10000, alias="totalPages")
+    current_page: int = Field(default=0, ge=0, le=10000, alias="currentPage")
+    rating: Optional[int] = Field(default=None, ge=1, le=5)
+    started_at: Optional[date] = Field(default=None, alias="startedAt")
+    finished_at: Optional[date] = Field(default=None, alias="finishedAt")
+
+
+class BookUpdate(ReadingStrict):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    author: Optional[str] = Field(default=None, max_length=200)
+    cover_url: Optional[str] = Field(default=None, max_length=1000, alias="coverUrl")
+    category: Optional[_CATEGORY] = None
+    status: Optional[_BOOK_STATUS] = None
+    total_pages: Optional[int] = Field(default=None, ge=0, le=10000, alias="totalPages")
+    current_page: Optional[int] = Field(default=None, ge=0, le=10000, alias="currentPage")
+    rating: Optional[int] = Field(default=None, ge=1, le=5)
+    started_at: Optional[date] = Field(default=None, alias="startedAt")
+    finished_at: Optional[date] = Field(default=None, alias="finishedAt")
+
+
+class ProgressPayload(ReadingStrict):
+    page: int = Field(ge=0, le=10000)
+    minutes: int = Field(default=0, ge=0, le=10000)
+    log: bool = True
+
+
+class SessionPayload(ReadingStrict):
+    book_id: int = Field(gt=0, alias="bookId")
+    page_end: int = Field(ge=0, le=10000, alias="pageEnd")
+    minutes: int = Field(default=0, ge=0, le=10000)
+    pages: int = Field(default=0, ge=0, le=10000)
+    started_at: Optional[str] = Field(default=None, max_length=40, alias="startedAt")
+
+
+class NoteCreate(ReadingStrict):
+    page: Optional[int] = Field(default=None, ge=0, le=10000)
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class GoalPayload(ReadingStrict):
+    year: int = Field(ge=2000, le=2100)
+    target_books: int = Field(ge=0, le=10000, alias="targetBooks")
+
+
+class GraphNoteCreate(ReadingStrict):
+    uid: str = Field(min_length=1, max_length=64)
+    title: str = Field(default="", max_length=200)
+    body: str = Field(default="", max_length=4000)
+    tags: List[str] = Field(default_factory=list, max_length=10)
+
+    @field_validator("tags")
+    @classmethod
+    def _tags_clean(cls, values: List[str]) -> List[str]:
+        out: List[str] = []
+        for tag in values:
+            cleaned = tag.strip()
+            if not cleaned:
+                continue
+            if len(cleaned) > 30:
+                raise ValueError("each tag must be at most 30 characters")
+            if cleaned not in out:
+                out.append(cleaned)
+        return out
+
+
+class GraphNoteUpdate(ReadingStrict):
+    title: Optional[str] = Field(default=None, max_length=200)
+    body: Optional[str] = Field(default=None, max_length=4000)
+    tags: Optional[List[str]] = Field(default=None, max_length=10)
+
+    @field_validator("tags")
+    @classmethod
+    def _tags_clean(cls, values: Optional[List[str]]) -> Optional[List[str]]:
+        if values is None:
+            return None
+        out: List[str] = []
+        for tag in values:
+            cleaned = tag.strip()
+            if not cleaned:
+                continue
+            if len(cleaned) > 30:
+                raise ValueError("each tag must be at most 30 characters")
+            if cleaned not in out:
+                out.append(cleaned)
+        return out
+
+
+def _reading_call(fn, *args, **kwargs):
+    """Вызывает SQL-хелпер и переводит ошибки в HTTP-коды.
+
+    ValueError — неверное значение, которое не поймала pydantic-модель
+    (например, currentPage > totalPages у существующей книги).
+    """
+    try:
+        return fn(*args, **kwargs)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("reading storage error")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Service unavailable",
+        )
+
+
+@app.get("/books")
+async def books_list(
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+    data = _reading_call(reading.list_books, tg_id)
+    return {"status": "success", "books": data["books"], "goal": data["goal"]}
+
+
+@app.get("/books/stats")
+async def books_stats(
+    request: Request,
+    days: int = Query(default=30, ge=1, le=366),
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+    data = _reading_call(reading.stats, tg_id, days)
+    return {"status": "success", "stats": data}
+
+
+@app.get("/books/goal")
+async def books_get_goal(
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+    goal = _reading_call(reading.get_goal, tg_id)
+    return {"status": "success", "goal": goal}
+
+
+@app.put("/books/goal")
+async def books_set_goal(
+    data: GoalPayload,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    goal = _reading_call(
+        reading.set_goal, tg_id, username, data.year, data.target_books
+    )
+    return {"status": "success", "goal": goal}
+
+
+@app.post("/books")
+async def books_create(
+    data: BookCreate,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    book = _reading_call(
+        reading.create_book, tg_id, username, data.model_dump(by_alias=False)
+    )
+    return {"status": "success", "book": book}
+
+
+@app.delete("/books/notes/{note_id}")
+async def books_delete_note(
+    note_id: int,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    deleted = _reading_call(reading.delete_note, tg_id, note_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Note not found")
+    return {"status": "success", "deleted": True}
+
+
+@app.put("/books/{book_id}")
+async def books_update(
+    book_id: int,
+    data: BookUpdate,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    book = _reading_call(
+        reading.update_book,
+        tg_id,
+        book_id,
+        data.model_dump(exclude_unset=True, by_alias=False),
+    )
+    if book is None:
+        raise HTTPException(status_code=404, detail="Book not found")
+    return {"status": "success", "book": book}
+
+
+@app.delete("/books/{book_id}")
+async def books_delete(
+    book_id: int,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    deleted = _reading_call(reading.delete_book, tg_id, book_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Book not found")
+    return {"status": "success", "deleted": True}
+
+
+@app.post("/books/{book_id}/progress")
+async def books_progress(
+    book_id: int,
+    data: ProgressPayload,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    result = _reading_call(
+        reading.set_progress,
+        tg_id,
+        username,
+        book_id,
+        data.page,
+        minutes=data.minutes,
+        log=data.log,
+    )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Book not found")
+    payload = {"status": "success", "book": result["book"]}
+    if result["log"] is not None:
+        payload["log"] = result["log"]
+    return payload
+
+
+@app.get("/books/{book_id}/notes")
+async def books_list_notes(
+    book_id: int,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+    notes = _reading_call(reading.list_notes, tg_id, book_id)
+    if notes is None:
+        raise HTTPException(status_code=404, detail="Book not found")
+    return {"status": "success", "notes": notes}
+
+
+@app.post("/books/{book_id}/notes")
+async def books_add_note(
+    book_id: int,
+    data: NoteCreate,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    note = _reading_call(
+        reading.add_note, tg_id, username, book_id, data.text, data.page
+    )
+    if note is None:
+        raise HTTPException(status_code=404, detail="Book not found")
+    return {"status": "success", "note": note}
+
+
+@app.post("/reading/sessions")
+async def reading_add_session(
+    data: SessionPayload,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    result = _reading_call(
+        reading.add_session,
+        tg_id,
+        username,
+        data.book_id,
+        data.page_end,
+        data.minutes,
+        data.pages,
+        data.started_at,
+    )
+    if result is None:
+        raise HTTPException(status_code=404, detail="Book not found")
+    return {"status": "success", "log": result["log"], "book": result["book"]}
+
+
+@app.get("/graph/notes")
+async def graph_list(
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+    notes = _reading_call(reading.list_graph_notes, tg_id)
+    return {"status": "success", "notes": notes}
+
+
+@app.post("/graph/notes")
+async def graph_create(
+    data: GraphNoteCreate,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    note = _reading_call(
+        reading.upsert_graph_note,
+        tg_id,
+        username,
+        data.uid,
+        data.title,
+        data.body,
+        data.tags,
+    )
+    return {"status": "success", "note": note}
+
+
+@app.put("/graph/notes/{uid}")
+async def graph_update(
+    uid: str,
+    data: GraphNoteUpdate,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    note = _reading_call(
+        reading.update_graph_note,
+        tg_id,
+        uid,
+        data.model_dump(exclude_unset=True, by_alias=False),
+    )
+    if note is None:
+        raise HTTPException(status_code=404, detail="Note not found")
+    return {"status": "success", "note": note}
+
+
+@app.delete("/graph/notes/{uid}")
+async def graph_delete(
+    uid: str,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    deleted = _reading_call(reading.delete_graph_note, tg_id, uid)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Note not found")
+    return {"status": "success", "deleted": True}
 
