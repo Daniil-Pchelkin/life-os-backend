@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-COURSE_PLAN — план модулей по курсам AXIOM (39 курсов).
+COURSE_PLAN — план модулей по курсам Synapse (39 курсов).
 
 Зачем этот файл
     Он единственный источник правды о том, сколько и каких модулей в каждом
@@ -925,7 +925,7 @@ def why_text() -> str:
     return "\n".join(out)
 
 
-JS_TEMPLATE = """/* ПЛАН МОДУЛЕЙ КУРСОВ AXIOM — данные из life-os-backend/course_plan.py
+JS_TEMPLATE = """/* ПЛАН МОДУЛЕЙ КУРСОВ Synapse — данные из life-os-backend/course_plan.py
    Сгенерирован: python course_plan.py --emit-js > ../life-os-frontend/js/course_plan_data.js
    Правило: английский — 30 модулей (день на тему); у остальных курсов от 6 до 18
    модулей — число зависит от того, сколько разных тем в курсе и сколько шагов

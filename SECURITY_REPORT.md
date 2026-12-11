@@ -1,4 +1,4 @@
-# Отчёт по безопасности — AXIOM // LIFE_OS
+# Отчёт по безопасности — Synapse
 
 Telegram Mini App: FastAPI + PostgreSQL бэкенд, одностраничный HTML-фронтенд, aiogram-бот.
 

@@ -1,4 +1,4 @@
-"""Утренняя сводка AXIOM — чистые функции без БД и без сети.
+"""Утренняя сводка Synapse — чистые функции без БД и без сети.
 
 Что это: короткое сообщение, которое бот отправляет в 7:30 —
   * что было вчера,
@@ -454,7 +454,7 @@ def brief_text(state: Any, now: Any = None, limit: int = MAX_TEXT) -> str:
     try:
         text = _render(brief, now)
     except Exception:
-        text = "Доброе утро. Открой AXIOM, там ждёт одно дело."
+        text = "Доброе утро. Открой Synapse, там ждёт одно дело."
     text = escape_html(text).replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>")
     text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text).strip()
     text = re.sub(r"[^\S\n]+", " ", text)          # табы и лишние пробелы -> один пробел

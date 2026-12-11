@@ -282,7 +282,7 @@ def catalog_text() -> str:
     from html import escape as _esc
 
     lines = [
-        "<b>Подписка AXIOM // LIFE_OS</b>",
+        "<b>Подписка Synapse</b>",
         "",
         "Что входит:",
         "• курсы и 30-дневные программы целиком, без «первого урока бесплатно»",

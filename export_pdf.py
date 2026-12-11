@@ -1,4 +1,4 @@
-"""Экспорт истории AXIOM в PDF — без сторонних библиотек и без записи на диск.
+"""Экспорт истории Synapse в PDF — без сторонних библиотек и без записи на диск.
 
 ПОЧЕМУ БЕЗ БИБЛИОТЕКИ
 ---------------------
@@ -183,7 +183,7 @@ def collect_lines(state: Any, now: Any = None) -> List[Tuple[str, str]]:
     mods = _obj(st.get("modules"))
     out: List[Tuple[str, str]] = []
 
-    out.append(("h1", "AXIOM - история"))
+    out.append(("h1", "Synapse - история"))
     out.append(("p", "Сформировано: %d %s %d" % (today.day, MONTH_GEN[today.month - 1], today.year)))
 
     # --- настроение ---
@@ -435,7 +435,7 @@ def _content_stream(state: Any, now: Any) -> Tuple[str, int]:
     if cur:
         pages.append("".join(cur))
     if not pages:
-        pages = ["BT /Helvetica 12 Tf 0.1 0.1 0.1 rg 46 796 Td (AXIOM - нет данных) Tj ET\n"]
+        pages = ["BT /Helvetica 12 Tf 0.1 0.1 0.1 rg 46 796 Td (Synapse - нет данных) Tj ET\n"]
     return pages, len(pages)
 
 
@@ -445,7 +445,7 @@ def build_pdf(state: Any, now: Any = None) -> bytes:
         page_streams, count = _content_stream(state, now)
     except Exception:  # любой мусор — отдаём хотя бы честную обложку
         page_streams = ["BT /Helvetica 12 Tf 0.1 0.1 0.1 rg 46 796 Td "
-                        "(AXIOM - ошибка составления) Tj ET\n"]
+                        "(Synapse - ошибка составления) Tj ET\n"]
         count = 1
 
     objs: List[bytes] = []
@@ -476,11 +476,11 @@ def build_pdf(state: Any, now: Any = None) -> bytes:
     objs[1] = b"<< /Type /Pages /Count %d /Kids [%s] >>" % (len(page_ids), kids)
 
     try:
-        title = ("AXIOM " + pdf_filename(now)).encode("latin-1", "replace")
+        title = ("Synapse " + pdf_filename(now)).encode("latin-1", "replace")
     except Exception:
-        title = b"AXIOM"
+        title = b"Synapse"
     info_id = add(b"<< /Title (" + _escape(title.decode("latin-1")).encode("latin-1") +
-                  b") /Producer (AXIOM export_pdf) >>")
+                  b") /Producer (Synapse export_pdf) >>")
 
     out = bytearray()
     out += b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"

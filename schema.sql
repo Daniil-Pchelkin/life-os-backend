@@ -1,4 +1,4 @@
--- AXIOM // LIFE_OS — PostgreSQL Schema (Neon)
+-- Synapse — PostgreSQL Schema (Neon)
 --
 -- Изменения по безопасности относительно v1:
 --   * добавлена таблица `courses` — награда за курс теперь живёт на сервере,

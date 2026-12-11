@@ -1,4 +1,4 @@
-"""Telegram-бот AXIOM // LIFE_OS.
+"""Telegram-бот Synapse.
 
 Что умеет
 =========
@@ -146,7 +146,7 @@ def display_name(user: Optional[types.User]) -> str:
     return esc(user.first_name if user else None)
 
 
-def webapp_kb(text: str = "[ Открыть AXIOM // LIFE_OS ]") -> InlineKeyboardMarkup:
+def webapp_kb(text: str = "[ Открыть Synapse ]") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text=text, web_app=WebAppInfo(url=WEBAPP_URL))]]
     )
@@ -249,10 +249,10 @@ INTENTS = [
         "who_are_you",
         r"(кто\s+(ты|вы)|что\s+(ты\s+такое|такое)|about|\bбот\b)",
         [
-            "AXIOM // LIFE_OS. Трекер в Telegram: записываю отжимания, траты, сон "
+            "Synapse. Трекер в Telegram: записываю отжимания, траты, сон "
             "и настроение, потом показываю графики и рейтинг. /app всё покажет, "
             "/plans сколько стоит.",
-            "Я AXIOM. Не психолог и не коуч. Просто бот, "
+            "Я Synapse. Не психолог и не коуч. Просто бот, "
             "который не даёт забыть, что ты собирался начать. /app.",
         ],
     ),
@@ -736,7 +736,7 @@ async def cmd_invite(message: types.Message) -> None:
     if not message.from_user:
         return
     link = invite_link(message.from_user.id)
-    share_text = ("AXIOM // LIFE_OS. Трекер, который не даёт бросить. "
+    share_text = ("Synapse. Трекер, который не даёт бросить. "
                   "Разум, тело, психика, деньги, люди.")
     share_url = (
         "https://t.me/share/url?url=" + link.replace(":", "%3A").replace("/", "%2F")
@@ -826,7 +826,7 @@ async def cb_buy(callback: CallbackQuery) -> None:
         payment = await asyncio.to_thread(
             sbp.create_payment,
             amount,
-            f"AXIOM // LIFE_OS: {plan.title}",
+            f"Synapse: {plan.title}",
             token,
             callback.from_user.id,
         )

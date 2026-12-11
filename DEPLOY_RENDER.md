@@ -63,7 +63,7 @@ https://axiom-api-xxxx.onrender.com
 Проверить, что работает: откройте этот адрес в браузере. Должно появиться:
 
 ```json
-{"status":"ok","system":"AXIOM // LIFE_OS"}
+{"status":"ok","system":"Synapse"}
 ```
 
 ---

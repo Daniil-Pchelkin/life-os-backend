@@ -77,7 +77,7 @@ a{color:var(--neon)}
 
 def page_html(token: str, order: dict, plan: Optional[payments.Plan], state: str) -> str:
     amount = int(order.get("amount_kop") or 0)
-    title = plan.title if plan else "Подписка AXIOM // LIFE_OS"
+    title = plan.title if plan else "Подписка Synapse"
     state = str(state or "pending").lower()
 
     paid = state == "paid"
@@ -127,12 +127,12 @@ def page_html(token: str, order: dict, plan: Optional[payments.Plan], state: str
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>Оплата AXIOM // LIFE_OS</title>
+<title>Оплата Synapse</title>
 <style>{_STYLE}</style>
 </head>
 <body>
 <main class="card">
-  <div class="brand">AXIOM // LIFE_OS</div>
+  <div class="brand">Synapse</div>
   <h1>Оплата подписки</h1>
   <div class="plan">{_esc(title, 60)}</div>
   <div class="amount">{sbp.format_rub(amount)}<small>СБП</small></div>

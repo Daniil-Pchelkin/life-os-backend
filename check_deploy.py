@@ -49,7 +49,7 @@ def main() -> int:
 
     # 1. Сервер отвечает
     status, body = get(f"{base}/")
-    alive = status == 200 and "AXIOM" in body
+    alive = status == 200 and "Synapse" in body
     check("сервер доступен", alive, f"HTTP {status}")
 
     if not alive:

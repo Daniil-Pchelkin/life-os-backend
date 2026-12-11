@@ -93,7 +93,7 @@ const panels = {};
 
 const doc = {
   body, head, documentElement: makeEl('html', 'html'), readyState: 'complete',
-  activeElement: null, title: 'AXIOM',
+  activeElement: null, title: 'Synapse',
   createElement(t) { return makeEl('', t); },
   createTextNode(t) { return { nodeValue: String(t), textContent: String(t) }; },
   createDocumentFragment() { return makeEl('', 'fragment'); },

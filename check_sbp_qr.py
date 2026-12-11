@@ -95,7 +95,7 @@ def read_bits(mat, keep):
     return out, order
 
 
-text = "https://qr.nspk.ru/AS1A0000000000000000000000000?phone=%2B79991234567&amount=150.00&comment=AXIOM"
+text = "https://qr.nspk.ru/AS1A0000000000000000000000000?phone=%2B79991234567&amount=150.00&comment=Synapse"
 mat = sbp.qr_encode(text)
 check("матрица собрана", mat is not None)
 size = len(mat)

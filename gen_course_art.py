@@ -830,7 +830,7 @@ __SCENES__
                 + '<text x="' + left + '" y="98" font-family="Rajdhani, sans-serif" font-size="44" font-weight="700" fill="__HI__" letter-spacing="1.5">' + genTxt(line1) + "</text>"
                 + '<text x="' + left + '" y="130" font-family="JetBrains Mono, monospace" font-size="14" fill="__MID__" letter-spacing="1">' + genTxt(line2) + "</text>"
                 + '<g stroke="' + acc + '" stroke-width="2.5" stroke-linecap="round">' + under + "</g>"
-                + '<text x="' + (w - 20) + '" y="36" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10" fill="__LO__" letter-spacing="1.5">AXIOM // LIFE_OS</text>',
+                + '<text x="' + (w - 20) + '" y="36" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10" fill="__LO__" letter-spacing="1.5">Synapse</text>',
                 acc, w, h);
             return svgUri(svg);
         }
@@ -850,7 +850,7 @@ __SCENES__
                 + '<text x="' + left + '" y="88" font-family="Rajdhani, sans-serif" font-size="38" font-weight="700" fill="__HI__" letter-spacing="1.5">' + genTxt(line1) + "</text>"
                 + '<text x="' + left + '" y="116" font-family="JetBrains Mono, monospace" font-size="12.5" fill="__MID__" letter-spacing=".8">' + genTxt(line2) + "</text>"
                 + '<g stroke="' + acc + '" stroke-width="2.2" stroke-linecap="round">' + under + "</g>"
-                + '<text x="' + (w - 18) + '" y="32" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10" fill="__LO__" letter-spacing="1.5">AXIOM // УРОК</text>',
+                + '<text x="' + (w - 18) + '" y="32" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10" fill="__LO__" letter-spacing="1.5">Synapse // УРОК</text>',
                 acc, w, h);
             return svgUri(svg);
         }

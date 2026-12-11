@@ -100,7 +100,7 @@ if b"xref" in pdf:
 
 bad_bytes = [b for b in pdf if b > 126 and b not in (0xE2, 0xE3, 0xCF, 0xD3)]
 check("в PDF нет не-ASCII байтов (кириллица -> транслит)", not bad_bytes, len(bad_bytes))
-check("в PDF есть русский-латиницей заголовок", b"AXIOM" in pdf)
+check("в PDF есть русский-латиницей заголовок", b"Synapse" in pdf)
 
 section("2. пустое состояние")
 
@@ -139,7 +139,7 @@ check("транслит кириллицы", export_pdf.translit("Привет, 
       export_pdf.translit("Привет, мир"))
 check("транслит ё/ж/щ", export_pdf.translit("ёж щука") == "ezh shchuka",
       export_pdf.translit("ёж щука"))
-check("транслит латиницы не меняется", export_pdf.translit("AXIOM 2026") == "AXIOM 2026")
+check("транслит латиницы не меняется", export_pdf.translit("Synapse 2026") == "Synapse 2026")
 check("транслит эмодзи -> ?", export_pdf.translit("ок 🙂") == "ok ?", export_pdf.translit("ок 🙂"))
 esc = export_pdf._escape("a(b)c\\d")
 check("скобки и обратный слэш экранированы", esc == "a\\(b\\)c\\\\d", esc)

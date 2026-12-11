@@ -80,7 +80,7 @@ class TestRoutesRequireAuth(unittest.TestCase):
     def test_root_is_public(self):
         r = client.get("/")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["system"], "AXIOM // LIFE_OS")
+        self.assertEqual(r.json()["system"], "Synapse")
 
     def test_course_complete_without_init_data_is_401(self):
         r = client.post("/courses/complete", json={"course_id": "c_english", "quiz_score": 10})

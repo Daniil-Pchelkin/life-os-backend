@@ -1,4 +1,4 @@
-"""AXIOM // LIFE_OS — FastAPI backend.
+"""Synapse — FastAPI backend.
 
 Модель безопасности
 ===================
@@ -97,7 +97,7 @@ MODERATOR_IDS = {
 MAX_LIMIT = 100
 
 app = FastAPI(
-    title="AXIOM // LIFE_OS API",
+    title="Synapse API",
     version="2.0.0",
     # Не раскрываем схему и документацию в проде по умолчанию.
     docs_url="/docs" if os.getenv("ENABLE_DOCS", "0") == "1" else None,
@@ -978,7 +978,7 @@ def award_xp(cur, telegram_id: int, username: str, pillar_name: str, xp_gained: 
 
 @app.get("/")
 def read_root():
-    return {"status": "ok", "system": "AXIOM // LIFE_OS"}
+    return {"status": "ok", "system": "Synapse"}
 
 
 @app.post("/courses/complete")
