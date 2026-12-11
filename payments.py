@@ -1,22 +1,23 @@
-"""Подписки и платежи в Telegram Stars.
+"""Тарифы и деньги. Оплата — только по СБП через ЮKassa (модуль sbp.py).
 
-Почему разовые пакеты, а не автопродление
-=========================================
-Telegram допускает автосписание Stars только с фиксированным периодом
-30 дней (`subscription_period=2592000`). Из-за этого нельзя продать
-«год со скидкой 40%» как автоподписку — цена всегда месячная, а скидку
-за длинный срок дать нечем.
+Почему не Telegram Stars
+========================
+Звёзды Telegram — дорого: комиссия около 30 %, а вывести звёзды в деньги
+можно лишь частично. ЮKassa за СБП берёт 0,4–2 %. С той же цены нам
+приходит почти на треть больше, а человеку не нужно покупать звёзды:
+он платит рублями из привычного банковского приложения по QR-коду.
 
-Поэтому основной продукт — РАЗОВАЯ покупка срока (1/2/6/12 месяцев)
-с реальными скидками. Из этого следует важное: продление НЕ происходит
-само, и клиенту честно говорим «не продлится автоматически».
-Автопродление (со сроком месяц) оставлено как отдельная опция.
+Деньги
+======
+Все суммы ВНУТРИ кода — в КОПЕЙКАХ (целое число). Так нет ошибок
+округления с плавающей точкой. В рубли переводим только на выводе
+(`format_rub`), а в API ЮKassa отдаём строкой «149.00» (`rub_string`).
 
-Почему Telegram Stars
+Цена всегда серверная
 =====================
-Это единственный платёжный метод, доступный любому боту в любой стране:
-не нужен платёжный аккаунт, нет PCI-DSS (карты не касаются нас),
-нет хранения платёжных данных. `provider_token=""` и `currency="XTR"`.
+Клиент присылает только `plan_id`. Сумма берётся из этого каталога и
+пишется в заказ ДО создания платежа. При подтверждении оплаты сумма из
+ответа ЮKassa сверяется с заказом: нельзя «оплатить 1 ₽ и получить год».
 """
 
 from __future__ import annotations
@@ -24,7 +25,6 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import re
-import secrets
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
@@ -33,12 +33,58 @@ logger = logging.getLogger("axiom.payments")
 # ---------------------------------------------------------------------------
 # Каталог тарифов
 #
-# Источник истины ДЛЯ БОТА. В БД таблица `plans` должна совпадать
-# (это проверяет check_schema.py). Цена никогда не приходит от клиента.
+# Источник истины ДЛЯ БОТА и Mini App. В БД таблица `plans` должна
+# совпадать (это проверяет check_schema.py). Цена никогда не приходит
+# от клиента.
 # ---------------------------------------------------------------------------
 
-#: Месячная цена без скидок, в Stars. От неё считаются скидки.
-BASE_MONTHLY_STARS = 150
+#: Цена месяца без скидок, в копейках. От неё считаются скидки.
+BASE_MONTHLY_KOP = 19900
+
+#: Минимальная сумма заказа для ЮKassa.
+MIN_ORDER_KOP = 100
+
+
+def rub_string(kop: int) -> str:
+    """Копейки → строка для API ЮKassa: 19900 → «199.00»."""
+    try:
+        value = int(kop)
+    except (TypeError, ValueError):
+        return "0.00"
+    if value < 0:
+        value = 0
+    return "%d.%02d" % (value // 100, value % 100)
+
+
+def format_rub(kop: int) -> str:
+    """Копейки → «199 ₽» (копейки показываем, только если они есть)."""
+    try:
+        value = int(kop)
+    except (TypeError, ValueError):
+        return "0 ₽"
+    if value < 0:
+        value = 0
+    rub, cents = divmod(value, 100)
+    body = "{:,}".format(rub).replace(",", "\u00a0")
+    return f"{body},{cents:02d} ₽" if cents else f"{body} ₽"
+
+
+def parse_rub(value: object) -> Optional[int]:
+    """«199.00» / 199.0 / «199,5» → копейки. None, если не деньги."""
+    if value is None:
+        return None
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value * 100
+    if isinstance(value, float):
+        return int(round(value * 100))
+    if isinstance(value, str):
+        text = value.strip().replace(",", ".").replace("\u00a0", "").replace(" ", "")
+        if not re.fullmatch(r"\d{1,9}(\.\d{1,2})?", text):
+            return None
+        whole, _, frac = text.partition(".")
+        frac = (frac + "00")[:2]
+        return int(whole) * 100 + int(frac)
+    return None
 
 
 @dataclass(frozen=True)
@@ -46,7 +92,7 @@ class Plan:
     plan_id: str
     title: str
     months: int
-    price_stars: int
+    price_kop: int
     badge: str = ""
     featured: bool = False
     sort_order: int = 0
@@ -56,32 +102,44 @@ class Plan:
         return self.months * 30
 
     @property
-    def base_stars(self) -> int:
-        return BASE_MONTHLY_STARS * self.months
+    def base_kop(self) -> int:
+        return BASE_MONTHLY_KOP * self.months
 
     @property
     def discount_percent(self) -> int:
-        base = self.base_stars
+        base = self.base_kop
         if base <= 0:
             return 0
-        return round((1 - self.price_stars / base) * 100)
+        return round((1 - self.price_kop / base) * 100)
 
     @property
-    def per_month(self) -> int:
-        return round(self.price_stars / self.months)
+    def per_month_kop(self) -> int:
+        return round(self.price_kop / self.months)
 
     @property
-    def saved_stars(self) -> int:
-        return max(0, self.base_stars - self.price_stars)
+    def saved_kop(self) -> int:
+        return max(0, self.base_kop - self.price_kop)
 
 
+#: Тарифы. Скидки 25 / 30 / 46 / 58 %.
+#:
+#: Логика цен:
+#: • 149 ₽ за месяц — «цена одного кофе». Это вход, о котором не думают:
+#:   при 3 днях пробного периода дешёвый первый платёж даёт максимум
+#:   конверсий, а зарабатываем мы на сроке, а не на месяце.
+#: • 279 ₽ за 2 месяца (140 ₽/мес) — естественный мостик для тех, кто ещё
+#:   не готов платить за полгода вперёд.
+#: • 649 ₽ за 6 месяцев (108 ₽/мес) — главный тариф: здесь лучший баланс
+#:   «дешёво для человека / деньги вперёд для нас».
+#: • 999 ₽ за год (83 ₽/мес) — психологическая отметка «меньше 1000 ₽».
+#:   Круглая цена читается легче, чем 1 190, и работает как якорь.
 PLANS: Dict[str, Plan] = {
     p.plan_id: p
     for p in (
-        Plan("m1", "1 месяц", 1, 150, "", False, 1),
-        Plan("m2", "2 месяца", 2, 270, "−10%", False, 2),
-        Plan("m6", "6 месяцев", 6, 630, "−30% ВЫГОДНО", True, 3),
-        Plan("m12", "12 месяцев", 12, 1080, "−40% МАКСИМУМ", False, 4),
+        Plan("m1", "1 месяц", 1, 14900, "", False, 1),
+        Plan("m2", "2 месяца", 2, 27900, "−30%", False, 2),
+        Plan("m6", "6 месяцев", 6, 64900, "−46% ВЫГОДНО", True, 3),
+        Plan("m12", "12 месяцев", 12, 99900, "−58% МАКСИМУМ", False, 4),
     )
 }
 
@@ -95,6 +153,35 @@ def get_plan(plan_id: str) -> Optional[Plan]:
     if not isinstance(plan_id, str):
         return None
     return PLANS.get(plan_id.strip().lower())
+
+
+def validate_catalog() -> List[str]:
+    """Самопроверка каталога. Возвращает список проблем (пусто = всё ок)."""
+    problems: List[str] = []
+    seen = set()
+    for plan in PLANS.values():
+        if plan.plan_id in seen:
+            problems.append(f"{plan.plan_id}: повтор")
+        seen.add(plan.plan_id)
+        if plan.months <= 0 or plan.months > 36:
+            problems.append(f"{plan.plan_id}: срок {plan.months} мес. вне 1..36")
+        if plan.price_kop < MIN_ORDER_KOP:
+            problems.append(f"{plan.plan_id}: цена ниже минимума ЮKassa")
+        if plan.price_kop > plan.base_kop:
+            problems.append(f"{plan.plan_id}: цена выше базовой")
+        if plan.discount_percent >= 90:
+            problems.append(f"{plan.plan_id}: скидка ≥ 90 %")
+    # Чем дольше срок, тем дешевле месяц — иначе длинный тариф невыгоден.
+    ordered = ordered_plans()
+    for prev, cur in zip(ordered, ordered[1:]):
+        if cur.months <= prev.months:
+            problems.append(f"{cur.plan_id}: порядок тарифов сбит")
+        if cur.per_month_kop > prev.per_month_kop:
+            problems.append(
+                f"{cur.plan_id}: месяц дороже, чем в {prev.plan_id} "
+                f"({format_rub(cur.per_month_kop)} > {format_rub(prev.per_month_kop)})"
+            )
+    return problems
 
 
 # ---------------------------------------------------------------------------
@@ -117,146 +204,140 @@ def normalise_promo(raw: object) -> Optional[str]:
 
 
 def price_with_discount(plan: Plan, discount_percent: int = 0) -> int:
-    """Итоговая цена с дополнительной скидкой (промокодом).
+    """Цена в копейках с учётом процента скидки (промокод).
 
-    Гарантии:
-      * никогда не 0 и не отрицательная — минимум 1 Star;
-      * никогда не больше цены тарифа;
-      * скидка ограничена 90%, чтобы промокод не обнулял подписку.
+    Скидка не может сделать цену отрицательной или нулевой: минимум —
+    MIN_ORDER_KOP, иначе ЮKassa откажет в создании платежа.
     """
-    pct = max(0, min(90, int(discount_percent or 0)))
-    price = plan.price_stars - round(plan.price_stars * pct / 100)
-    return max(1, min(plan.price_stars, price))
+    try:
+        pct = int(discount_percent)
+    except (TypeError, ValueError):
+        pct = 0
+    pct = max(0, min(90, pct))
+    if pct == 0:
+        return plan.price_kop
+    price = plan.price_kop - round(plan.price_kop * pct / 100)
+    return max(MIN_ORDER_KOP, min(plan.price_kop, price))
 
 
 # ---------------------------------------------------------------------------
-# Сроки подписки
+# Срок подписки
 # ---------------------------------------------------------------------------
 
-def extend_expiry(current_expiry: Optional[dt.datetime], months: int,
+def extend_expiry(current: Optional[dt.datetime], months: int,
                   now: Optional[dt.datetime] = None) -> dt.datetime:
-    """Считает новую дату окончания.
+    """Новая дата окончания подписки.
 
-    Если подписка ещё активна — добавляем срок к её концу (пользователь
-    не теряет оплаченные дни при покупке заранее). Если истекла — считаем
-    от текущего момента.
+    Если подписка ещё действует — продлеваем ОТ ДАТЫ ОКОНЧАНИЯ (человек не
+    теряет оплаченные дни). Если истекла — отсчёт от текущего момента.
     """
     now = now or dt.datetime.now(dt.timezone.utc)
+    if current is not None and current.tzinfo is None:
+        current = current.replace(tzinfo=dt.timezone.utc)
+    start = current if (current is not None and current > now) else now
+    # Защита от мусора в БД: срок всегда от 1 до 36 месяцев.
     months = max(1, min(36, int(months)))
-    base = current_expiry if (current_expiry and current_expiry > now) else now
-    return base + dt.timedelta(days=months * 30)
+    return start + dt.timedelta(days=30 * months)
 
 
-def is_active(expires_at: Optional[dt.datetime], now: Optional[dt.datetime] = None) -> bool:
-    if not expires_at:
+def is_active(expires_at: Optional[dt.datetime],
+              now: Optional[dt.datetime] = None) -> bool:
+    """Действует ли оплаченный срок на момент `now`."""
+    if not isinstance(expires_at, dt.datetime):
         return False
     now = now or dt.datetime.now(dt.timezone.utc)
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=dt.timezone.utc)
     return expires_at > now
 
 
-def days_left(expires_at: Optional[dt.datetime], now: Optional[dt.datetime] = None) -> int:
-    if not expires_at:
+def days_left(expires_at: Optional[dt.datetime],
+              now: Optional[dt.datetime] = None) -> int:
+    """Сколько полных дней осталось (0, если уже истекло)."""
+    if not isinstance(expires_at, dt.datetime):
         return 0
     now = now or dt.datetime.now(dt.timezone.utc)
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=dt.timezone.utc)
     delta = expires_at - now
-    return max(0, delta.days + (1 if delta.seconds else 0))
-
-
-# ---------------------------------------------------------------------------
-# Payload инвойса
-#
-# payload — произвольная строка, которую Telegram возвращает нам в
-# pre_checkout_query и successful_payment. Он должен:
-#   * однозначно определять заказ (защита от повторного зачисления);
-#   * быть непредсказуемым (не давать возможности подобрать чужой payload);
-#   * содержать только безопасные символы.
-# ---------------------------------------------------------------------------
-
-def build_payload(telegram_id: int, plan_id: str) -> str:
-    if not isinstance(telegram_id, int) or telegram_id <= 0:
-        raise ValueError("invalid telegram_id")
-    if plan_id not in PLANS:
-        raise ValueError("unknown plan_id")
-    nonce = secrets.token_hex(8)
-    return f"sub:{telegram_id}:{plan_id}:{nonce}"
-
-
-def parse_payload(payload: object) -> Optional[tuple[int, str]]:
-    """Разбирает payload ОБРАТНО. Возвращает (telegram_id, plan_id) или None.
-
-    Используется на этапе successful_payment: нельзя доверять полям из
-    инвойса, поэтому владелец и тариф берутся из payload, который мы сами
-    выпустили и уже сохранили в БД до оплаты.
-    """
-    if not isinstance(payload, str) or len(payload) > 128:
-        return None
-    parts = payload.split(":")
-    if len(parts) != 4 or parts[0] != "sub":
-        return None
-    try:
-        tg_id = int(parts[1])
-    except ValueError:
-        return None
-    plan_id = parts[2]
-    if tg_id <= 0 or plan_id not in PLANS:
-        return None
-    if not re.fullmatch(r"[0-9a-f]{16}", parts[3]):
-        return None
-    return tg_id, plan_id
+    return max(0, int(delta.total_seconds() // 86400))
 
 
 # ---------------------------------------------------------------------------
 # Тексты витрины (общие для бота и Mini App)
 # ---------------------------------------------------------------------------
 
-def format_stars(n: int) -> str:
-    return f"{n} ⭐"
-
-
 def plan_line(plan: Plan) -> str:
     """Строка витрины для одного тарифа."""
     if plan.discount_percent > 0:
         return (
-            f"{plan.title} — {format_stars(plan.price_stars)} "
-            f"(было {plan.base_stars}, −{plan.discount_percent}%)"
+            f"{plan.title} — {format_rub(plan.price_kop)} "
+            f"(было {format_rub(plan.base_kop)}, −{plan.discount_percent}%)"
         )
-    return f"{plan.title} — {format_stars(plan.price_stars)}"
+    return f"{plan.title} — {format_rub(plan.price_kop)}"
 
 
 def catalog_text() -> str:
     """Текст витрины для сообщения в боте."""
+    from html import escape as _esc
+
     lines = [
-        "<b>AXIOM // LIFE_OS — ПОДПИСКА</b>",
+        "<b>Подписка AXIOM // LIFE_OS</b>",
         "",
-        "Что открывает подписка:",
-        "• все курсы и 30-дневные программы без ограничений",
-        "• видео-уроки и разборы практик",
-        "• экспорт прогресса и приоритетная поддержка",
+        "Что входит:",
+        "• курсы и 30-дневные программы — целиком, без «первого урока бесплатно»",
+        "• видео-уроки и разборы",
+        "• арена: бои и споры с живыми людьми",
+        "• экспорт прогресса и поддержка, которая отвечает",
         "",
-        "<b>Тарифы (Telegram Stars):</b>",
+        "<b>Тарифы. Платишь по СБП из приложения банка — карта не нужна:</b>",
     ]
     for p in ordered_plans():
+        title = _esc(p.title, 60)
         if p.discount_percent > 0:
             lines.append(
-                f"• <b>{p.title}</b> — {p.price_stars} ⭐ "
-                f"<s>{p.base_stars}</s> <b>−{p.discount_percent}%</b>"
-                f" <i>({p.per_month} ⭐/мес)</i>"
+                f"• <b>{title}</b> — {format_rub(p.price_kop)} "
+                f"<s>{format_rub(p.base_kop)}</s> <b>−{p.discount_percent}%</b>"
+                f" <i>({format_rub(p.per_month_kop)}/мес)</i>"
             )
         else:
-            lines.append(f"• <b>{p.title}</b> — {p.price_stars} ⭐")
+            lines.append(f"• <b>{title}</b> — {format_rub(p.price_kop)}")
     lines += [
         "",
-        "Чем дольше срок, тем ниже цена месяца. Оплата разовая — "
-        "списание не повторится само.",
+        "Дольше срок — дешевле месяц. И это разовая покупка: само ничего "
+        "не спишется.",
+        "",
+        "Ткни в тариф — покажу QR. Сканируешь, подтверждаешь, подписка "
+        "включается сразу.",
     ]
     return "\n".join(lines)
 
 
 if __name__ == "__main__":  # небольшая самопроверка
     for p in ordered_plans():
-        print(f"{p.plan_id:5} {p.title:12} {p.price_stars:5}⭐ "
-              f"base={p.base_stars:5} disc={p.discount_percent:3}% per_month={p.per_month}")
-    for p in ordered_plans():
-        assert 0 < p.price_stars <= 10000, p
-        assert p.price_stars <= p.base_stars, p
-    print("discount sanity: OK")
+        print(f"{p.plan_id:5} {p.title:12} {format_rub(p.price_kop):>10} "
+              f"base={format_rub(p.base_kop):>10} disc={p.discount_percent:3}% "
+              f"per_month={format_rub(p.per_month_kop)}")
+    problems = validate_catalog()
+    for item in problems:
+        print("ПРОБЛЕМА:", item)
+    assert not problems, problems
+    # деньги
+    assert rub_string(19900) == "199.00"
+    assert rub_string(5) == "0.05"
+    assert parse_rub("199.00") == 19900
+    assert parse_rub("199,5") == 19950
+    assert parse_rub(199) == 19900
+    assert parse_rub("abc") is None
+    assert format_rub(99900) == "999 ₽"
+    assert format_rub(19950) == "199,50 ₽"
+    # срок
+    now = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
+    assert extend_expiry(None, 1, now=now).date() == dt.date(2026, 1, 31)
+    assert extend_expiry(now + dt.timedelta(days=10), 1, now=now).date() == dt.date(2026, 2, 10)
+    assert not is_active(None, now=now)
+    assert is_active(now + dt.timedelta(days=1), now=now)
+    assert not is_active(now - dt.timedelta(days=1), now=now)
+    assert days_left(now + dt.timedelta(days=10, hours=1), now=now) == 10
+    assert days_left(now - dt.timedelta(days=5), now=now) == 0
+    print("САМОПРОВЕРКА: OK")

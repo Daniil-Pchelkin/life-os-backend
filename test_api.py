@@ -159,7 +159,12 @@ class TestSubscriptionEndpoints(unittest.TestCase):
         r = client.get("/plans")
         self.assertEqual(r.status_code, 200)
         body = r.json()
-        self.assertEqual(body["currency"], "XTR")
+        self.assertEqual(body["currency"], "RUB")
+        self.assertEqual(body["payment"], "sbp")
+        for p in body["plans"]:
+            self.assertGreater(p["price_kop"], 0)
+            self.assertIn("₽", p["price"])
+            self.assertNotIn("price_stars", p)
         ids = {p["plan_id"] for p in body["plans"]}
         self.assertEqual(ids, {"m1", "m2", "m6", "m12"})
 

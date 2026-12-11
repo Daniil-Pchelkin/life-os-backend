@@ -78,7 +78,7 @@ def main() -> int:
         print("\n  Тарифы:")
         for p in plans:
             disc = p.get("discount_percent", 0)
-            print(f"    • {p.get('title'):<12} {p.get('price_stars')} ⭐"
+            print(f"    • {p.get('title'):<12} {p.get('price')}"
                   + (f"  −{disc}%" if disc else ""))
 
     # 5. Документация закрыта

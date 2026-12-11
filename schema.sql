@@ -253,54 +253,69 @@ ALTER TABLE user_state
     ADD CONSTRAINT user_state_size_limit CHECK (octet_length(state::text) <= 262144);
 
 -- ---------------------------------------------------------------------------
--- МОНЕТИЗАЦИЯ: подписки и платежи
+-- МОНЕТИЗАЦИЯ: подписки и заказы СБП
 --
--- Оплата идёт в Telegram Stars (валюта XTR) — это единственный способ
--- принимать платежи во всех странах без платёжного аккаунта, без PCI-DSS
--- и без хранения данных карт. Продаём РАЗОВЫЕ пакеты (30/60/180/365 дней)
--- потому что автосписание Stars допускает только 30-дневный период и не
--- даёт скидок за длинный срок.
+-- Оплата идёт ТОЛЬКО по СБП через ЮKassa: человек сканирует QR-код в
+-- приложении своего банка. Никаких Telegram Stars — их комиссия (~30 %)
+-- съедала выручку, а нам важно оставлять людям цену ниже.
+-- Продаём РАЗОВЫЕ пакеты (30/60/180/365 дней): списаний «сами собой» нет,
+-- поэтому человек не боится забыть отменить подписку.
 -- ---------------------------------------------------------------------------
 
 -- Тарифы. Цена хранится НА СЕРВЕРЕ: клиент не может её подменить.
+-- Все суммы — В КОПЕЙКАХ (целое): никаких ошибок округления.
 CREATE TABLE IF NOT EXISTS plans (
     plan_id VARCHAR(32) PRIMARY KEY,
     title VARCHAR(120) NOT NULL,
     months INTEGER NOT NULL,
-    price_stars INTEGER NOT NULL,      -- итоговая цена в Stars
-    base_stars INTEGER NOT NULL,       -- цена «без скидки» (months * месячная)
-    badge VARCHAR(40),                 -- плашка на витрине: «ВЫГОДНО −40%»
+    price_kop INTEGER NOT NULL,        -- итоговая цена в копейках
+    base_kop INTEGER NOT NULL,         -- цена «без скидки» (months * месячная)
+    badge VARCHAR(40),                 -- плашка на витрине: «ВЫГОДНО −46%»
     is_featured BOOLEAN NOT NULL DEFAULT FALSE,
     sort_order INTEGER NOT NULL DEFAULT 0,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     CONSTRAINT plans_months_reasonable CHECK (months > 0 AND months <= 36),
-    CONSTRAINT plans_price_positive CHECK (price_stars > 0 AND base_stars > 0),
-    -- скидка не может быть отрицательной или больше 90%
-    CONSTRAINT plans_discount_sane CHECK (price_stars <= base_stars),
-    -- ограничение Telegram: цена в Stars не более 10 000
-    CONSTRAINT plans_price_limit CHECK (price_stars <= 10000)
+    -- минимум ЮKassa — 1 ₽, скидка не может быть больше 90 %
+    CONSTRAINT plans_price_positive CHECK (price_kop >= 100 AND base_kop >= price_kop)
 );
 
--- Платежи. Каждый заказ — отдельная строка с уникальным payload,
--- чтобы повторное зачисление было невозможно даже при дублях события.
-CREATE TABLE IF NOT EXISTS payments (
-    id BIGSERIAL PRIMARY KEY,
+-- Миграция со старых звёздных цен: колонки в Stars больше не нужны.
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS price_kop INTEGER;
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS base_kop INTEGER;
+ALTER TABLE plans DROP COLUMN IF EXISTS price_stars;
+ALTER TABLE plans DROP COLUMN IF EXISTS base_stars;
+ALTER TABLE plans DROP CONSTRAINT IF EXISTS plans_discount_sane;
+ALTER TABLE plans DROP CONSTRAINT IF EXISTS plans_price_limit;
+
+-- Старая таблица платежей в Stars: код её больше не использует, но
+-- историю покупок не выбрасываем — переименовываем в архив.
+ALTER TABLE IF EXISTS payments RENAME TO stars_payments_legacy;
+
+-- Заказы СБП. token — случайная строка, которая уходит в QR и вебхук;
+-- по ней мы находим заказ. Сумма и план записаны ДО оплаты и сверяются
+-- с ответом ЮKassa, поэтому заменить цену на «1 рубль» нельзя.
+CREATE TABLE IF NOT EXISTS sbp_orders (
+    token VARCHAR(64) PRIMARY KEY,
     telegram_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    username VARCHAR(64),
     plan_id VARCHAR(32) NOT NULL REFERENCES plans(plan_id) ON DELETE RESTRICT,
-    payload VARCHAR(128) NOT NULL UNIQUE,   -- payload инвойса, связь с Telegram
-    charge_id VARCHAR(128) UNIQUE,          -- telegram_payment_charge_id
-    amount_stars INTEGER NOT NULL,
-    currency VARCHAR(8) NOT NULL DEFAULT 'XTR',
-    status VARCHAR(24) NOT NULL DEFAULT 'pending'
-        CHECK (status IN ('pending', 'paid', 'refunded', 'failed')),
-    telegram_payment_charge_id TEXT,
-    provider_payment_charge_id TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    amount_kop INTEGER NOT NULL,
+    promo_code VARCHAR(32),
+    status VARCHAR(16) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'paid', 'failed', 'canceled', 'expired')),
+    payment_id VARCHAR(64) UNIQUE,     -- id платежа в ЮKassa
+    charge_id VARCHAR(128),            -- id операции/чека
+    qr_text TEXT,                      -- строка для QR (СБП) со стороны ЮKassa
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     paid_at TIMESTAMP WITH TIME ZONE,
-    CONSTRAINT payments_amount_positive CHECK (amount_stars > 0)
+    CONSTRAINT sbp_orders_amount_positive CHECK (amount_kop > 0)
 );
 
-CREATE INDEX IF NOT EXISTS idx_payments_telegram_id ON payments (telegram_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sbp_orders_telegram_id
+    ON sbp_orders (telegram_id, created_at DESC);
+
+ALTER TABLE sbp_orders ADD COLUMN IF NOT EXISTS qr_text TEXT;
 
 -- Активные подписки. Хранится не «булево», а дата окончания:
 -- продление просто увеличивает expires_at.
@@ -348,23 +363,32 @@ CREATE INDEX IF NOT EXISTS idx_promo_redemptions_code ON promo_redemptions (code
 
 -- ---------------------------------------------------------------------------
 -- Сид-данные тарифов.
--- Скидки считаются от базовой цены (месяц = 150 Stars).
+-- Базовая цена месяца — 199 ₽; скидки за длинный срок считаются от неё.
+-- Цены подобраны так, чтобы (а) вход был «дешевле кофе», (б) месяц дешевел
+-- с ростом срока, (в) год выглядел как лучшая сделка.
 -- ---------------------------------------------------------------------------
 
-INSERT INTO plans (plan_id, title, months, price_stars, base_stars, badge, is_featured, sort_order) VALUES
-    ('m1',  '1 месяц',      1,  150,  150, NULL,                  FALSE, 1),
-    ('m2',  '2 месяца',     2,  270,  300, '−10%',                FALSE, 2),
-    ('m6',  '6 месяцев',    6,  630,  900, '−30%  ВЫГОДНО',       TRUE,  3),
-    ('m12', '12 месяцев',  12, 1080, 1800, '−40%  МАКСИМУМ',     FALSE, 4)
+INSERT INTO plans (plan_id, title, months, price_kop, base_kop, badge, is_featured, sort_order) VALUES
+    ('m1',  '1 месяц',      1,  14900,  19900, NULL,                  FALSE, 1),
+    ('m2',  '2 месяца',     2,  27900,  39800, '−30%',                FALSE, 2),
+    ('m6',  '6 месяцев',    6,  64900, 119400, '−46%  ВЫГОДНО',       TRUE,  3),
+    ('m12', '12 месяцев',  12,  99900, 238800, '−58%  МАКСИМУМ',     FALSE, 4)
 ON CONFLICT (plan_id) DO UPDATE
     SET title = EXCLUDED.title,
         months = EXCLUDED.months,
-        price_stars = EXCLUDED.price_stars,
-        base_stars = EXCLUDED.base_stars,
+        price_kop = EXCLUDED.price_kop,
+        base_kop = EXCLUDED.base_kop,
         badge = EXCLUDED.badge,
         is_featured = EXCLUDED.is_featured,
         sort_order = EXCLUDED.sort_order,
         is_active = TRUE;
+
+-- Теперь, когда старые строки заполнены, цены можно объявить обязательными.
+ALTER TABLE plans ALTER COLUMN price_kop SET NOT NULL;
+ALTER TABLE plans ALTER COLUMN base_kop SET NOT NULL;
+ALTER TABLE plans DROP CONSTRAINT IF EXISTS plans_price_positive;
+ALTER TABLE plans
+    ADD CONSTRAINT plans_price_positive CHECK (price_kop >= 100 AND base_kop >= price_kop);
 
 COMMIT;
 

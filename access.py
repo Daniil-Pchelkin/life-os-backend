@@ -254,10 +254,10 @@ def start_trial_if_needed(telegram_id: int, username: str) -> Optional[dt.dateti
 def trial_expiry_text(state: AccessState) -> str:
     """Короткая фраза для UI."""
     if state.subscription_active:
-        return f"Подписка активна, осталось дней: {state.days_left}"
+        return f"Подписка активна. Осталось дней: {state.days_left} — не тяни до последнего."
     if state.in_trial:
-        return f"Пробный период: осталось {state.trial_days_left} дн."
-    return "Пробный период закончился"
+        return f"Пробный период: {state.trial_days_left} дн. Хватит, чтобы понять, твоё или нет."
+    return "Пробный период закончился. Ну, как закончился — просто вышел."
 
 
 def access_until_text(state: AccessState) -> Optional[str]:
@@ -273,11 +273,11 @@ def access_until_text(state: AccessState) -> Optional[str]:
         until = state.expires_at
         if until.tzinfo is None:
             until = until.replace(tzinfo=UTC)
-        return "Доступ до " + until.astimezone(UTC).strftime("%d.%m.%Y")
+        return "Оплачено до " + until.astimezone(UTC).strftime("%d.%m.%Y")
     if state.in_trial:
         left = max(0, int(state.trial_days_left))
         until = dt.datetime.now(UTC) + dt.timedelta(days=left)
-        return "Доступ до " + until.strftime("%d.%m.%Y") + f" (осталось {left} дн.)"
+        return "Оплачено до " + until.strftime("%d.%m.%Y") + f" (осталось {left} дн.)"
     return None
 
 

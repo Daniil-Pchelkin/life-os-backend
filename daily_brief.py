@@ -403,7 +403,7 @@ def build_brief(state: Any, now: Any = None) -> Dict[str, Any]:
     if pending and habit_list and habits_map.get(today, 0) < len(habit_list):
         important.append("сегодня отметить привычки: %s" % _cut(", ".join(pending[:3]), 60))
     if not important:
-        important.append("держи ритм: одно дело — уже день в плюс")
+        important.append("хватит одного дела, чтобы день не был пустым")
 
     # «Что сделать первым» — первая невыполненная вещь, иначе самое лёгкое.
     first = ""
@@ -454,14 +454,14 @@ def brief_text(state: Any, now: Any = None, limit: int = MAX_TEXT) -> str:
     try:
         text = _render(brief, now)
     except Exception:
-        text = "Доброе утро! Открой AXIOM и отметь одно дело."
+        text = "Доброе утро. Открой AXIOM — там ждёт одно дело."
     text = escape_html(text).replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>")
     text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text).strip()
     text = re.sub(r"[^\S\n]+", " ", text)          # табы и лишние пробелы -> один пробел
     text = re.sub(r" *\n *", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     if not text:
-        text = "Доброе утро!"
+        text = "Доброе утро. Даже если оно не очень."
     limit = max(120, min(int(limit or MAX_TEXT), MAX_TEXT))
     if len(text) > limit:
         text = text[: limit - 1].rstrip() + "…"
@@ -471,14 +471,14 @@ def brief_text(state: Any, now: Any = None, limit: int = MAX_TEXT) -> str:
 def _render(brief: Dict[str, Any], now: Any) -> str:
     """Собрать разметку с <b> для заголовков; экранирование уже внутри."""
     today = _now_date(now)
-    head = "Доброе утро! %s, %s." % (_weekday(today).capitalize(), _hhmm(today))
+    head = "Доброе утро, %s. Сегодня %s." % (_weekday(today).capitalize(), _hhmm(today))
     parts = [head]
 
     yesterday = brief.get("yesterday_lines") or []
     if yesterday:
         parts.append("<b>Вчера:</b> " + " · ".join(yesterday))
     else:
-        parts.append("<b>Вчера:</b> записей нет — начнём сегодня.")
+        parts.append("<b>Вчера:</b> пусто. Начнём с сегодня — там ещё не поздно.")
 
     important = brief.get("important") or []
     if important:
@@ -492,7 +492,8 @@ def _render(brief: Dict[str, Any], now: Any) -> str:
 
     streak = brief.get("streak") or 0
     if streak > 0:
-        parts.append("Серия: %d %s подряд." % (streak, _plural(streak, "день", "дня", "дней")))
+        parts.append("Серия: %d %s. Не рви её из-за ерунды." % (
+            streak, _plural(streak, "день", "дня", "дней")))
     return "\n".join(parts)
 
 

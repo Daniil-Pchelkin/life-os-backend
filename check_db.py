@@ -18,7 +18,7 @@ import os  # noqa: E402
 REQUIRED = [
     "users", "user_pillars", "courses", "course_completions",
     "workout_submissions", "duels",
-    "plans", "payments", "subscriptions", "promo_codes",
+    "plans", "sbp_orders", "subscriptions", "promo_codes",
     "user_state",
 ]
 
@@ -74,8 +74,8 @@ def main() -> int:
     checks = {
         "users": ["broadcast_opt_in", "created_at"],
         "subscriptions": ["expires_at", "is_active"],
-        "payments": ["payload", "status", "amount_stars"],
-        "plans": ["price_stars", "months"],
+        "sbp_orders": ["token", "status", "amount_kop", "payment_id", "qr_text"],
+        "plans": ["price_kop", "base_kop", "months"],
     }
     problems = 0
     for table, cols in checks.items():

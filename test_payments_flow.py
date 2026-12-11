@@ -4,10 +4,11 @@
 in-memory базой, которая ведёт себя как нужные нам таблицы.
 Проверяем именно логику денег:
 
-  * pre_checkout одобряется только при совпадении суммы;
-  * повторный successful_payment НЕ начисляет срок второй раз;
-  * чужой payload не активирует подписку;
-  * продление идёт от конца текущей подписки.
+  * заказ СБП создаётся от каталога и не подделывается клиентом;
+  * повторное подтверждение оплаты НЕ начисляет срок второй раз;
+  * сумма и id платежа сверяются с заказом;
+  * продление идёт от конца текущей подписки;
+  * payment_flow не верит «Я оплатил», а спрашивает статус у ЮKassa.
 
 Запуск:
     cd life-os-backend
@@ -24,7 +25,9 @@ from unittest import mock
 import testconfig  # noqa: E402  (единая настройка окружения)
 os.environ.setdefault("DATABASE_URL", "postgresql://fake/fake")
 
+import payment_flow  # noqa: E402
 import payments  # noqa: E402
+import sbp  # noqa: E402
 import subscriptions  # noqa: E402
 
 UTC = dt.timezone.utc
@@ -54,32 +57,54 @@ class FakeCursor:
 
         if s.startswith("INSERT INTO users"):
             db["users"].setdefault(params[0], {"username": params[1]})
-        elif s.startswith("INSERT INTO payments"):
-            # INSERT задаёт currency литералом 'XTR', поэтому параметров 4.
-            tg, plan, payload, amount = params
-            if payload in db["payments"]:
-                raise AssertionError("duplicate payload")
-            db["payments"][payload] = {
-                "id": len(db["payments"]) + 1,
-                "telegram_id": tg, "plan_id": plan, "payload": payload,
-                "amount_stars": amount, "currency": "XTR", "status": "pending",
+        elif s.startswith("INSERT INTO sbp_orders"):
+            token, tg, username, plan, amount, promo = params
+            if token in db["sbp_orders"]:
+                raise AssertionError("duplicate token")
+            db["sbp_orders"][token] = {
+                "token": token, "telegram_id": tg, "username": username,
+                "plan_id": plan, "amount_kop": amount, "status": "pending",
+                "promo_code": promo, "payment_id": None, "qr_text": None,
+                "charge_id": None,
+                "created_at": dt.datetime.now(UTC), "paid_at": None,
             }
-        elif s.startswith("SELECT * FROM payments WHERE payload"):
-            p = db["payments"].get(params[0])
-            self._result = [dict(p)] if p else []
-        elif s.startswith("UPDATE payments SET status = 'failed'"):
-            p = db["payments"].get(params[0])
-            if p and p["status"] == "pending":
-                p["status"] = "failed"
-        elif s.startswith("SELECT * FROM payments WHERE payload") and "FOR UPDATE" in s:
-            p = db["payments"].get(params[0])
-            self._result = [dict(p)] if p else []
-        elif s.startswith("UPDATE payments SET status = 'paid'"):
-            charge, tg_charge, prov_charge, pid = params
-            for p in db["payments"].values():
-                if p["id"] == pid:
-                    p["status"] = "paid"
-                    p["charge_id"] = charge
+        elif s.startswith("SELECT * FROM sbp_orders WHERE token"):
+            row = db["sbp_orders"].get(params[0])
+            self._result = [dict(row)] if row else []
+        elif s.startswith("UPDATE sbp_orders SET payment_id"):
+            payment_id, qr_text, token = params
+            row = db["sbp_orders"].get(token)
+            if row and row["status"] == "pending":
+                row["payment_id"] = payment_id
+                if qr_text:
+                    row["qr_text"] = qr_text
+                self._rowcount = 1
+        elif "UPDATE sbp_orders" in s and "SET status = 'paid'" in s:
+            payment_id, charge_id, token, amount, payment_id2 = params
+            row = db["sbp_orders"].get(token)
+            if (row is not None and row["status"] != "paid"
+                    and row["amount_kop"] == amount
+                    and (row["payment_id"] is None or row["payment_id"] == payment_id)):
+                row["status"] = "paid"
+                row["paid_at"] = dt.datetime.now(UTC)
+                row["payment_id"] = row["payment_id"] or payment_id
+                row["charge_id"] = row["charge_id"] or charge_id
+                self._result = [{"telegram_id": row["telegram_id"],
+                                 "plan_id": row["plan_id"],
+                                 "amount_kop": row["amount_kop"]}]
+                self._rowcount = 1
+        elif s.startswith("SELECT status, amount_kop, payment_id FROM sbp_orders"):
+            row = db["sbp_orders"].get(params[0])
+            self._result = ([{"status": row["status"],
+                              "amount_kop": row["amount_kop"],
+                              "payment_id": row["payment_id"]}]
+                            if row else [])
+        elif "UPDATE sbp_orders SET status = %s" in s:
+            status, token = params
+            row = db["sbp_orders"].get(token)
+            if row and row["status"] == "pending":
+                row["status"] = status
+                self._rowcount = 1
         elif s.startswith("SELECT expires_at FROM subscriptions"):
             sub = db["subscriptions"].get(params[0])
             self._result = [{"expires_at": sub["expires_at"]}] if sub else []
@@ -97,11 +122,9 @@ class FakeCursor:
             promo = db["promo"].get(params[0])
             self._result = [dict(promo)] if promo else []
         elif s.startswith("SELECT bonus_days, discount_percent"):
-            # lookup_promo: колонки читаются поимённо из словаря.
             promo = db["promo"].get(params[0])
             self._result = [dict(promo)] if promo else []
         elif s.startswith("SELECT code, bonus_days"):
-            # redeem_promo: строка блокируется на время транзакции.
             promo = db["promo"].get(params[0])
             if promo:
                 row = dict(promo)
@@ -110,7 +133,6 @@ class FakeCursor:
             else:
                 self._result = []
         elif s.startswith("SELECT code FROM promo_redemptions"):
-            # redeem_promo заранее читает, какие коды человек уже брал.
             tg = params[0]
             self._result = [
                 {"code": r["code"]} for r in db["promo_redemptions"]
@@ -122,8 +144,6 @@ class FakeCursor:
                       for r in db["promo_redemptions"])
             self._result = [{"?column?": 1}] if hit else []
         elif "UPDATE promo_codes" in s and "RETURNING bonus_days" in s:
-            # Бронь использования: активность, срок и лимит проверяются
-            # прямо в UPDATE, чтобы не тратить запросы транзакции.
             code, now = params
             promo = db["promo"].get(code)
             self._result = []
@@ -153,8 +173,6 @@ class FakeCursor:
             self._result = (
                 [{"promo_bonus_days": user.get("promo_bonus_days", 0)}] if user else [])
         elif "UPDATE users" in s and "promo_bonus_days" in s:
-            # Один запрос: предел и начисление. SQL прибавляет
-            # min(days, cap - было) и возвращает ровно эту прибавку.
             days, cap, days2, cap2, tg, days3, cap3, days4, cap4 = params
             user = db["users"].setdefault(tg, {"username": ""})
             before = user.get("promo_bonus_days", 0)
@@ -163,16 +181,6 @@ class FakeCursor:
             user["promo_bonus_days"] = before + add
             self._result = [{"granted": add}]
             self._rowcount = 1
-        elif s.startswith("INSERT INTO promo_redemptions"):
-            tg, code, days = params
-            already = any(r["telegram_id"] == tg and r["code"] == code
-                          for r in db["promo_redemptions"])
-            if not already:
-                db["promo_redemptions"].append(
-                    {"telegram_id": tg, "code": code, "days_granted": days})
-                self._rowcount = 1
-            else:
-                self._rowcount = 0
         elif s.startswith("UPDATE promo_codes SET used_count = used_count - 1"):
             promo = db["promo"].get(params[0])
             if promo:
@@ -215,26 +223,10 @@ class FakeConn:
         return FakeCursor(self.db)
 
 
-class FakeDB:
-    def __init__(self):
-        self.data = {"users": {}, "payments": {}, "subscriptions": {}, "promo": {}}
-
-    def __enter__(self):
-        import contextlib
-        self._ctx = contextlib.nullcontext(FakeConn(self.data))
-        return self._ctx.__enter__()
-
-    def __exit__(self, *a):
-        return self._ctx.__exit__(*a)
-
-
-def fake_connection(db):
-    return lambda: FakeDB.__new__(FakeDB).__init__() or FakeDB()
-
-
 class Setup(unittest.TestCase):
     def setUp(self):
-        self.db = {"users": {}, "payments": {}, "subscriptions": {}, "promo": {}}
+        self.db = {"users": {}, "sbp_orders": {}, "subscriptions": {},
+                   "promo": {}, "promo_redemptions": []}
         import contextlib
 
         @contextlib.contextmanager
@@ -248,114 +240,165 @@ class Setup(unittest.TestCase):
         self._patch.stop()
 
 
-class TestPaymentFlow(Setup):
-    def test_create_pending_payment(self):
-        payload = subscriptions.create_pending_payment(5, "tester", "m6", 630)
-        self.assertIn(payload, self.db["payments"])
-        self.assertEqual(self.db["payments"][payload]["status"], "pending")
-        self.assertEqual(self.db["payments"][payload]["amount_stars"], 630)
+class TestSbpOrders(Setup):
+    def _create(self, tg=5, plan="m6", amount=None):
+        plan_obj = payments.PLANS[plan]
+        return subscriptions.create_sbp_order(
+            tg, "tester", plan, amounts(amount, plan_obj.price_kop))
+
+    def test_create_pending_order(self):
+        token = self._create()
+        row = self.db["sbp_orders"][token]
+        self.assertEqual(row["status"], "pending")
+        self.assertEqual(row["amount_kop"], payments.PLANS["m6"].price_kop)
+        self.assertIn(token, self.db["sbp_orders"])
 
     def test_create_rejects_unknown_plan(self):
         with self.assertRaises(ValueError):
-            subscriptions.create_pending_payment(5, "t", "m99", 100)
+            subscriptions.create_sbp_order(5, "t", "m99", 64900)
 
     def test_create_rejects_bad_amount(self):
-        for bad in (0, -10):
+        for bad in (0, -10, 1):
             with self.assertRaises(ValueError):
-                subscriptions.create_pending_payment(5, "t", "m1", bad)
+                subscriptions.create_sbp_order(5, "t", "m1", bad)
+
+    def test_attach_payment(self):
+        token = self._create(plan="m1", amount=14900)
+        subscriptions.attach_sbp_payment(token, "pay_123", "https://qr.nspk.ru/abc")
+        row = self.db["sbp_orders"][token]
+        self.assertEqual(row["payment_id"], "pay_123")
+        self.assertEqual(row["qr_text"], "https://qr.nspk.ru/abc")
 
     def test_payment_activates_subscription(self):
-        payload = subscriptions.create_pending_payment(5, "t", "m1", 150)
-        expiry = subscriptions.mark_paid_and_extend(payload, 5, "chg1", "prov1")
-        self.assertIsNotNone(expiry)
-        self.assertEqual(self.db["payments"][payload]["status"], "paid")
+        token = self._create(plan="m1", amount=14900)
+        result = subscriptions.mark_sbp_order_paid(token, "pay_1", 14900)
+        self.assertEqual(result["status"], "paid")
+        self.assertEqual(self.db["sbp_orders"][token]["status"], "paid")
         self.assertIn(5, self.db["subscriptions"])
 
     def test_duplicate_payment_is_idempotent(self):
         """Главный тест денег: повторное событие не даёт второй срок."""
-        payload = subscriptions.create_pending_payment(5, "t", "m1", 150)
-        first = subscriptions.mark_paid_and_extend(payload, 5, "chg1", None)
-        second = subscriptions.mark_paid_and_extend(payload, 5, "chg1", None)
-        self.assertIsNotNone(first)
-        self.assertIsNone(second, "повторное зачисление должно игнорироваться")
+        token = self._create(plan="m1", amount=14900)
+        first = subscriptions.mark_sbp_order_paid(token, "pay_1", 14900)
+        second = subscriptions.mark_sbp_order_paid(token, "pay_1", 14900)
+        self.assertEqual(first["status"], "paid")
+        self.assertEqual(second["status"], "already")
         sub = self.db["subscriptions"][5]
-        self.assertEqual(sub["expires_at"], first, "срок не должен увеличиться дважды")
+        self.assertEqual(sub["expires_at"], first["expires_at"],
+                         "срок не должен увеличиться дважды")
 
-    def test_foreign_payload_refused(self):
-        """Чужой payload не должен активировать подписку."""
-        payload = subscriptions.create_pending_payment(5, "t", "m1", 150)
-        result = subscriptions.mark_paid_and_extend(payload, 999, "chg", None)
-        self.assertIsNone(result)
-        self.assertNotIn(999, self.db["subscriptions"])
-        self.assertEqual(self.db["payments"][payload]["status"], "pending")
+    def test_amount_mismatch_is_not_granted(self):
+        token = self._create(plan="m6", amount=64900)
+        result = subscriptions.mark_sbp_order_paid(token, "pay_1", 9900)
+        self.assertEqual(result["status"], "amount_mismatch")
+        self.assertNotIn(5, self.db["subscriptions"])
 
-    def test_unknown_payload_returns_none(self):
-        self.assertIsNone(subscriptions.mark_paid_and_extend("sub:1:m1:" + "a" * 16, 1, None, None))
+    def test_foreign_payment_id_refused(self):
+        token = self._create(plan="m1", amount=14900)
+        subscriptions.attach_sbp_payment(token, "pay_A")
+        result = subscriptions.mark_sbp_order_paid(token, "pay_B", 14900)
+        self.assertEqual(result["status"], "wrong_payment")
+        self.assertNotIn(5, self.db["subscriptions"])
+
+    def test_unknown_token(self):
+        self.assertEqual(
+            subscriptions.mark_sbp_order_paid("a" * 32, "pay", 14900)["status"],
+            "not_found")
 
     def test_extension_stacks(self):
         """Две покупки подряд суммируют срок."""
-        p1 = subscriptions.create_pending_payment(5, "t", "m1", 150)
-        e1 = subscriptions.mark_paid_and_extend(p1, 5, "c1", None)
-        p2 = subscriptions.create_pending_payment(5, "t", "m2", 270)
-        e2 = subscriptions.mark_paid_and_extend(p2, 5, "c2", None)
+        p1 = self._create(plan="m1", amount=14900)
+        e1 = subscriptions.mark_sbp_order_paid(p1, "p1", 14900)["expires_at"]
+        p2 = self._create(plan="m2", amount=29900)
+        e2 = subscriptions.mark_sbp_order_paid(p2, "p2", 29900)["expires_at"]
         self.assertGreater(e2, e1)
         self.assertAlmostEqual((e2 - e1).days, 60, delta=1)
 
-    def test_cancel_payment(self):
-        payload = subscriptions.create_pending_payment(5, "t", "m1", 150)
-        subscriptions.cancel_payment(payload)
-        self.assertEqual(self.db["payments"][payload]["status"], "failed")
-        # отменённый заказ нельзя оплатить
-        self.assertIsNone(subscriptions.mark_paid_and_extend(payload, 5, "c", None))
+    def test_cancel_order(self):
+        token = self._create(plan="m1", amount=14900)
+        subscriptions.close_sbp_order(token, subscriptions.ORDER_CANCELED)
+        self.assertEqual(self.db["sbp_orders"][token]["status"], "canceled")
+        self.assertNotIn(5, self.db["subscriptions"])
+        # Отмена — не запрет: если человек всё же заплатил, деньги не
+        # должны пропасть, поэтому подтверждённая оплата начисляется.
+        result = subscriptions.mark_sbp_order_paid(token, "p", 14900)
+        self.assertEqual(result["status"], "paid")
 
-    def test_get_pending_payment(self):
-        payload = subscriptions.create_pending_payment(5, "t", "m1", 150)
-        row = subscriptions.get_pending_payment(payload)
+    def test_get_order(self):
+        token = self._create(plan="m1", amount=14900)
+        row = subscriptions.get_sbp_order(token)
         self.assertIsNotNone(row)
         self.assertEqual(row["status"], "pending")
 
 
-class TestPreCheckoutValidation(Setup):
-    """Проверяем правила проверки заказа до оплаты (логика, не HTTP)."""
+class TestRefreshOrder(Setup):
+    """payment_flow: статус берём у ЮKassa, а не из «Я оплатил»."""
 
-    def _validate(self, total_amount, payload, currency="XTR"):
-        """Повторяет логику on_pre_checkout без Telegram-объектов."""
-        parsed = payments.parse_payload(payload)
-        if parsed is None:
-            return False
-        pending = subscriptions.get_pending_payment(payload)
-        if pending is None or pending["status"] != "pending":
-            return False
-        if currency != pending["currency"]:
-            return False
-        if total_amount != pending["amount_stars"]:
-            return False
-        return True
+    def setUp(self):
+        super().setUp()
+        self.token = subscriptions.create_sbp_order(
+            5, "t", "m1", payments.PLANS["m1"].price_kop)
+        subscriptions.attach_sbp_payment(self.token, "pay_1")
 
-    def test_correct_amount_accepted(self):
-        payload = subscriptions.create_pending_payment(5, "t", "m6", 630)
-        self.assertTrue(self._validate(630, payload))
+    def _status(self, **kw):
+        base = {"status": "pending", "paid": False, "canceled": False,
+                "amount_kop": 14900, "raw": {"id": "pay_1"}}
+        base.update(kw)
+        return base
 
-    def test_wrong_amount_rejected(self):
-        payload = subscriptions.create_pending_payment(5, "t", "m6", 630)
-        self.assertFalse(self._validate(1, payload), "подмена суммы должна отвергаться")
-        self.assertFalse(self._validate(99999, payload))
+    def test_paid_grants(self):
+        with mock.patch.object(sbp, "fetch_payment_status",
+                               return_value=self._status(status="succeeded", paid=True)):
+            result = payment_flow.refresh_order(self.token)
+        self.assertEqual(result["status"], "paid")
+        self.assertEqual(result["plan"].plan_id, "m1")
 
-    def test_wrong_currency_rejected(self):
-        payload = subscriptions.create_pending_payment(5, "t", "m6", 630)
-        self.assertFalse(self._validate(630, payload, currency="USD"))
+    def test_already_after_second_refresh(self):
+        with mock.patch.object(sbp, "fetch_payment_status",
+                               return_value=self._status(status="succeeded", paid=True)):
+            payment_flow.refresh_order(self.token)
+            again = payment_flow.refresh_order(self.token)
+        self.assertEqual(again["status"], "already")
 
-    def test_unknown_payload_rejected(self):
-        self.assertFalse(self._validate(100, "sub:1:m1:" + "b" * 16))
+    def test_amount_mismatch(self):
+        with mock.patch.object(sbp, "fetch_payment_status",
+                               return_value=self._status(status="succeeded", paid=True,
+                                                         amount_kop=100)):
+            result = payment_flow.refresh_order(self.token)
+        self.assertEqual(result["status"], "amount_mismatch")
+        self.assertNotIn(5, self.db["subscriptions"])
 
-    def test_forged_payload_rejected(self):
-        self.assertFalse(self._validate(100, "garbage"))
-        self.assertFalse(self._validate(100, None))
+    def test_pending_stays_pending(self):
+        with mock.patch.object(sbp, "fetch_payment_status",
+                               return_value=self._status()):
+            result = payment_flow.refresh_order(self.token)
+        self.assertEqual(result["status"], "pending")
 
-    def test_already_paid_rejected(self):
-        payload = subscriptions.create_pending_payment(5, "t", "m1", 150)
-        subscriptions.mark_paid_and_extend(payload, 5, "c", None)
-        self.assertFalse(self._validate(150, payload), "оплаченный заказ нельзя оплатить снова")
+    def test_canceled(self):
+        with mock.patch.object(sbp, "fetch_payment_status",
+                               return_value=self._status(status="canceled", canceled=True)):
+            result = payment_flow.refresh_order(self.token)
+        self.assertEqual(result["status"], "canceled")
+
+    def test_expired_order(self):
+        self.db["sbp_orders"][self.token]["created_at"] = (
+            dt.datetime.now(UTC) - dt.timedelta(minutes=120))
+        with mock.patch.object(sbp, "fetch_payment_status",
+                               return_value=self._status()):
+            result = payment_flow.refresh_order(self.token)
+        self.assertEqual(result["status"], "expired")
+
+    def test_unknown_order(self):
+        self.assertEqual(payment_flow.refresh_order("b" * 32)["status"], "not_found")
+
+    def test_unpaid_order_without_payment_id_stays_pending(self):
+        token = subscriptions.create_sbp_order(
+            6, "t2", "m1", payments.PLANS["m1"].price_kop)
+        self.assertEqual(payment_flow.refresh_order(token)["status"], "pending")
+
+
+def amounts(value, default):
+    return default if value is None else value
 
 
 class TestPromo(Setup):
@@ -422,7 +465,6 @@ class TestPromoRedemption(Setup):
         result = self._redeem()
         self.assertEqual(result["granted"], 10)
         self.assertEqual(result["status"], subscriptions.PROMO_OK)
-        self.assertEqual(self.db["users"][777]["promo_bonus_days"], 10)
         self.assertEqual(self.db["users"][777]["promo_bonus_days"], 10)
         self.assertEqual(self.db["promo"]["BONUS10"]["used_count"], 1)
 

@@ -98,7 +98,7 @@ seed_plans = {
         r"\('(m\d+)',\s*'[^']*',\s*(\d+),\s*(\d+),\s*(\d+)", sql
     )
 }
-py_plans = {p.plan_id: (p.months, p.price_stars) for p in payments.PLANS.values()}
+py_plans = {p.plan_id: (p.months, p.price_kop) for p in payments.PLANS.values()}
 print(f"schema plans : {seed_plans}")
 print(f"python plans : {py_plans}")
 if seed_plans != py_plans:
@@ -108,12 +108,12 @@ if seed_plans != py_plans:
 base_sql = [m.group(3) for m in re.finditer(
     r"\('(m\d+)',\s*'[^']*',\s*(\d+),\s*(\d+),\s*(\d+)", sql)]
 if base_sql:
-    # base_stars в SQL = месяцы * BASE_MONTHLY_STARS
+    # base_kop в SQL = месяцы * месячная цена без скидки
     for m in re.finditer(r"\('(m\d+)',\s*'[^']*',\s*(\d+),\s*(\d+),\s*(\d+)", sql):
         plan = payments.get_plan(m.group(1))
-        if plan and int(m.group(4)) != plan.base_stars:
-            errors.append(f"base_stars для {m.group(1)}: SQL={m.group(4)} != PY={plan.base_stars}")
-    print("base_stars matched")
+        if plan and int(m.group(4)) != plan.base_kop:
+            errors.append(f"base_kop для {m.group(1)}: SQL={m.group(4)} != PY={plan.base_kop}")
+    print("base_kop matched")
 
 if errors:
     print("\nFAILED:")

@@ -43,31 +43,31 @@ DRAFT_TTL_SECONDS = 15 * 60
 # ===========================================================================
 
 HELP_TEXT = (
-    "<b>ПОМОЩНИК // ГОВОРИ, Я ЗАПИШУ</b>\n\n"
-    "Скажи одну обычную фразу — я сам разложу её по разделам:\n"
+    "<b>Помощник // говори, я запишу</b>\n\n"
+    "Скажи одну фразу, как другу, — я сам разложу её по разделам:\n"
     "• <i>«голова болит и температура 38»</i> — здоровье\n"
     "• <i>«сделал 10 отжиманий»</i> — тренировки\n"
-    "• <i>«потратил 1500 на продукты»</i> — финансы\n"
+    "• <i>«потратил 1500 на продукты»</i> — деньги\n"
     "• <i>«съел тарелку борща»</i> — калории\n"
     "• <i>«настроение 7, выпил 2 литра воды»</i> — настроение и вода\n"
-    "• <i>«как прошел день: утром бегал, вечером читал»</i> — дневник\n\n"
-    "Можно несколько фактов в одной фразе. Всё покажу до записи — "
-    "сохранится ли только после кнопки «Сохранить».\n\n"
-    "Голосовое сообщение тоже подойдёт, если в нём есть расшифровка. "
-    "Если я не понял фразу — скажи иначе."
+    "• <i>«как прошёл день: утром бегал, вечером читал»</i> — дневник\n\n"
+    "Фактов можно напихать сколько угодно в одну фразу. Сначала покажу, что "
+    "понял, — запишется только после «Сохранить», чтобы я не испортил дневник "
+    "своими догадками.\n\n"
+    "Голосовое тоже подойдёт, если в нём есть расшифровка. Не понял — скажи "
+    "иначе, не стесняйся."
 )
 
 NOHUMAN_TEXT = (
-    "Не понял, что записать.\n\n"
-    "Скажи конкретнее: что болит, сколько сделал, сколько потратил или "
-    "как прошёл день. /assist — примеры фраз."
+    "Не понял, что записывать. Скажи конкретнее: что болит, сколько сделал, "
+    "сколько потратил. /assist — примеры."
 )
 
-CANCEL_TEXT = "Отменил — ничего не записал."
-NOTHING_TEXT = "Это уже сохранено или черновик устарел. Скажи фразу заново."
+CANCEL_TEXT = "Отменил. Ничего не записал."
+NOTHING_TEXT = ("Это уже сохранено, или черновик протух — он живёт 15 минут. "
+                "Скажи фразу заново.")
 UNAVAILABLE_TEXT = (
-    "Помощник сейчас недоступен: не подключён доступ к базе. "
-    "Приложение работает."
+    "Помощник сейчас без базы — записывать некуда. Приложение при этом работает."
 )
 
 
@@ -202,19 +202,18 @@ async def voice_handler(message: types.Message) -> None:
             or getattr(getattr(message, "voice", None), "transcript", None))
     if not isinstance(text, str) or not text.strip():
         await message.answer(
-            "Голосовое получил, но текста в нём нет — расшифровку Telegram "
-            "к голосовым не прикладывает.\n\n"
-            "Продиктуй сам: нажми в приложении микрофон у поля ввода "
-            "(клавиатура телефона), а получившийся текст просто отправь "
-            "сюда. Или напиши: <i>сделал 10 отжиманий</i>.",
+            "Голосовое получил, а текста в нём нет: Telegram не всегда "
+            "прикладывает расшифровку.\n\n"
+            "Продиктуй сам — кнопка микрофона на клавиатуре телефона, а текст "
+            "отправь сюда. Или просто напиши: <i>сделал 10 отжиманий</i>.",
             parse_mode=ParseMode.HTML,
         )
         return
     applied = await handle_fact(message, text)
     if not applied:
         await message.answer(
-            "В голосовом не нашёл, что записать. Скажи конкретнее: "
-            "что болит, сколько сделал, сколько потратил.",
+            "В голосовом не нашёл, что записать. Скажи конкретнее: что болит, "
+            "сколько сделал, сколько потратил.",
             parse_mode=ParseMode.HTML,
         )
 
@@ -227,14 +226,16 @@ async def handle_fact(message: types.Message, text: str) -> bool:
     if not message.from_user:
         return False
     if len(text) > MAX_TEXT:
-        await message.answer("Слишком длинная фраза — скажи короче.")
+        await message.answer("Слишком длинно. Скажи короче — я всё равно "
+                             "разберу только часть.")
         return False
     draft = ai.parse(text)
     if draft.empty:
         return False
     if not _has_access(message.from_user.id):
         await message.answer(
-            "Помощник доступен с действующей подпиской. /plans — тарифы.",
+            "Помощник — часть приложения: нужна подписка или активный пробный. "
+            "/plans — посмотреть тарифы.",
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[[InlineKeyboardButton(
                     text="💎 Тарифы", callback_data="plans")]]),
@@ -271,18 +272,19 @@ async def save_callback(callback: CallbackQuery) -> None:
                               row["draft"])
     except Exception:
         logger.exception("помощник: не удалось сохранить")
-        await callback.answer("Не смог сохранить — попробуй ещё раз.", show_alert=True)
+        await callback.answer("Не смог сохранить. Попробуй ещё раз — фраза "
+                              "не потеряется.", show_alert=True)
         return
     drop_draft(bot_id, chat_id)
     if not applied:
         await callback.answer()
-        await callback.message.edit_text("Нечего записывать — фраза не распознана.")
+        await callback.message.edit_text("Записывать нечего: фраза не распозналась.")
         return
-    await callback.answer("Записано")
+    await callback.answer("Готово")
     await callback.message.edit_text(
-        "✅ <b>ЗАПИСАНО</b>\n\n" + ai.summary_html(row["draft"]).replace(
+        "✅ <b>Записал</b>\n\n" + ai.summary_html(row["draft"]).replace(
             "Понял", "Записал") +
-        "\n\nОткрой приложение — данные уже там.",
+        "\n\nВ приложении всё уже на месте.",
         parse_mode=ParseMode.HTML,
     )
 
@@ -300,11 +302,11 @@ async def cancel_callback(callback: CallbackQuery) -> None:
 async def help_callback(callback: CallbackQuery) -> None:
     if callback.message:
         drop_draft(callback.bot.id if callback.bot else 0, callback.message.chat.id)
-    await callback.answer("Старое сообщение убрал — скажи фразу заново")
+    await callback.answer("Убрал. Скажи фразу заново.")
     if callback.message:
         try:
             await callback.message.edit_text(
-                "Убрал. Теперь просто отправь фразу текстом или голосом.",
+                "Убрал. Теперь просто скажи фразу — текстом или голосом.",
                 reply_markup=_kb([InlineKeyboardButton(
                     text="📖 Примеры фраз", callback_data="as.m:examples")]))
         except Exception:
@@ -353,12 +355,12 @@ register()
 
 
 def menu_button() -> InlineKeyboardButton:
-    return InlineKeyboardButton(text="🎙 СКАЖИ, Я ЗАПИШУ", callback_data="as.m:help")
+    return InlineKeyboardButton(text="🎙 Скажи, я запишу", callback_data="as.m:help")
 
 
 def command_rows() -> list:
     """Строки описания для /help."""
     return [
-        "/assist — помощник: скажи фразу, запишу в приложение",
-        "голосовое сообщение — то же самое, если в нём есть расшифровка",
+        "/assist — скажи фразу, я запишу в приложение",
+        "голосовое — то же, если в нём есть расшифровка",
     ]

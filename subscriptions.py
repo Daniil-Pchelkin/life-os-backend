@@ -1,15 +1,16 @@
-"""Хранилище подписок и платежей в PostgreSQL.
+"""Хранилище подписок и заказов СБП в PostgreSQL.
 
 Общее для бота и API: бот создаёт заказ и подтверждает оплату,
 API проверяет доступ к премиум-контенту.
 
 Ключевые инварианты безопасности
 ================================
-1. Цена и срок берутся из `payments` (запись создана ДО оплаты), а не из
-   данных, пришедших от Telegram в successful_payment.
-2. `payload` уникален — повторное событие об оплате не начислит срок дважды.
-3. Всё изменение подписки — в одной транзакции с `FOR UPDATE`, поэтому
-   два одновременных платежа не потеряют один из сроков.
+1. Цена и срок берутся из каталога `payments` и записываются в заказ
+   ДО оплаты, а не из данных, пришедших от платёжной системы.
+2. `sbp_orders.token` уникален, `payment_id` уникален — повторное
+   подтверждение не начислит срок дважды (условный UPDATE).
+3. Всё изменение подписки — в одной транзакции, поэтому два
+   одновременных платежа не потеряют один из сроков.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from psycopg2.extras import RealDictCursor
 
 import envload
 import payments
+import sbp
 
 logger = logging.getLogger("axiom.subscriptions")
 
@@ -103,118 +105,207 @@ def ensure_user(cur, telegram_id: int, username: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Заказы
+# Заказы СБП
+#
+# Один заказ = один QR. `token` — случайная строка (её нельзя угадать),
+# именно она приходит в вебхуке и в кнопке «Я оплатил». Сумма и план
+# хранятся В ЗАКАЗЕ и сверяются с ответом ЮKassa: клиент не может
+# подменить цену.
+#
+# Платёж считается успешным ТОЛЬКО по ответу API ЮKassa
+# (`sbp.fetch_payment_status`), а не по телу вебхука: тело может быть
+# подделано, статус из API — нет.
 # ---------------------------------------------------------------------------
 
-def create_pending_payment(telegram_id: int, username: str, plan_id: str,
-                           amount_stars: int) -> str:
-    """Создаёт заказ ДО показа инвойса. Возвращает payload.
+#: Статусы заказа. `pending` → `paid` либо `failed/canceled/expired`.
+ORDER_PENDING = "pending"
+ORDER_PAID = "paid"
+ORDER_FAILED = "failed"
+ORDER_CANCELED = "canceled"
+ORDER_EXPIRED = "expired"
 
-    Именно эта запись — источник истины о том, что человек покупает:
-    на этапе оплаты мы сверяемся с ней, а не с данными из инвойса.
+_ORDER_FINAL = (ORDER_PAID, ORDER_FAILED, ORDER_CANCELED, ORDER_EXPIRED)
+
+
+def create_sbp_order(telegram_id: int, username: str, plan_id: str,
+                     amount_kop: int, promo_code: Optional[str] = None) -> str:
+    """Создаёт заказ до обращения к ЮKassa. Возвращает token.
+
+    Сумма приходит уже с учётом промокода (её считает бот из каталога),
+    но план обязан быть известен — иначе это не наш заказ.
     """
     plan = payments.get_plan(plan_id)
     if plan is None:
         raise ValueError("unknown plan")
-    if not isinstance(amount_stars, int) or amount_stars <= 0:
+    if not isinstance(amount_kop, int) or amount_kop < payments.MIN_ORDER_KOP:
         raise ValueError("invalid amount")
 
-    payload = payments.build_payload(telegram_id, plan.plan_id)
+    token = sbp.make_token()
     with connection() as conn, cursor(conn) as cur:
         ensure_user(cur, telegram_id, username)
         cur.execute(
             """
-            INSERT INTO payments (telegram_id, plan_id, payload, amount_stars, currency, status)
-            VALUES (%s, %s, %s, %s, 'XTR', 'pending')
+            INSERT INTO sbp_orders
+                (token, telegram_id, username, plan_id, amount_kop, status, promo_code)
+            VALUES (%s, %s, %s, %s, %s, 'pending', %s)
             """,
-            (telegram_id, plan.plan_id, payload, amount_stars),
+            (token, telegram_id, (username or "")[:64], plan.plan_id,
+             amount_kop, promo_code),
         )
-    logger.info("created pending payment plan=%s stars=%s", plan.plan_id, amount_stars)
-    return payload
+    logger.info("created sbp order plan=%s amount=%s kop", plan.plan_id, amount_kop)
+    return token
 
 
-def get_pending_payment(payload: str) -> Optional[dict]:
+def get_sbp_order(token: str) -> Optional[dict]:
+    """Заказ по token. None, если не найден (или БД не настроена)."""
+    if not sbp.valid_token(token):
+        return None
     with connection() as conn, cursor(conn) as cur:
-        cur.execute(
-            "SELECT * FROM payments WHERE payload = %s", (payload,)
-        )
+        cur.execute("SELECT * FROM sbp_orders WHERE token = %s", (token,))
         return cur.fetchone()
 
 
-def cancel_payment(payload: str) -> None:
-    """Помечает заказ как отменённый, если пользователь отменил оплату."""
+def attach_sbp_payment(token: str, payment_id: str,
+                       qr_text: Optional[str] = None) -> None:
+    """Сохраняет id платежа ЮKassa (и строку для QR) у заказа.
+
+    `qr_text` нужен, чтобы страницу оплаты можно было открыть на другом
+    устройстве и увидеть тот же QR, что и в боте.
+    """
     with connection() as conn, cursor(conn) as cur:
         cur.execute(
-            "UPDATE payments SET status = 'failed' WHERE payload = %s AND status = 'pending'",
-            (payload,),
+            """
+            UPDATE sbp_orders
+               SET payment_id = %s,
+                   qr_text = COALESCE(%s, qr_text),
+                   updated_at = NOW()
+             WHERE token = %s AND status = 'pending'
+            """,
+            (payment_id, (qr_text or "")[:512] or None, token),
         )
 
 
-def mark_paid_and_extend(payload: str, telegram_id: int,
-                         charge_id: Optional[str],
-                         provider_charge_id: Optional[str]) -> Optional[dt.datetime]:
+def close_sbp_order(token: str, status: str = ORDER_FAILED) -> None:
+    """Закрывает незавершённый заказ (отмена, ошибка создания платежа)."""
+    if status not in _ORDER_FINAL or status == ORDER_PAID:
+        raise ValueError("invalid final status")
+    with connection() as conn, cursor(conn) as cur:
+        cur.execute(
+            """
+            UPDATE sbp_orders
+               SET status = %s, updated_at = NOW()
+             WHERE token = %s AND status = 'pending'
+            """,
+            (status, token),
+        )
+
+
+def expire_sbp_order(token: str) -> None:
+    """Помечает заказ просроченным (после истечения TTL)."""
+    close_sbp_order(token, ORDER_EXPIRED)
+
+
+def mark_sbp_order_paid(token: str, payment_id: str, amount_kop: int,
+                        charge_id: Optional[str] = None) -> dict:
     """Подтверждает оплату и продлевает подписку. Идемпотентно.
 
-    Возвращает новую дату окончания, либо None если платёж уже был обработан
-    (повторное событие) — тогда срок повторно НЕ начисляется.
+    Возвращает словарь со `status`:
+    * `paid`             — начислено сейчас;
+    * `already`          — платёж уже был обработан, срок НЕ начисляется снова;
+    * `amount_mismatch`  — сумма не совпала с заказом (начисления нет);
+    * `not_found`        — заказа с таким token нет;
+    * `wrong_payment`    — у заказа уже другой payment_id.
+
+    Начисление идёт одной транзакцией: заказ помечается оплаченным
+    условным UPDATE (проиграть гонку нельзя), затем продлевается подписка.
     """
+    if not sbp.valid_token(token):
+        return {"status": "not_found"}
+    if not isinstance(amount_kop, int) or amount_kop <= 0:
+        return {"status": "amount_mismatch", "expected": None}
+
     now = dt.datetime.now(dt.timezone.utc)
-    with connection() as conn, cursor(conn) as cur:
-        # Блокируем строку заказа: два параллельных подтверждения не пройдут.
-        cur.execute("SELECT * FROM payments WHERE payload = %s FOR UPDATE", (payload,))
-        pay = cur.fetchone()
-        if pay is None:
-            logger.warning("payment payload not found")
-            return None
-        if pay["status"] == "paid":
-            logger.info("duplicate successful_payment ignored")
-            return None
-        if pay["status"] != "pending":
-            # отменённый/неудачный заказ НЕЛЬЗЯ активировать, даже если
-            # событие об оплате пришло (например, запоздавший вебхук).
-            logger.error("refusing to activate payment with status=%s", pay["status"])
-            return None
-        if pay["telegram_id"] != telegram_id:
-            # payload принадлежит другому пользователю — отказ без подробностей
-            logger.error("payment payload owner mismatch: refusing")
-            return None
+    try:
+        with connection() as conn, cursor(conn) as cur:
+            # Атомарный «захват» заказа: из двух одновременных подтверждений
+            # строку обновит только одно, второе получит 0 строк.
+            cur.execute(
+                """
+                UPDATE sbp_orders
+                   SET status = 'paid', paid_at = NOW(), updated_at = NOW(),
+                       payment_id = COALESCE(payment_id, %s),
+                       charge_id = COALESCE(%s, charge_id)
+                 WHERE token = %s
+                   AND status <> 'paid'
+                   AND amount_kop = %s
+                   AND (payment_id IS NULL OR payment_id = %s)
+                RETURNING telegram_id, plan_id, amount_kop
+                """,
+                (payment_id, charge_id, token, amount_kop, payment_id),
+            )
+            claimed = cur.fetchone()
+            if claimed is None:
+                cur.execute(
+                    "SELECT status, amount_kop, payment_id FROM sbp_orders WHERE token = %s",
+                    (token,),
+                )
+                order = cur.fetchone()
+                if order is None:
+                    return {"status": "not_found"}
+                if order["status"] == "paid":
+                    return {"status": "already"}
+                if order["amount_kop"] != amount_kop:
+                    logger.error(
+                        "sbp amount mismatch token=%s expected=%s got=%s",
+                        token, order["amount_kop"], amount_kop,
+                    )
+                    return {"status": "amount_mismatch",
+                            "expected": int(order["amount_kop"])}
+                return {"status": "wrong_payment"}
 
-        cur.execute(
-            """
-            UPDATE payments
-               SET status = 'paid', paid_at = NOW(), charge_id = %s,
-                   telegram_payment_charge_id = %s, provider_payment_charge_id = %s
-             WHERE id = %s
-            """,
-            (charge_id, charge_id, provider_charge_id, pay["id"]),
-        )
+            telegram_id = int(claimed["telegram_id"])
+            plan_id = claimed["plan_id"]
+            plan = payments.get_plan(plan_id)
+            months = plan.months if plan else 1
 
-        plan_id = pay["plan_id"]
-        plan = payments.get_plan(plan_id)
-        months = plan.months if plan else 1
+            cur.execute(
+                "SELECT expires_at FROM subscriptions WHERE telegram_id = %s FOR UPDATE",
+                (telegram_id,),
+            )
+            row = cur.fetchone()
+            current_expiry = row["expires_at"] if row else None
+            new_expiry = payments.extend_expiry(current_expiry, months, now=now)
 
-        cur.execute(
-            "SELECT expires_at FROM subscriptions WHERE telegram_id = %s FOR UPDATE",
-            (telegram_id,),
-        )
-        row = cur.fetchone()
-        current_expiry = row["expires_at"] if row else None
-        new_expiry = payments.extend_expiry(current_expiry, months, now=now)
+            cur.execute(
+                """
+                INSERT INTO subscriptions
+                    (telegram_id, plan_id, started_at, expires_at, is_active, updated_at)
+                VALUES (%s, %s, %s, %s, TRUE, NOW())
+                ON CONFLICT (telegram_id) DO UPDATE
+                   SET plan_id = EXCLUDED.plan_id,
+                       expires_at = EXCLUDED.expires_at,
+                       is_active = TRUE,
+                       updated_at = NOW()
+                """,
+                (telegram_id, plan_id, now, new_expiry),
+            )
+    except Exception:
+        # Ошибку наверх: вызывающий покажет «не удалось проверить» и не
+        # начислит срок. Молча считать оплату успешной нельзя.
+        logger.exception("failed to confirm sbp order")
+        raise
 
-        cur.execute(
-            """
-            INSERT INTO subscriptions (telegram_id, plan_id, started_at, expires_at, is_active, updated_at)
-            VALUES (%s, %s, %s, %s, TRUE, NOW())
-            ON CONFLICT (telegram_id) DO UPDATE
-               SET plan_id = EXCLUDED.plan_id,
-                   expires_at = EXCLUDED.expires_at,
-                   is_active = TRUE,
-                   updated_at = NOW()
-            """,
-            (telegram_id, plan_id, now, new_expiry),
-        )
-    logger.info("subscription extended until %s", new_expiry.date())
-    return new_expiry
+    logger.info(
+        "sbp order paid token=%s plan=%s until=%s",
+        token, plan_id, new_expiry.date(),
+    )
+    return {
+        "status": "paid",
+        "telegram_id": telegram_id,
+        "plan_id": plan_id,
+        "months": months,
+        "expires_at": new_expiry,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -361,19 +452,19 @@ def subscription_status_line(telegram_id: int) -> str:
     try:
         sub = get_subscription(telegram_id)
     except StorageError:
-        return "Статус подписки временно недоступен."
+        return "Не могу посмотреть подписку — база не отвечает. Попробуй позже."
     except Exception:
         logger.exception("failed to read subscription")
-        return "Статус подписки временно недоступен."
+        return "Не могу посмотреть подписку — база не отвечает. Попробуй позже."
 
     if not sub:
-        return "Подписка не оформлена."
+        return "Подписки нет. Пробного периода, похоже, тоже — /plans."
     if sub["active"]:
         until = sub["expires_at"].astimezone(dt.timezone.utc).strftime("%d.%m.%Y")
         plan = payments.get_plan(sub["plan_id"])
         title = plan.title if plan else sub["plan_id"]
-        return f"Подписка активна до {until} (тариф: {title}). Осталось дней: {sub['days_left']}."
-    return "Подписка истекла. Можно продлить в любое время."
+        return f"Подписка до {until}, тариф «{title}». Осталось {sub['days_left']} дн."
+    return "Подписка закончилась. Продлить можно когда угодно — /plans."
 
 
 # ---------------------------------------------------------------------------

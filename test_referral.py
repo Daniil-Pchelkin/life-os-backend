@@ -665,7 +665,7 @@ class TestBotStartFlow(Base):
         fake_bot, message = self._run_start(2002, 1001)
 
         welcome = message.answers[-1]
-        self.assertIn("AXIOM // LIFE_OS АКТИВИРОВАН", welcome)
+        self.assertIn("ты внутри", welcome)
         self.assertNotIn("+2 дн.", welcome)
 
     def test_plan_bonus_text_mentions_both_sides(self):

@@ -157,6 +157,8 @@ python -c "import bot, main; print('Конфигурация принята')"
 | `WEBAPP_URL` | **@BotFather → Menu Button** | Кнопка в меню бота |
 | `WEBAPP_URL` | `<meta name="api-base">` во фронтенде | Адрес API для Mini App |
 | `DATABASE_URL` | `.env` бэкенда | Рейтинг, подписка, оплата |
+| `SBP_YOOKASSA_SHOP_ID` / `SBP_YOOKASSA_SECRET` | `.env` бэкенда и Render | Оплата по СБП через ЮKassa |
+| `PUBLIC_BASE_URL` | `.env` бэкенда и Render | Ссылка на страницу оплаты + вебхук ЮKassa |
 | `ALLOWED_ORIGINS` | `.env` бэкенда | Кто может обращаться к API (туда же, что `WEBAPP_URL`) |
 
 ---

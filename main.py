@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -29,7 +30,7 @@ import psycopg2
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -38,7 +39,10 @@ import ai
 import arena
 import envload
 
+import payment_flow
 import payments
+import sbp
+import sbp_web
 import security
 import subscriptions
 import userstate
@@ -724,27 +728,203 @@ async def get_plans(request: Request):
     """Витрина тарифов. Публичная: цены и так видны в боте.
 
     Цены приходят ТОЛЬКО отсюда и из серверного каталога. Клиент не может
-    прислать свою цену — её всё равно перепроверит pre_checkout_query.
+    прислать свою цену — при оплате сумма всё равно сверяется с заказом.
+    Валюта — рубль, способ оплаты — СБП (QR-код в боте).
     """
     await security.enforce_rate_limit(READ_LIMITER, request)
     return {
         "status": "success",
-        "currency": "XTR",
+        "currency": "RUB",
+        "payment": "sbp",
         "plans": [
             {
                 "plan_id": p.plan_id,
                 "title": p.title,
                 "months": p.months,
-                "price_stars": p.price_stars,
-                "base_stars": p.base_stars,
+                "price_kop": p.price_kop,
+                "price": payments.format_rub(p.price_kop),
+                "base_kop": p.base_kop,
+                "base": payments.format_rub(p.base_kop),
                 "discount_percent": p.discount_percent,
-                "per_month": p.per_month,
+                "per_month_kop": p.per_month_kop,
+                "per_month": payments.format_rub(p.per_month_kop),
+                "saved_kop": p.saved_kop,
                 "badge": p.badge,
                 "featured": p.featured,
             }
             for p in payments.ordered_plans()
         ],
     }
+
+
+# ---------------------------------------------------------------------------
+# Оплата по СБП
+#
+# Схема: бот создаёт заказ и платёж в ЮKassa, затем показывает QR.
+# Страницы ниже — «третья сторона» оплаты: QR на компьютере, возврат с
+# оплаты (return_url), вебхук. Никакой авторизации тут нет и не должно
+# быть: доступ определяется случайным token заказа, который невозможно
+# угадать, а платёж подтверждается ТОЛЬКО повторным запросом к API
+# ЮKassa (тело вебхука может быть подделано).
+# ---------------------------------------------------------------------------
+
+
+def _payment_unavailable(detail: str = "Payments unavailable") -> HTTPException:
+    return HTTPException(status_code=503, detail=detail)
+
+
+def _order_and_plan(token: str):
+    """Синхронно (в пуле потоков) достаёт заказ и его тариф из БД."""
+    order = subscriptions.get_sbp_order(token)
+    if order is None:
+        return None, None
+    return order, payments.get_plan(order.get("plan_id", ""))
+
+
+@app.get("/pay/sbp/qr.png")
+async def sbp_qr_image(request: Request, token: str = Query(default="")):
+    """PNG с QR-кодом для оплаты. Кодирует строку, которую отдала ЮKassa."""
+    if not sbp.valid_token(token):
+        raise HTTPException(status_code=404, detail="Not found")
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"qr:{token[:12]}")
+    try:
+        order = await asyncio.to_thread(subscriptions.get_sbp_order, token)
+    except subscriptions.StorageError as exc:
+        raise _payment_unavailable() from exc
+    if not order or not order.get("qr_text"):
+        raise HTTPException(status_code=404, detail="Not found")
+    png = sbp.render_png(str(order["qr_text"]))
+    if not png:
+        raise HTTPException(status_code=404, detail="Not found")
+    return Response(
+        content=png,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
+
+
+@app.get("/pay/sbp/{token}", response_class=HTMLResponse)
+async def sbp_page(request: Request, token: str):
+    """Страница оплаты: сумма, QR, кнопка «Я оплатил» и состояние заказа."""
+    if not sbp.valid_token(token):
+        raise HTTPException(status_code=404, detail="Not found")
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"pay:{token[:12]}")
+    try:
+        order, plan = await asyncio.to_thread(_order_and_plan, token)
+    except subscriptions.StorageError as exc:
+        raise _payment_unavailable() from exc
+    if not order:
+        return HTMLResponse(
+            "<!DOCTYPE html><meta charset='utf-8'>"
+            "<p style='font-family:sans-serif;padding:24px'>"
+            "Заказ не найден или ссылка устарела. Вернись в бота.</p>",
+            status_code=404,
+        )
+    state = sbp.order_state(order.get("created_at"), order.get("status"))
+    return HTMLResponse(
+        sbp_web.page_html(token, order, plan, state),
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
+
+
+@app.get("/pay/sbp/{token}/status")
+async def sbp_status(request: Request, token: str):
+    """Состояние заказа без обращения к ЮKassa (для автообновления страницы)."""
+    if not sbp.valid_token(token):
+        raise HTTPException(status_code=404, detail="Not found")
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"pay:{token[:12]}")
+    try:
+        order, plan = await asyncio.to_thread(_order_and_plan, token)
+    except subscriptions.StorageError as exc:
+        raise _payment_unavailable() from exc
+    if not order:
+        raise HTTPException(status_code=404, detail="Not found")
+    state = sbp.order_state(order.get("created_at"), order.get("status"))
+    return sbp_web.status_payload(token, order, plan, state)
+
+
+@app.post("/pay/sbp/{token}/check")
+async def sbp_check(request: Request, token: str):
+    """Кнопка «Я оплатил» и возврат с оплаты: проверка через API ЮKassa."""
+    if not sbp.valid_token(token):
+        raise HTTPException(status_code=404, detail="Not found")
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"chk:{token[:12]}")
+    try:
+        result = await asyncio.to_thread(payment_flow.refresh_order, token)
+    except sbp.SbpNotConfigured as exc:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "unavailable", "paid": False,
+                     "message": payment_flow.describe_error(exc)},
+        )
+    except subscriptions.StorageError as exc:
+        raise _payment_unavailable() from exc
+    except Exception as exc:
+        logger.exception("sbp check failed")
+        return JSONResponse(
+            status_code=502,
+            content={"status": "error", "paid": False,
+                     "message": payment_flow.describe_error(exc)},
+        )
+
+    state = str(result.get("status") or "")
+    paid = state == "paid"
+    messages = {
+        "paid": "Оплата получена — подписка активирована ✅",
+        "already": "Этот платёж уже учтён ✅",
+        "pending": "Платёж пока не поступил. Если ты только что оплатил — подожди 15–30 секунд.",
+        "canceled": "Платёж отменён. Выбери тариф заново в боте.",
+        "failed": "Платёж не прошёл. Попробуй ещё раз.",
+        "expired": "Время оплаты истекло. Выбери тариф заново в боте.",
+        "amount_mismatch": "Сумма не совпала с заказом. Напиши в поддержку.",
+        "not_found": "Заказ не найден. Выбери тариф заново в боте.",
+        "wrong_payment": "Этот платёж относится к другому заказу.",
+    }
+    order = result.get("order") or {}
+    return {
+        "status": "success",
+        "state": state,
+        "paid": paid,
+        "message": messages.get(state, "Проверяю платёж — попробуй ещё раз через минуту."),
+        "amount_kop": int(order.get("amount_kop") or 0),
+    }
+
+
+@app.post("/pay/webhook/yookassa")
+async def yookassa_webhook(
+    request: Request,
+    x_signature: Optional[str] = Header(default=None),
+):
+    """Уведомление ЮKassa об оплате.
+
+    Телу вебхука не верим: даже если он «сказал», что платёж прошёл, мы
+    перепроверяем статус через API (`payment_flow.refresh_order`). Если
+    задан `SBP_WEBHOOK_SECRET`, дополнительно проверяем HMAC-подпись.
+    """
+    raw = await request.body()
+    secret = sbp.webhook_secret()
+    if secret and not sbp.verify_webhook(raw, x_signature, secret):
+        logger.warning("yookassa webhook: bad signature")
+        return JSONResponse({"status": "forbidden"}, status_code=403)
+
+    data = sbp.parse_webhook(raw)
+    if not data:
+        # Не наше уведомление или мусор — 200, чтобы ЮKassa не слала вечно.
+        return {"status": "ignored"}
+    if not sbp.is_configured():
+        logger.error("yookassa webhook: %s", sbp.config_hint())
+        return JSONResponse({"status": "retry"}, status_code=503)
+
+    try:
+        result = await asyncio.to_thread(
+            payment_flow.refresh_order, data["token"], data.get("payment_id") or None
+        )
+    except Exception:
+        logger.exception("yookassa webhook: refresh failed token=%s", data.get("token"))
+        return JSONResponse({"status": "retry"}, status_code=500)
+
+    logger.info("yookassa webhook: token=%s -> %s", data.get("token"), result.get("status"))
+    return {"status": "ok", "order": result.get("status")}
 
 
 # ---------------------------------------------------------------------------

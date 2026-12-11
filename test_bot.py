@@ -2,7 +2,7 @@
 
 Проверяют именно то, где ошибка стоит денег или доступа:
   * цены и скидки считаются правильно и не могут быть подменены клиентом;
-  * payload инвойса нельзя подобрать/подделать;
+  * токен заказа СБП нельзя подобрать/подделать;
   * повторное событие об оплате не начисляет срок дважды;
   * срок продлевается от текущего конца, а не «с нуля»;
   * бот не даёт доступа без подписки и корректно работает без БД.
@@ -31,25 +31,25 @@ class TestPlanCatalog(unittest.TestCase):
         ordered = payments.ordered_plans()
         discounts = [p.discount_percent for p in ordered]
         self.assertEqual(discounts, sorted(discounts))
-        self.assertEqual(discounts[0], 0, "месячный тариф идёт без скидки")
-        self.assertGreaterEqual(discounts[-1], 40)
+        self.assertGreaterEqual(discounts[0], 0)
+        self.assertGreaterEqual(discounts[-1], 50)
 
     def test_per_month_price_decreases(self):
-        per_month = [p.per_month for p in payments.ordered_plans()]
+        per_month = [p.per_month_kop for p in payments.ordered_plans()]
         for a, b in zip(per_month, per_month[1:]):
             self.assertLess(b, a, f"цена месяца должна падать: {per_month}")
 
-    def test_all_prices_within_telegram_limits(self):
+    def test_all_prices_within_reasonable_limits(self):
         for p in payments.PLANS.values():
-            self.assertGreater(p.price_stars, 0)
-            self.assertLessEqual(p.price_stars, 10_000, "лимит Telegram Stars")
-            self.assertLessEqual(p.price_stars, p.base_stars, "скидка не отрицательная")
+            self.assertGreater(p.price_kop, 0)
+            self.assertLessEqual(p.price_kop, 1_000_000, "цена в разумных пределах")
+            self.assertLessEqual(p.price_kop, p.base_kop, "скидка не отрицательная")
 
     def test_expected_discount_values(self):
-        self.assertEqual(payments.PLANS["m1"].discount_percent, 0)
-        self.assertEqual(payments.PLANS["m2"].discount_percent, 10)
-        self.assertEqual(payments.PLANS["m6"].discount_percent, 30)
-        self.assertEqual(payments.PLANS["m12"].discount_percent, 40)
+        self.assertEqual(payments.PLANS["m1"].discount_percent, 25)
+        self.assertEqual(payments.PLANS["m2"].discount_percent, 30)
+        self.assertEqual(payments.PLANS["m6"].discount_percent, 46)
+        self.assertEqual(payments.PLANS["m12"].discount_percent, 58)
 
     def test_get_plan_rejects_unknown(self):
         for bad in ["", "x", "m99", None, 5, "../m1"]:
@@ -63,6 +63,7 @@ class TestPlanCatalog(unittest.TestCase):
         text = payments.catalog_text()
         for p in payments.ordered_plans():
             self.assertIn(p.title, text)
+        self.assertIn("СБП", text)
 
 
 class TestPricingSafety(unittest.TestCase):
@@ -72,20 +73,24 @@ class TestPricingSafety(unittest.TestCase):
         for pct in (100, 150, 999):
             price = payments.price_with_discount(plan, pct)
             self.assertGreaterEqual(price, 1)
-            self.assertLess(price, plan.price_stars)
+            self.assertLess(price, plan.price_kop)
 
     def test_negative_discount_is_ignored(self):
         plan = payments.PLANS["m6"]
-        self.assertEqual(payments.price_with_discount(plan, -50), plan.price_stars)
+        self.assertEqual(payments.price_with_discount(plan, -50), plan.price_kop)
+
+    def test_negative_discount_string_is_ignored(self):
+        plan = payments.PLANS["m6"]
+        self.assertEqual(payments.price_with_discount(plan, "−30"), plan.price_kop)
 
     def test_price_never_exceeds_plan_price(self):
         plan = payments.PLANS["m2"]
-        self.assertEqual(payments.price_with_discount(plan, 0), plan.price_stars)
+        self.assertEqual(payments.price_with_discount(plan, 0), plan.price_kop)
 
     def test_discount_applies_approximately(self):
-        plan = payments.PLANS["m6"]  # 630
+        plan = payments.PLANS["m6"]  # 649 ₽
         price = payments.price_with_discount(plan, 20)
-        self.assertEqual(price, round(630 * 0.8))
+        self.assertEqual(price, int(round(64900 * 0.8)))
 
 
 class TestPromoNormalisation(unittest.TestCase):
@@ -99,38 +104,60 @@ class TestPromoNormalisation(unittest.TestCase):
 
 
 class TestPayload(unittest.TestCase):
+    def setUp(self):
+        import sbp
+        self.sbp = sbp
+
     def test_roundtrip(self):
-        payload = payments.build_payload(424242, "m6")
-        parsed = payments.parse_payload(payload)
-        self.assertEqual(parsed, (424242, "m6"))
+        payload = self.sbp.build_payload(424242, "m6")
+        self.assertEqual(self.sbp.parse_payload(payload), (424242, "m6"))
 
     def test_payload_is_unpredictable(self):
-        a = payments.build_payload(1, "m1")
-        b = payments.build_payload(1, "m1")
+        a = self.sbp.build_payload(1, "m1")
+        b = self.sbp.build_payload(1, "m1")
         self.assertNotEqual(a, b, "nonce должен различаться")
 
     def test_rejects_forged_payloads(self):
         bad = [
             "",
-            "sub:1:m1",                      # нет nonce
-            "sub:1:m1:zzzz",                 # nonce не hex
-            "sub:abc:m1:" + "a" * 16,        # id не число
-            "sub:1:m99:" + "a" * 16,         # неизвестный тариф
-            "other:1:m1:" + "a" * 16,        # неверный префикс
-            "sub:0:m1:" + "a" * 16,          # id = 0
-            "sub:-5:m1:" + "a" * 16,
+            "sbp:1:m1",                      # нет nonce
+            "sbp:1:m1:zzzz",                 # nonce не hex
+            "sbp:abc:m1:" + "a" * 16,        # id не число
+            "sub:1:m1:" + "a" * 16,          # чужой префикс
+            "sbp:0:m1:" + "a" * 16,          # id = 0
+            "sbp:-5:m1:" + "a" * 16,
             "x" * 500,                       # слишком длинный
             None,
             123,
         ]
         for p in bad:
-            self.assertIsNone(payments.parse_payload(p), f"должно отвергаться: {p!r}")
+            self.assertIsNone(self.sbp.parse_payload(p), f"должно отвергаться: {p!r}")
 
     def test_build_rejects_invalid_input(self):
         with self.assertRaises(ValueError):
-            payments.build_payload(0, "m1")
+            self.sbp.build_payload(0, "m1")
         with self.assertRaises(ValueError):
-            payments.build_payload(1, "nope")
+            self.sbp.build_payload(1, "not a plan!")
+
+    def test_order_token_is_unique_and_valid(self):
+        a = self.sbp.make_token()
+        b = self.sbp.make_token()
+        self.assertNotEqual(a, b)
+        self.assertTrue(self.sbp.valid_token(a))
+        for bad in ["", "zz", "a" * 8, "g" * 32, "a" * 100, None, 123]:
+            self.assertFalse(self.sbp.valid_token(bad), f"должно отвергаться: {bad!r}")
+
+    def test_amount_matches(self):
+        self.assertTrue(self.sbp.amount_matches(14900, 14900))
+        self.assertFalse(self.sbp.amount_matches(14900, 9900))
+        self.assertFalse(self.sbp.amount_matches(14900, 0))
+        self.assertFalse(self.sbp.amount_matches("garbage", 14900))
+
+    def test_money_formatting(self):
+        self.assertEqual(self.sbp.kop_to_str(19900), "199.00")
+        self.assertEqual(self.sbp.kop_to_str(5), "0.05")
+        self.assertEqual(self.sbp.format_rub(14900), "149 ₽")
+        self.assertEqual(self.sbp.format_rub(19950), "199,50 ₽")
 
 
 class TestExpiryMath(unittest.TestCase):
@@ -210,9 +237,9 @@ class TestBotDialog(unittest.TestCase):
         self.assertIn("&lt;", out)
 
     def test_esc_handles_empty_and_none(self):
-        self.assertEqual(self.bot.esc(None), "ОПЕРАТОР")
-        self.assertEqual(self.bot.esc(""), "ОПЕРАТОР")
-        self.assertEqual(self.bot.esc("   "), "ОПЕРАТОР")
+        self.assertEqual(self.bot.esc(None), "друг")
+        self.assertEqual(self.bot.esc(""), "друг")
+        self.assertEqual(self.bot.esc("   "), "друг")
 
     def test_esc_truncates(self):
         self.assertLessEqual(len(self.bot.esc("A" * 500)), 64)
@@ -345,8 +372,17 @@ class TestBotConfigSafety(unittest.TestCase):
     def test_webapp_url_is_https(self):
         self.assertTrue(self.bot.WEBAPP_URL.startswith("https://"))
 
-    def test_currency_is_stars(self):
-        self.assertEqual(self.bot.STARS, "XTR")
+    def test_stars_removed(self):
+        import inspect
+        self.assertFalse(hasattr(self.bot, "STARS"))
+        src = inspect.getsource(self.bot)
+        for word in ("answer_invoice", "PreCheckoutQuery", "send_invoice",
+                     "successful_payment", "LabeledPrice", "XTR"):
+            self.assertNotIn(word, src, f"в боте осталось: {word}")
+
+    def test_payment_provider_is_yookassa(self):
+        import sbp
+        self.assertEqual(sbp.provider_name(), "yookassa")
 
     def test_no_hardcoded_bot_token(self):
         """Токен не должен иметь дефолтного значения в коде."""
