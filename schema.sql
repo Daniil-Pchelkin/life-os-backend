@@ -891,4 +891,33 @@ ON CONFLICT (key) DO NOTHING;
 
 COMMIT;
 
+-- ---------------------------------------------------------------------------
+-- Вход в приложение по коду из Telegram-бота (device link).
+--
+-- В APK нет Telegram WebApp, поэтому initData взять неоткуда. Приложение
+-- просит код, бот подтверждает его своим telegram_id, приложение меняет
+-- код на токен. Код одноразовый и живёт 10 минут; токен хранится только
+-- как SHA-256 — утечка дампа не даёт войти под пользователем.
+-- Блок идемпотентный: таблицы создаются IF NOT EXISTS, код их также
+-- создаёт лениво при первом обращении (device_auth.ensure_schema).
+-- ---------------------------------------------------------------------------
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS app_login_codes (
+    code TEXT PRIMARY KEY,
+    telegram_id BIGINT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    consumed_at TIMESTAMP WITH TIME ZONE NULL
+);
+
+CREATE TABLE IF NOT EXISTS app_tokens (
+    token_hash TEXT PRIMARY KEY,
+    telegram_id BIGINT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    last_seen_at TIMESTAMP WITH TIME ZONE NULL
+);
+
+COMMIT;
+
 

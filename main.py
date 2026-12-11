@@ -39,6 +39,7 @@ import access
 import ai
 import app_version
 import arena
+import device_auth
 import envload
 
 import payment_flow
@@ -80,13 +81,43 @@ VALID_PILLARS = ("mind", "body", "inner_state", "career", "connections")
 # `allow_credentials=True` браузеры блокируют, но сам wildcard — это дыра,
 # потому что любой сайт может читать публичные ответы и мутировать данные,
 # если аутентификация окажется cookie-based.
-_raw_origins = os.getenv("ALLOWED_ORIGINS", "")
-ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in _raw_origins.split(",") if o.strip()]
+#
+# Нативные origin Capacitor/WebView ВСЕГДА добавляются поверх env. В APK
+# страница открывается с `https://localhost` (Android WebView), и если
+# такого origin нет в списке, preflight OPTIONS вообще не доходит до
+# сервера — приложение показывает «СЕРВЕР НЕ ОТВЕТИЛ», хотя API живо.
+# Поэтому настройка env здесь только ДОПОЛНЯЕТ встроенный список, а не
+# заменяет его: забыть переменную на Render не должно ломать вход в APK.
+NATIVE_APP_ORIGINS = (
+    "https://localhost",
+    "http://localhost",
+    "capacitor://localhost",
+    "ionic://localhost",
+)
 
-if not ALLOWED_ORIGINS:
+
+def build_allowed_origins(raw: str) -> List[str]:
+    """Объединяет env-allowlist с нативными origin без дублей.
+
+    Порядок сохраняем (сначала то, что задал администратор), хвостовой
+    `/` убираем: браузер присылает Origin без него, и строка с ним
+    никогда бы не совпала.
+    """
+    origins: List[str] = []
+    for value in list(raw.split(",")) + list(NATIVE_APP_ORIGINS):
+        origin = value.strip().rstrip("/")
+        if origin and origin not in origins:
+            origins.append(origin)
+    return origins
+
+
+ALLOWED_ORIGINS = build_allowed_origins(os.getenv("ALLOWED_ORIGINS", ""))
+
+if not (os.getenv("ALLOWED_ORIGINS") or "").strip():
     logger.warning(
-        "ALLOWED_ORIGINS is empty: cross-origin browser requests will be denied. "
-        "Set it to your Mini App origin, e.g. https://your-app.vercel.app"
+        "ALLOWED_ORIGINS is empty: Mini App origin is not allowed. "
+        "Native app origins (https://localhost и др.) разрешены всегда. "
+        "Задайте ALLOWED_ORIGINS, например https://your-app.vercel.app"
     )
 
 # Кто может модерировать тренировки. Пусто = модерация недоступна никому
@@ -134,7 +165,7 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,  # аутентификация через заголовок, не cookie
     allow_methods=CORS_ALLOWED_METHODS,
-    allow_headers=["Content-Type", "X-Telegram-Init-Data"],
+    allow_headers=["Content-Type", "X-Telegram-Init-Data", "X-App-Token"],
     max_age=600,
 )
 
@@ -298,11 +329,36 @@ class AssistParse(Strict):
 async def current_identity(
     request: Request,
     x_telegram_init_data: Optional[str] = Header(default=None, alias="X-Telegram-Init-Data"),
+    x_app_token: Optional[str] = Header(default=None, alias="X-App-Token"),
 ) -> tuple[int, str]:
-    """Единая точка проверки подписи. Возвращает (telegram_id, username)."""
+    """Единая точка проверки подписи. Возвращает (telegram_id, username).
+
+    Два способа доказать, кто ты:
+
+    * `X-Telegram-Init-Data` — Mini App, подпись Telegram (основной путь);
+    * `X-App-Token` — токен, выданный после входа по коду из бота. Он нужен
+      APK: внутри Capacitor нет Telegram WebApp, поэтому initData взять
+      неоткуда.
+
+    Токен проверяем первым: в APK initData нет вообще. Если токен не
+    подошёл (протух, отозван, БД моргнула) — не отвечаем сразу 401, а
+    пробуем обычную подпись Telegram: Mini App мог параллельно прислать
+    валидный initData, и из-за старого токена в хранилище он не должен
+    терять доступ.
+    """
     await security.enforce_rate_limit(
         AUTH_LIMITER, request, key=f"auth:{security.client_ip(request)}"
     )
+    if x_app_token:
+        try:
+            identity = device_auth.authenticate_token(x_app_token)
+        except Exception:
+            # Сбой БД при проверке токена не должен блокировать и Mini App:
+            # ниже initData проверяется независимо.
+            logger.exception("не удалось проверить токен приложения")
+            identity = None
+        if identity is not None:
+            return identity
     if not x_telegram_init_data:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -366,6 +422,70 @@ async def require_active_access(
             detail="Subscription required",
         )
     return identity
+
+
+# ---------------------------------------------------------------------------
+# Вход в приложение по коду из Telegram-бота (device link)
+# ---------------------------------------------------------------------------
+#
+# Эти два эндпоинта публичные: человек ещё не аутентифицирован — он как раз
+# получает креденшл. Пароля нет, поэтому защита здесь — только rate limit по
+# IP (AUTH_LIMITER). Код одноразовый и живёт 10 минут, токен — случайные
+# 256 бит; перебрать их при таком лимите нереально.
+
+@app.post("/auth/device/start")
+async def device_auth_start(request: Request):
+    """Выдаёт код и deep-link на бота для входа в APK."""
+    await security.enforce_rate_limit(
+        AUTH_LIMITER, request, key=f"devstart:{security.client_ip(request)}"
+    )
+    try:
+        bot_username = device_auth.bot_username()
+    except device_auth.BotUsernameMissing:
+        # Без имени бота ссылку не собрать. Это ошибка конфигурации, и в
+        # логах она должна быть громкой — иначе «кнопка Войти не работает».
+        logger.critical(
+            "APP_BOT_USERNAME/BOT_USERNAME не заданы: вход по коду недоступен"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Server is not configured: bot username missing",
+        )
+
+    try:
+        code = device_auth.create_code()
+    except Exception:
+        logger.exception("не удалось выдать код входа")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Service unavailable",
+        )
+
+    return {
+        "code": code,
+        "deep_link": f"https://t.me/{bot_username}?start=app_{code}",
+        "expires_in": device_auth.CODE_TTL_SECONDS,
+    }
+
+
+@app.get("/auth/device/poll")
+async def device_auth_poll(request: Request, code: str = Query(default="", max_length=64)):
+    """Состояние кода: pending / ok+token / expired / unknown.
+
+    Отдельный GET, потому что приложение опрашивает его в цикле; тело
+    ответа намеренно маленькое.
+    """
+    await security.enforce_rate_limit(
+        AUTH_LIMITER, request, key=f"devpoll:{security.client_ip(request)}"
+    )
+    try:
+        return device_auth.poll_code(code)
+    except Exception:
+        logger.exception("не удалось проверить код входа")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Service unavailable",
+        )
 
 
 # ---------------------------------------------------------------------------

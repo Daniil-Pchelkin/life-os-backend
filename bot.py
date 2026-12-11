@@ -62,6 +62,7 @@ import access
 import ai
 import app_version
 import assistant_store
+import device_auth
 import payment_flow
 import payments
 import sbp
@@ -428,6 +429,12 @@ async def cmd_start_ref(message: types.Message, command: CommandObject) -> None:
     if payload.lower() == "get_apk":
         await send_apk(message)
         return
+    # start=app_<CODE> — вход в APK по коду из приложения. Регистр кода
+    # не важен: Telegram мог передать payload как есть, а человек — набрать
+    # руками; нормализация в upper() живёт в device_auth.
+    if payload[:4].lower() == "app_":
+        await _confirm_app_login(message, payload[4:])
+        return
     referrer = parse_ref(payload)
     await _send_welcome(message, referrer_id=referrer)
 
@@ -435,6 +442,61 @@ async def cmd_start_ref(message: types.Message, command: CommandObject) -> None:
 @router.message(CommandStart())
 async def cmd_start(message: types.Message) -> None:
     await _send_welcome(message, referrer_id=None)
+
+
+def _ensure_user_and_trial(user: Optional[types.User]) -> str:
+    """Заводит пользователя и запускает пробный период.
+
+    Возвращает строку про пробный период (пустую, если он уже идёт или
+    БД недоступна). Вынесено из приветствия, чтобы вход по коду из
+    приложения давал ровно те же последствия, что обычный /start:
+    иначе человек, вошедший через APK, не получил бы пробный период.
+    """
+    if not user or not subscriptions.has_database():
+        return ""
+    try:
+        started = access.start_trial_if_needed(
+            user.id, display_name(user).replace("&amp;", "&")
+        )
+        if started:
+            state = access.check_access(user.id)
+            return "\n\n" + esc(access.trial_expiry_text(state), 120)
+    except Exception:
+        logger.exception("не удалось начать пробный период")
+    return ""
+
+
+async def _confirm_app_login(message: types.Message, raw_code: str) -> None:
+    """Подтверждает код входа из приложения от имени написавшего бота.
+
+    Код привязан к `telegram_id` ТОЛЬКО здесь, в боте: приложение не может
+    назвать себя чужим id, а этот id Telegram сам положил в update.
+    """
+    user = message.from_user
+    # Пользователя заводим и пробный период стартуем ДО подтверждения:
+    # приложение после входа сразу запросит /access, и запись уже должна
+    # существовать — как после обычного /start.
+    _ensure_user_and_trial(user)
+
+    confirmed = False
+    if user is not None and raw_code:
+        try:
+            confirmed = device_auth.confirm_code(raw_code, user.id)
+        except Exception:
+            logger.exception("не удалось подтвердить код входа из приложения")
+
+    if confirmed:
+        await message.answer(
+            "Готово. Вернись в приложение — оно уже подключается.",
+            parse_mode=ParseMode.HTML,
+            reply_markup=webapp_kb(),
+        )
+        return
+
+    await message.answer(
+        "Код устарел. Открой приложение и нажми «Войти» ещё раз.",
+        parse_mode=ParseMode.HTML,
+    )
 
 
 async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> None:
@@ -461,17 +523,8 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
     # Важно: раньше это делал только эндпоинт /access. Но если человек
     # сначала открыл бота, запись в users появлялась с trial_started_at=NULL,
     # и приложение видело «пробный период не начат» -> сразу блокировало.
-    trial_line = ""
-    if user and subscriptions.has_database():
-        try:
-            started = access.start_trial_if_needed(
-                user.id, name.replace("&amp;", "&")
-            )
-            if started:
-                state = access.check_access(user.id)
-                trial_line = "\n\n" + esc(access.trial_expiry_text(state), 120)
-        except Exception:
-            logger.exception("не удалось начать пробный период")
+    # Логика живёт в _ensure_user_and_trial: её же использует вход по коду.
+    trial_line = _ensure_user_and_trial(user)
 
     bonus_line = ""
     if referral:

@@ -26,6 +26,11 @@ services:
         sync: false
       - key: BOT_TOKEN
         sync: false
+      # Username бота для deep-link входа в приложение (start=app_<код>).
+      # У воркера ниже он уже есть; API нужен свой, иначе /auth/device/start
+      # отвечает 503. Можно вместо него задать BOT_USERNAME.
+      - key: APP_BOT_USERNAME
+        sync: false
       - key: ALLOWED_ORIGINS
         sync: false
       - key: WEBAPP_URL
