@@ -159,6 +159,7 @@ def main_menu_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="⚡ Открыть приложение", web_app=WebAppInfo(url=WEBAPP_URL))],
+            [InlineKeyboardButton(text="📲 Скачать APK для Android", callback_data="apk")],
             [assistant_store.menu_button()],
             [
                 InlineKeyboardButton(text="💎 Подписка", callback_data="plans"),
@@ -330,7 +331,7 @@ _APK_CAPTION = (
     "3. Разреши установку из неизвестных источников "
     "(Настройки → Безопасность → Установка неизвестных приложений).\n"
     "4. Установи и открой — вход через Telegram.\n\n"
-    "Если файл не скачался, попроси ссылку командой /app."
+    "Не скачалось — попробуй ещё раз: /apk или /app."
 )
 
 #: Telegram Bot API принимает документы до 50 МБ; держим запас.
@@ -491,6 +492,7 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
         "Прокачивай по одному вектору. За все пять сразу берутся только в рекламе.\n"
         f"{bonus_line}"
         f"{trial_line}\n"
+        "Android-версия ставится файлом: /apk. Бот пришлёт установщик.\n"
         "/help, если что-то потерялось"
     )
 
@@ -540,6 +542,7 @@ async def cmd_help(message: types.Message) -> None:
         "<b>Что я умею</b>\n\n"
         "<b>Приложение</b>\n"
         "/app: открыть\n"
+        "/apk: скачать APK для Android\n"
         "/assist: скажи фразу словами, я запишу в дневник. «Сделал 10 отжиманий», "
         "«потратил 1500 на еду»\n"
         "/about: зачем это всё и сколько стоит\n\n"
@@ -564,6 +567,8 @@ async def cmd_help(message: types.Message) -> None:
             inline_keyboard=[
                 [InlineKeyboardButton(text="⚡ Открыть приложение",
                                       web_app=WebAppInfo(url=WEBAPP_URL))],
+                [InlineKeyboardButton(text="📲 Скачать APK для Android",
+                                      callback_data="apk")],
                 [assistant_store.menu_button()],
                 [InlineKeyboardButton(text="💎 Тарифы", callback_data="plans")],
             ]
@@ -580,9 +585,30 @@ async def cmd_app(message: types.Message) -> None:
     )
 
 
+@router.message(Command("apk"))
+async def cmd_apk(message: types.Message) -> None:
+    """Присылает установщик Android-приложения."""
+    await send_apk(message)
+
+
+@router.callback_query(F.data == "apk")
+async def cb_apk(callback: CallbackQuery) -> None:
+    if callback.message:
+        await send_apk(callback.message)
+    await callback.answer()
+
+
 def _admin_ids() -> set[int]:
-    """ID администраторов из env ``ADMIN_ID`` (можно несколько через запятую)."""
-    return {int(m) for m in re.findall(r"\d+", os.getenv("ADMIN_ID", ""))}
+    """ID администраторов: ``ADMIN_ID`` плюс ``MODERATOR_IDS``.
+
+    ``ADMIN_ID`` — отдельный список для команд версии, но проект уже знает
+    владельца в ``MODERATOR_IDS`` (модерация арены). Если завести только
+    одно из двух, команда молча окажется недоступной никому, поэтому
+    объединяем: пустые списки ничего не добавляют.
+    """
+    ids = {int(m) for m in re.findall(r"\d+", os.getenv("ADMIN_ID", ""))}
+    ids |= {int(m) for m in re.findall(r"\d+", os.getenv("MODERATOR_IDS", ""))}
+    return ids
 
 
 def _is_admin(user: Optional[types.User]) -> bool:
@@ -1740,6 +1766,7 @@ async def main() -> None:
         try:
             await bot.set_my_commands([
                 types.BotCommand(command="app", description="Открыть приложение"),
+                types.BotCommand(command="apk", description="Скачать APK для Android"),
                 types.BotCommand(command="assist", description="Скажи фразу, я запишу"),
                 types.BotCommand(command="plans", description="Тарифы и скидки"),
                 types.BotCommand(command="sub", description="Что с подпиской"),
