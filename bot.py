@@ -1202,24 +1202,58 @@ async def on_text(message: types.Message) -> None:
 # ===========================================================================
 
 
+# ---------------------------------------------------------------------------
+# Синхронные запросы к БД выносим в thread pool.
+#
+# psycopg2 блокирует поток, вместе с ним встаёт event loop, и бот перестаёт
+# читать апдейты Telegram. Раньше из-за этого сообщения «привет» висели в
+# очереди, пока фоновый цикл ждал ответа базы (Neon может думать секунды).
+# ---------------------------------------------------------------------------
+def _query_expiring_subscriptions() -> list:
+    with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+        cur.execute(
+            """
+            SELECT s.telegram_id, s.expires_at,
+                   (s.expires_at - NOW()) AS remaining
+              FROM subscriptions s
+             WHERE s.is_active
+               AND s.expires_at > NOW()
+               AND s.expires_at < NOW() + INTERVAL '3 days'
+            """
+        )
+        return cur.fetchall()
+
+
+def _query_broadcast_ids() -> list:
+    with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+        cur.execute(
+            "SELECT telegram_id FROM users "
+            "WHERE COALESCE(broadcast_opt_in, TRUE) = TRUE LIMIT 5000"
+        )
+        return [r["telegram_id"] for r in cur.fetchall()]
+
+
+def _query_users_with_state() -> list:
+    with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+        cur.execute(
+            """
+            SELECT u.telegram_id, s.state
+              FROM users u
+              LEFT JOIN user_state s ON s.telegram_id = u.telegram_id
+             WHERE COALESCE(u.broadcast_opt_in, TRUE) = TRUE
+             LIMIT 5000
+            """
+        )
+        return cur.fetchall()
+
+
 async def expiry_reminder_loop(bot: Bot) -> None:
     """Раз в 6 часов напоминает тем, у кого подписка кончается через ≤3 дня."""
     if not subscriptions.has_database():
         return
     while True:
         try:
-            with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
-                cur.execute(
-                    """
-                    SELECT s.telegram_id, s.expires_at,
-                           (s.expires_at - NOW()) AS remaining
-                      FROM subscriptions s
-                     WHERE s.is_active
-                       AND s.expires_at > NOW()
-                       AND s.expires_at < NOW() + INTERVAL '3 days'
-                    """
-                )
-                rows = cur.fetchall()
+            rows = await asyncio.to_thread(_query_expiring_subscriptions)
             for row in rows:
                 try:
                     await bot.send_message(
@@ -1247,12 +1281,7 @@ async def broadcast_loop(bot: Bot) -> None:
     while True:
         try:
             await asyncio.sleep(7 * 24 * 3600)
-            with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
-                cur.execute(
-                    "SELECT telegram_id FROM users "
-                    "WHERE COALESCE(broadcast_opt_in, TRUE) = TRUE LIMIT 5000"
-                )
-                ids = [r["telegram_id"] for r in cur.fetchall()]
+            ids = await asyncio.to_thread(_query_broadcast_ids)
             text = (
                 "💡 <b>Приём недели</b>\n\n"
                 + random.choice(PROMO_TEXTS)
@@ -1405,17 +1434,7 @@ async def daily_reminder_loop(bot: Bot) -> None:
             today = now_msk.date()
             iso = today.isoformat()
 
-            with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
-                cur.execute(
-                    """
-                    SELECT u.telegram_id, s.state
-                      FROM users u
-                      LEFT JOIN user_state s ON s.telegram_id = u.telegram_id
-                     WHERE COALESCE(u.broadcast_opt_in, TRUE) = TRUE
-                     LIMIT 5000
-                    """
-                )
-                rows = cur.fetchall()
+            rows = await asyncio.to_thread(_query_users_with_state)
 
             sent = 0
             for row in rows:
@@ -1463,7 +1482,7 @@ async def daily_reminder_loop(bot: Bot) -> None:
 
                 # Отметку храним в state, чтобы не дублировать после рестарта.
                 try:
-                    _mark_reminded(uid, iso)
+                    await asyncio.to_thread(_mark_reminded, uid, iso)
                 except Exception:
                     logger.exception("не удалось записать lastReminder для %s", uid)
 
