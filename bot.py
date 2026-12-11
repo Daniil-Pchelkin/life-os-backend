@@ -53,11 +53,14 @@ from aiogram.types import (BufferedInputFile, CallbackQuery,
                            InlineKeyboardButton, InlineKeyboardMarkup,
                            WebAppInfo)
 
+import httpx
+
 import envload
 
 import about
 import access
 import ai
+import app_version
 import assistant_store
 import payment_flow
 import payments
@@ -319,9 +322,112 @@ def intent_reply(name: str, user: Optional[types.User]) -> str:
 # ===========================================================================
 
 
+#: Инструкция к APK. Коротко: что сделать и что разрешить.
+_APK_CAPTION = (
+    "<b>Synapse для Android</b>\n\n"
+    "1. Скачай файл ниже.\n"
+    "2. Открой его.\n"
+    "3. Разреши установку из неизвестных источников "
+    "(Настройки → Безопасность → Установка неизвестных приложений).\n"
+    "4. Установи и открой — вход через Telegram.\n\n"
+    "Если файл не скачался, попроси ссылку командой /app."
+)
+
+#: Telegram Bot API принимает документы до 50 МБ; держим запас.
+_APK_MAX_BYTES = 49 * 1024 * 1024
+
+
+def _apk_filename(url: str) -> str:
+    name = os.path.basename((url or "").split("?")[0]).strip()
+    if not name.lower().endswith(".apk"):
+        return "app-latest.apk"
+    return name
+
+
+async def _download_apk(url: str) -> tuple[bytes, str]:
+    """Скачивает APK по HTTPS. Бросает исключение при любой проблеме."""
+    if not url.lower().startswith("https://"):
+        raise ValueError("APK URL должен быть https")
+    async with httpx.AsyncClient(
+        timeout=60.0, follow_redirects=True,
+        headers={"User-Agent": "SynapseBot/1.0"},
+    ) as client:
+        response = await client.get(url)
+        response.raise_for_status()
+        data = response.content
+    if not data:
+        raise ValueError("Пустой файл APK")
+    if len(data) > _APK_MAX_BYTES:
+        raise ValueError("APK больше лимита Telegram")
+    return data, _apk_filename(url)
+
+
+async def send_apk(message: types.Message) -> None:
+    """Отправляет актуальный APK: по file_id из кеша или скачивает заново.
+
+    При сбое скачивания/отправки присылает прямую ссылку — человек не
+    остаётся без способа установить приложение.
+    """
+    settings = app_version.load_settings_safe()
+    apk_url = settings.get(app_version.SETTING_APK_URL) or (
+        app_version.env_defaults()[app_version.SETTING_APK_URL]
+    )
+    file_id = (settings.get(app_version.SETTING_APK_FILE_ID) or "").strip()
+
+    if file_id:
+        try:
+            await message.answer_document(
+                file_id, caption=_APK_CAPTION, parse_mode=ParseMode.HTML
+            )
+            return
+        except Exception:  # noqa: BLE001 — кеш мог устареть
+            logger.warning(
+                "APK по file_id не отправился, скачиваю заново", exc_info=True
+            )
+
+    try:
+        data, filename = await _download_apk(apk_url)
+    except Exception:  # noqa: BLE001
+        logger.exception("не удалось скачать APK: %s", apk_url)
+        await message.answer(
+            "Не смог скачать файл сам. Скачай напрямую:\n"
+            f"{esc(apk_url, 500)}",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    try:
+        sent = await message.answer_document(
+            BufferedInputFile(data, filename=filename),
+            caption=_APK_CAPTION,
+            parse_mode=ParseMode.HTML,
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception("не удалось отправить APK документом")
+        await message.answer(
+            "Telegram не принял файл. Скачай напрямую:\n"
+            f"{esc(apk_url, 500)}",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    document = getattr(sent, "document", None)
+    new_file_id = getattr(document, "file_id", None)
+    if new_file_id:
+        try:
+            app_version.save_apk_file_id(new_file_id)
+        except Exception:  # noqa: BLE001 — кеш не критичен
+            logger.warning("не удалось сохранить file_id APK", exc_info=True)
+
+
 @router.message(CommandStart(deep_link=True))
 async def cmd_start_ref(message: types.Message, command: CommandObject) -> None:
-    referrer = parse_ref(command.args)
+    payload = (command.args or "").strip()
+    # start=get_apk приходит сюда как /start get_apk.
+    if payload.lower() == "get_apk":
+        await send_apk(message)
+        return
+    referrer = parse_ref(payload)
     await _send_welcome(message, referrer_id=referrer)
 
 
@@ -472,6 +578,67 @@ async def cmd_app(message: types.Message) -> None:
         parse_mode=ParseMode.HTML,
         reply_markup=webapp_kb(),
     )
+
+
+def _admin_ids() -> set[int]:
+    """ID администраторов из env ``ADMIN_ID`` (можно несколько через запятую)."""
+    return {int(m) for m in re.findall(r"\d+", os.getenv("ADMIN_ID", ""))}
+
+
+def _is_admin(user: Optional[types.User]) -> bool:
+    """Fail-closed: пустой ADMIN_ID = команда недоступна никому."""
+    return bool(user) and user.id in _admin_ids()
+
+
+@router.message(Command("set_version"))
+async def cmd_set_version(
+    message: types.Message, command: CommandObject
+) -> None:
+    """Админ: обновляет версию/заметки и сбрасывает кеш APK.
+
+    Формат: ``/set_version <X.Y.Z> [--force] <описание изменений>``.
+    ``--force`` дополнительно поднимает ``min_supported_version``.
+    """
+    if not _is_admin(message.from_user):
+        await message.answer("Эта команда доступна только администратору.")
+        return
+
+    try:
+        version, notes, force = app_version.parse_set_version_args(command.args)
+    except app_version.VersionCommandError as exc:
+        await message.answer(
+            f"Не обновил: {esc(str(exc), 300)}\n\n"
+            "Формат: <code>/set_version 1.1.0 [--force] описание изменений</code>",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    try:
+        result = app_version.apply_version_update(version, notes, force=force)
+    except Exception:  # noqa: BLE001
+        logger.exception("set_version: не удалось сохранить настройки")
+        await message.answer(
+            "Не смог обновить версию: база недоступна. Попробуй позже."
+        )
+        return
+
+    lines = [
+        "<b>Версия обновлена</b>",
+        f"latest_version: <code>{esc(result['latest_version'], 32)}</code>",
+    ]
+    if result.get(app_version.SETTING_MIN_SUPPORTED_VERSION):
+        lines.append(
+            "min_supported_version: "
+            f"<code>{esc(result[app_version.SETTING_MIN_SUPPORTED_VERSION], 32)}</code>"
+            " (--force)"
+        )
+    lines.append("Изменения:")
+    lines.extend(f"• {esc(note, 500)}" for note in result["release_notes"])
+    lines.append("")
+    lines.append(
+        "Кеш APK сброшен: при следующем /start get_apk бот скачает новый файл."
+    )
+    await message.answer("\n".join(lines), parse_mode=ParseMode.HTML)
 
 
 @router.message(Command("duel"))
@@ -1562,6 +1729,12 @@ async def main() -> None:
     # при импорте. Свободный текст идёт через сборку on_text, чтобы не
     # перехватывать ответы на вопросы бота.
     dp.include_router(assistant_store.router)
+
+    # Идемпотентно создаём app_settings и сидируем env-дефолты. Ошибка БД
+    # не мешает боту стартовать: команды, которым нужна база, сами скажут,
+    # что она недоступна.
+    if subscriptions.has_database():
+        await asyncio.to_thread(app_version.ensure_defaults_safe)
 
     if BOT_USERNAME:
         try:

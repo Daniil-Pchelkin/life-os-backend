@@ -23,7 +23,7 @@ import logging
 import os
 import re
 import time
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import date
 from typing import Any, Iterator, List, Literal, Optional
 
@@ -37,6 +37,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 import access
 import ai
+import app_version
 import arena
 import envload
 
@@ -96,9 +97,23 @@ MODERATOR_IDS = {
 
 MAX_LIMIT = 100
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Идемпотентно создаёт app_settings и сидирует env-дефолты.
+
+    Без DATABASE_URL (например, в юнит-тестах) инициализация пропускается,
+    а эндпоинт продолжает работать на env-дефолтах.
+    """
+    if database_url():
+        await asyncio.to_thread(app_version.ensure_defaults_safe)
+    yield
+
+
 app = FastAPI(
     title="Synapse API",
     version="2.0.0",
+    lifespan=lifespan,
     # Не раскрываем схему и документацию в проде по умолчанию.
     docs_url="/docs" if os.getenv("ENABLE_DOCS", "0") == "1" else None,
     redoc_url=None,
@@ -637,6 +652,18 @@ async def assist_examples(
         "max_len": ai.MAX_TEXT,
         "daily_limit": ASSIST_DAILY_LIMIT,
     }
+
+
+@app.get("/api/app/version")
+@app.get("/app/version", include_in_schema=False)
+def get_app_version():
+    """Публичная информация о версии приложения (без авторизации).
+
+    Никакого `initData`: клиент узнаёт актуальную/минимальную версию и
+    ссылку на APK до входа. Если БД недоступна, отдаём env-дефолты, а не
+    503: приложение должно уметь проверить обновление и в офлайне.
+    """
+    return app_version.build_payload(app_version.load_settings_safe())
 
 
 @app.get("/health")

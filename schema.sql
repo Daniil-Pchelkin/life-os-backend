@@ -790,7 +790,7 @@ CREATE TABLE IF NOT EXISTS books (
 CREATE INDEX IF NOT EXISTS idx_books_telegram_status
     ON books (telegram_id, status);
 
--- Миграция для уже существующих баз (CREATE TABLE выше не изменит их).
+-- Миграция для уже существующих баз (таблица выше не изменится).
 -- Все ALTER идемпотентны: повторный запуск безопасен.
 ALTER TABLE books ADD COLUMN IF NOT EXISTS format VARCHAR(8) NOT NULL DEFAULT '';
 ALTER TABLE books ADD COLUMN IF NOT EXISTS page_count INTEGER NOT NULL DEFAULT 0;
@@ -862,4 +862,33 @@ CREATE INDEX IF NOT EXISTS idx_graph_notes_telegram
 
 
 COMMIT;
+
+-- ---------------------------------------------------------------------------
+-- Настройки приложения: версия, ссылки на APK и кеш Telegram file_id.
+--
+-- Публичный эндпоинт /api/app/version и бот (/start get_apk, /set_version)
+-- читают отсюда. Блок идемпотентный: таблица создаётся IF NOT EXISTS,
+-- стартовые значения вставляются ON CONFLICT DO NOTHING — выставленные
+-- админом значения при повторном прогоне схемы не перетираются.
+-- ATTENTION: env-значения APP_* применяются при инициализации приложения
+-- (app_version.ensure_defaults) только для ОТСУТСТВУЮЩИХ ключей.
+-- ---------------------------------------------------------------------------
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO app_settings (key, value) VALUES
+    ('latest_version', '1.0.0'),
+    ('min_supported_version', '1.0.0'),
+    ('release_notes', '["Первый релиз: стабильная сборка."]'),
+    ('apk_url', 'https://github.com/Daniil-Pchelkin/life-os-frontend/releases/latest/download/app-latest.apk'),
+    ('bot_apk_url', 'https://t.me/Obsession_Learn_Bot?start=get_apk')
+ON CONFLICT (key) DO NOTHING;
+
+COMMIT;
+
 

@@ -53,11 +53,11 @@ def has_database() -> bool:
 
 
 @contextmanager
-def connection() -> Iterator["psycopg2.extensions.connection"]:
+def connection(timeout: int = 20) -> Iterator["psycopg2.extensions.connection"]:
     url = _database_url()
     if not url:
         raise StorageError("DATABASE_URL is not configured")
-    conn = envload.db_connect(url, connect_timeout=20)
+    conn = envload.db_connect(url, connect_timeout=int(timeout))
     try:
         yield conn
     except Exception:
