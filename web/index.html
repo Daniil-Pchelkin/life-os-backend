@@ -1690,6 +1690,10 @@
             .splash-ring-dash, .splash-ring-dash2, .splash-dots circle { animation: none !important; }
         }
     </style>
+    <!-- JuiceEngine: тактильная отдача, звук и canvas-эффекты.
+         Обычный (не defer) скрипт: ядро ниже вызывает window.Juice
+         сразу при первом рендере шапки. -->
+    <script src="js/juice/juice.js"></script>
 </head>
 <body>
     <!-- Заставка. Лежит выше всего (z-index 100000) и снимается скриптом
@@ -8037,6 +8041,13 @@ const COURSE_QUIZ_FIX = {
             // иначе анимация играла бы при каждой перерисовке.
             if (_lastHeaderLvl !== null && lvlEl && coreLvl > _lastHeaderLvl) bumpNumber(lvlEl);
             if (_lastHeaderXp !== null && xpEl && total > _lastHeaderXp) bumpNumber(xpEl);
+            /* JuiceEngine: полёт золотых искр в счётчик, его пружина и
+               сцена нового уровня. Ошибка эффекта не должна ломать шапку. */
+            try {
+                if (window.Juice && typeof window.Juice.observeProgress === "function") {
+                    window.Juice.observeProgress(_lastHeaderXp, total, _lastHeaderLvl, coreLvl);
+                }
+            } catch (e) { }
             _lastHeaderLvl = coreLvl;
             _lastHeaderXp = total;
 
@@ -8476,6 +8487,16 @@ const COURSE_QUIZ_FIX = {
                 const gain = Math.round((c.xp || 200) / Math.max(1, c.lessons.length));
                 state.stats[c.pillar].xp += gain;
                 floatXp(gain, window.innerWidth / 2, window.innerHeight / 2);
+                try {
+                    if (window.Juice) {
+                        if (typeof window.Juice.triggerStamp === "function") {
+                            window.Juice.triggerStamp("ЗАКРЫТО");
+                        }
+                        if (typeof window.Juice.triggerXpFly === "function") {
+                            window.Juice.triggerXpFly(window.innerWidth / 2, window.innerHeight * 0.55, gain);
+                        }
+                    }
+                } catch (e) { }
                 applyLevelChanges();
                 saveState();
                 playDayUnlock();
@@ -11494,6 +11515,12 @@ const COURSE_QUIZ_FIX = {
                 burstParticles();
                 floatXp(50);
                 levelUpBurst("СЕРИЯ " + state.streak + " ДН");
+                /* Волна золотого свечения по всем карточкам дня. */
+                try {
+                    if (window.Juice && typeof window.Juice.triggerDayComplete === "function") {
+                        window.Juice.triggerDayComplete();
+                    }
+                } catch (e) { }
                 showToast("ВСЕ ЗАДАНИЯ ВЫПОЛНЕНЫ! СЕРИЯ +1");
             } else if (state.quests.claimed && state.quests.done.length < all.length) {
                 state.quests.claimed = false;
@@ -11881,6 +11908,12 @@ const COURSE_QUIZ_FIX = {
                 } catch (e) {}
             }
             renderAll();
+            /* Сцена повышения стрика: раз в сутки, когда серия выросла. */
+            try {
+                if (window.Juice && typeof window.Juice.checkStreakOnBoot === "function") {
+                    window.Juice.checkStreakOnBoot(state.streak);
+                }
+            } catch (e) { }
             /* План курсов и вопросы придут вместе с js-модулями — ждём их. */
             try { if (typeof window.loadCoursePlanData === "function") window.loadCoursePlanData(); } catch (e) { }
             // Помощник на главной: навешиваем обработчики один раз.

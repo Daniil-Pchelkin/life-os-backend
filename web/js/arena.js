@@ -959,6 +959,18 @@
                 : "Дуэль закрыта.";
         var myPick = debate.my_pick;
         var oppPick = debate.opponent_pick;
+        /* Победа в дебатах: падающий золотой штамп, один раз на дебат. */
+        try {
+            if (debate.my_result === "win" && debate.id) {
+                var seenKey = "synapse_stamp_win_" + debate.id;
+                if (!sessionStorage.getItem(seenKey)) {
+                    sessionStorage.setItem(seenKey, "1");
+                    setTimeout(function () {
+                        if (window.Juice && window.Juice.triggerStamp) window.Juice.triggerStamp("ПОБЕДА");
+                    }, 420);
+                }
+            }
+        } catch (e) { }
         return '<div class="ar2-card ar2-result' + outcomeClass(debate) + '">' +
             '<div class="ar2-eyebrow">' + esc(cat.label) + ' <span>//</span> ' +
                 (foreign ? "ИТОГ ПРОВЕРКИ" : ("ИТОГ" + (compact ? "" : " ДУЭЛИ"))) + '</div>' +

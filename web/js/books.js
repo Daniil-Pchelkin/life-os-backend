@@ -2376,6 +2376,11 @@
                     await markDone(b.id, rating);
                     haptic();
                     toast("КНИГА ПРОЧИТАНА");
+                    try {
+                        if (window.Juice && window.Juice.triggerStamp) {
+                            window.Juice.triggerStamp("ЗАКРЫТО");
+                        }
+                    } catch (e) { }
                 });
             });
     }

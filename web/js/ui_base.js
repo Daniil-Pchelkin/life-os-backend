@@ -175,7 +175,9 @@
     var ico = {
         gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6h.09A1.7 1.7 0 0 0 10 3.05V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09A1.7 1.7 0 0 0 20.95 10H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>',
         music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
-        home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10.5V20h11v-9.5"/></svg>'
+        home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10.5V20h11v-9.5"/></svg>',
+        soundOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3l4.5 3.5v-12L7 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18.2 6.6a7.8 7.8 0 0 1 0 10.8"/></svg>',
+        soundOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3l4.5 3.5v-12L7 9.5z"/><path d="m16 9.5 5 5"/><path d="m21 9.5-5 5"/></svg>'
     };
 
     function el(tag, cls, html) {
@@ -212,7 +214,7 @@
             if (inner) subEl.textContent = "SYNAPSE";
             else {
                 subEl.innerHTML = 'УР. <b id="u2-lvl">' + ((document.getElementById("ui-core-lvl") || {}).textContent || "1") +
-                    "</b> · ОПЫТ <b>" + ((document.getElementById("ui-total-xp") || {}).textContent || "0") + "</b> XP";
+                    '</b> · ОПЫТ <b id="u2-xp">' + ((document.getElementById("ui-total-xp") || {}).textContent || "0") + "</b> XP";
             }
         }
         var back = head.querySelector(".u2-back");
@@ -257,7 +259,29 @@
         gear.title = "Настройки";
         gear.onclick = function () { try { openSettings(); } catch (e) { } };
 
+        /* Звук эффектов: отдельно от музыки. Состояние помнит JuiceEngine. */
+        var sndBtn = el("button", "u2-icon juice-sound-btn", ico.soundOn);
+        sndBtn.type = "button";
+        sndBtn.title = "Звук эффектов";
+        sndBtn.setAttribute("aria-label", "Звук эффектов");
+        function paintSound() {
+            var on = true;
+            try { on = window.Juice ? window.Juice.isSoundOn() : true; } catch (e) { }
+            sndBtn.innerHTML = on ? ico.soundOn : ico.soundOff;
+            sndBtn.classList.toggle("is-off", !on);
+            sndBtn.setAttribute("aria-pressed", on ? "true" : "false");
+        }
+        sndBtn.onclick = function () {
+            try {
+                if (window.Juice) window.Juice.toggleSound();
+            } catch (e) { }
+            paintSound();
+        };
+        document.addEventListener("juice:sound", paintSound);
+        paintSound();
+
         act.appendChild(music);
+        act.appendChild(sndBtn);
         act.appendChild(gear);
 
         head.appendChild(back);
