@@ -44,9 +44,9 @@ SETTING_APK_FILE_ID = "apk_file_id"
 #: Нужна, чтобы бот сам сбрасывал устаревший кеш после новой сборки.
 SETTING_APK_FILE_VERSION = "apk_file_version"
 
-DEFAULT_LATEST_VERSION = "1.0.0"
+DEFAULT_LATEST_VERSION = "1.0.1"
 DEFAULT_MIN_SUPPORTED_VERSION = "1.0.0"
-DEFAULT_RELEASE_NOTES = "Первый релиз: стабильная сборка."
+DEFAULT_RELEASE_NOTES = "Отношения: пара, тепло, банка записок и задания; друзья и личные сообщения; дебаты в практике; 60 курсов с блоками; дневник питания и опросник состояния; ручной план коуча"
 #: Откуда по умолчанию раздаётся APK. GitHub Releases больше не подходит:
 #: репозиторий приватный, и ссылка без авторизации отдаёт 404.
 DEFAULT_PUBLIC_BASE_URL = "https://life-os-backend-mthw.onrender.com"

@@ -41,7 +41,7 @@ import random
 import re
 import sys
 from typing import Any, Dict, Optional
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from aiogram import Bot, Dispatcher, F, Router, types
 from aiogram.client.default import DefaultBotProperties
@@ -136,8 +136,11 @@ def _validate_config() -> None:
         _fail("WEBAPP_URL must use HTTPS (got scheme=%r)." % parsed.scheme)
     if not parsed.netloc or "." not in parsed.netloc:
         _fail("WEBAPP_URL has no valid host.")
-    if parsed.query or parsed.fragment:
-        _fail("WEBAPP_URL must not contain a query string or fragment.")
+    # Query-строка разрешена: в неё добавляется метка сборки (b=...), чтобы
+    # Telegram-webview не показывал закешированную старую страницу. Фрагмент
+    # по-прежнему запрещён: его занимает telegram-web-app.js.
+    if parsed.fragment:
+        _fail("WEBAPP_URL must not contain a fragment.")
 
 
 _validate_config()
@@ -161,16 +164,29 @@ def display_name(user: Optional[types.User]) -> str:
     return esc(user.first_name if user else None)
 
 
+#: Метка сборки для cache-busting внутри Telegram-webview. Меняется с каждой
+#: версией APK/веба — иначе человек видит старую страницу из кеша.
+WEBAPP_CACHE_TAG = (os.getenv("APP_BUILD_TAG") or app_version.DEFAULT_LATEST_VERSION).strip()
+
+
+def webapp_url() -> str:
+    """WEBAPP_URL с меткой сборки: Telegram не должен отдавать кеш."""
+    if not WEBAPP_URL or not WEBAPP_CACHE_TAG:
+        return WEBAPP_URL
+    sep = "&" if "?" in WEBAPP_URL else "?"
+    return WEBAPP_URL + sep + "b=" + quote(WEBAPP_CACHE_TAG, safe="")
+
+
 def webapp_kb(text: str = "[ Открыть Synapse ]") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text=text, web_app=WebAppInfo(url=WEBAPP_URL))]]
+        inline_keyboard=[[InlineKeyboardButton(text=text, web_app=WebAppInfo(url=webapp_url()))]]
     )
 
 
 def main_menu_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="⚡ Открыть приложение", web_app=WebAppInfo(url=WEBAPP_URL))],
+            [InlineKeyboardButton(text="⚡ Открыть приложение", web_app=WebAppInfo(url=webapp_url()))],
             [InlineKeyboardButton(text="📲 Скачать APK для Android", callback_data="apk")],
             [assistant_store.menu_button()],
             [
@@ -787,7 +803,7 @@ async def cmd_help(message: types.Message) -> None:
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[
                 [InlineKeyboardButton(text="⚡ Открыть приложение",
-                                      web_app=WebAppInfo(url=WEBAPP_URL))],
+                                      web_app=WebAppInfo(url=webapp_url()))],
                 [InlineKeyboardButton(text="📲 Скачать APK для Android",
                                       callback_data="apk")],
                 [assistant_store.menu_button()],
@@ -996,7 +1012,7 @@ def plans_kb() -> InlineKeyboardMarkup:
             label = "🔥 " + label
         rows.append([InlineKeyboardButton(text=label, callback_data=f"buy:{p.plan_id}")])
     rows.append([InlineKeyboardButton(text="🎟 У меня промокод", callback_data="promo_hint")])
-    rows.append([InlineKeyboardButton(text="⚡ Открыть приложение", web_app=WebAppInfo(url=WEBAPP_URL))])
+    rows.append([InlineKeyboardButton(text="⚡ Открыть приложение", web_app=WebAppInfo(url=webapp_url()))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -1471,7 +1487,7 @@ def about_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="⚡ Попробовать бесплатно",
-                                  web_app=WebAppInfo(url=WEBAPP_URL))],
+                                  web_app=WebAppInfo(url=webapp_url()))],
             [
                 InlineKeyboardButton(text="📋 Что внутри", callback_data="about:features"),
                 InlineKeyboardButton(text="🎯 Зачем это", callback_data="about:results"),
@@ -1492,7 +1508,7 @@ def _about_back_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="⚡ Попробовать бесплатно",
-                                  web_app=WebAppInfo(url=WEBAPP_URL))],
+                                  web_app=WebAppInfo(url=webapp_url()))],
             [InlineKeyboardButton(text="← Назад к обзору", callback_data="about")],
         ]
     )
