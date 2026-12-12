@@ -347,22 +347,47 @@ def _apk_filename(url: str) -> str:
     return name
 
 
+#: Сколько ждём холодный старт Render: бесплатный инстанс просыпается
+#: до ~2,5 минут, за это время первый запрос может не отдать ни байта.
+_APK_TIMEOUT = 180.0
+#: Повтор после таймаута: часто второй запрос попадает уже в живой сервер.
+_APK_ATTEMPTS = 2
+
+
 async def _download_apk(url: str) -> tuple[bytes, str]:
-    """Скачивает APK по HTTPS. Бросает исключение при любой проблеме."""
+    """Скачивает APK по HTTPS. Бросает исключение при любой проблеме.
+
+    APK раздаёт тот же Render-сервис, что и API, а бесплатный инстанс
+    засыпает. Поэтому ждём холодный старт долго и пробуем дважды: иначе
+    первый запрос после паузы отдаёт пустую ссылку в fallback-сообщении.
+    """
     if not url.lower().startswith("https://"):
         raise ValueError("APK URL должен быть https")
+    last_error: BaseException | None = None
     async with httpx.AsyncClient(
-        timeout=60.0, follow_redirects=True,
+        timeout=_APK_TIMEOUT, follow_redirects=True,
         headers={"User-Agent": "SynapseBot/1.0"},
     ) as client:
-        response = await client.get(url)
-        response.raise_for_status()
-        data = response.content
-    if not data:
-        raise ValueError("Пустой файл APK")
-    if len(data) > _APK_MAX_BYTES:
-        raise ValueError("APK больше лимита Telegram")
-    return data, _apk_filename(url)
+        for attempt in range(1, _APK_ATTEMPTS + 1):
+            try:
+                response = await client.get(url)
+                response.raise_for_status()
+                data = response.content
+                if not data:
+                    raise ValueError("Пустой файл APK")
+                if len(data) > _APK_MAX_BYTES:
+                    raise ValueError("APK больше лимита Telegram")
+                return data, _apk_filename(url)
+            except Exception as exc:  # noqa: BLE001 — повторяем на любой сбой
+                last_error = exc
+                logger.warning(
+                    "APK: попытка %s/%s не удалась (%s: %s)",
+                    attempt, _APK_ATTEMPTS, type(exc).__name__, exc,
+                )
+                if attempt < _APK_ATTEMPTS:
+                    await asyncio.sleep(4.0)
+
+    raise last_error if last_error is not None else RuntimeError("APK fail")
 
 
 async def send_apk(message: types.Message) -> None:
@@ -420,9 +445,15 @@ async def send_apk(message: types.Message) -> None:
         data, filename = await _download_apk(apk_url)
     except Exception:  # noqa: BLE001
         logger.exception("не удалось скачать APK: %s", apk_url)
+        bot_link = (
+            settings.get(app_version.SETTING_BOT_APK_URL)
+            or app_version.env_defaults()[app_version.SETTING_BOT_APK_URL]
+        )
         await message.answer(
-            "Не смог скачать файл сам. Скачай напрямую:\n"
-            f"{esc(apk_url, 500)}",
+            "Сервер не отдал файл с первого раза — он просыпается до двух "
+            "минут. Нажми /apk ещё раз через минуту или скачай напрямую:\n"
+            f"{esc(apk_url, 500)}\n\n"
+            f"Запасной путь через бота: {esc(bot_link, 300)}",
             parse_mode=ParseMode.HTML,
         )
         return
