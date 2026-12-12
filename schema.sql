@@ -885,9 +885,32 @@ INSERT INTO app_settings (key, value) VALUES
     ('latest_version', '1.0.0'),
     ('min_supported_version', '1.0.0'),
     ('release_notes', '["Первый релиз: стабильная сборка."]'),
-    ('apk_url', 'https://github.com/Daniil-Pchelkin/life-os-frontend/releases/latest/download/app-latest.apk'),
+    ('apk_url', 'https://life-os-backend-mthw.onrender.com/api/app/apk'),
     ('bot_apk_url', 'https://t.me/Obsession_Learn_Bot?start=get_apk')
 ON CONFLICT (key) DO NOTHING;
+
+COMMIT;
+
+-- ---------------------------------------------------------------------------
+-- APK-файл, который раздаёт наш бэкенд (GET /api/app/apk).
+--
+-- GitHub Releases больше не годятся: репозиторий фронтенда приватный и
+-- отдаёт файлы только с авторизацией. CI заливает APK в эту таблицу
+-- админ-эндпоинтом POST /api/admin/apk. Строка всегда одна (id = 1):
+-- новая сборка перезаписывает предыдущую, «вечная» ссылка не меняется.
+-- Блок идемпотентный; рабочую копию таблицы на старте создаёт
+-- apk_store.ensure_table_safe, здесь она нужна для полного schema.sql.
+-- ---------------------------------------------------------------------------
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS app_apk (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    version TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    size BIGINT NOT NULL,
+    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    data BYTEA NOT NULL
+);
 
 COMMIT;
 

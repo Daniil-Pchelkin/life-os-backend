@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import os
 import re
@@ -38,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 import access
 import ai
 import app_version
+import apk_store
 import arena
 import device_auth
 import envload
@@ -138,6 +140,7 @@ async def lifespan(_app: FastAPI):
     """
     if database_url():
         await asyncio.to_thread(app_version.ensure_defaults_safe)
+        await asyncio.to_thread(apk_store.ensure_table_safe)
     yield
 
 
@@ -784,6 +787,127 @@ def get_app_version():
     503: приложение должно уметь проверить обновление и в офлайне.
     """
     return app_version.build_payload(app_version.load_settings_safe())
+
+
+# ---------------------------------------------------------------------------
+# APK: публичная раздача и админская загрузка
+# ---------------------------------------------------------------------------
+
+APK_MEDIA_TYPE = "application/vnd.android.package-archive"
+#: Тело загрузки ограничиваем 60 МБ: Telegram принимает документы до 50 МБ,
+#: реальный APK весит 5–8 МБ. Лимит нужен, чтобы не читать в память гигабайты.
+APK_UPLOAD_MAX_BYTES = 60 * 1024 * 1024
+
+
+def _apk_content_disposition(filename: str) -> str:
+    """Безопасный Content-Disposition: без кавычек/переводов строк в имени."""
+    name = os.path.basename((filename or "").strip()) or "app-latest.apk"
+    name = re.sub(r'[^A-Za-z0-9._-]', "_", name)
+    if not name.lower().endswith(".apk"):
+        name = "app-latest.apk"
+    return f'attachment; filename="{name}"'
+
+
+@app.get("/api/app/apk")
+@app.get("/app/apk", include_in_schema=False)
+def get_app_apk():
+    """Публично отдаёт актуальный APK из БД (без авторизации).
+
+    Ссылка не зависит от видимости репозитория фронтенда и не меняется от
+    версии к версии. Если файл ещё ни разу не заливали — 404 с понятным
+    ``detail``, чтобы клиент/бот могли показать ошибку, а не пустой ответ.
+    """
+    try:
+        apk = apk_store.load_apk()
+    except Exception:  # noqa: BLE001 — БД может быть недоступна
+        logger.exception("APK: не удалось прочитать файл из БД")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="APK storage unavailable",
+        )
+    if not apk:
+        raise HTTPException(status_code=404, detail="APK not uploaded yet")
+
+    data = apk.get("data") or b""
+    return Response(
+        content=data,
+        media_type=APK_MEDIA_TYPE,
+        headers={
+            "Content-Disposition": _apk_content_disposition(
+                apk.get("filename") or "app-latest.apk"
+            ),
+            "Content-Length": str(len(data)),
+        },
+    )
+
+
+@app.post("/api/admin/apk", include_in_schema=False)
+async def upload_app_apk(
+    request: Request,
+    version: str = Query(default=""),
+    x_apk_token: Optional[str] = Header(default=None, alias="X-Apk-Token"),
+):
+    """Принимает новый APK от CI и перезаписывает единственную строку в БД.
+
+    Авторизация — статический токен из env ``APK_UPLOAD_TOKEN``: эндпоинт
+    не в схеме и не использует Telegram initData, потому что его вызывает
+    GitHub Actions, а не пользователь. Если токен не настроен на сервере,
+    загрузка выключена (403), неверный токен — 401.
+
+    Тело — сырые байты APK (``application/octet-stream``), версия — строгий
+    semver в query-параметре.
+    """
+    expected = (os.getenv("APK_UPLOAD_TOKEN") or "").strip()
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="APK upload disabled: APK_UPLOAD_TOKEN is not set",
+        )
+    provided = (x_apk_token or "").strip()
+    if not provided or not hmac.compare_digest(
+        provided.encode("utf-8"), expected.encode("utf-8")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid X-Apk-Token",
+        )
+
+    if not app_version.SEMVER_RE.fullmatch(version or ""):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="version must be strict semver X.Y.Z",
+        )
+
+    declared = request.headers.get("content-length")
+    if declared:
+        try:
+            if int(declared) > APK_UPLOAD_MAX_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail="APK too large",
+                )
+        except ValueError:
+            # Битый Content-Length не повод падать: реальный размер
+            # проверим по уже прочитанному телу.
+            pass
+
+    data = await request.body()
+    if not data:
+        raise HTTPException(status_code=400, detail="Empty APK body")
+    if len(data) > APK_UPLOAD_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="APK too large")
+
+    try:
+        apk_store.save_apk(data, version, "app-latest.apk")
+    except Exception:  # noqa: BLE001
+        logger.exception("APK: не удалось сохранить файл в БД")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="APK storage unavailable",
+        )
+
+    logger.info("APK загружен: версия %s, %s байт", version, len(data))
+    return {"ok": True, "version": version, "size": len(data)}
 
 
 @app.get("/health")

@@ -56,9 +56,18 @@ print(f"tables defined     : {sorted(tables_defined)}")
 if missing:
     errors.append(f"приложение обращается к отсутствующим таблицам: {sorted(missing)}")
 
-# 5) сид курсов должен совпадать с COURSES во фронтенде
-with open("../life-os-frontend/index.html", encoding="utf-8") as f:
-    fe = f.read()
+# 5) сид курсов должен совпадать с COURSES во фронтенде.
+# С 2026-12 данные курсов вынесены из index.html в js/data/courses/*.js и
+# собираются в catalog.js (`npm run build:courses`). Читаем собранный каталог;
+# если его нет — падаем обратно на index.html (старые версии фронтенда).
+_catalog = "../life-os-frontend/js/data/courses/catalog.js"
+_index = "../life-os-frontend/index.html"
+try:
+    with open(_catalog, encoding="utf-8") as f:
+        fe = f.read()
+except FileNotFoundError:
+    with open(_index, encoding="utf-8") as f:
+        fe = f.read()
 fe_courses = {
     m.group(1): (m.group(2), int(m.group(3)))
     for m in re.finditer(

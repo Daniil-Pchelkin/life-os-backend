@@ -40,14 +40,19 @@ SETTING_APK_URL = "apk_url"
 SETTING_BOT_APK_URL = "bot_apk_url"
 #: Кеш Telegram file_id скачанного APK (не сидируется из env).
 SETTING_APK_FILE_ID = "apk_file_id"
+#: Версия APK, для которой сохранён ``apk_file_id`` (не сидируется из env).
+#: Нужна, чтобы бот сам сбрасывал устаревший кеш после новой сборки.
+SETTING_APK_FILE_VERSION = "apk_file_version"
 
 DEFAULT_LATEST_VERSION = "1.0.0"
 DEFAULT_MIN_SUPPORTED_VERSION = "1.0.0"
 DEFAULT_RELEASE_NOTES = "Первый релиз: стабильная сборка."
-DEFAULT_APK_URL = (
-    "https://github.com/Daniil-Pchelkin/life-os-frontend/"
-    "releases/latest/download/app-latest.apk"
-)
+#: Откуда по умолчанию раздаётся APK. GitHub Releases больше не подходит:
+#: репозиторий приватный, и ссылка без авторизации отдаёт 404.
+DEFAULT_PUBLIC_BASE_URL = "https://life-os-backend-mthw.onrender.com"
+APK_ENDPOINT_PATH = "/api/app/apk"
+#: Статический дефолт без учёта env; актуальный URL даёт default_apk_url().
+DEFAULT_APK_URL = DEFAULT_PUBLIC_BASE_URL + APK_ENDPOINT_PATH
 DEFAULT_BOT_USERNAME = "Obsession_Learn_Bot"
 
 #: Порядок ключей в ответе эндпоинта.
@@ -86,6 +91,18 @@ SQL_UPSERT = (
     "SET value = EXCLUDED.value, updated_at = NOW()"
 )
 
+#: Старая ссылка на APK из GitHub Releases (репозиторий стал приватным).
+LEGACY_APK_URL_LIKE = (
+    "https://github.com/%/releases/latest/download/app-latest.apk"
+)
+
+#: Заменяет «застрявшую» github-ссылку на наш собственный эндпоинт.
+#: Админский URL, заданный руками, под LIKE не попадает и не трогается.
+SQL_MIGRATE_LEGACY_APK_URL = (
+    "UPDATE app_settings SET value = %s, updated_at = NOW() "
+    "WHERE key = %s AND value LIKE %s"
+)
+
 
 class VersionCommandError(ValueError):
     """Ошибка разбора аргументов ``/set_version`` (текст — для админа)."""
@@ -105,6 +122,17 @@ def _env_version(name: str, default: str) -> str:
     """Версия из env; некорректная строка не должна ломать эндпоинт."""
     value = _env(name, default)
     return value if SEMVER_RE.fullmatch(value) else default
+
+
+def default_apk_url() -> str:
+    """Публичный URL APK на нашем бэкенде.
+
+    База берётся из ``PUBLIC_BASE_URL`` (тот же env, что у ссылок СБП),
+    путь — ``/api/app/apk``. Хвостовой слэш у базы убираем, иначе в URL
+    получится ``//api/app/apk``.
+    """
+    base = _env("PUBLIC_BASE_URL", DEFAULT_PUBLIC_BASE_URL).rstrip("/")
+    return f"{base}{APK_ENDPOINT_PATH}"
 
 
 def parse_release_notes(raw: Any) -> List[str]:
@@ -162,7 +190,7 @@ def env_defaults() -> dict[str, str]:
             "APP_MIN_SUPPORTED_VERSION", DEFAULT_MIN_SUPPORTED_VERSION
         ),
         SETTING_RELEASE_NOTES: json.dumps(notes, ensure_ascii=False),
-        SETTING_APK_URL: _env("APP_APK_URL", DEFAULT_APK_URL),
+        SETTING_APK_URL: _env("APP_APK_URL", default_apk_url()),
         SETTING_BOT_APK_URL: f"https://t.me/{bot_username}?start=get_apk",
     }
 
@@ -204,11 +232,21 @@ def build_payload(settings: Optional[dict] = None) -> dict:
 
 
 def ensure_defaults(cur, defaults: Optional[dict[str, str]] = None) -> None:
-    """Создаёт таблицу и добавляет отсутствующие ключи (без перезаписи)."""
+    """Создаёт таблицу и добавляет отсутствующие ключи (без перезаписи).
+
+    Дополнительно мигрирует «застрявшую» github-ссылку APK на наш
+    собственный эндпоинт. Это делается после сидирования и только для
+    значения, которое совпало со старой ссылкой: если админ задал URL
+    руками, UPDATE его не затронет.
+    """
     cur.execute(SQL_CREATE_TABLE)
     values = defaults if defaults is not None else env_defaults()
     for key, value in values.items():
         cur.execute(SQL_UPSERT_DO_NOTHING, (key, str(value)))
+    cur.execute(
+        SQL_MIGRATE_LEGACY_APK_URL,
+        (default_apk_url(), SETTING_APK_URL, LEGACY_APK_URL_LIKE),
+    )
 
 
 def fetch_settings(cur) -> dict[str, str]:
@@ -337,11 +375,13 @@ def apply_version_update(
         SETTING_LATEST_VERSION: version,
         SETTING_RELEASE_NOTES: json.dumps(parsed_notes, ensure_ascii=False),
         SETTING_APK_FILE_ID: "",
+        SETTING_APK_FILE_VERSION: "",
     }
     result = {
         SETTING_LATEST_VERSION: version,
         SETTING_RELEASE_NOTES: parsed_notes,
         SETTING_APK_FILE_ID: "",
+        SETTING_APK_FILE_VERSION: "",
     }
     if force:
         updates[SETTING_MIN_SUPPORTED_VERSION] = version
@@ -353,11 +393,22 @@ def apply_version_update(
     return result
 
 
-def save_apk_file_id(file_id: str) -> None:
-    """Кеширует Telegram file_id успешно отправленного APK."""
+def save_apk_file_id(file_id: str, version: str = "") -> None:
+    """Кеширует Telegram file_id APK вместе с версией сборки.
+
+    Версия нужна боту, чтобы отличить актуальный кеш от устаревшего:
+    если ``latest_version`` в настройках изменился, file_id игнорируется
+    и файл скачивается заново.
+    """
     value = (file_id or "").strip()
     if not value or len(value) > 1024:
         raise ValueError("Некорректный file_id")
     with _fast_connection() as conn, subscriptions.cursor(conn) as cur:
         ensure_defaults(cur)
-        write_settings(cur, {SETTING_APK_FILE_ID: value})
+        write_settings(
+            cur,
+            {
+                SETTING_APK_FILE_ID: value,
+                SETTING_APK_FILE_VERSION: (version or "").strip(),
+            },
+        )

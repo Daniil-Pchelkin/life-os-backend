@@ -61,6 +61,7 @@ import about
 import access
 import ai
 import app_version
+import apk_store
 import assistant_store
 import device_auth
 import payment_flow
@@ -367,6 +368,10 @@ async def _download_apk(url: str) -> tuple[bytes, str]:
 async def send_apk(message: types.Message) -> None:
     """Отправляет актуальный APK: по file_id из кеша или скачивает заново.
 
+    Кеш Telegram привязан к версии: если ``latest_version`` в настройках
+    новее той, для которой сохранён file_id, кеш игнорируется. Так новая
+    сборка, залитая CI на бэкенд, подхватывается без ручного /set_version.
+
     При сбое скачивания/отправки присылает прямую ссылку — человек не
     остаётся без способа установить приложение.
     """
@@ -374,7 +379,31 @@ async def send_apk(message: types.Message) -> None:
     apk_url = settings.get(app_version.SETTING_APK_URL) or (
         app_version.env_defaults()[app_version.SETTING_APK_URL]
     )
+    latest_version = (settings.get(app_version.SETTING_LATEST_VERSION) or "").strip()
     file_id = (settings.get(app_version.SETTING_APK_FILE_ID) or "").strip()
+    file_version = (
+        settings.get(app_version.SETTING_APK_FILE_VERSION) or ""
+    ).strip()
+
+    # Версия фактически загруженного на бэкенд APK. CI кладёт новую сборку
+    # раньше, чем админ успевает вызвать /set_version, поэтому кеш сверяем
+    # и с ней: иначе бот до вечера отдавал бы старый file_id.
+    stored_apk_version = ""
+    try:
+        meta = apk_store.apk_meta()
+        if meta:
+            stored_apk_version = str(meta.get("version") or "").strip()
+    except Exception:  # noqa: BLE001 — БД может лежать, кеш всё равно проверим
+        logger.warning("не удалось прочитать версию APK из БД", exc_info=True)
+
+    expected_version = stored_apk_version or latest_version
+    if file_id and expected_version and file_version != expected_version:
+        logger.info(
+            "кеш APK от версии %s, ожидается %s — скачиваю заново",
+            file_version or "неизвестно",
+            expected_version,
+        )
+        file_id = ""
 
     if file_id:
         try:
@@ -417,7 +446,7 @@ async def send_apk(message: types.Message) -> None:
     new_file_id = getattr(document, "file_id", None)
     if new_file_id:
         try:
-            app_version.save_apk_file_id(new_file_id)
+            app_version.save_apk_file_id(new_file_id, expected_version)
         except Exception:  # noqa: BLE001 — кеш не критичен
             logger.warning("не удалось сохранить file_id APK", exc_info=True)
 
