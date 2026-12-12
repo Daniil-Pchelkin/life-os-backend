@@ -442,6 +442,12 @@ async def send_apk(message: types.Message) -> None:
             )
 
     try:
+        try:
+            # Холодный старт Render бывает долгим: пусть в чате видно,
+            # что бот работает, а не молчит две минуты.
+            await message.chat.do("upload_document")
+        except Exception:  # noqa: BLE001 — индикатор не критичен
+            pass
         data, filename = await _download_apk(apk_url)
     except Exception:  # noqa: BLE001
         logger.exception("не удалось скачать APK: %s", apk_url)
@@ -1872,8 +1878,13 @@ async def main() -> None:
     # Идемпотентно создаём app_settings и сидируем env-дефолты. Ошибка БД
     # не мешает боту стартовать: команды, которым нужна база, сами скажут,
     # что она недоступна.
+    #
+    # ВАЖНО: не ждём это перед polling. Neon отвечает по 1–2 минуты на
+    # холодную, и всё это время бот не читает сообщения — со стороны он
+    # «молчит». Настройки и так берутся из env-дефолтов, поэтому
+    # инициализацию уводим в фоновую задачу.
     if subscriptions.has_database():
-        await asyncio.to_thread(app_version.ensure_defaults_safe)
+        asyncio.create_task(asyncio.to_thread(app_version.ensure_defaults_safe))
 
     if BOT_USERNAME:
         try:
