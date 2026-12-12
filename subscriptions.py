@@ -60,6 +60,10 @@ _POOL_LOCK = threading.Lock()
 _CONNECTION_POOL = None
 _POOL_URL = ""
 
+#: Диагностика пула для /health: видно, реально ли переиспользуются
+#: соединения или каждый запрос падает в запасной путь.
+POOL_STATS = {"created": 0, "pool_hits": 0, "fallbacks": 0, "last_error": ""}
+
 
 def _get_pool(url: str):
     global _CONNECTION_POOL, _POOL_URL
@@ -78,6 +82,7 @@ def _get_pool(url: str):
                 keepalives_count=3,
             )
             _POOL_URL = url
+            POOL_STATS["created"] += 1
         return _CONNECTION_POOL
 
 
@@ -114,8 +119,11 @@ def connection(timeout: int = 20) -> Iterator["psycopg2.extensions.connection"]:
     try:
         pool = _get_pool(url)
         conn = _acquire(pool)
-    except Exception:
+        POOL_STATS["pool_hits"] += 1
+    except Exception as exc:
         # Пул не поднялся (нет драйвера, база недоступна) — обычное соединение.
+        POOL_STATS["fallbacks"] += 1
+        POOL_STATS["last_error"] = type(exc).__name__ + ": " + str(exc)[:120]
         pool = None
         conn = envload.db_connect(url, connect_timeout=int(timeout))
     try:
