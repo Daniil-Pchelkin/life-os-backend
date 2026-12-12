@@ -32,6 +32,7 @@ import psycopg2
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -50,6 +51,7 @@ import reading
 import sbp
 import sbp_web
 import security
+import static_site
 import subscriptions
 import userstate
 
@@ -163,6 +165,8 @@ app = FastAPI(
 # выполняет CORS preflight.
 CORS_ALLOWED_METHODS = ["GET", "POST", "PUT", "DELETE"]
 
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -180,6 +184,15 @@ app.add_middleware(
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
+    # Статику (index.html, js, css) отдаёт static_site.py: там CSP,
+    # referrer и frame-ancestors заданы мета-тегами самой страницы.
+    # Жёсткие API-заголовки (default-src 'none', X-Frame-Options: DENY)
+    # на неё навешивать нельзя — приложение не откроется в Telegram.
+    if response.headers.get(static_site.STATIC_MARKER) == "1":
+        if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
+            for header, value in security.HSTS_HEADER.items():
+                response.headers.setdefault(header, value)
+        return response
     for header, value in security.BASE_SECURITY_HEADERS.items():
         response.headers.setdefault(header, value)
     if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
@@ -1247,8 +1260,17 @@ def award_xp(cur, telegram_id: int, username: str, pillar_name: str, xp_gained: 
 # Маршруты
 # ---------------------------------------------------------------------------
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def read_root():
+    """Корень: приложение, если собрана статика; иначе JSON-статус."""
+    if static_site.available():
+        return static_site.index_file()
+    return {"status": "ok", "system": "Synapse"}
+
+
+@app.get("/healthz", include_in_schema=False)
+def healthz():
+    """Health-check для Render и мониторинга: всегда JSON."""
     return {"status": "ok", "system": "Synapse"}
 
 
@@ -2994,3 +3016,9 @@ async def graph_delete(
         raise HTTPException(status_code=404, detail="Note not found")
     return {"status": "success", "deleted": True}
 
+
+# ---------------------------------------------------------------------------
+# Статика: Synapse PWA прямо с бэкенда (см. static_site.py)
+# ---------------------------------------------------------------------------
+if static_site.mount(app):
+    logger.info("статика Synapse: раздаём %s", static_site.WEB_DIR)

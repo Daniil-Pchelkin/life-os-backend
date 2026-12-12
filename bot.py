@@ -1863,6 +1863,23 @@ def _build_session():
     return AiohttpSession(proxy=TELEGRAM_PROXY)
 
 
+#: Render засыпает после ~15 минут без запросов, а холодный старт длится
+#: до 2,5 минут. Бот работает постоянно, поэтому раз в 4 минуты дёргаем
+#: healthz, чтобы приложение в Telegram открывалось мгновенно.
+_KEEPALIVE_EVERY = 240.0
+
+
+async def _keepalive_loop(url: str) -> None:
+    """Держит Render-сервис (и API, и статику) в бодрствующем состоянии."""
+    async with httpx.AsyncClient(timeout=45.0) as client:
+        while True:
+            try:
+                await client.get(url)
+            except Exception:  # noqa: BLE001 — пинг best-effort
+                logger.debug("keepalive: %s недоступен", url, exc_info=True)
+            await asyncio.sleep(_KEEPALIVE_EVERY)
+
+
 async def main() -> None:
     session = _build_session()
     bot = Bot(token=BOT_TOKEN,
@@ -1885,6 +1902,15 @@ async def main() -> None:
     # инициализацию уводим в фоновую задачу.
     if subscriptions.has_database():
         asyncio.create_task(asyncio.to_thread(app_version.ensure_defaults_safe))
+
+    # Пинг Render: бесплатный инстанс засыпает, а холодный старт ломает
+    # первый открытый экран приложения. Отключается KEEPALIVE=0.
+    if os.getenv("KEEPALIVE", "1") != "0":
+        keepalive_url = os.getenv(
+            "KEEPALIVE_URL",
+            app_version.DEFAULT_PUBLIC_BASE_URL + "/healthz",
+        )
+        asyncio.create_task(_keepalive_loop(keepalive_url))
 
     if BOT_USERNAME:
         try:
