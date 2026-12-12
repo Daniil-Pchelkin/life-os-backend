@@ -1012,6 +1012,25 @@
         }
     }
 
+    /* Свёрнутость блока «Совместные задания»: храним на устройстве, чтобы
+       выбор переживал перезагрузку. */
+    var TASKS_COLLAPSE_KEY = "synapse_rel_tasks_collapsed_v1";
+
+    function tasksCollapsed() {
+        try { return localStorage.getItem(TASKS_COLLAPSE_KEY) === "1"; } catch (e) { return false; }
+    }
+
+    function setTasksCollapsed(on) {
+        try { localStorage.setItem(TASKS_COLLAPSE_KEY, on ? "1" : "0"); } catch (e) { }
+    }
+
+    function toggleTasks() {
+        var on = !tasksCollapsed();
+        setTasksCollapsed(on);
+        renderTasks();
+        haptic("soft");
+    }
+
     function noteAdded(note, opts) {
         /* Записка уже в S.notes (и в S.local.notes для соло-режима) —
            перерисовываем банку немедленно и подсвечиваем новый огонёк. */
@@ -1033,7 +1052,11 @@
                 if (r.ok && r.data && r.data.note) {
                     var note = r.data.note;
                     S.notes.unshift(note);
-                    bumpServerNotes(note);
+                    if (r.data.notes && typeof r.data.notes === "object") {
+                        S.server.notes = r.data.notes;
+                    } else {
+                        bumpServerNotes(note);
+                    }
                     S.draftNote = "";
                     S.evening = false;
                     noteAdded(note, { drop: true });
@@ -1072,28 +1095,33 @@
             api("/relationships/notes/draw", { method: "POST" }).then(function (r) {
                 S.drawing = false;
                 if (r.ok && r.data && r.data.note) {
-                    showDraw(r.data.note);
+                    var drawn = r.data.note;
+                    if (r.data.notes && typeof r.data.notes === "object") {
+                        S.server.notes = r.data.notes;
+                    }
+                    /* Вынутая записка ушла из банки: убираем её из списка
+                       и перерисовываем счётчик и светлячки. */
+                    for (var i = 0; i < S.notes.length; i++) {
+                        if (String(S.notes[i].id) === String(drawn.id)) { S.notes.splice(i, 1); break; }
+                    }
+                    showDraw(drawn);
+                    renderJar();
                     haptic("success");
                 } else if (r.status === 404) {
-                    showDrawEmpty("БАНКА ПОКА ПУСТА — ПОЛОЖИ ПЕРВУЮ ЗАПИСКУ");
-                    toast("БАНКА ПОКА ПУСТА");
+                    showDrawEmpty("ДОСТАТЬ МОЖНО ТОЛЬКО ЗАПИСКУ ПАРТНЁРА — СВОИ ЛЕЖАТ ДЛЯ НЕГО");
+                    if (S.server && S.server.notes && !num(S.server.notes.available, 0)) {
+                        toast("СЕЙЧАС НЕЧЕГО ДОСТАВАТЬ");
+                    }
                 } else {
                     toast(errText(r, "НЕ УДАЛОСЬ ДОСТАТЬ ЗАПИСКУ"));
                 }
             });
             return;
         }
-        var pool = S.local.notes;
-        if (!pool.length) {
-            S.drawing = false;
-            showDrawEmpty("БАНКА ПОКА ПУСТА — ПОЛОЖИ ПЕРВУЮ ЗАПИСКУ");
-            toast("БАНКА ПОКА ПУСТА");
-            return;
-        }
-        var note = pool[Math.floor(Math.random() * pool.length)];
+        /* Свои записки не вытягиваем: в соло-режиме партнёрских нет. */
         S.drawing = false;
-        showDraw(note);
-        haptic("success");
+        showDrawEmpty("СВОИ ЗАПИСКИ НЕ ДОСТАЁМ — ДОСТАТЬ МОЖНО ТОЛЬКО ЗАПИСКУ ПАРТНЁРА");
+        toast("ЗАПИСКИ ПАРТНЁРА ПОЯВЯТСЯ, КОГДА ВЫ СВЯЖЕТЕСЬ");
     }
 
     function showDrawEmpty(msg) {
@@ -1725,7 +1753,8 @@
            так свежедобавленная записка сразу попадает в счётчик. */
         if (!isPaired() || S.offline || S.notesSource === "local") {
             total = S.notes.length;
-            available = S.notes.filter(function (n) { return !n.unlock_evening || n.unlocked; }).length;
+            /* Вытянуть можно только чужую записку — своих в соло-режиме нет. */
+            available = 0;
             pending = S.notes.filter(function (n) { return n.unlock_evening && !n.unlocked; }).length;
         }
         return { total: total, available: available, pending: pending };
@@ -1922,9 +1951,15 @@
         }
 
         el.innerHTML =
-            '<section class="t-panel rel-panel rel-tasks-panel">' +
+            '<section class="t-panel rel-panel rel-tasks-panel' + (tasksCollapsed() ? ' is-collapsed' : '') + '">' +
                 '<div class="micro-row"><span>СОВМЕСТНЫЕ ЗАДАНИЯ</span>' +
-                    '<span>' + doneCount + ' ГОТОВО // +40 XP</span></div>' +
+                    '<span class="rel-tasks-head"><span>' + doneCount + ' ГОТОВО // +40 XP</span>' +
+                    '<button type="button" class="rel-collapse" data-act="toggle-tasks" ' +
+                        'aria-expanded="' + (tasksCollapsed() ? 'false' : 'true') + '" ' +
+                        'aria-label="' + (tasksCollapsed() ? 'Развернуть задания' : 'Свернуть задания') + '">' +
+                        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+                    '</button></span></div>' +
+                '<div class="rel-tasks-body">' +
                 '<div class="rel-chips">' + chips + '</div>' +
                 '<div class="rel-task-list">' + cards + '</div>' +
                 '<div class="rel-sep"><span>СВОЁ ЗАДАНИЕ ДЛЯ ПАРТНЁРА</span></div>' +
@@ -1936,6 +1971,7 @@
                 '<button type="button" class="t-btn rel-wide" data-act="custom-task">ДОБАВИТЬ СВОЁ ЗАДАНИЕ</button>' +
                 '<div class="rel-dim rel-note-small">' +
                     (isPaired() ? 'Партнёр подтвердит выполнение — и вы получите по +40 XP.' : 'В соло-режиме задание засчитается сразу.') +
+                '</div>' +
                 '</div>' +
             '</section>';
     }
@@ -2066,6 +2102,7 @@
             if (!act) return;
 
             if (act === "retry") { retry(); return; }
+    if (act === "toggle-tasks") { toggleTasks(); return; }
             if (act === "invite") { doInvite(); return; }
             if (act === "accept") { acceptCode(); return; }
             if (act === "copy-code") {

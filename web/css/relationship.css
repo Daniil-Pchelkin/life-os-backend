@@ -1555,3 +1555,24 @@
     #view-relationship .rel-code-box { animation: none !important; }
     .rel-wave, .rel-spark, .rel-flash, .rel-star, .rel-stamp.on { display: none !important; }
 }
+
+/* --- Сворачивание блока заданий --- */
+.rel-tasks-head { display: inline-flex; align-items: center; gap: 10px; }
+.rel-collapse {
+    width: 30px; height: 30px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--rel-warm-line); border-radius: 9px;
+    background: rgba(244, 162, 140, 0.05); color: var(--rel-dim);
+    cursor: pointer; transition: border-color .18s ease, color .18s ease, background .18s ease;
+}
+.rel-collapse:hover { color: var(--rel-warm); border-color: rgba(244, 162, 140, 0.5); background: rgba(244, 162, 140, 0.12); }
+.rel-collapse svg { width: 15px; height: 15px; transition: transform .26s cubic-bezier(.22,.61,.36,1); }
+.rel-tasks-panel.is-collapsed .rel-collapse svg { transform: rotate(-90deg); }
+.rel-tasks-body { display: block; animation: rel-tasks-in .22s ease both; }
+.rel-tasks-panel.is-collapsed .rel-tasks-body { display: none; }
+@keyframes rel-tasks-in { from { opacity: .4; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .rel-collapse svg { transition: none; }
+    .rel-tasks-body { animation: none; }
+}
+

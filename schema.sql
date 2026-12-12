@@ -1020,7 +1020,9 @@ CREATE TABLE IF NOT EXISTS warm_notes (
     text VARCHAR(500) NOT NULL,
     unlock_evening BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    unlocked_at TIMESTAMP WITH TIME ZONE NULL
+    unlocked_at TIMESTAMP WITH TIME ZONE NULL,
+    drawn_at TIMESTAMP WITH TIME ZONE NULL,
+    drawn_by BIGINT NULL
 );
 
 CREATE INDEX IF NOT EXISTS warm_notes_pair_idx ON warm_notes (pair_id, created_at DESC);

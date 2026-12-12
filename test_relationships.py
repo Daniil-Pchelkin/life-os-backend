@@ -399,3 +399,58 @@ def test_unlink_without_pair_404(monkeypatch):
     client = _client_with_identity(monkeypatch)
     response = client.post("/relationships/pair/unlink")
     assert response.status_code == 404
+
+def test_notes_summary_ignores_drawn_notes():
+    """Вынутая записка ушла из банки: total и available уменьшаются."""
+    now = dt.datetime(2026, 5, 1, 12, 0, tzinfo=dt.timezone.utc)
+    notes = [
+        {"id": 1, "author_id": 1, "text": "a", "unlock_evening": False, "drawn_at": now},
+        {"id": 2, "author_id": 2, "text": "b", "unlock_evening": False},
+        {"id": 3, "author_id": 2, "text": "c", "unlock_evening": False},
+    ]
+    summary = relationships._notes_summary(notes, now, viewer_id=1)
+    assert summary["total"] == 2
+    assert summary["available"] == 2
+
+
+def test_notes_summary_hides_own_notes_from_available():
+    """Свои записки лежат в банке, но вытянуть их нельзя."""
+    now = dt.datetime(2026, 5, 1, 12, 0, tzinfo=dt.timezone.utc)
+    notes = [
+        {"id": 1, "author_id": 1, "text": "mine", "unlock_evening": False},
+        {"id": 2, "author_id": 2, "text": "partner", "unlock_evening": False},
+    ]
+    summary = relationships._notes_summary(notes, now, viewer_id=1)
+    assert summary["total"] == 2
+    assert summary["available"] == 1
+
+
+def test_notes_summary_keeps_locked_partner_note_out_of_available():
+    """Вечернюю чужую записку нельзя вытянуть днём."""
+    now = dt.datetime(2026, 5, 1, 12, 0, tzinfo=dt.timezone.utc)
+    notes = [
+        {"id": 2, "author_id": 2, "text": "later", "unlock_evening": True},
+    ]
+    summary = relationships._notes_summary(notes, now, viewer_id=1)
+    assert summary["total"] == 1
+    assert summary["available"] == 0
+    assert summary["secret_pending"] == 1
+
+def test_partner_available_notes_skips_own_drawn_and_locked():
+    """Вытягиваются только чужие, не вынутые и доступные записки."""
+    now = dt.datetime(2026, 5, 1, 12, 0, tzinfo=dt.timezone.utc)
+    rows = [
+        {"id": 1, "author_id": 1, "text": "own", "unlock_evening": False},
+        {"id": 2, "author_id": 2, "text": "partner", "unlock_evening": False},
+        {"id": 3, "author_id": 2, "text": "drawn", "unlock_evening": False, "drawn_at": now},
+        {"id": 4, "author_id": 2, "text": "evening", "unlock_evening": True},
+    ]
+    picked = relationships._partner_available_notes(rows, viewer_id=1, now=now)
+    assert [row["id"] for row in picked] == [2]
+
+
+def test_partner_available_notes_empty_in_solo():
+    now = dt.datetime(2026, 5, 1, 12, 0, tzinfo=dt.timezone.utc)
+    rows = [{"id": 1, "author_id": 1, "text": "own", "unlock_evening": False}]
+    assert relationships._partner_available_notes(rows, viewer_id=1, now=now) == []
+

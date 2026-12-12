@@ -150,9 +150,13 @@ CREATE TABLE IF NOT EXISTS warm_notes (
     text VARCHAR(500) NOT NULL,
     unlock_evening BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    unlocked_at TIMESTAMP WITH TIME ZONE NULL
+    unlocked_at TIMESTAMP WITH TIME ZONE NULL,
+    drawn_at TIMESTAMP WITH TIME ZONE NULL,
+    drawn_by BIGINT NULL
 );
 CREATE INDEX IF NOT EXISTS warm_notes_pair_idx ON warm_notes (pair_id, created_at DESC);
+ALTER TABLE warm_notes ADD COLUMN IF NOT EXISTS drawn_at TIMESTAMP WITH TIME ZONE NULL;
+ALTER TABLE warm_notes ADD COLUMN IF NOT EXISTS drawn_by BIGINT NULL;
 CREATE TABLE IF NOT EXISTS pair_impulses (
     id SERIAL PRIMARY KEY,
     pair_id INTEGER NOT NULL REFERENCES pairs(id) ON DELETE CASCADE,
@@ -793,16 +797,49 @@ def _moods_for(pair: Dict[str, Any], telegram_id: int) -> Dict[str, Optional[str
     return {"self": pair.get("user2_mood"), "partner": pair.get("user1_mood")}
 
 
-def _notes_summary(notes: List[Dict[str, Any]], now: Optional[dt.datetime] = None) -> Dict[str, int]:
-    available = sum(1 for note in notes if is_note_unlocked(note, now))
+def _notes_summary(
+    notes: List[Dict[str, Any]],
+    now: Optional[dt.datetime] = None,
+    viewer_id: Optional[int] = None,
+) -> Dict[str, int]:
+    """Счётчики банки.
+
+    ``total`` — сколько записок лежит в банке сейчас: вынутые
+    (``drawn_at``) из банки ушли, поэтому счётчик уменьшается.
+    ``available`` — сколько из оставшихся можно вытянуть: только чужие
+    и только доступные по времени. Свои записки лежат в банке, но
+    вытянуть их нельзя.
+    """
+    jar = [note for note in notes if not note.get("drawn_at")]
+    available = sum(
+        1
+        for note in jar
+        if is_note_unlocked(note, now)
+        and (viewer_id is None or note.get("author_id") != viewer_id)
+    )
     secret = sum(
         1
-        for note in notes
+        for note in jar
         if note.get("unlock_evening")
         and not note.get("unlocked_at")
         and not is_evening_unlocked(now)
     )
-    return {"total": len(notes), "available": available, "secret_pending": secret}
+    return {"total": len(jar), "available": available, "secret_pending": secret}
+
+
+def _partner_available_notes(
+    rows: List[Dict[str, Any]],
+    viewer_id: int,
+    now: Optional[dt.datetime] = None,
+) -> List[Dict[str, Any]]:
+    """Записки, которые зритель вправе вытянуть: чужие, не вынутые, доступные."""
+    return [
+        row
+        for row in rows
+        if row.get("author_id") != viewer_id
+        and not row.get("drawn_at")
+        and is_note_unlocked(row, now)
+    ]
 
 
 def _note_payload(note: Dict[str, Any], viewer_id: int, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
@@ -981,7 +1018,7 @@ async def relationship_state(identity: Tuple[int, str] = Depends(require_identit
             "self": self_user,
             "pair": pair_payload,
             "next_date": next_anniversary(pair.get("relationship_start_date")),
-            "notes": _notes_summary(notes, now),
+            "notes": _notes_summary(notes, now, telegram_id),
             "notifications_on": bool(pair.get("notifications_on", True)),
         }
 
@@ -1240,11 +1277,13 @@ async def list_notes(
     unlocked: int = Query(default=0, ge=0, le=1),
     identity: Tuple[int, str] = Depends(require_identity),
 ) -> Dict[str, Any]:
-    """Записки пары.
+    """Записки пары, которые можно показать зрителю.
 
-    ``unlocked=1`` — только доступные сейчас (не вечерние или уже после
-    20:00). Без параметра — все, но текст запертой чужой записки не
-    отдаём: иначе «открыть только вечером» обходится одним запросом.
+    Отдаём только свои записки: чужие нельзя видеть, пока зритель их
+    не вытянул — иначе «партнёр не должен видеть сразу» обходится одним
+    запросом. Вынутые из банки не показываем: их уже читали, и счётчик
+    «в банке» должен совпадать со списком.
+    ``unlocked=1`` дополнительно оставляет только доступные сейчас.
     """
     telegram_id, _username = identity
     with _cursor() as cur:
@@ -1252,8 +1291,10 @@ async def list_notes(
         if pair is None:
             raise HTTPException(status_code=404, detail="Pair not found")
         cur.execute(
-            "SELECT * FROM warm_notes WHERE pair_id = %s ORDER BY created_at DESC",
-            (pair["id"],),
+            """SELECT * FROM warm_notes
+               WHERE pair_id = %s AND author_id = %s AND drawn_at IS NULL
+               ORDER BY created_at DESC""",
+            (pair["id"], telegram_id),
         )
         rows = cur.fetchall()
     now = _now()
@@ -1281,6 +1322,11 @@ async def create_note(
             (pair["id"], telegram_id, body.text, bool(body.unlock_evening)),
         )
         note = cur.fetchone()
+        cur.execute(
+            "SELECT * FROM warm_notes WHERE pair_id = %s ORDER BY created_at DESC",
+            (pair["id"],),
+        )
+        rows = cur.fetchall()
         partner_id = _partner_id(pair, telegram_id)
         notifications_on = bool(pair.get("notifications_on", True))
         actor = (username or "Партнёр").strip()
@@ -1291,28 +1337,55 @@ async def create_note(
             partner_id,
             f"🫙 <b>{html.escape(actor)}</b> оставил(а) записку в банке.{suffix}",
         )
-    return {"note": _note_payload(note, telegram_id)}
+    return {
+        "note": _note_payload(note, telegram_id),
+        "notes": _notes_summary(rows, _now(), telegram_id),
+    }
 
 
 @router.post("/notes/draw")
 async def draw_note(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str, Any]:
-    """Тянет случайную доступную записку. 404 — банка пуста."""
+    """Тянет случайную записку партнёра и убирает её из банки.
+
+    Свои записки вытянуть нельзя; вытянутая помечается
+    ``drawn_at``/``drawn_by``, поэтому счётчик банки уменьшается.
+    404 — в банке нет доступных записок партнёра.
+    """
     telegram_id, _username = identity
+    now = _now()
     with _cursor() as cur:
         pair = _active_pair(cur, telegram_id)
         if pair is None:
             raise HTTPException(status_code=404, detail="Pair not found")
         cur.execute(
+            """SELECT * FROM warm_notes
+               WHERE pair_id = %s AND author_id <> %s AND drawn_at IS NULL
+               ORDER BY created_at DESC""",
+            (pair["id"], telegram_id),
+        )
+        rows = cur.fetchall()
+        available = _partner_available_notes(rows, telegram_id, now)
+        if not available:
+            raise HTTPException(status_code=404, detail="No partner notes")
+        note = secrets.choice(available)
+        cur.execute(
+            """UPDATE warm_notes SET drawn_at = %s, drawn_by = %s
+               WHERE id = %s AND drawn_at IS NULL RETURNING *""",
+            (now, telegram_id, note["id"]),
+        )
+        drawn = cur.fetchone()
+        if drawn is None:
+            raise HTTPException(status_code=409, detail="Note already drawn")
+        note = drawn
+        cur.execute(
             "SELECT * FROM warm_notes WHERE pair_id = %s ORDER BY created_at DESC",
             (pair["id"],),
         )
         rows = cur.fetchall()
-    now = _now()
-    available = [row for row in rows if is_note_unlocked(row, now)]
-    if not available:
-        raise HTTPException(status_code=404, detail="No notes yet")
-    note = secrets.choice(available)
-    return {"note": _note_payload(note, telegram_id, now)}
+    return {
+        "note": _note_payload(note, telegram_id, now),
+        "notes": _notes_summary(rows, now, telegram_id),
+    }
 
 
 # ---------------------------------------------------------------------------
