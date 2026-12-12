@@ -126,7 +126,32 @@ def _sub_with_bonus(sub: Optional[dict], bonus_days: int,
     return active, expires_at, payments.days_left(expires_at, now) if active else 0
 
 
+#: Разрешённый доступ кешируем на минуту: один экран приложения делает
+#: несколько запросов, и каждый заново читал подписку/пробный период из Neon.
+#: Отказы НЕ кешируем: после оплаты доступ должен открыться сразу.
+_ALLOWED_CACHE: dict = {}
+_ALLOWED_TTL = 60.0
+
+
 def check_access(telegram_id: int) -> AccessState:
+    """Возвращает доступ, переиспользуя недавний положительный ответ."""
+    import time as _time
+
+    now = _time.monotonic()
+    cached = _ALLOWED_CACHE.get(telegram_id)
+    if cached is not None and now - cached[0] < _ALLOWED_TTL:
+        return cached[1]
+    state = _check_access_uncached(telegram_id)
+    if state.allowed:
+        if len(_ALLOWED_CACHE) > 5000:
+            _ALLOWED_CACHE.clear()
+        _ALLOWED_CACHE[telegram_id] = (now, state)
+    else:
+        _ALLOWED_CACHE.pop(telegram_id, None)
+    return state
+
+
+def _check_access_uncached(telegram_id: int) -> AccessState:
     """Определяет, можно ли пользователю открыть приложение.
 
     Бонусные дни за приглашённых друзей прибавляются и к пробному периоду,
