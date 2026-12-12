@@ -244,14 +244,11 @@ def get_conn() -> Iterator["psycopg2.extensions.connection"]:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Service unavailable",
         )
-    conn = envload.db_connect(database_url(), connect_timeout=20)
-    try:
+    # Соединение берём из общего пула (subscriptions.connection): Neon
+    # поднимает TCP+TLS 1-2 секунды, а маршрут арены делает несколько
+    # запросов подряд. Без пула каждый экран ждал эти секунды.
+    with subscriptions.connection() as conn:
         yield conn
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
 
 
 @contextmanager

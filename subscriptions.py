@@ -18,6 +18,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import os
+import threading
 from contextlib import contextmanager
 from typing import Iterator, Optional, Tuple
 
@@ -52,19 +53,93 @@ def has_database() -> bool:
     return bool(_database_url())
 
 
+# Пул переиспользует соединения между запросами: поднятие нового TCP+TLS
+# соединения к внешней базе занимает 1-2 секунды, а API делает по 2-3 запроса
+# на вызов. Без пула каждый экран приложения ждал эти секунды.
+_POOL_LOCK = threading.Lock()
+_CONNECTION_POOL = None
+_POOL_URL = ""
+
+
+def _get_pool(url: str):
+    global _CONNECTION_POOL, _POOL_URL
+    with _POOL_LOCK:
+        if _CONNECTION_POOL is None or _POOL_URL != url:
+            from psycopg2.pool import ThreadedConnectionPool
+
+            _CONNECTION_POOL = ThreadedConnectionPool(
+                1,
+                8,
+                envload.normalize_db_url(url),
+                connect_timeout=15,
+                keepalives=1,
+                keepalives_idle=30,
+                keepalives_interval=10,
+                keepalives_count=3,
+            )
+            _POOL_URL = url
+        return _CONNECTION_POOL
+
+
+def _acquire(pool):
+    """Берёт живое соединение: idле-коннекты Render/Postgres иногда рвёт."""
+    last_exc = None
+    for _ in range(3):
+        conn = pool.getconn()
+        if getattr(conn, "closed", 0):
+            pool.putconn(conn, close=True)
+            continue
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT 1")
+            cur.close()
+            conn.rollback()
+            return conn
+        except Exception as exc:
+            last_exc = exc
+            try:
+                pool.putconn(conn, close=True)
+            except Exception:
+                pass
+    raise last_exc or StorageError("не удалось получить соединение из пула")
+
+
 @contextmanager
 def connection(timeout: int = 20) -> Iterator["psycopg2.extensions.connection"]:
     url = _database_url()
     if not url:
         raise StorageError("DATABASE_URL is not configured")
-    conn = envload.db_connect(url, connect_timeout=int(timeout))
+    conn = None
+    pool = None
+    try:
+        pool = _get_pool(url)
+        conn = _acquire(pool)
+    except Exception:
+        # Пул не поднялся (нет драйвера, база недоступна) — обычное соединение.
+        pool = None
+        conn = envload.db_connect(url, connect_timeout=int(timeout))
     try:
         yield conn
     except Exception:
-        conn.rollback()
+        try:
+            conn.rollback()
+        except Exception:
+            pass
         raise
     finally:
-        conn.close()
+        if pool is not None and conn is not None:
+            try:
+                broken = bool(getattr(conn, "closed", 0)) or getattr(
+                    conn, "status", 0
+                ) != psycopg2.extensions.STATUS_READY
+                pool.putconn(conn, close=broken)
+            except Exception:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        elif conn is not None:
+            conn.close()
 
 
 @contextmanager

@@ -10259,8 +10259,11 @@ const COURSE_QUIZ_FIX = {
             const headers = authHeaders();
             if (opts.headers) Object.assign(headers, opts.headers);
 
+            const controller = typeof AbortController === "function" ? new AbortController() : null;
+            const timer = controller ? setTimeout(() => controller.abort(), 25000) : null;
             try {
                 const res = await fetch(API_BASE_URL + path, {
+                    signal: controller ? controller.signal : undefined,
                     method: opts.method || "GET",
                     headers: headers,
                     body: opts.body ? JSON.stringify(opts.body) : undefined,
@@ -10273,7 +10276,10 @@ const COURSE_QUIZ_FIX = {
                 try { data = await res.json(); } catch (e) { data = null; }
                 return { ok: res.ok, status: res.status, data: data, reason: null };
             } catch (e) {
-                return { ok: false, status: 0, data: null, reason: "network" };
+                const aborted = e && (e.name === "AbortError" || e.code === 20);
+                return { ok: false, status: 0, data: null, reason: aborted ? "timeout" : "network" };
+            } finally {
+                if (timer) clearTimeout(timer);
             }
         }
 

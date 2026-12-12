@@ -136,7 +136,7 @@ def test_endpoint_falls_back_to_env_when_db_unavailable(monkeypatch):
     assert payload["min_supported_version"] == (
         app_version.DEFAULT_MIN_SUPPORTED_VERSION
     )
-    assert payload["release_notes"] == [app_version.DEFAULT_RELEASE_NOTES]
+    assert payload["release_notes"] == list(app_version.DEFAULT_RELEASE_NOTES)
     assert payload["apk_url"] == app_version.DEFAULT_APK_URL
     assert payload["bot_apk_url"] == (
         f"https://t.me/{app_version.DEFAULT_BOT_USERNAME}?start=get_apk"
@@ -153,10 +153,10 @@ def test_env_defaults_when_nothing_set(monkeypatch):
 
     defaults = app_version.env_defaults()
 
-    assert defaults["latest_version"] == "1.0.0"
+    assert defaults["latest_version"] == app_version.DEFAULT_LATEST_VERSION
     assert defaults["min_supported_version"] == "1.0.0"
     assert defaults["release_notes"] == json.dumps(
-        ["Первый релиз: стабильная сборка."], ensure_ascii=False
+        app_version.DEFAULT_RELEASE_NOTES, ensure_ascii=False
     )
     assert defaults["apk_url"] == app_version.DEFAULT_APK_URL
     assert defaults["bot_apk_url"] == (
@@ -188,7 +188,7 @@ def test_invalid_env_version_falls_back_to_default(monkeypatch):
 
     defaults = app_version.env_defaults()
 
-    assert defaults["latest_version"] == "1.0.0"
+    assert defaults["latest_version"] == app_version.DEFAULT_LATEST_VERSION
     assert defaults["min_supported_version"] == "1.0.0"
 
 
@@ -215,8 +215,8 @@ def test_build_payload_uses_defaults_for_empty_values(monkeypatch):
         }
     )
 
-    assert payload["latest_version"] == "1.0.0"
-    assert payload["release_notes"] == [app_version.DEFAULT_RELEASE_NOTES]
+    assert payload["latest_version"] == app_version.DEFAULT_LATEST_VERSION
+    assert payload["release_notes"] == list(app_version.DEFAULT_RELEASE_NOTES)
 
 
 # ---------------------------------------------------------------------------

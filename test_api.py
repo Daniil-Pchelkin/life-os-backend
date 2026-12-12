@@ -78,9 +78,11 @@ class TestRoutesRequireAuth(unittest.TestCase):
         self.addCleanup(self._access_patch.stop)
 
     def test_root_is_public(self):
+        # Корень отдаёт SPA-страницу (static_site.py), а не JSON.
         r = client.get("/")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["system"], "Synapse")
+        self.assertIn("text/html", r.headers.get("content-type", ""))
+        self.assertIn("Synapse", r.text)
 
     def test_course_complete_without_init_data_is_401(self):
         r = client.post("/courses/complete", json={"course_id": "c_english", "quiz_score": 10})
@@ -543,7 +545,9 @@ class TestAssistantEndpoints(unittest.TestCase):
 
 class TestResponseHeaders(unittest.TestCase):
     def test_security_headers_present(self):
-        r = client.get("/")
+        # Заголовки безопасности вешает middleware на API-ответы;
+        # статика получает CSP и frame-ancestors из мета-тегов страницы.
+        r = client.get("/health")
         expected = {
             "x-content-type-options": "nosniff",
             "x-frame-options": "DENY",
@@ -555,7 +559,7 @@ class TestResponseHeaders(unittest.TestCase):
             self.assertEqual(r.headers.get(header), value, f"нет заголовка {header}")
 
     def test_csp_present(self):
-        r = client.get("/")
+        r = client.get("/health")
         self.assertIn("default-src 'none'", r.headers.get("content-security-policy", ""))
 
     def test_docs_disabled_by_default(self):
