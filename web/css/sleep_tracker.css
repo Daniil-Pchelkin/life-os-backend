@@ -1,0 +1,551 @@
+/* ============================================================================
+   SLEEP_TRACKER.CSS — «СОН // ТРЕКЕР»
+   Префикс: .slp- / #slp-
+   Палитра контракта: фон #0B0B0B, панели #141414, золото #E5B454,
+   светлое золото #F5D08A, розово-золотой #F4A28C, приглушённый #8a7550.
+   ============================================================================ */
+
+#slp-card.slp-card {
+    position: relative;
+    margin: 14px 0 4px;
+    padding: 16px 16px 14px;
+    border: 1px solid #27241f;
+    border-radius: 16px;
+    background:
+        radial-gradient(120% 90% at 100% 0%, rgba(229, 180, 84, .055), transparent 60%),
+        #141414;
+    overflow: hidden;
+}
+
+#slp-card * { box-sizing: border-box; }
+
+.slp-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.slp-title {
+    font-family: 'JetBrains Mono', 'Segoe UI', monospace;
+    font-size: 12px;
+    letter-spacing: .14em;
+    font-weight: 700;
+    color: #F5D08A;
+    text-transform: uppercase;
+}
+
+.slp-title em {
+    font-style: normal;
+    color: #8a7550;
+    margin: 0 2px;
+}
+
+.slp-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: .12em;
+    padding: 4px 8px;
+    border-radius: 999px;
+    border: 1px solid #3a3630;
+    color: #8a7550;
+    background: #0B0B0B;
+    white-space: nowrap;
+}
+
+.slp-badge--live { color: #F4A28C; border-color: rgba(244, 162, 140, .5); }
+.slp-badge--wait { color: #E5B454; border-color: rgba(229, 180, 84, .5); }
+.slp-badge--bad  { color: #F4A28C; border-color: rgba(244, 162, 140, .75); background: rgba(244, 162, 140, .07); }
+
+.slp-sub {
+    margin-top: 7px;
+    font-family: 'Segoe UI', sans-serif;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #7c776e;
+}
+
+.slp-times {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.slp-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.slp-field span {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    letter-spacing: .1em;
+    color: #6f6a61;
+}
+
+.slp-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid #33302a;
+    background: #0B0B0B;
+    color: #F5D08A;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 15px;
+    letter-spacing: .06em;
+    -webkit-appearance: none;
+    appearance: none;
+    outline: none;
+}
+
+.slp-input:focus { border-color: #8a7550; }
+.slp-input::-webkit-calendar-picker-indicator { filter: invert(.72) sepia(.35) saturate(2); opacity: .7; }
+
+.slp-btn {
+    width: 100%;
+    min-height: 50px;
+    margin-top: 14px;
+    border: 1px solid rgba(229, 180, 84, .55);
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(229, 180, 84, .16), rgba(229, 180, 84, .05));
+    color: #F5D08A;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background .18s ease, border-color .18s ease, opacity .18s ease;
+}
+
+.slp-btn:active { background: rgba(229, 180, 84, .2); }
+.slp-btn:disabled { opacity: .55; cursor: default; }
+
+.slp-note {
+    margin-top: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    line-height: 1.5;
+    letter-spacing: .08em;
+    color: #5f5a52;
+    text-transform: uppercase;
+}
+
+.slp-error {
+    margin-top: 12px;
+    padding: 11px 12px;
+    border: 1px solid rgba(244, 162, 140, .4);
+    border-radius: 10px;
+    background: rgba(244, 162, 140, .06);
+}
+
+.slp-error-text {
+    font-family: 'Segoe UI', sans-serif;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #F4A28C;
+}
+
+.slp-retry {
+    margin-top: 9px;
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1px solid rgba(244, 162, 140, .55);
+    border-radius: 9px;
+    background: transparent;
+    color: #F4A28C;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: .1em;
+    cursor: pointer;
+}
+
+/* ----------------------------------------------------------------------------
+   НОЧНОЙ РЕЖИМ: чёрный экран, контент не ярче ~12%.
+   ---------------------------------------------------------------------------- */
+
+#slp-night.slp-night {
+    position: fixed;
+    inset: 0;
+    z-index: 99990;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    padding: 28px 24px calc(24px + env(safe-area-inset-bottom, 0px));
+    background: #000;
+    color: #8a7550;
+    opacity: 1;
+    transition: opacity .7s ease;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.slp-night-top {
+    position: absolute;
+    top: calc(26px + env(safe-area-inset-top, 0px));
+    left: 24px;
+    right: 24px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.slp-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #E5B454;
+    opacity: .34;
+    animation: slp-breathe 5.2s ease-in-out infinite;
+}
+
+.slp-night-status {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: .16em;
+    color: #8a7550;
+    opacity: .55;
+    text-transform: uppercase;
+}
+
+@keyframes slp-breathe {
+    0%, 100% { opacity: .18; transform: scale(.86); }
+    50% { opacity: .5; transform: scale(1.1); }
+}
+
+.slp-clock {
+    font-family: 'JetBrains Mono', 'Segoe UI', monospace;
+    font-size: clamp(64px, 21vw, 96px);
+    font-weight: 200;
+    line-height: 1;
+    letter-spacing: .02em;
+    color: #8a7550;
+    opacity: .32;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}
+
+.slp-elapsed {
+    margin-top: 18px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: .16em;
+    color: #8a7550;
+    opacity: .4;
+}
+
+.slp-phase {
+    margin-top: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: .14em;
+    color: #8a7550;
+    opacity: .34;
+    text-transform: uppercase;
+}
+
+.slp-wake {
+    margin-top: 46px;
+    width: min(300px, 78vw);
+    height: 56px;
+    border: 1px solid rgba(229, 180, 84, .45);
+    border-radius: 14px;
+    background: rgba(229, 180, 84, .045);
+    color: #8a7550;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    cursor: pointer;
+    opacity: .78;
+}
+
+.slp-wake:active { background: rgba(229, 180, 84, .1); }
+
+.slp-night-cap {
+    position: absolute;
+    bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+    left: 24px;
+    right: 24px;
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    line-height: 1.6;
+    letter-spacing: .1em;
+    color: #5f5546;
+    text-transform: uppercase;
+}
+
+.slp-night-cap b {
+    display: block;
+    font-weight: 400;
+    color: #8a7550;
+    opacity: .8;
+}
+
+.slp-warn { color: #b08a5a !important; }
+
+.slp-night--alarm .slp-clock { color: #F5D08A; opacity: .5; }
+.slp-night--alarm .slp-dot { background: #F4A28C; animation-duration: 1.6s; }
+
+/* ----------------------------------------------------------------------------
+   УТРЕННИЙ ОТЧЁТ
+   ---------------------------------------------------------------------------- */
+
+#slp-report.slp-report {
+    position: fixed;
+    inset: 0;
+    z-index: 99991;
+    background: #0B0B0B;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    opacity: 1;
+    transition: opacity .45s ease;
+}
+
+.slp-report-inner {
+    max-width: 460px;
+    margin: 0 auto;
+    padding: calc(18px + env(safe-area-inset-top, 0px)) 16px calc(26px + env(safe-area-inset-bottom, 0px));
+}
+
+.slp-rhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.slp-close {
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid #33302a;
+    border-radius: 8px;
+    background: transparent;
+    color: #7c776e;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: .1em;
+    cursor: pointer;
+}
+
+.slp-rsub {
+    margin-top: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    letter-spacing: .1em;
+    color: #5f5a52;
+}
+
+.slp-rhero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 16px;
+    border: 1px solid #27241f;
+    border-radius: 16px;
+    background: radial-gradient(120% 100% at 0% 0%, rgba(229, 180, 84, .06), transparent 62%), #141414;
+}
+
+.slp-duration { min-width: 0; }
+
+.slp-dur-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: .14em;
+    color: #6f6a61;
+}
+
+.slp-dur-value {
+    margin-top: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    color: #F5D08A;
+    white-space: nowrap;
+}
+
+.slp-dur-hint {
+    margin-top: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: .08em;
+    color: #5f5a52;
+}
+
+.slp-ring-wrap {
+    flex: 0 0 108px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.slp-ring { width: 92px; height: 92px; display: block; }
+
+.slp-ring-num {
+    fill: #F5D08A;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 26px;
+    font-weight: 700;
+}
+
+.slp-ring-cap {
+    fill: #6f6a61;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: .1em;
+}
+
+.slp-ring-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7.5px;
+    letter-spacing: .1em;
+    color: #6f6a61;
+}
+
+.slp-pcts {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border: 1px solid #27241f;
+    border-radius: 14px;
+    background: #141414;
+}
+
+.slp-pct-row {
+    display: grid;
+    grid-template-columns: 8px 1fr auto 48px;
+    align-items: center;
+    gap: 9px;
+    min-height: 27px;
+}
+
+.slp-pct-row + .slp-pct-row { border-top: 1px solid rgba(255, 255, 255, .035); }
+
+.slp-swatch { width: 8px; height: 8px; border-radius: 2px; display: block; }
+
+.slp-pct-name {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    letter-spacing: .09em;
+    color: #a09990;
+}
+
+.slp-pct-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: #F5D08A;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.slp-pct-min {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: .05em;
+    color: #5f5a52;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.slp-hypno {
+    margin-top: 12px;
+    padding: 12px 14px 10px;
+    border: 1px solid #27241f;
+    border-radius: 14px;
+    background: #141414;
+}
+
+.slp-hypno-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: .12em;
+    color: #6f6a61;
+}
+
+.slp-hypno-svg { width: 100%; height: auto; display: block; }
+
+.slp-hy-label {
+    fill: #6f6a61;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    letter-spacing: .06em;
+}
+
+.slp-hy-time {
+    fill: #5f5a52;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+}
+
+.slp-save {
+    width: 100%;
+    min-height: 52px;
+    margin-top: 14px;
+    border: 1px solid rgba(229, 180, 84, .55);
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(229, 180, 84, .18), rgba(229, 180, 84, .05));
+    color: #F5D08A;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    cursor: pointer;
+}
+
+.slp-save:disabled { opacity: .6; cursor: default; }
+
+.slp-save-note {
+    margin-top: 9px;
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    line-height: 1.5;
+    letter-spacing: .08em;
+    color: #5f5a52;
+    text-transform: uppercase;
+}
+
+.slp-save-note--ok { color: #E5B454; }
+.slp-save-note--bad { color: #F4A28C; }
+
+/* Тост-фолбэк (если showToast недоступен). */
+.slp-toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 99999;
+    max-width: min(92vw, 420px);
+    padding: 11px 16px;
+    border: 1px solid rgba(229, 180, 84, .5);
+    border-radius: 10px;
+    background: #141414;
+    color: #F5D08A;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    letter-spacing: .08em;
+    text-align: center;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, .6);
+}
+
+@media (max-width: 360px) {
+    .slp-clock { font-size: 58px; }
+    .slp-dur-value { font-size: 19px; }
+    .slp-ring-wrap { flex-basis: 96px; }
+}

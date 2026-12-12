@@ -1592,6 +1592,9 @@
     <!-- Сфера «Отношения»: пары, тепло, банка моментов (см. js/relationship.js). -->
     <link rel="stylesheet" href="css/relationship.css">
     <link rel="stylesheet" href="css/avatars.css">
+<link rel="stylesheet" href="css/pulse.css">
+<link rel="stylesheet" href="css/sleep_tracker.css">
+<link rel="stylesheet" href="css/voice_power.css">
 
     <!-- ===== ЗАСТАВКА ЗАГРУЗКИ =====
          Стили заставки живут в <head> и подключаются раньше body: иначе
@@ -7567,6 +7570,21 @@ const COURSE_QUIZ_FIX = {
         function saveState() {
             saveStateLocal();
             scheduleServerSave();
+            scheduleWidgetSync();
+        }
+
+        /* Виджеты на домашнем экране Android обновляем не чаще раза в 8 секунд:
+           saveState зовётся очень часто, а мост в натив ходит через мост. */
+        let WIDGET_SYNC_AT = 0;
+        function scheduleWidgetSync() {
+            try {
+                const now = Date.now();
+                if (now - WIDGET_SYNC_AT < 8000) return;
+                WIDGET_SYNC_AT = now;
+                if (typeof window.__synapseSyncWidgets === "function") {
+                    window.__synapseSyncWidgets();
+                }
+            } catch (e) {}
         }
 
         /* Только в localStorage — используется, чтобы не устраивать
@@ -8409,6 +8427,50 @@ const COURSE_QUIZ_FIX = {
                перерисуется, когда человек сам нажмёт «Следующий модуль». */
             if (!fromTimer) renderCourseLessons(c);
         }
+
+        /* Единая точка начисления XP для внешних модулей (пульс, голос, сон).
+           Модули не лезут в state напрямую: они шлют событие synapse:xp. */
+        function awardXpFromModule(pillarId, amount, label) {
+            const pid = (pillarId && state.stats && state.stats[pillarId]) ? pillarId : "mind";
+            const gain = Math.max(1, Math.min(200, Math.round(Number(amount) || 0)));
+            if (!gain) return 0;
+            state.stats[pid].xp += gain;
+            try { applyLevelChanges(); } catch (e) {}
+            try { saveState(); } catch (e) {}
+            try { floatXp(gain, window.innerWidth / 2, window.innerHeight * 0.6); } catch (e) {}
+            try {
+                if (window.Juice && typeof window.Juice.triggerXpFly === "function") {
+                    window.Juice.triggerXpFly(window.innerWidth / 2, window.innerHeight * 0.55, gain);
+                }
+            } catch (e) {}
+            try {
+                if (typeof window.__synapseSyncWidgets === "function") window.__synapseSyncWidgets();
+            } catch (e) {}
+            return gain;
+        }
+
+        /* Собирает показатели для Android-виджетов и отдаёт их нативному мосту.
+           Данные пары лежат не в state, а в RelationshipView.state.server. */
+        function syncWidgetsNow() {
+            try {
+                if (!window.SynapseWidgets || typeof window.SynapseWidgets.pushFromState !== "function") return;
+                let rel = null;
+                try {
+                    const rv = window.RelationshipView;
+                    if (rv && rv.state && rv.state.server) rel = rv.state.server;
+                } catch (e) {}
+                const payload = rel ? Object.assign({}, state, { relationship: rel }) : state;
+                window.SynapseWidgets.pushFromState(payload);
+            } catch (e) {}
+        }
+        window.__synapseSyncWidgets = syncWidgetsNow;
+        if (document.readyState !== "loading") setTimeout(syncWidgetsNow, 1600);
+        window.addEventListener("load", function () { setTimeout(syncWidgetsNow, 2200); });
+        window.__synapseAwardXp = awardXpFromModule;
+        window.addEventListener("synapse:xp", function (e) {
+            const d = (e && e.detail) || {};
+            awardXpFromModule(d.pillar, d.amount, d.label);
+        });
 
         function gotoModule(idx) {
             const c = activeCourse;
@@ -12298,5 +12360,38 @@ const COURSE_QUIZ_FIX = {
     })();
     </script>
     <script src="js/arena.js" defer></script>
+    <script src="js/features/pulse/ui.js" defer></script>
+    <script src="js/features/sleep/sleep_engine.js" defer></script>
+    <script src="js/features/sleep/sleep_ui.js" defer></script>
+    <script src="js/features/voice/voice_analyzer.js" defer></script>
+    <script src="js/features/voice/voice_trainer.js" defer></script>
+    <script src="js/features/widgets/widget_sync.js" defer></script>
+    <script>
+    /* Слоты для аппаратных функций (пульс, сон, голос). Пересоздаются
+       после каждого рендера раздела, чтобы модули всегда могли смонтироваться. */
+    (function () {
+        function ensureSlots() {
+            try {
+                var health = document.getElementById("view-health");
+                if (health && !document.getElementById("hardware-health-slot")) {
+                    var hs = document.createElement("div");
+                    hs.id = "hardware-health-slot";
+                    hs.className = "hw-slot";
+                    health.appendChild(hs);
+                }
+                var vocab = document.getElementById("view-vocab");
+                if (vocab && !document.getElementById("hardware-speech-slot")) {
+                    var vs = document.createElement("div");
+                    vs.id = "hardware-speech-slot";
+                    vs.className = "hw-slot";
+                    vocab.appendChild(vs);
+                }
+            } catch (e) {}
+        }
+        ensureSlots();
+        document.addEventListener("DOMContentLoaded", ensureSlots);
+        setInterval(ensureSlots, 1200);
+    })();
+    </script>
 </body>
 </html>

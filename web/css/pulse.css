@@ -1,0 +1,551 @@
+/* =====================================================================
+   ПУЛЬС — стили карточки и модалки замера (css/pulse.css)
+   Префикс всех классов: ppg-. Переменные локальные с fallback-значениями:
+   модуль должен выглядеть одинаково и до загрузки tokens.css.
+   ===================================================================== */
+
+.ppg-card,
+.ppg-overlay,
+.ppg-toast {
+    --ppg-bg: #0B0B0B;
+    --ppg-panel: #141414;
+    --ppg-panel-2: #101012;
+    --ppg-gold: #E5B454;
+    --ppg-gold-light: #F5D08A;
+    --ppg-rose: #F4A28C;
+    --ppg-line: rgba(229, 180, 84, 0.22);
+    --ppg-line-soft: rgba(229, 180, 84, 0.12);
+    --ppg-text: #E8E2D5;
+    --ppg-ash: #8A8479;
+    --ppg-ash-dim: #6E685F;
+    --ppg-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+    --ppg-sans: 'Segoe UI', system-ui, sans-serif;
+}
+
+.ppg-card *,
+.ppg-overlay *,
+.ppg-toast * {
+    box-sizing: border-box;
+}
+
+/* ---------------------------------------------------------------------
+   Карточка в разделе «Здоровье»
+   --------------------------------------------------------------------- */
+
+.ppg-card {
+    position: relative;
+    margin: 12px 0 6px;
+    padding: 14px 14px 13px;
+    border: 1px solid var(--ppg-line);
+    border-radius: 14px;
+    background:
+        radial-gradient(120% 90% at 100% 0%, rgba(229, 180, 84, 0.07), transparent 55%),
+        linear-gradient(165deg, #161616, #0F0F10);
+    color: var(--ppg-text);
+    font-family: var(--ppg-sans);
+    overflow: hidden;
+}
+
+.ppg-card::before {
+    content: "";
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    top: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(229, 180, 84, 0.55), transparent);
+}
+
+.ppg-card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.ppg-title {
+    font-family: var(--ppg-mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    color: var(--ppg-gold);
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.ppg-title::before {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--ppg-gold);
+    box-shadow: 0 0 7px rgba(229, 180, 84, 0.8);
+    vertical-align: 1px;
+}
+
+.ppg-last {
+    font-family: var(--ppg-mono);
+    font-size: 9px;
+    letter-spacing: 0.03em;
+    color: var(--ppg-ash-dim);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.ppg-last.ppg-last-on {
+    color: var(--ppg-gold-light);
+}
+
+.ppg-desc {
+    margin: 9px 0 12px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #ABA49A;
+}
+
+.ppg-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 11px 12px;
+    border: 1px solid rgba(229, 180, 84, 0.55);
+    border-radius: 10px;
+    background: rgba(229, 180, 84, 0.10);
+    color: var(--ppg-gold-light);
+    font-family: var(--ppg-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.10em;
+    text-transform: uppercase;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+}
+
+.ppg-btn:hover {
+    background: rgba(229, 180, 84, 0.16);
+    border-color: rgba(229, 180, 84, 0.8);
+}
+
+.ppg-btn:active {
+    transform: scale(0.985);
+}
+
+.ppg-btn:disabled {
+    cursor: default;
+    opacity: 0.75;
+}
+
+.ppg-btn-ghost {
+    background: transparent;
+    border-color: rgba(229, 180, 84, 0.28);
+    color: #B7A98C;
+}
+
+.ppg-btn-ghost:hover {
+    background: rgba(255, 255, 255, 0.03);
+    border-color: rgba(229, 180, 84, 0.45);
+}
+
+.ppg-note {
+    margin-top: 8px;
+    font-size: 9px;
+    line-height: 1.35;
+    color: var(--ppg-ash-dim);
+}
+
+/* ---------------------------------------------------------------------
+   Модалка замера
+   --------------------------------------------------------------------- */
+
+.ppg-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    overflow-y: auto;
+    background: rgba(5, 5, 6, 0.90);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+}
+
+.ppg-overlay[hidden],
+.ppg-result[hidden],
+.ppg-actions[hidden],
+.ppg-saved[hidden],
+.ppg-btn[hidden] {
+    display: none !important;
+}
+
+.ppg-modal {
+    position: relative;
+    width: 100%;
+    max-width: 400px;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 15px 15px 17px;
+    overflow-y: auto;
+    border: 1px solid rgba(229, 180, 84, 0.28);
+    border-radius: 18px;
+    background:
+        radial-gradient(120% 70% at 50% -10%, rgba(229, 180, 84, 0.10), transparent 60%),
+        linear-gradient(180deg, #131314, #0D0D0E);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+    color: var(--ppg-text);
+    font-family: var(--ppg-sans);
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(229, 180, 84, 0.3) transparent;
+}
+
+.ppg-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.ppg-x {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ppg-ash);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.ppg-x:hover {
+    color: var(--ppg-text);
+    border-color: rgba(229, 180, 84, 0.3);
+}
+
+.ppg-ring-wrap {
+    position: relative;
+    width: 188px;
+    height: 188px;
+    margin: 2px auto 6px;
+    display: grid;
+    place-items: center;
+    transition: transform 0.16s ease;
+}
+
+.ppg-ring-wrap.ppg-beating {
+    transform: scale(1.035);
+}
+
+.ppg-ring {
+    width: 188px;
+    height: 188px;
+    transform: rotate(-90deg);
+}
+
+.ppg-ring-bg {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.07);
+    stroke-width: 5;
+}
+
+.ppg-ring-fg {
+    fill: none;
+    stroke: var(--ppg-gold);
+    stroke-width: 5;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.28s linear;
+    filter: drop-shadow(0 0 5px rgba(229, 180, 84, 0.45));
+}
+
+.ppg-ring-wrap.ppg-beating .ppg-ring-fg {
+    filter: drop-shadow(0 0 12px rgba(229, 180, 84, 0.95));
+}
+
+.ppg-ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.ppg-live-bpm {
+    font-family: var(--ppg-mono);
+    font-size: 34px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--ppg-gold-light);
+    font-variant-numeric: tabular-nums;
+}
+
+.ppg-live-unit {
+    margin-top: 5px;
+    font-family: var(--ppg-mono);
+    font-size: 8.5px;
+    letter-spacing: 0.2em;
+    color: var(--ppg-ash);
+}
+
+.ppg-status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    margin-bottom: 9px;
+    padding: 0 4px;
+    text-align: center;
+    font-family: var(--ppg-mono);
+    font-size: 9.5px;
+    line-height: 1.4;
+    letter-spacing: 0.05em;
+    color: #B7A98C;
+}
+
+.ppg-graph-wrap {
+    position: relative;
+    margin-bottom: 12px;
+}
+
+.ppg-graph {
+    display: block;
+    width: 100%;
+    height: 108px;
+    border: 1px solid var(--ppg-line-soft);
+    border-radius: 10px;
+    background: #0A0A0B;
+}
+
+.ppg-graph-label {
+    position: absolute;
+    top: 6px;
+    left: 9px;
+    font-family: var(--ppg-mono);
+    font-size: 7.5px;
+    letter-spacing: 0.16em;
+    color: rgba(229, 180, 84, 0.42);
+    pointer-events: none;
+}
+
+.ppg-video {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 2px;
+    height: 2px;
+    opacity: 0.01;
+    pointer-events: none;
+}
+
+.ppg-canvas {
+    display: none;
+}
+
+.ppg-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* ---------------------------------------------------------------------
+   Результат
+   --------------------------------------------------------------------- */
+
+.ppg-result {
+    margin-top: 12px;
+    padding-top: 14px;
+    border-top: 1px solid var(--ppg-line-soft);
+}
+
+.ppg-res-top {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.ppg-res-bpm {
+    display: flex;
+    flex-direction: column;
+    line-height: 1;
+}
+
+.ppg-res-bpm span {
+    font-family: var(--ppg-mono);
+    font-size: 50px;
+    font-weight: 500;
+    line-height: 0.95;
+    color: var(--ppg-gold-light);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+.ppg-res-bpm small {
+    margin-top: 6px;
+    font-family: var(--ppg-mono);
+    font-size: 8.5px;
+    letter-spacing: 0.2em;
+    color: var(--ppg-ash);
+}
+
+.ppg-zone {
+    max-width: 62%;
+    padding: 6px 10px;
+    border: 1px solid rgba(229, 180, 84, 0.4);
+    border-radius: 999px;
+    background: rgba(229, 180, 84, 0.07);
+    color: var(--ppg-gold);
+    font-family: var(--ppg-mono);
+    font-size: 9px;
+    line-height: 1.3;
+    letter-spacing: 0.05em;
+    text-align: right;
+}
+
+.ppg-zone-low {
+    border-color: rgba(143, 182, 214, 0.45);
+    background: rgba(143, 182, 214, 0.08);
+    color: #8FB6D6;
+}
+
+.ppg-zone-high {
+    border-color: rgba(244, 162, 140, 0.5);
+    background: rgba(244, 162, 140, 0.08);
+    color: var(--ppg-rose);
+}
+
+.ppg-metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.ppg-metric {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 9px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 10px;
+    background: #131315;
+}
+
+.ppg-metric span {
+    font-family: var(--ppg-mono);
+    font-size: 7.5px;
+    line-height: 1.3;
+    letter-spacing: 0.11em;
+    color: var(--ppg-ash);
+}
+
+.ppg-metric b {
+    margin-top: 2px;
+    font-family: var(--ppg-mono);
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 1.1;
+    color: var(--ppg-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.ppg-metric small {
+    font-size: 9px;
+    color: var(--ppg-ash);
+}
+
+.ppg-res-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.ppg-saved {
+    margin-top: 9px;
+    text-align: center;
+    font-family: var(--ppg-mono);
+    font-size: 8.5px;
+    letter-spacing: 0.12em;
+    color: #8FD6B4;
+}
+
+/* ---------------------------------------------------------------------
+   Тост
+   --------------------------------------------------------------------- */
+
+.ppg-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 96px;
+    z-index: 90;
+    max-width: calc(100vw - 40px);
+    padding: 9px 15px;
+    border: 1px solid rgba(229, 180, 84, 0.5);
+    border-radius: 999px;
+    background: #17150F;
+    color: var(--ppg-gold-light);
+    font-family: var(--ppg-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 8px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+
+.ppg-toast.ppg-toast-show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+.ppg-btn:focus-visible,
+.ppg-x:focus-visible {
+    outline: 1px solid var(--ppg-gold);
+    outline-offset: 2px;
+}
+
+@media (max-height: 720px) {
+    .ppg-ring-wrap,
+    .ppg-ring {
+        width: 150px;
+        height: 150px;
+    }
+
+    .ppg-live-bpm {
+        font-size: 29px;
+    }
+
+    .ppg-graph {
+        height: 92px;
+    }
+
+    .ppg-res-bpm span {
+        font-size: 42px;
+    }
+}
+
+@media (max-width: 360px) {
+    .ppg-res-bpm span {
+        font-size: 42px;
+    }
+
+    .ppg-zone {
+        max-width: 58%;
+    }
+}
