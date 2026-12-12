@@ -206,6 +206,23 @@
     50% { box-shadow: 0 0 0 6px rgba(229, 180, 84, .09), inset 0 0 26px rgba(229, 180, 84, .16); }
 }
 
+/* Аватарка из галереи AvatarKit внутри прежнего круга: размер, рамку и
+   свечение по-прежнему задаёт .rel-avatar, поэтому вёрстка не сдвигается. */
+#view-relationship .rel-avatar.is-kit {
+    padding: 0;
+    overflow: hidden;
+    background: #151011;
+}
+
+#view-relationship .rel-avatar.is-kit .avatar-kit {
+    --av-size: 100%;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    box-shadow: none;
+    border-radius: 50%;
+}
+
 /* световая нить между аватарами */
 #view-relationship .rel-thread {
     width: 74px;
@@ -1020,6 +1037,39 @@
     80% { transform: translate(3px, 4px) scale(1.15); opacity: .95; }
 }
 
+/* Второй рисунок полёта для части огоньков: стая не двигается синхронно.
+   transform-box: fill-box обязателен — без него transform на SVG-круге
+   считается от вьюбокса и огонёк «улетает» или стоит на месте. */
+#view-relationship .rel-firefly.is-drift {
+    animation-name: rel-firefly-drift;
+}
+
+@keyframes rel-firefly-drift {
+    0%, 100% { transform: translate(0, 0) scale(1); opacity: .5; }
+    28% { transform: translate(-5px, -7px) scale(1.18); opacity: .95; }
+    55% { transform: translate(4px, 5px) scale(.86); opacity: .62; }
+    78% { transform: translate(-2px, -4px) scale(1.1); opacity: .9; }
+}
+
+/* Новый огонёк «падает» из-под крышки и дальше подхватывает обычное
+   парение: анимации сменяют друг друга на одном transform (0% совпадает). */
+#view-relationship .rel-firefly.is-new {
+    animation-name: rel-firefly-drop, rel-firefly-float;
+    animation-duration: .9s, var(--fdur, 7s);
+    animation-timing-function: cubic-bezier(.22, .9, .28, 1), ease-in-out;
+    animation-delay: 0s, calc(.9s + var(--fdelay, 0s));
+    animation-iteration-count: 1, infinite;
+    animation-fill-mode: both, none;
+    filter: url(#rel-firefly-glow) drop-shadow(0 0 5px rgba(245, 208, 138, .95));
+}
+
+@keyframes rel-firefly-drop {
+    0% { transform: translate(-14px, -62px) scale(.35); opacity: 0; }
+    45% { transform: translate(-3px, -10px) scale(1.35); opacity: 1; }
+    72% { transform: translate(2px, 4px) scale(.9); opacity: .95; }
+    100% { transform: translate(0, 0) scale(1); opacity: .9; }
+}
+
 #view-relationship .rel-jar-hint {
     font-family: var(--rel-mono);
     font-size: 9px;
@@ -1441,12 +1491,67 @@
     width: 100%;
 }
 
+/* --------------------------------------------------- появление секций */
+
+/* При открытии сферы панели мягко всплывают друг за другом (stagger по
+   порядку секций). Класс is-born живёт ~1.5 с и снимается из JS, поэтому
+   обновление счётчиков и банки остаётся мгновенным, без задержек. */
+@keyframes rel-section-in {
+    from { opacity: 0; transform: translateY(12px) scale(.995); }
+    to { opacity: 1; transform: none; }
+}
+
+#view-relationship .rel-screen.is-born .rel-panel {
+    animation: rel-section-in .52s var(--rel-ease) both;
+}
+
+#view-relationship .rel-screen.is-born > div:nth-child(2) .rel-panel { animation-delay: 0s; }
+#view-relationship .rel-screen.is-born > div:nth-child(3) .rel-panel { animation-delay: .05s; }
+#view-relationship .rel-screen.is-born > div:nth-child(4) .rel-panel { animation-delay: .1s; }
+#view-relationship .rel-screen.is-born > div:nth-child(5) .rel-panel { animation-delay: .15s; }
+#view-relationship .rel-screen.is-born > div:nth-child(6) .rel-panel { animation-delay: .2s; }
+#view-relationship .rel-screen.is-born > div:nth-child(7) .rel-panel { animation-delay: .25s; }
+#view-relationship .rel-screen.is-born > div:nth-child(8) .rel-panel { animation-delay: .3s; }
+
+/* Записки и карточки заданий мягко поднимаются, когда список перерисован. */
+@keyframes rel-card-lift {
+    from { opacity: 0; transform: translateY(7px); }
+    to { opacity: 1; transform: none; }
+}
+
+#view-relationship .rel-note,
+#view-relationship .rel-task-card {
+    animation: rel-card-lift .38s var(--rel-ease) both;
+}
+
+/* Пунктирный слот приглашения дышит: заметно, но не отвлекает. */
+#view-relationship .rel-code-box {
+    animation: rel-invite-pulse 3.6s ease-in-out infinite;
+}
+
+@keyframes rel-invite-pulse {
+    0%, 100% {
+        border-color: rgba(244, 208, 170, .2);
+        box-shadow: 0 0 0 0 rgba(245, 208, 138, 0);
+    }
+    50% {
+        border-color: rgba(245, 208, 138, .42);
+        box-shadow: 0 0 20px -10px rgba(245, 208, 138, .55);
+    }
+}
+
 /* ------------------------------------------------------------- reduce motion */
 
 @media (prefers-reduced-motion: reduce) {
     #view-relationship .rel-orb-core,
     #view-relationship .rel-thread-spark,
     #view-relationship .rel-firefly,
-    #view-relationship .rel-avatar-ghost { animation: none !important; }
+    #view-relationship .rel-firefly.is-drift,
+    #view-relationship .rel-firefly.is-new,
+    #view-relationship .rel-avatar-ghost,
+    #view-relationship .rel-panel,
+    #view-relationship .rel-note,
+    #view-relationship .rel-task-card,
+    #view-relationship .rel-code-box { animation: none !important; }
     .rel-wave, .rel-spark, .rel-flash, .rel-star, .rel-stamp.on { display: none !important; }
 }

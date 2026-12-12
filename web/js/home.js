@@ -778,11 +778,12 @@
     /* =================================================================
        5. ЖИЗНЕННАЯ СИЛА: сферы и индекс организма
        =================================================================
-       Сводка «на что уходят силы и что происходит с телом» на главной:
-       пять сфер (XP из state.stats), серии по регулярности и ИНДЕКС
-       ОРГАНИЗМА — тот же расчёт, что раньше жил в профиле (ИМТ, давление,
-       пульс, ЖЁЛ, сила, сон, регулярность). Функция bodyAnalytics() —
-       чистая: только читает состояние, в DOM не пишет. */
+       Сводка «на что уходят силы» на главной: пять сфер (XP из state.stats)
+       с прогрессом до следующего уровня. Раньше здесь же рисовался блок
+       «ИНДЕКС ОРГАНИЗМА» (ИМТ, давление, пульс, ЖЁЛ, сила, сон,
+       регулярность) с подписью «ТРЕБУЕТ ВНИМАНИЯ» — он убран как дубль
+       панели здоровья. bodyAnalytics() оставлен чистой функцией: только
+       читает состояние, в DOM не пишет. */
 
     /* Пять сфер в порядке показа. Код — как в остальном приложении. */
     var PILLAR_ROWS = [
@@ -844,37 +845,223 @@
                 + '</div>';
         }
         body += '</div>';
-        var ba = bodyAnalytics(s.st);
+        /* Панель «Требует внимания» (индекс организма с ИМТ/давлением/пульсом
+           и т.п.) отсюда УДАЛЕНА: это дубль панели здоровья в шапке. Сферы,
+           XP и итог остаются. Расчёт bodyAnalytics() сохранён как публичный
+           API модуля — на случай, если его захочет использовать другой экран. */
         var head = '<div class="hm-force-top">'
             + '<span class="hm-force-total">' + sp.total + ' <i>XP ВСЕГО</i></span>'
             + '<span class="hm-dim">' + plural(rows.length, "сфера", "сферы", "сфер") + '</span>'
             + '</div>';
-        if (!ba) {
-            body = head + body
-                + '<div class="hm-empty">Индекс организма появится, когда внесёшь рост и вес или давление. '
-                + 'Это в разделе «Здоровье».</div>';
-            return body;
+        return head + body;
+    }
+
+    /* =================================================================
+       4b. УРОВЕНЬ НА ГЕРОЙ-КАРТОЧКЕ
+       =================================================================
+       Уровень и опыт считаются ТОЙ ЖЕ формулой, что и в шапке профиля
+       (life-os-frontend/index.html: getTotalXp() → coreLvl =
+       Math.floor(total / 250) + 1). Новая формула не выдумана: одно и то
+       же число XP даёт одно и то же значение здесь и в шапке.
+       Блок монтируется в уже существующую hero-карточку (её строит
+       UiHomeModule), поэтому перерисовка главной его не стирает. */
+    var LEVEL_XP = 250;
+    var LEVEL_CSS_ID = "home-level-css";
+    var heroLvl = { xp: null, lvl: null, raf: 0, tm: 0, up: 0 };
+    var lvlTimer = 0;
+    var lvlObserver = null;
+
+    function heroLevel(st) {
+        var total = 0;
+        try {
+            var sp = spheres(st);
+            total = (sp && isFinite(sp.total)) ? Math.max(0, Math.floor(sp.total)) : 0;
+        } catch (e) { total = 0; }
+        var lvl = Math.floor(total / LEVEL_XP) + 1;
+        var into = total % LEVEL_XP;
+        return {
+            lvl: lvl,
+            xp: into,
+            need: LEVEL_XP,
+            next: LEVEL_XP - into,
+            pct: Math.round((into / LEVEL_XP) * 1000) / 10
+        };
+    }
+
+    /* Ссылка на css/home_level.css. UiHomeModule подключает свой <style>
+       позже нас, поэтому при каждом монтировании держим ссылку последней:
+       так наши hover/stagger-правила не проигрывают ей по каскаду. */
+    function injectLevelCss() {
+        try {
+            if (!document.head) return false;
+            var l = document.getElementById(LEVEL_CSS_ID);
+            if (!l) {
+                l = document.createElement("link");
+                l.id = LEVEL_CSS_ID;
+                l.rel = "stylesheet";
+                l.href = "css/home_level.css";
+                document.head.appendChild(l);
+            } else if (document.head.lastElementChild !== l) {
+                document.head.appendChild(l);
+            }
+            return true;
+        } catch (e) { return false; }
+    }
+
+    function levelChipHtml() {
+        return '<span class="u2-lvl-badge">'
+            + '<span class="u2-lvl-k">УРОВЕНЬ</span>'
+            + '<span class="u2-lvl-n">1</span>'
+            + '</span>'
+            + '<span class="u2-lvl-body">'
+            + '<span class="u2-lvl-row">'
+            + '<span class="u2-lvl-xp"><b class="u2-lvl-xpn">0</b>'
+            + '<span class="u2-lvl-xpt"> / ' + LEVEL_XP + ' XP</span></span>'
+            + '<span class="u2-lvl-next">до ур. 2</span>'
+            + '</span>'
+            + '<span class="u2-lvl-track" role="progressbar" aria-label="Опыт до следующего уровня"'
+            + ' aria-valuemin="0" aria-valuemax="' + LEVEL_XP + '" aria-valuenow="0">'
+            + '<i class="u2-lvl-fill"></i>'
+            + '</span>'
+            + '</span>'
+            + '<span class="u2-lvl-spark" aria-hidden="true"></span>';
+    }
+
+    function pulseLevel(chip) {
+        if (!chip || reduceMotion()) return;
+        try {
+            chip.classList.remove("is-up");
+            /* reflow — чтобы класс можно было навесить повторно */
+            void chip.offsetWidth;
+            chip.classList.add("is-up");
+            if (heroLvl.up) clearTimeout(heroLvl.up);
+            heroLvl.up = setTimeout(function () {
+                heroLvl.up = 0;
+                try { chip.classList.remove("is-up"); } catch (e) {}
+            }, 1500);
+        } catch (e) { /* анимация не должна ломать экран */ }
+    }
+
+    /* Монтирует/обновляет блок уровня в hero. Возвращает true, если hero
+       на месте. Никогда не бросает: главная важнее эффекта. */
+    function mountLevel(s) {
+        injectLevelCss();
+        var host = document.getElementById("view-home");
+        var hero = document.getElementById("u2-hero");
+        if (!hero || (host && !host.contains(hero))) return false;
+        try {
+            var snap = s;
+            if (!snap) {
+                try { snap = snapshot(); } catch (eS) { snap = null; }
+            }
+            var info = heroLevel(snap && snap.st);
+            var streak = (snap && typeof snap.streak === "number") ? snap.streak : 0;
+            var chip = hero.querySelector(".u2-level");
+            if (!chip) {
+                chip = document.createElement("div");
+                chip.className = "u2-level";
+                chip.setAttribute("role", "group");
+                chip.setAttribute("aria-label", "Уровень и опыт");
+                chip.innerHTML = levelChipHtml();
+                var focus = hero.querySelector(".u2-focus");
+                if (focus && focus.parentNode === hero) hero.insertBefore(chip, focus);
+                else hero.appendChild(chip);
+            }
+            var numEl = chip.querySelector(".u2-lvl-n");
+            var xpEl = chip.querySelector(".u2-lvl-xpn");
+            var nextEl = chip.querySelector(".u2-lvl-next");
+            var track = chip.querySelector(".u2-lvl-track");
+            var fill = chip.querySelector(".u2-lvl-fill");
+            var prev = heroLvl;
+            var changed = prev.xp !== null && prev.xp !== info.xp;
+            var leveled = prev.lvl !== null && info.lvl > prev.lvl;
+            if (numEl) numEl.textContent = String(info.lvl);
+            if (nextEl) nextEl.textContent = "до ур. " + (info.lvl + 1);
+            if (track) {
+                track.setAttribute("aria-valuenow", String(info.xp));
+                track.setAttribute("aria-valuetext", info.xp + " из " + LEVEL_XP + " XP");
+            }
+            if (fill) fill.style.width = info.pct + "%";
+            var setXp = function (v) {
+                if (xpEl) xpEl.textContent = String(v);
+            };
+            /* Счётчик XP: rAF для плавности, таймер — страховка. В фоновой
+               вкладке rAF может не тикать, а число обязано дойти до цели. */
+            var countTo = function (from, to) {
+                if (prev.raf && typeof cancelAnimationFrame === "function") {
+                    cancelAnimationFrame(prev.raf);
+                }
+                if (prev.tm) { clearTimeout(prev.tm); prev.tm = 0; }
+                prev.raf = 0;
+                if (typeof requestAnimationFrame !== "function") { setXp(to); return; }
+                var t0 = 0;
+                var step = function (ts) {
+                    if (!t0) t0 = ts;
+                    var k = Math.min(1, (ts - t0) / 640);
+                    var e = 1 - Math.pow(1 - k, 3);
+                    setXp(Math.round(from + (to - from) * e));
+                    if (k < 1) {
+                        prev.raf = requestAnimationFrame(step);
+                    } else {
+                        prev.raf = 0;
+                        if (prev.tm) { clearTimeout(prev.tm); prev.tm = 0; }
+                        setXp(to);
+                    }
+                };
+                prev.raf = requestAnimationFrame(step);
+                prev.tm = setTimeout(function () { prev.tm = 0; setXp(to); }, 820);
+            };
+            if (!changed || reduceMotion() || leveled) {
+                /* При новом уровне отсчёт начинается с нуля — так повышение
+                   видно по «набегающей» цифре, а не только по вспышке. */
+                setXp(leveled ? 0 : info.xp);
+                if (leveled) {
+                    if (reduceMotion()) setXp(info.xp);
+                    else countTo(0, info.xp);
+                }
+            } else {
+                countTo(prev.xp, info.xp);
+            }
+            if (leveled) pulseLevel(chip);
+            prev.xp = info.xp;
+            prev.lvl = info.lvl;
+            /* Пульс точки серии: живая — когда серия есть. */
+            var streakEl = hero.querySelector(".u2-streak");
+            if (streakEl && !streakEl.querySelector(".u2-streak-dot")) {
+                var dot = document.createElement("span");
+                dot.className = "u2-streak-dot";
+                dot.setAttribute("aria-hidden", "true");
+                streakEl.appendChild(dot);
+            }
+            var sdot = hero.querySelector(".u2-streak-dot");
+            if (sdot) {
+                if (streak > 0) sdot.classList.add("is-live");
+                else sdot.classList.remove("is-live");
+            }
+            return true;
+        } catch (e) {
+            try { if (window.console && console.warn) console.warn("[home] level:", e && e.message); } catch (e2) {}
+            return false;
         }
-        var color = ba.index >= 75 ? "hm-good" : (ba.index >= 50 ? "hm-mid" : "hm-low");
-        body = head + body
-            + '<div class="hm-vitals">'
-            + '<div class="hm-vit-head">'
-            + '<span class="hm-vit-t">ИНДЕКС ОРГАНИЗМА</span>'
-            + '<span class="hm-vit-v ' + color + '">' + ba.index + '<i>/100</i></span>'
-            + '</div>'
-            + '<div class="hm-vit-bar"><i class="' + color + '" style="width:' + ba.index + '%"></i></div>'
-            + '<div class="hm-vit-lbl ' + color + '">' + esc(ba.label) + '</div>';
-        for (var m = 0; m < ba.parts.length; m++) {
-            var p = ba.parts[m];
-            var sc = p.score >= 75 ? "hm-good" : (p.score >= 50 ? "hm-mid" : "hm-low");
-            body += '<div class="hm-vit-row">'
-                + '<span class="hm-vit-n">' + esc(p.name) + '</span>'
-                + '<span class="hm-vit-x">' + esc(p.value) + '</span>'
-                + '<span class="hm-vit-r ' + sc + '">' + esc(p.note) + '</span>'
-                + '</div>';
-        }
-        body += '</div>';
-        return body;
+    }
+
+    function scheduleLevel() {
+        if (lvlTimer) return;
+        lvlTimer = setTimeout(function () {
+            lvlTimer = 0;
+            mountLevel();
+        }, 90);
+    }
+
+    function observeHero() {
+        var host = document.getElementById("view-home");
+        if (!host || typeof MutationObserver !== "function") return false;
+        try {
+            if (lvlObserver) lvlObserver.disconnect();
+            lvlObserver = new MutationObserver(function () { scheduleLevel(); });
+            lvlObserver.observe(host, { childList: true, subtree: true });
+            return true;
+        } catch (e) { return false; }
     }
 
     function healthObj(st) {
@@ -1550,34 +1737,6 @@
             P + " .hm-sph.top .hm-sph-tr i{background:var(--amber);}" +
             P + " .hm-sph.top .hm-sph-n{color:var(--amber-bright);}" +
             P + " .hm-sph-l{color:var(--ash-dark);text-align:right;letter-spacing:.06em;white-space:nowrap;}" +
-            P + " .hm-vitals{margin-top:9px;border-top:1px solid var(--line);padding-top:7px;}" +
-            P + " .hm-vit-head{display:flex;justify-content:space-between;align-items:baseline;gap:6px;}" +
-            P + " .hm-vit-t{font-size:8px;letter-spacing:.12em;color:var(--ash);text-transform:uppercase;}" +
-            P + " .hm-vit-v{font-size:14px;font-weight:700;color:var(--text);}" +
-            P + " .hm-vit-v i{font-style:normal;font-size:9px;color:var(--ash);}" +
-            P + " .hm-vit-v.hm-good{color:#5ed685;}" +
-            P + " .hm-vit-v.hm-mid{color:var(--amber);}" +
-            P + " .hm-vit-v.hm-low{color:#e05c5c;}" +
-            P + " .hm-vit-bar{position:relative;height:4px;background:var(--line);margin:5px 0 3px;" +
-            "overflow:hidden;}" +
-            P + " .hm-vit-bar i{position:absolute;inset:0 auto 0 0;background:var(--amber);" +
-            "transform-origin:left center;animation:hm-bar-grow .6s cubic-bezier(.22,.85,.3,1) both;}" +
-            P + " .hm-vit-bar i.hm-good{background:#5ed685;}" +
-            P + " .hm-vit-bar i.hm-low{background:#e05c5c;}" +
-            P + " .hm-vit-lbl{font-size:8px;letter-spacing:.1em;color:var(--ash);margin-bottom:5px;}" +
-            P + " .hm-vit-lbl.hm-good{color:#5ed685;}" +
-            P + " .hm-vit-lbl.hm-mid{color:var(--amber);}" +
-            P + " .hm-vit-lbl.hm-low{color:#e05c5c;}" +
-            P + " .hm-vit-row{display:grid;grid-template-columns:1fr 58px 84px;align-items:baseline;" +
-            "gap:5px;font-size:8.5px;line-height:1.5;}" +
-            P + " .hm-vit-n{color:var(--ash);letter-spacing:.06em;overflow:hidden;" +
-            "text-overflow:ellipsis;white-space:nowrap;}" +
-            P + " .hm-vit-x{text-align:right;color:var(--amber-bright);white-space:nowrap;}" +
-            P + " .hm-vit-r{text-align:right;color:var(--ash);white-space:nowrap;overflow:hidden;" +
-            "text-overflow:ellipsis;}" +
-            P + " .hm-vit-r.hm-good{color:#5ed685;}" +
-            P + " .hm-vit-r.hm-mid{color:var(--amber);}" +
-            P + " .hm-vit-r.hm-low{color:#e05c5c;}" +
             /* --- скелет загрузки --- */
             S + "{display:block;margin:0 0 10px;font-family:'JetBrains Mono',monospace;}" +
             S + "[hidden]{display:none !important;}" +
@@ -1610,7 +1769,7 @@
             "50%{transform:scale(1.12);opacity:1;}}" +
             "@media (prefers-reduced-motion:reduce){" +
             P + " .hm-ring-val," + P + " .hm-bar," + P + " .hm-tr-val," + P + " .hm-force-ico," +
-            P + " .hm-sph-tr i," + P + " .hm-vit-bar i{" +
+            P + " .hm-sph-tr i{" +
             "animation:none !important;transition:none !important;}" +
             S + " .hm-sk-line::after," + S + " .hm-sk-block::after," + S + " .hm-sk-bars i::after{" +
             "animation:none !important;}" +
@@ -1845,6 +2004,8 @@
         }
         /* Скелет снимаем только после ПЕРВОЙ удачной отрисовки с данными. */
         if (ok) {
+            /* Блок уровня живёт в hero-карточке (её строит UiHomeModule). */
+            try { mountLevel(s); } catch (eM) { /* тихо */ }
             try { skeleton(false); } catch (e3) { /* тихо */ }
         }
         return ok;
@@ -1882,6 +2043,17 @@
         bodyAnalytics: function (st) { return bodyAnalytics(st); },
         /* Сферы с XP и уровнями — для диагностики и других модулей. */
         spheres: function (st) { try { return spheres(obj(st) || obj(rootState()) || {}); } catch (e) { return null; } },
+        /* Уровень/опыт героя — та же формула 250 XP, что в шапке профиля. */
+        level: function (st) {
+            try {
+                var raw = obj(st) || null;
+                if (raw) return heroLevel(raw);
+                var sn = snapshot();
+                return heroLevel(sn && sn.st);
+            } catch (e) { return null; }
+        },
+        /* Пересобрать блок уровня (идемпотентно, безопасно). */
+        mountLevel: function () { return mountLevel(); },
         /* Готовая разметка блока «ЖИЗНЕННАЯ СИЛА» (пустая при сломанном со��ранении). */
         lifeForceHtml: function (st) {
             try {
@@ -1904,6 +2076,20 @@
             try { skeleton(true); } catch (eSk) { /* тихо */ }
             ensurePanel();
             render();
+            /* UiHomeModule строит hero после нас (он грузится позже), поэтому
+               добьём блок уровня, когда карточка уже на месте. */
+            try {
+                mountLevel();
+                observeHero();
+                [160, 420, 900, 1600, 2800].forEach(function (ms) {
+                    setTimeout(function () { mountLevel(); }, ms);
+                });
+            } catch (eL) { /* тихо */ }
+            /* Шапка (ui_base) сообщает, когда пересчитались опыт/уровень —
+               обновляем блок на hero без ожидания своей перерисовки. */
+            try {
+                window.addEventListener("u2:xp", function () { mountLevel(); });
+            } catch (eEv) { /* тихо */ }
         } catch (e) {
             try { if (window.console && console.warn) console.warn("[home] init:", e && e.message); } catch (e2) {}
         }

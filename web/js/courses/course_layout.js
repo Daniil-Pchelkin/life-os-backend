@@ -84,17 +84,21 @@
     function statusOf(c, state, helpers) {
         var courseAllDone = pick(helpers, "courseAllDone");
         var courseDoneCount = pick(helpers, "courseDoneCount");
+        var courseProgressInfo = pick(helpers, "courseProgressInfo");
         var completed = (state && state.completedCourses) || [];
         var total = ((c.lessons && c.lessons.length) || (c.days && c.days.length) || 0);
-        var done = total ? Math.min(courseDoneCount(c) || 0, total) : 0;
+        var info = (typeof courseProgressInfo === "function") ? courseProgressInfo(c) : null;
+        var done = info ? Math.min(info.done, total) : (total ? Math.min(courseDoneCount(c) || 0, total) : 0);
         var isDone = completed.indexOf(c.id) >= 0
             || (((c.lessons || []).length > 0 || (c.days || []).length > 0) && !!courseAllDone(c));
-        var pct = isDone ? 100 : (total ? Math.round((done / total) * 100) : 0);
+        /* Процент считается с весом объяснения: модуль «без объяснения» — 0.5 */
+        var pct = isDone ? 100 : (info ? info.pct : (total ? Math.round((done / total) * 100) : 0));
         return {
             isDone: isDone,
             started: !isDone && done > 0,
             total: total,
             done: done,
+            partial: info ? info.partial : 0,
             pct: pct
         };
     }
@@ -123,7 +127,9 @@
             + '<span class="course-pct">' + st.pct + '%</span></div>'
             + '<div class="course-progress-main">'
             + '<div class="course-progress-label"><span>ПРОГРЕСС</span>'
-            + '<span><b>' + st.done + '</b> / ' + st.total + '</span></div>'
+            + '<span><b>' + st.done + '</b> / ' + st.total
+            + (st.partial ? ' <i class="course-partial-note" style="font-style:normal; color:var(--ash);">без объяснения: ' + st.partial + '</i>' : '')
+            + '</span></div>'
             + '<div class="course-mini-bar" title="' + plural(st.total, "МОДУЛЬ", "МОДУЛЯ", "МОДУЛЕЙ")
             + ' пройдено: ' + st.done + ' из ' + st.total + '">'
             + '<i style="width:' + st.pct + '%;"></i></div>'

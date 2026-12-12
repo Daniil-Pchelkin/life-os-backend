@@ -8,7 +8,10 @@
    Что даёт:
      * window.Juice.light() / xpTick() / streakImpact() / levelUpBlast() —
        вибрация в Telegram Mini App, Android (navigator.vibrate) и Capacitor;
-     * премиальные микро-звуки на Web Audio API без внешних файлов;
+     * премиальные микро-звуки из сэмплов assets/audio/*.mp3 (клик, XP-нотификация,
+       ошибка, новый уровень) с предзагрузкой и пулом наложений;
+     * мост к фоновой музыке (js/audio/music.js):
+       Juice.attachMusic(Music) / Juice.music / Juice.getMusic();
      * прозрачный canvas-оверлей (z-index 9999, pointer-events: none):
        полёт XP в копилку, ударные волны, конфетти, штампы, сцена стрика;
      * пружинный «пульс» счётчика XP и накрутка цифр;
@@ -33,7 +36,10 @@
         reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     } catch (e) { }
 
-    /* ------------------------------ звук --------------------------------- */
+    /* ------------------------------ звук ---------------------------------
+       Сэмплы из assets/audio/*.mp3. Никакого синтеза: у каждого голоса свой
+       пул Audio-элементов, поэтому быстрые наложения (XP-тики) не обрывают
+       друг друга. Громкость каждого сэмпла ≤ 0.5. */
 
     var soundOn = true;
     try {
@@ -41,99 +47,94 @@
         soundOn = storedSound === null ? true : storedSound === "1";
     } catch (e) { }
 
-    var audio = null;
-    var master = null;
+    /* Абсолютная папка сэмплов: считаем от собственного src (работает и из
+       подпапки, и в Capacitor с file://). */
+    var SOUND_DIR = "assets/audio/";
+    try {
+        var selfSrc = (document.currentScript && document.currentScript.src) || "";
+        var baseMatch = selfSrc.match(/^(.*?)\/js\/(?:juice|audio)\/[^\/]+\.js(?:[?#].*)?$/);
+        if (baseMatch) SOUND_DIR = baseMatch[1] + "/assets/audio/";
+    } catch (eBase) { }
 
-    function audioCtx() {
-        if (soundOn === false) return null;
-        try {
-            var C = window.AudioContext || window.webkitAudioContext;
-            if (!C) return null;
-            if (!audio) {
-                audio = new C();
-                master = audio.createGain();
-                master.gain.value = 0.11;
-                master.connect(audio.destination);
-            }
-            if (audio.state === "suspended" && audio.resume) audio.resume();
-            return audio;
-        } catch (e) {
-            return null;
-        }
+    var SAMPLE_DEF = {
+        click: { file: "click.mp3", volume: 0.3, pool: 3 },
+        notify: { file: "notify.mp3", volume: 0.38, pool: 4 },
+        error: { file: "error.mp3", volume: 0.42, pool: 2 },
+        levelup: { file: "levelup.mp3", volume: 0.5, pool: 2 }
+    };
+    var sampleSets = {};
+
+    function clampVolume(v) {
+        v = Number(v) || 0;
+        return Math.max(0, Math.min(0.5, v));
     }
 
-    /* Один тон: oscillator + gain-огибающая. Внешних файлов нет. */
-    function tone(opts) {
-        var ac = audioCtx();
-        if (!ac) return;
+    function makeSample(def) {
+        var el = new Audio();
         try {
-            var now = ac.currentTime + (opts.delay || 0);
-            var osc = ac.createOscillator();
-            var gain = ac.createGain();
-            osc.type = opts.type || "sine";
-            osc.frequency.setValueAtTime(opts.f, now);
-            if (opts.f2) osc.frequency.exponentialRampToValueAtTime(Math.max(30, opts.f2), now + opts.dur);
-            var peak = (opts.gain == null ? 0.5 : opts.gain);
-            gain.gain.setValueAtTime(0.0001, now);
-            gain.gain.exponentialRampToValueAtTime(peak, now + (opts.attack || 0.006));
-            gain.gain.exponentialRampToValueAtTime(0.0001, now + opts.dur);
-            osc.connect(gain);
-            gain.connect(master);
-            osc.start(now);
-            osc.stop(now + opts.dur + 0.02);
+            el.preload = "auto";
+            el.src = SOUND_DIR + def.file;
+            el.volume = clampVolume(def.volume);
+            el.load();
+        } catch (e) { }
+        return el;
+    }
+
+    function sampleSet(name) {
+        var set = sampleSets[name];
+        if (set) return set;
+        var def = SAMPLE_DEF[name];
+        set = { def: def, els: [], extra: [], idx: 0 };
+        for (var i = 0; i < def.pool; i++) set.els.push(makeSample(def));
+        sampleSets[name] = set;
+        return set;
+    }
+
+    /* Прогрев: создаём все пулы заранее, чтобы первый клик не ждал сеть. */
+    function preloadSounds() {
+        try {
+            Object.keys(SAMPLE_DEF).forEach(function (name) { sampleSet(name); });
         } catch (e) { }
     }
 
-    /* Короткий шумовой «щелчок металла» — фильтрованный buffer. */
-    function tickNoise(volume, duration) {
-        var ac = audioCtx();
-        if (!ac) return;
+    function playSample(name) {
+        if (!soundOn) return;
+        var def = SAMPLE_DEF[name];
+        if (!def) return;
         try {
-            var frames = Math.floor(ac.sampleRate * duration);
-            var buf = ac.createBuffer(1, frames, ac.sampleRate);
-            var data = buf.getChannelData(0);
-            for (var i = 0; i < frames; i++) {
-                data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / frames, 2.6);
+            var set = sampleSet(name);
+            var pool = set.els.concat(set.extra);
+            var el = null;
+            for (var i = 0; i < pool.length; i++) {
+                var cand = pool[(set.idx + i) % pool.length];
+                if (cand.paused || cand.ended) {
+                    el = cand;
+                    set.idx = (set.idx + i + 1) % pool.length;
+                    break;
+                }
             }
-            var src = ac.createBufferSource();
-            src.buffer = buf;
-            var bp = ac.createBiquadFilter();
-            bp.type = "bandpass";
-            bp.frequency.value = 3200;
-            bp.Q.value = 1.1;
-            var gain = ac.createGain();
-            gain.gain.value = volume;
-            src.connect(bp);
-            bp.connect(gain);
-            gain.connect(master);
-            src.start();
+            if (!el) {
+                if (set.extra.length < 4) {
+                    el = makeSample(def);
+                    set.extra.push(el);
+                } else {
+                    /* Все дорожки заняты — перезапускаем самую старую, но не
+                       выкидываем её из пула. */
+                    el = set.extra[set.idx % set.extra.length];
+                    try { el.pause(); } catch (eStop) { }
+                    set.idx = (set.idx + 1) % pool.length;
+                }
+            }
+            try { el.currentTime = 0; } catch (eSeek) { }
+            var p = el.play();
+            if (p && p.catch) p.catch(function () { });
         } catch (e) { }
     }
 
-    function soundClick() {
-        tickNoise(0.32, 0.05);
-        tone({ f: 1860, f2: 1240, dur: 0.06, type: "triangle", gain: 0.12 });
-    }
-
-    function soundXp(index) {
-        var base = 880 * Math.pow(1.06, Math.min(index || 0, 10));
-        tone({ f: base, f2: base * 1.45, dur: 0.11, type: "sine", gain: 0.16 });
-        tone({ f: base * 2, dur: 0.05, type: "triangle", gain: 0.05, delay: 0.01 });
-    }
-
-    function soundLevelUp() {
-        tone({ f: 120, f2: 58, dur: 0.42, type: "sine", gain: 0.5 });
-        tone({ f: 293.66, dur: 0.5, type: "triangle", gain: 0.12, delay: 0.03 });
-        tone({ f: 440, dur: 0.55, type: "triangle", gain: 0.1, delay: 0.1 });
-        tone({ f: 587.33, dur: 0.6, type: "triangle", gain: 0.08, delay: 0.18 });
-        tickNoise(0.18, 0.12);
-    }
-
-    function soundStreak() {
-        tone({ f: 392, dur: 0.18, type: "triangle", gain: 0.12 });
-        tone({ f: 523.25, dur: 0.24, type: "triangle", gain: 0.12, delay: 0.1 });
-        tickNoise(0.2, 0.08);
-    }
+    function soundClick() { playSample("click"); }
+    function soundXp() { playSample("notify"); }
+    function soundLevelUp() { playSample("levelup"); }
+    function soundError() { playSample("error"); }
 
     /* --------------------------- тактильная отдача ----------------------- */
 
@@ -194,7 +195,7 @@
         hapticImpact("medium");
         setTimeout(function () { hapticImpact("heavy"); }, 90);
         setTimeout(function () { vibrate([20, 30, 25]); }, 180);
-        soundStreak();
+        soundLevelUp();
     };
 
     Juice.levelUpBlast = function () {
@@ -205,12 +206,67 @@
         soundLevelUp();
     };
 
+    /* Ошибка приложения / неверный ответ / заблокированный тест. */
+    Juice.error = function () {
+        hapticNotify("error");
+        soundError();
+    };
+
+    /* Прямой доступ для внешних экранов: Juice.playSound("error"). */
+    Juice.playSound = function (name) { playSample(name); };
+
     Juice.isSoundOn = function () { return !!soundOn; };
+
+    /* --------------------------- мост к музыке --------------------------- */
+
+    var musicRef = null;
+
+    /* Кнопка в шапке создаётся ui_base.js: подпись/aria держим в курсе общего
+       состояния (эффекты + музыка), иконку и класс .is-off красит ui_base. */
+    function syncSoundButtonUI() {
+        try {
+            var btn = document.querySelector(".juice-sound-btn");
+            if (!btn) return;
+            var label;
+            if (soundOn) label = musicRef ? "Звук: эффекты и музыка включены" : "Звук: включён";
+            else label = musicRef ? "Звук: эффекты и музыка выключены" : "Звук: выключен";
+            btn.setAttribute("aria-label", label);
+            btn.title = label;
+            btn.setAttribute("aria-pressed", soundOn ? "true" : "false");
+        } catch (e) { }
+    }
+
+    Juice.attachMusic = function (M) {
+        if (!M) return false;
+        musicRef = M;
+        try { Juice.music = M; } catch (e) { }
+        try {
+            if (typeof M.setMaster === "function") M.setMaster(soundOn);
+            else if (soundOn && typeof M.start === "function") M.start();
+        } catch (e) { }
+        syncSoundButtonUI();
+        return true;
+    };
+
+    Juice.getMusic = function () { return musicRef; };
 
     Juice.setSound = function (on) {
         soundOn = !!on;
         try { localStorage.setItem(SOUND_KEY, soundOn ? "1" : "0"); } catch (e) { }
-        if (soundOn) soundClick();
+        if (soundOn) {
+            preloadSounds();
+            soundClick();
+        }
+        /* Кнопка звука в шапке управляет всем аудио сразу: эффекты + музыка. */
+        var M = musicRef || window.Music;
+        if (M) {
+            try {
+                if (typeof M.setMaster === "function") M.setMaster(soundOn);
+                else if (soundOn) { if (typeof M.start === "function") M.start(); }
+                else if (typeof M.stop === "function") M.stop();
+            } catch (eMusic) { }
+        }
+        syncSoundButtonUI();
         try { document.dispatchEvent(new CustomEvent("juice:sound", { detail: { on: soundOn } })); } catch (e) { }
         return soundOn;
     };
@@ -767,7 +823,10 @@
         ensureStyle();
         ensureCanvas();
         resize();
-        Juice.light();
+        var label = text == null ? "ЗАКРЫТО" : String(text);
+        /* Штамп «неверно»/«заблокировано» — это ошибка, а не успех. */
+        if (/НЕВЕР|ОШИБ|ПРОВАЛ|ЗАБЛОК|НЕЛЬЗЯ/i.test(label)) Juice.error();
+        else Juice.light();
         var rect = null;
         try {
             var node = target && target.getBoundingClientRect ? target : null;
@@ -828,22 +887,52 @@
 
     /* --------------------------- инициализация --------------------------- */
 
+    /* Музыка регистрируется «мягко»: music.js может быть подключён как до,
+       так и после juice.js. Никаких жёстких зависимостей. */
+    function bindMusicBridge() {
+        if (window.Music) {
+            Juice.attachMusic(window.Music);
+            return;
+        }
+        document.addEventListener("music:ready", function () {
+            if (window.Music) Juice.attachMusic(window.Music);
+        });
+        document.addEventListener("DOMContentLoaded", function () {
+            if (window.Music) Juice.attachMusic(window.Music);
+            syncSoundButtonUI();
+        }, { once: true });
+        window.addEventListener("load", function () {
+            if (window.Music) Juice.attachMusic(window.Music);
+            syncSoundButtonUI();
+        }, { once: true });
+    }
+
+    document.addEventListener("juice:error", function () {
+        try { Juice.error(); } catch (e) { }
+    });
+
+    var booted = false;
+
     function init() {
+        if (booted) return;
+        booted = true;
+        preloadSounds();
         if (!document.body) {
-            document.addEventListener("DOMContentLoaded", init, { once: true });
+            document.addEventListener("DOMContentLoaded", function () {
+                ensureStyle();
+                ensureCanvas();
+                demoIfRequested();
+                syncSoundButtonUI();
+            }, { once: true });
             return;
         }
         ensureStyle();
         ensureCanvas();
-        /* Первый пользовательский жест разблокирует AudioContext. */
-        var unlock = function () {
-            audioCtx();
-            document.removeEventListener("pointerdown", unlock, true);
-            document.removeEventListener("keydown", unlock, true);
-        };
-        document.addEventListener("pointerdown", unlock, true);
-        document.addEventListener("keydown", unlock, true);
+        demoIfRequested();
+        syncSoundButtonUI();
+    }
 
+    function demoIfRequested() {
         try {
             var q = new URLSearchParams(location.search);
             var demo = q.get("juice");
@@ -863,5 +952,6 @@
     window.JuiceEngine = Juice;
     window.EffectsProvider = Juice;
 
+    bindMusicBridge();
     init();
 })();

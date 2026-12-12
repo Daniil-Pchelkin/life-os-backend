@@ -254,6 +254,15 @@
         const isLessonUnlocked = pick(H, "isLessonUnlocked");
         const courseModuleIsDone = pick(H, "courseModuleIsDone");
         const courseModuleQuizQuestions = pick(H, "courseModuleQuizQuestions");
+        const courseQuizCount = pick(H, "courseQuizCount");
+        const quizCount = (typeof courseQuizCount === "function") ? courseQuizCount(c) : (c.quiz || []).length;
+        /* Процент с весом объяснения: модуль, закрытый «без объяснения»,
+           даёт половину. Логику считает index.html, здесь только показ. */
+        const partial = (opts && Number(opts.partial)) || 0;
+        const pct = (opts && isFinite(Number(opts.pct)))
+            ? Math.max(0, Math.min(100, Number(opts.pct)))
+            : (total ? Math.round((done / total) * 100) : 0);
+        const partialNote = partial ? ` // БЕЗ ОБЪЯСНЕНИЯ: ${partial}` : "";
         const TH = explainThreshold(H);
         const CI = window.CourseIcons || null;
         const hasVideo = !!opts.hasVideo;
@@ -268,10 +277,10 @@
         return `
                 <div class="mod-lock-bar ${allDone ? 'open' : (unlocked ? 'open' : '')}" style="${allDone ? 'border-color:rgba(94,214,133,.6); background:rgba(94,214,133,.08); color:#8ce0a8;' : ''}">
                     <span style="font-size:15px;">${(CI && CI.forStatus) ? CI.forStatus(allDone ? 'done' : (unlocked ? 'current' : 'locked')) : (allDone ? "✓" : "▣")}</span>
-                    <span style="flex:1;">${allDone ? "КУРС ЗАВЕРШЁН // ВСЕ " + total + " МОДУЛЕЙ" : "МОДУЛЬ " + (cur + 1) + " ИЗ " + total + " // ПРОЙДЕНО " + done + " // ПОРОГ " + TH + "%"}</span>
-                    <span style="color:${allDone ? '#5ed685' : 'var(--amber)'};">${Math.round((done / total) * 100)}%</span>
+                    <span style="flex:1;">${allDone ? "КУРС ЗАВЕРШЁН // ВСЕ " + total + " МОДУЛЕЙ" : "МОДУЛЬ " + (cur + 1) + " ИЗ " + total + " // ПРОЙДЕНО " + done + " // ПОРОГ " + TH + "%" + partialNote}</span>
+                    <span style="color:${allDone ? '#5ed685' : 'var(--amber)'};">${pct}%</span>
                 </div>
-                <div class="day-progress"><div class="day-progress-fill" style="width:${(done / total) * 100}%; background:${allDone ? '#5ed685' : 'var(--amber)'};"></div></div>
+                <div class="day-progress"><div class="day-progress-fill" style="width:${pct}%; background:${allDone ? '#5ed685' : 'var(--amber)'};"></div></div>
                 <div class="mod-chip-row">
                     ${c.lessons.map((_, i) => {
                         const d = isLessonDone(c, i);
@@ -311,7 +320,7 @@
                 ` : ""}
                 <button class="t-btn t-btn-amber" style="width:100%; margin-top:4px; ${allDone ? '' : 'opacity:0.5;'}"
                         onclick="${allDone ? 'renderCourseQuiz()' : 'quizLocked()'}">
-                    ${allDone ? `ПЕРЕЙТИ К ТЕСТУ (${(c.quiz || []).length} ВОПРОСОВ)` : `ТЕСТ ОТКРОЕТСЯ ПОСЛЕ ВСЕХ МОДУЛЕЙ (${done}/${total})`}
+                    ${allDone ? `ПЕРЕЙТИ К ТЕСТУ (${quizCount} ВОПРОСОВ)` : `ТЕСТ ОТКРОЕТСЯ ПОСЛЕ ВСЕХ МОДУЛЕЙ (${done}/${total})`}
                 </button>
             `;
     }
@@ -330,6 +339,15 @@
         const lessonArt = pick(H, "lessonArt");
         const isDayUnlocked = pick(H, "isDayUnlocked");
         const isDayVideoWatched = pick(H, "isDayVideoWatched");
+        const courseQuizCount = pick(H, "courseQuizCount");
+        const quizCount = (typeof courseQuizCount === "function") ? courseQuizCount(c) : (c.quiz || []).length;
+        /* День без пересказа темы даёт частичный вес — показываем это прямо
+           в полосе прогресса, чтобы «засчитано» не выглядело как «понято». */
+        const dayPartial = (opts && Number(opts.partial)) || 0;
+        const dayPct = (opts && isFinite(Number(opts.pct)))
+            ? Math.max(0, Math.min(100, Number(opts.pct)))
+            : (c.days.length ? Math.round((doneCount / c.days.length) * 100) : 0);
+        const dayPartialNote = dayPartial ? ` // БЕЗ ОБЪЯСНЕНИЯ: ${dayPartial}` : "";
         const dayVideoId = normalizeYoutubeId(d.video);
         const dayVideoBroken = typeof d.video === "string" && !!d.video.trim() && !dayVideoId;
         const dayVideoHtml = dayVideoBroken
@@ -342,9 +360,9 @@
                     <span class="day-label">ДЕНЬ ${day} / ${c.days.length}</span>
                     <button class="t-btn" onclick="gotoDay(${day + 1})" ${day >= c.days.length ? 'style="visibility:hidden;"' : ''}>СЛЕД. →</button>
                 </div>
-                <div class="day-progress"><div class="day-progress-fill" style="width:${(doneCount / c.days.length) * 100}%;"></div></div>
+                <div class="day-progress"><div class="day-progress-fill" style="width:${dayPct}%;"></div></div>
                 <div style="display:flex; justify-content:space-between; font-size:9px; color:var(--ash); margin-bottom:8px; letter-spacing:0.06em;">
-                    <span>ПРОЙДЕНО: <b style="color:var(--amber);">${doneCount} / ${c.days.length}</b></span>
+                    <span>ПРОЙДЕНО: <b style="color:var(--amber);">${doneCount} / ${c.days.length}</b> // ${dayPct}%${dayPartialNote}</span>
                     <span>${lockedCount ? `ЗАКРЫТО: ${lockedCount}` : "ВСЕ ДНИ ОТКРЫТЫ"}</span>
                 </div>
                 <div class="day-grid">
@@ -383,7 +401,7 @@
                             : `<button class="t-btn" style="width:100%;" onclick="blockedNextDay(${day})">🔒 СНАЧАЛА ОБЪЯСНИ ТЕМУ ДНЯ</button>`}
                     </div>
                 </div>
-                <button class="t-btn t-btn-amber" style="width:100%; margin-top:4px;" onclick="renderCourseQuiz()">ПЕРЕЙТИ К ФИНАЛЬНОМУ ТЕСТУ (${(c.quiz || []).length} ВОПРОСОВ)</button>
+                <button class="t-btn t-btn-amber" style="width:100%; margin-top:4px;" onclick="renderCourseQuiz()">ПЕРЕЙТИ К ФИНАЛЬНОМУ ТЕСТУ (${quizCount} ВОПРОСОВ)</button>
             `;
     }
 

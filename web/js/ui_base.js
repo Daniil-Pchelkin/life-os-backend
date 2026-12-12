@@ -192,6 +192,16 @@
         return (s && s.id && s.id.replace("view-", "")) || "home";
     }
 
+    /* Число из текста скрытой шапки: там ru-RU форматирование, поэтому
+       вырезаем всё, кроме цифр/знака (пробелы, NBSP, разряды). */
+    function numOf(txt, fallback) {
+        var s = String(txt === null || txt === undefined ? "" : txt).replace(/[^\d-]/g, "");
+        var n = Number(s);
+        return isFinite(n) ? n : fallback;
+    }
+
+    var headerData = { level: null, xp: null };
+
     function syncHeader() {
         var head = document.getElementById(HEAD_ID);
         if (!head) return;
@@ -210,15 +220,35 @@
                 nameEl.textContent = un ? un.textContent : "SYNAPSE";
             }
         }
+        var lvlEl = document.getElementById("ui-core-lvl");
+        var xpEl = document.getElementById("ui-total-xp");
+        var lvlTxt = (lvlEl && lvlEl.textContent) || "1";
+        var xpTxt = (xpEl && xpEl.textContent) || "0";
         if (subEl) {
             if (inner) subEl.textContent = "SYNAPSE";
             else {
-                subEl.innerHTML = 'УР. <b id="u2-lvl">' + ((document.getElementById("ui-core-lvl") || {}).textContent || "1") +
-                    '</b> · ОПЫТ <b id="u2-xp">' + ((document.getElementById("ui-total-xp") || {}).textContent || "0") + "</b> XP";
+                subEl.innerHTML = 'УР. <b id="u2-lvl">' + lvlTxt + '</b> · ОПЫТ <b id="u2-xp">' + xpTxt + "</b> XP";
             }
         }
         var back = head.querySelector(".u2-back");
         if (back) back.style.display = inner ? "flex" : "none";
+
+        /* Опыт/уровень — наружу: главная берёт те же цифры для своего блока
+           уровня, а CSS/диагностика могут читать data-атрибуты. */
+        var nextData = { level: numOf(lvlTxt, 1), xp: numOf(xpTxt, 0) };
+        var changed = nextData.level !== headerData.level || nextData.xp !== headerData.xp;
+        headerData = nextData;
+        try {
+            head.setAttribute("data-lvl", String(nextData.level));
+            head.setAttribute("data-xp", String(nextData.xp));
+        } catch (eAttr) { /* тихо */ }
+        if (changed && typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+            try {
+                window.dispatchEvent(new CustomEvent("u2:xp", {
+                    detail: { level: nextData.level, xp: nextData.xp }
+                }));
+            } catch (eEv) { /* тихо */ }
+        }
     }
 
     function buildHeader() {
@@ -387,7 +417,15 @@
         boot();
     }
 
-    window.__UI_BASE = { __installed: true, sync: syncHeader, version: V };
+    window.__UI_BASE = {
+        __installed: true,
+        sync: syncHeader,
+        /* Последние прочитанные опыт/уровень — для других модулей экрана. */
+        data: function () {
+            return { level: headerData.level, xp: headerData.xp };
+        },
+        version: V
+    };
     window.__MODULES = window.__MODULES || {};
     window.__MODULES["ui_base"] = true;
 })();

@@ -999,6 +999,27 @@
         });
     }
 
+    /* Счётчики в банке растут сразу после успешного добавления, не дожидаясь
+       следующего опроса сервера: без этого счётчик и светлячки отставали. */
+    function bumpServerNotes(note) {
+        if (!S.server || !S.server.notes) return;
+        var srv = S.server.notes;
+        srv.total = num(srv.total, 0) + 1;
+        if (note && note.unlock_evening && !note.unlocked) {
+            srv.secret_pending = num(srv.secret_pending, 0) + 1;
+        } else {
+            srv.available = num(srv.available, 0) + 1;
+        }
+    }
+
+    function noteAdded(note, opts) {
+        /* Записка уже в S.notes (и в S.local.notes для соло-режима) —
+           перерисовываем банку немедленно и подсвечиваем новый огонёк. */
+        renderJar({ drop: !!(opts && opts.drop) });
+        toast((note && note.unlock_evening && !note.unlocked) ? "ОТКРОЕТСЯ ВЕЧЕРОМ" : "ЗАПИСКА В БАНКЕ");
+        haptic("success");
+    }
+
     function addNote() {
         var text = String(S.draftNote || "").trim();
         if (!text) { toast("НАПИШИ ХОТЬ ОДНУ СТРОКУ"); return; }
@@ -1010,19 +1031,19 @@
                 body: { text: text, unlock_evening: evening }
             }).then(function (r) {
                 if (r.ok && r.data && r.data.note) {
-                    S.notes.unshift(r.data.note);
+                    var note = r.data.note;
+                    S.notes.unshift(note);
+                    bumpServerNotes(note);
                     S.draftNote = "";
                     S.evening = false;
-                    toast(evening ? "ОТКРОЕТСЯ ВЕЧЕРОМ" : "ЗАПИСКА В БАНКЕ");
-                    haptic("success");
-                    renderJar();
+                    noteAdded(note, { drop: true });
                 } else {
                     toast(errText(r, "ЗАПИСКА НЕ СОХРАНИЛАСЬ"));
                 }
             });
             return;
         }
-        S.local.notes.unshift({
+        var localNote = {
             id: "loc-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
             text: text,
             author: "self",
@@ -1030,12 +1051,16 @@
             unlock_evening: evening,
             unlocked: !evening,
             local: true
-        });
+        };
+        S.local.notes.unshift(localNote);
+        /* S.notes — отдельная копия для рендера: без синхронизации здесь
+           счётчик «X В БАНКЕ» и число огоньков отставали на одну записку. */
+        S.notes.unshift(localNote);
+        S.notesSource = "local";
         S.draftNote = "";
         S.evening = false;
         writeLocal();
-        toast(evening ? "ОТКРОЕТСЯ ВЕЧЕРОМ" : "ЗАПИСКА В БАНКЕ");
-        renderJar();
+        noteAdded(localNote, { drop: true });
     }
 
     function drawNote() {
@@ -1422,7 +1447,47 @@
             '</div>';
     }
 
-    function avatarHtml(name, cls) {
+    /* ------------------------------------------------------------ аватарки -- */
+
+    /* id аватарки из галереи: state.profile.avatarId (контракт AvatarKit),
+       с запасным чтением исторического state.avatarId. */
+    function selfAvatarId() {
+        try {
+            var st = window.state;
+            if (!st) return "";
+            if (st.profile && typeof st.profile.avatarId === "string") return st.profile.avatarId;
+            if (typeof st.avatarId === "string") return st.avatarId;
+        } catch (e) { }
+        return "";
+    }
+
+    function partnerAvatarId() {
+        try {
+            var pair = currentPair();
+            var who = pair && pair.partner;
+            if (!who) return "";
+            if (typeof who.avatar_id === "string") return who.avatar_id;
+            if (typeof who.avatarId === "string") return who.avatarId;
+            if (who.profile && typeof who.profile.avatarId === "string") return who.profile.avatarId;
+        } catch (e) { }
+        return "";
+    }
+
+    function avatarKitReady() {
+        return !!(window.AvatarKit && typeof window.AvatarKit.html === "function");
+    }
+
+    /* Без AvatarKit и без выбранного id — прежняя буква, без падений. */
+    function avatarHtml(name, cls, id) {
+        var kit = window.AvatarKit;
+        if (id && avatarKitReady()) {
+            /* Если галерея умеет проверять id — не рисуем пустышку для чужого id. */
+            var known = typeof kit.get === "function" ? kit.get(id) : true;
+            if (known) {
+                return '<div class="rel-avatar is-kit ' + (cls || "") + '" aria-hidden="true">' +
+                    kit.html(id, "rel-av-kit") + '</div>';
+            }
+        }
         return '<div class="rel-avatar ' + (cls || "") + '" aria-hidden="true">' +
             '<span>' + esc(initial(name)) + '</span></div>';
     }
@@ -1465,7 +1530,7 @@
             '<section class="t-panel rel-panel rel-hero">' +
                 '<div class="micro-row"><span>СФЕРА // ОТНОШЕНИЯ</span>' + pairLine + '</div>' +
                 '<div class="rel-couple">' +
-                    avatarHtml(myName(), "rel-avatar rel-avatar-self") +
+                    avatarHtml(myName(), "rel-avatar-self", selfAvatarId()) +
                     '<div class="rel-thread" aria-hidden="true">' +
                         '<svg viewBox="0 0 74 40" preserveAspectRatio="none">' +
                             '<path class="rel-thread-base" d="M2 20 C 22 8, 52 32, 72 20"/>' +
@@ -1473,7 +1538,7 @@
                         '</svg>' +
                     '</div>' +
                     (partner
-                        ? avatarHtml(partner.name || partner.username, "rel-avatar rel-avatar-partner")
+                        ? avatarHtml(partner.name || partner.username, "rel-avatar-partner", partnerAvatarId())
                         : '<div class="rel-avatar rel-avatar-ghost" aria-hidden="true"><span>+</span></div>') +
                 '</div>' +
                 '<div class="rel-names">' +
@@ -1526,7 +1591,7 @@
                     '<div class="micro-row"><span>ПАРТНЁР // ' + esc(partnerName().toUpperCase()) + '</span>' +
                         '<span>' + (partner.username ? '@' + esc(partner.username) : 'РЯДОМ') + '</span></div>' +
                     '<div class="rel-partner-top">' +
-                        avatarHtml(partnerName(), "rel-avatar-partner rel-avatar-sm") +
+                        avatarHtml(partnerName(), "rel-avatar-partner rel-avatar-sm", partnerAvatarId()) +
                         '<div class="rel-partner-meta">' +
                             '<div class="rel-partner-name">' + esc(partnerName()) + '</div>' +
                             '<div class="rel-partner-status">' +
@@ -1656,7 +1721,9 @@
         var total = num(srv.total, S.notes.length);
         var available = num(srv.available, S.notes.length);
         var pending = num(srv.secret_pending, 0);
-        if (!isPaired()) {
+        /* Соло, офлайн и локальный список считаем по тому, что реально видно:
+           так свежедобавленная записка сразу попадает в счётчик. */
+        if (!isPaired() || S.offline || S.notesSource === "local") {
             total = S.notes.length;
             available = S.notes.filter(function (n) { return !n.unlock_evening || n.unlocked; }).length;
             pending = S.notes.filter(function (n) { return n.unlock_evening && !n.unlocked; }).length;
@@ -1664,15 +1731,22 @@
         return { total: total, available: available, pending: pending };
     }
 
-    function jarSvg(total) {
+    function jarSvg(total, drop) {
         var n = Math.max(0, Math.min(24, num(total, 0)));
         var flies = "";
         var palette = ["#f5d08a", "#f0bd77", "#f4a28c", "#ffd9a0"];
         for (var i = 0; i < n; i++) {
-            var x = 34 + (i * 53 % 52);
-            var y = 96 - (i * 29 % 46);
+            /* Детерминированно «случайные» точки внутри банки: стая
+               распределяется по всему стеклу, а не выстраивается в столбик. */
+            var x = 30 + ((i * 37 + 13) % 52);
+            var y = 92 - ((i * 23 + 7) % 44);
             var r = 1.6 + (i % 3) * 0.55;
-            flies += '<circle class="rel-firefly" cx="' + x + '" cy="' + y + '" r="' + r.toFixed(1) + '" ' +
+            var cls = "rel-firefly";
+            /* Второй рисунок полёта: огоньки не двигаются синхронной стаей. */
+            if (i % 3 === 2) cls += " is-drift";
+            /* Новый огонёк (индекс последнего) «падает» из-под крышки. */
+            if (drop && i === n - 1) cls += " is-new";
+            flies += '<circle class="' + cls + '" cx="' + x + '" cy="' + y + '" r="' + r.toFixed(1) + '" ' +
                 'fill="' + palette[i % palette.length] + '" ' +
                 'style="--fdur:' + (5.4 + (i % 5) * 0.9).toFixed(1) + 's;--fdelay:-' + (i * 0.7).toFixed(1) + 's"></circle>';
         }
@@ -1716,9 +1790,10 @@
             '</svg>';
     }
 
-    function renderJar() {
+    function renderJar(opts) {
         var el = $("rel-jar");
         if (!el) return;
+        var drop = !!(opts && opts.drop) && !reducedMotion();
         var counts = noteCounts();
         var list = S.notes.slice(0, 40);
         var rows = "";
@@ -1748,7 +1823,7 @@
                 '<div class="micro-row"><span>БАНКА ТЁПЛЫХ МОМЕНТОВ</span>' +
                     '<span>' + counts.total + ' В БАНКЕ</span></div>' +
                 '<div class="rel-jar-wrap">' +
-                    jarSvg(counts.total) +
+                    jarSvg(counts.total, drop) +
                     capsule +
                     '<div class="rel-jar-hint">' + (counts.total ? 'КАЖДЫЙ ОГОНЁК — ТЁПЛАЯ ЗАПИСКА' : 'ПЕРВЫЙ ОГОНЁК ЗАЖЖЁТ ПЕРВАЯ ЗАПИСКА') + '</div>' +
                 '</div>' +
@@ -2109,18 +2184,34 @@
         if (!container || !container.nodeType) return;
         ensureStyles();
         host = container;
+        var fresh = false;
         if (!container.querySelector("#rel-screen")) {
             container.innerHTML = skeleton();
+            fresh = true;
         }
         root = container.querySelector("#rel-screen");
         wire();
         startTimers();
+        if (fresh) animateEntrance();
         if (!S.mounted) {
             S.mounted = true;
             load();
         } else {
             renderAll();
         }
+    }
+
+    /* Секции softly всплывают при открытии сферы (stagger — в CSS). */
+    var bornAt = 0;
+    function animateEntrance() {
+        if (!root || reducedMotion()) return;
+        var now = Date.now();
+        if (now - bornAt < 1200) return;
+        bornAt = now;
+        root.classList.add("is-born");
+        setTimeout(function () {
+            if (root) root.classList.remove("is-born");
+        }, 1500);
     }
 
     function ensureSection() {
@@ -2156,6 +2247,7 @@
         }
         if (S.loadedOnce && (Date.now() - S.loadedAt) > STALE_MS) load({ force: true });
         else if (root) renderAll();
+        animateEntrance();
     }
 
     function hookSwitch() {
