@@ -48,7 +48,10 @@ import envload
 import payment_flow
 import payments
 import reading
+import health_pulse
 import relationships
+import sleep_tracker
+import speech_voice
 import sbp
 import social
 import sbp_web
@@ -145,6 +148,9 @@ async def lifespan(_app: FastAPI):
     if database_url():
         await asyncio.to_thread(app_version.ensure_defaults_safe)
         await asyncio.to_thread(apk_store.ensure_table_safe)
+        await asyncio.to_thread(health_pulse.ensure_table_safe)
+        await asyncio.to_thread(sleep_tracker.ensure_table_safe)
+        await asyncio.to_thread(speech_voice.ensure_table_safe)
     yield
 
 
@@ -183,6 +189,11 @@ app.include_router(relationships.router)
 
 # Сфера «Люди»: друзья, личные сообщения, шеринг результатов.
 app.include_router(social.router)
+
+# Аппаратные функции: ночные сессии сна и разборы голоса.
+app.include_router(health_pulse.router)
+app.include_router(sleep_tracker.router)
+app.include_router(speech_voice.router)
 
 
 # ---------------------------------------------------------------------------
