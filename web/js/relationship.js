@@ -638,7 +638,7 @@
             cx = rect.left + rect.width / 2;
             cy = rect.top + rect.height / 2;
         }
-        for (var i = 0; i < 4; i++) {
+        for (var i = 0; i < 3; i++) {
             var w = document.createElement("span");
             w.className = "rel-wave";
             w.style.left = cx + "px";
@@ -651,6 +651,186 @@
                 }, 1900 + i * 110);
             })(w);
         }
+    }
+
+    /* ------------------------------------------------------------- эффекты -- */
+
+    function rectOf(node) {
+        if (!node || !node.getBoundingClientRect) return null;
+        var r = node.getBoundingClientRect();
+        if (!r || !r.width) return null;
+        return r;
+    }
+
+    function sparkFan(from, to, count) {
+        if (reducedMotion()) return;
+        var a = rectOf(from) || { left: window.innerWidth / 2, top: window.innerHeight * .55, width: 0, height: 0 };
+        var b = rectOf(to);
+        var sx = a.left + a.width / 2;
+        var sy = a.top + a.height / 2;
+        var tx = b ? b.left + b.width / 2 : window.innerWidth / 2;
+        var ty = b ? b.top + b.height / 2 : 8;
+        var n = count || 12;
+        for (var i = 0; i < n; i++) {
+            var s = document.createElement("span");
+            s.className = "rel-spark";
+            s.style.left = sx + "px";
+            s.style.top = sy + "px";
+            var spread = (Math.random() - .5) * 120;
+            var lift = -40 - Math.random() * 90;
+            s.style.setProperty("--dx", (tx - sx + spread).toFixed(0) + "px");
+            s.style.setProperty("--dy", (ty - sy + lift).toFixed(0) + "px");
+            s.style.setProperty("--dur", (0.95 + Math.random() * .6).toFixed(2) + "s");
+            document.body.appendChild(s);
+            (function (node) {
+                setTimeout(function () {
+                    try { if (node.parentNode) node.parentNode.removeChild(node); } catch (e) { }
+                }, 1700);
+            })(s);
+        }
+    }
+
+    function bindOrb() {
+        var orb = document.querySelector("#view-relationship .rel-orb");
+        if (!orb || orb.getAttribute("data-orb") === "1") return;
+        orb.setAttribute("data-orb", "1");
+        var press = function () { orb.classList.add("is-hold"); };
+        var release = function () { orb.classList.remove("is-hold"); };
+        orb.addEventListener("pointerdown", press);
+        orb.addEventListener("pointerup", release);
+        orb.addEventListener("pointercancel", release);
+        orb.addEventListener("pointerleave", release);
+        orb.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+    }
+
+    function resonanceReady() {
+        if (!isPaired()) return false;
+        var left = Math.ceil(((S.coolUntil || 0) - Date.now()) / 1000);
+        if (left <= 0) return false;
+        var mine = num(S.lastSelfImpulseAt, 0);
+        return !mine || (Date.now() - mine) > 15000;
+    }
+
+    function resonanceScene() {
+        if (reducedMotion()) return;
+        var layer = ensureWaveLayer();
+        var flash = document.createElement("div");
+        flash.className = "rel-flash";
+        document.body.appendChild(flash);
+        setTimeout(function () { try { flash.remove(); } catch (e) { } }, 900);
+
+        ["left", "right"].forEach(function (side) {
+            var w = document.createElement("span");
+            w.className = "rel-resonance-wave " + side;
+            w.style.setProperty("--dx", (window.innerWidth * .46 * (side === "left" ? 1 : -1)).toFixed(0) + "px");
+            layer.appendChild(w);
+            setTimeout(function () { try { w.remove(); } catch (e) { } }, 1300);
+        });
+
+        var plate = document.createElement("div");
+        plate.className = "rel-res-plate";
+        plate.textContent = "Вы думаете друг о друге прямо сейчас";
+        document.body.appendChild(plate);
+        setTimeout(function () { plate.classList.add("show"); }, 40);
+        setTimeout(function () {
+            plate.classList.remove("show");
+            setTimeout(function () { try { plate.remove(); } catch (e) { } }, 400);
+        }, 2600);
+    }
+
+    function ensureWaveLayer() {
+        var box = document.getElementById("rel-waves-layer");
+        if (!box) {
+            box = document.createElement("div");
+            box.id = "rel-waves-layer";
+            box.className = "rel-waves";
+            box.setAttribute("aria-hidden", "true");
+            (document.body || document.documentElement).appendChild(box);
+        }
+        return box;
+    }
+
+    function taskStamp(card, text) {
+        if (!card || reducedMotion()) return;
+        var old = card.querySelector(".rel-stamp");
+        if (old) old.remove();
+        var st = document.createElement("div");
+        st.className = "rel-stamp";
+        st.textContent = text || "ВЫПОЛНЕНО ВДВОЁМ";
+        card.appendChild(st);
+        requestAnimationFrame(function () { st.classList.add("on"); });
+        setTimeout(function () { try { st.remove(); } catch (e) { } }, 2400);
+    }
+
+    function taskCelebrate(id) {
+        var card = document.querySelector('[data-task-card="' + String(id) + '"]');
+        if (!card) return;
+        taskStamp(card, "ВЫПОЛНЕНО ВДВОЁМ");
+        sparkFan(card, document.querySelector("#view-relationship .rel-xpbar"), 14);
+    }
+
+    function jarShake() {
+        var jar = document.querySelector("#view-relationship .rel-jar-svg");
+        if (!jar || reducedMotion()) return;
+        jar.classList.remove("is-shake");
+        void jar.offsetWidth;
+        jar.classList.add("is-shake");
+        setTimeout(function () { jar.classList.remove("is-shake"); }, 700);
+    }
+
+    function starfall() {
+        if (reducedMotion()) return;
+        var box = document.createElement("div");
+        box.className = "rel-starfall";
+        box.setAttribute("aria-hidden", "true");
+        for (var i = 0; i < 30; i++) {
+            var s = document.createElement("span");
+            s.className = "rel-star";
+            s.style.left = (Math.random() * 100).toFixed(1) + "vw";
+            s.style.setProperty("--sdur", (2 + Math.random() * 1.8).toFixed(2) + "s");
+            s.style.animationDelay = (Math.random() * 1.2).toFixed(2) + "s";
+            box.appendChild(s);
+        }
+        document.body.appendChild(box);
+        setTimeout(function () { try { box.remove(); } catch (e) { } }, 4200);
+    }
+
+    function anniversaryCard(days, label) {
+        var card = document.createElement("div");
+        card.className = "rel-ann-card";
+        card.innerHTML =
+            '<div class="rel-ann-eyebrow">' + esc(label || 'КРУГЛАЯ ДАТА') + '</div>' +
+            '<div class="rel-ann-num">' + days + '</div>' +
+            '<div class="rel-ann-text">' + esc(plural(days, 'день', 'дня', 'дней')) + ' вместе. ' +
+                'Это не просто цифра — это ваша история.</div>' +
+            '<button type="button" class="t-btn t-btn-amber rel-ann-close">ПРОДОЛЖИТЬ</button>';
+        document.body.appendChild(card);
+        requestAnimationFrame(function () { card.classList.add("show"); });
+        var close = function () {
+            card.classList.remove("show");
+            setTimeout(function () { try { card.remove(); } catch (e) { } }, 400);
+        };
+        card.querySelector(".rel-ann-close").addEventListener("click", close);
+        setTimeout(close, 9000);
+    }
+
+    function celebrate() {
+        if (!isPaired()) return;
+        var days = togetherDays();
+        if (!days) return;
+        var nd = nextDateInfo();
+        var isAnniversary = !!(nd && nd.left === 0);
+        var isRound = days % 50 === 0;
+        if (!isAnniversary && !isRound) return;
+        var key = "rel_celebrated_" + new Date().toISOString().slice(0, 10) + "_" + days;
+        try {
+            if (sessionStorage.getItem(key)) return;
+            sessionStorage.setItem(key, "1");
+        } catch (e) { }
+        starfall();
+        setTimeout(function () {
+            anniversaryCard(days, isAnniversary ? (nd && nd.label) || 'ГОДОВЩИНА' : 'КРУГЛАЯ ДАТА');
+        }, 500);
     }
 
     function sphereKick() {
@@ -752,8 +932,11 @@
 
     function sendWarm() {
         sphereKick();
+        S.lastSelfImpulseAt = Date.now();
         haptic("pulse");
         spawnWaves();
+        sparkFan(document.querySelector("#view-relationship .rel-orb"), document.querySelector("#view-relationship .rel-warm-count"), 12);
+        if (resonanceReady()) resonanceScene();
         var left = Math.ceil(((S.coolUntil || 0) - Date.now()) / 1000);
         if (left > 0) {
             toast("УЖЕ ТЕПЛО — ЧУТЬ ПОЗЖЕ");
@@ -858,6 +1041,7 @@
     function drawNote() {
         if (S.drawing) return;
         S.drawing = true;
+        jarShake();
         haptic("soft");
         if (isPaired() && !S.offline) {
             api("/relationships/notes/draw", { method: "POST" }).then(function (r) {
@@ -972,6 +1156,7 @@
                 if (action === "confirm" && r.data.pair_xp != null && S.server && S.server.pair) {
                     S.server.pair.pair_xp = num(r.data.pair_xp, pairXp() + 80);
                 }
+                if (action === "confirm") taskCelebrate(id);
                 haptic("success");
                 toast(action === "confirm" ? "ПОДТВЕРЖДЕНО // +40 XP"
                     : action === "complete" ? "ОТПРАВЛЕНО ПАРТНЁРУ НА ПОДТВЕРЖДЕНИЕ"
@@ -998,6 +1183,7 @@
             toast(isPaired() ? "ОТМЕЧЕНО — ЖДЁТ ПОДТВЕРЖДЕНИЯ" : "ВЫПОЛНЕНО");
         } else if (action === "confirm") {
             setTaskStatus(id, "done");
+            taskCelebrate(id);
             toast("ПОДТВЕРЖДЕНО // +40 XP");
         } else {
             toast("НЕИЗВЕСТНОЕ ДЕЙСТВИЕ");
@@ -1208,6 +1394,8 @@
         renderTasks();
         renderDeck();
         bindDeckDrag();
+        bindOrb();
+        celebrate();
     }
 
     function renderStatus() {
@@ -1260,30 +1448,41 @@
             ? '<span class="rel-badge-live">ПАРА В СЕТИ</span>'
             : '<span class="rel-badge-solo">СОЛО-РЕЖИМ</span>';
 
-        var annHtml;
+        var annPill;
         if (nd && nd.left != null) {
-            annHtml = nd.left === 0
-                ? '<b>СЕГОДНЯ</b> <span>· ' + esc(nd.label) + '</span>'
-                : '<b>' + nd.left + '</b> ' + plural(nd.left, 'ДЕНЬ', 'ДНЯ', 'ДНЕЙ') + ' <span>· ' + esc(nd.label) + '</span>';
+            annPill = nd.left === 0
+                ? '<span class="rel-pill rel-pill-ann"><b>СЕГОДНЯ</b> ' + esc(nd.label) + '</span>'
+                : '<span class="rel-pill rel-pill-ann"><b>' + nd.left + '</b> ' +
+                    plural(nd.left, 'ДЕНЬ', 'ДНЯ', 'ДНЕЙ') + ' ДО ' + esc(nd.label) + '</span>';
         } else {
-            annHtml = '<span class="rel-dim">УКАЖИ ДАТУ НАЧАЛА</span>';
+            annPill = '<span class="rel-pill rel-pill-ann">УКАЖИ ДАТУ НАЧАЛА</span>';
         }
 
+        var daysText = plural(days, 'ДЕНЬ', 'ДНЯ', 'ДНЕЙ');
+        var streakText = plural(streak, 'ДЕНЬ', 'ДНЯ', 'ДНЕЙ');
+
         el.innerHTML =
-            '<section class="t-panel rel-panel rel-head">' +
+            '<section class="t-panel rel-panel rel-hero">' +
                 '<div class="micro-row"><span>СФЕРА // ОТНОШЕНИЯ</span>' + pairLine + '</div>' +
                 '<div class="rel-couple">' +
-                    avatarHtml(myName(), "rel-avatar-self") +
-                    '<div class="rel-heart" aria-hidden="true">' +
-                        '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.7-9.5-9.1C1 8.3 3 5 6.6 5c2 0 3.5 1 4.4 2.4C11.9 6 13.4 5 15.4 5 19 5 21 8.3 19.5 11.9 17.5 16.3 12 21 12 21z"/></svg>' +
+                    avatarHtml(myName(), "rel-avatar rel-avatar-self") +
+                    '<div class="rel-thread" aria-hidden="true">' +
+                        '<svg viewBox="0 0 74 40" preserveAspectRatio="none">' +
+                            '<path class="rel-thread-base" d="M2 20 C 22 8, 52 32, 72 20"/>' +
+                            '<path class="rel-thread-spark" d="M2 20 C 22 8, 52 32, 72 20"/>' +
+                        '</svg>' +
                     '</div>' +
                     (partner
-                        ? avatarHtml(partner.name || partner.username, "rel-avatar-partner")
+                        ? avatarHtml(partner.name || partner.username, "rel-avatar rel-avatar-partner")
                         : '<div class="rel-avatar rel-avatar-ghost" aria-hidden="true"><span>+</span></div>') +
                 '</div>' +
                 '<div class="rel-names">' +
                     '<div class="rel-name-self">' + esc(myName()) + '</div>' +
                     '<div class="rel-name-partner">' + (partner ? esc(partner.name || partner.username || "ПАРТНЁР") : "ЖДЁМ ПАРТНЁРА") + '</div>' +
+                '</div>' +
+                '<div class="rel-together">' +
+                    '<div class="rel-together-label">' + (pair ? 'ВМЕСТЕ' : 'ЗНАКОМСТВО') + '</div>' +
+                    '<div class="rel-together-num">' + (pair ? days : '—') + '<small>' + (pair ? daysText : 'ДАТА НЕ ЗАДАНА') + '</small></div>' +
                 '</div>' +
                 '<div class="rel-levelrow">' +
                     '<div class="rel-level"><b>' + (pair ? lvl : "—") + '</b><span>УР. ПАРЫ</span></div>' +
@@ -1293,10 +1492,9 @@
                         '<div class="rel-xp-sub">' + (pair ? 'ДО СЛЕДУЮЩЕГО УРОВНЯ: ' + (LEVEL_XP - into) + ' XP' : 'XP КОПИТСЯ С ПЕРВОГО ОБЩЕГО ЗАДАНИЯ') + '</div>' +
                     '</div>' +
                 '</div>' +
-                '<div class="rel-stats">' +
-                    '<div class="rel-stat"><b>' + (pair ? streak : "—") + '</b><span>СТРИК ' + plural(streak, 'ДЕНЬ', 'ДНЯ', 'ДНЕЙ') + '</span></div>' +
-                    '<div class="rel-stat"><b>' + (pair ? days : "—") + '</b><span>ВМЕСТЕ ' + plural(days, 'ДЕНЬ', 'ДНЯ', 'ДНЕЙ') + '</span></div>' +
-                    '<div class="rel-stat rel-stat-wide"><b class="rel-stat-ann">' + annHtml + '</b><span>БЛИЖАЙШАЯ ДАТА</span></div>' +
+                '<div class="rel-pills">' +
+                    '<span class="rel-pill"><b>' + (pair ? streak : "—") + '</b> СТРИК ' + streakText + '</span>' +
+                    annPill +
                 '</div>' +
                 '<details class="rel-settings">' +
                     '<summary>НАСТРОЙКИ ПАРЫ</summary>' +
@@ -1399,21 +1597,27 @@
                 '<div class="micro-row"><span>ТЕПЛО // ОДИН ИМПУЛЬС</span>' +
                     '<span id="rel-cool" data-cool="' + Math.max(0, left) + '">' + esc(coolText) + '</span></div>' +
                 '<div class="rel-warm-stage">' +
-                    '<button type="button" class="rel-sphere" data-act="warm" aria-label="Отправить тепло партнёру">' +
-                        '<svg class="rel-sphere-heart" viewBox="0 0 24 24" aria-hidden="true">' +
-                            '<path d="M12 21s-7.5-4.7-9.5-9.1C1 8.3 3 5 6.6 5c2 0 3.5 1 4.4 2.4C11.9 6 13.4 5 15.4 5 19 5 21 8.3 19.5 11.9 17.5 16.3 12 21 12 21z"/>' +
-                        '</svg>' +
-                        '<span class="rel-sphere-pulse" aria-hidden="true"></span>' +
+                    '<button type="button" class="rel-orb" data-act="warm" aria-label="Отправить тепло партнёру">' +
+                        '<span class="rel-orb-ring r1" aria-hidden="true"></span>' +
+                        '<span class="rel-orb-ring r2" aria-hidden="true"></span>' +
+                        '<span class="rel-orb-ring r3" aria-hidden="true"></span>' +
+                        '<span class="rel-orb-rel" aria-hidden="true"></span>' +
+                        '<span class="rel-orb-core">' +
+                            '<svg class="rel-orb-heart" viewBox="0 0 24 24" aria-hidden="true">' +
+                                '<path d="M12 21s-7.5-4.7-9.5-9.1C1 8.3 3 5 6.6 5c2 0 3.5 1 4.4 2.4C11.9 6 13.4 5 15.4 5 19 5 21 8.3 19.5 11.9 17.5 16.3 12 21 12 21z"/>' +
+                            '</svg>' +
+                        '</span>' +
                     '</button>' +
-                    '<div class="rel-warm-cap">НАЖМИ — И ТЕПЛО УЙДЁТ ПАРТНЁРУ</div>' +
+                    '<div class="rel-warm-cap">НАЖМИ ИЛИ УДЕРЖИ — ТЕПЛО УЙДЁТ ПАРТНЁРУ</div>' +
                 '</div>' +
-                '<div class="rel-warm-count">ИМПУЛЬСОВ ТЕПЛА ЗА СЕГОДНЯ: <b>' + esc(warmCounterText()) + '</b></div>' +
+                '<div class="rel-warm-count">ИМПУЛЬСОВ ТЕПЛА ЗА СЕГОДНЯ <b>' + esc(warmCounterText()) + '</b></div>' +
                 '<div class="rel-warm-hint">' +
                     esc(isPaired()
                         ? 'Одна вибрация у тебя — тёплая волна у него или неё. Без сообщений и ожиданий.'
                         : 'Пока нет пары — тепло копится в копилке. Когда свяжетесь, счётчик подхватится.') +
                 '</div>' +
             '</section>';
+        bindOrb();
     }
 
     function renderMood() {
@@ -1460,6 +1664,58 @@
         return { total: total, available: available, pending: pending };
     }
 
+    function jarSvg(total) {
+        var n = Math.max(0, Math.min(24, num(total, 0)));
+        var flies = "";
+        var palette = ["#f5d08a", "#f0bd77", "#f4a28c", "#ffd9a0"];
+        for (var i = 0; i < n; i++) {
+            var x = 34 + (i * 53 % 52);
+            var y = 96 - (i * 29 % 46);
+            var r = 1.6 + (i % 3) * 0.55;
+            flies += '<circle class="rel-firefly" cx="' + x + '" cy="' + y + '" r="' + r.toFixed(1) + '" ' +
+                'fill="' + palette[i % palette.length] + '" ' +
+                'style="--fdur:' + (5.4 + (i % 5) * 0.9).toFixed(1) + 's;--fdelay:-' + (i * 0.7).toFixed(1) + 's"></circle>';
+        }
+        return '<svg class="rel-jar-svg" viewBox="0 0 120 150" aria-hidden="true">' +
+            '<defs>' +
+            '<linearGradient id="rel-glass" x1="0" y1="0" x2="1" y2="1">' +
+            '<stop offset="0" stop-color="rgba(255,236,208,.16)"/>' +
+            '<stop offset=".45" stop-color="rgba(255,236,208,.04)"/>' +
+            '<stop offset="1" stop-color="rgba(244,162,140,.08)"/>' +
+            '</linearGradient>' +
+            '<linearGradient id="rel-lid" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0" stop-color="#f7d99a"/>' +
+            '<stop offset=".55" stop-color="#dfae62"/>' +
+            '<stop offset="1" stop-color="#a8753100"/>' +
+            '</linearGradient>' +
+            '<radialGradient id="rel-glow" cx=".5" cy=".55" r=".55">' +
+            '<stop offset="0" stop-color="rgba(244,162,140,.30)"/>' +
+            '<stop offset="1" stop-color="rgba(244,162,140,0)"/>' +
+            '</radialGradient>' +
+            '<filter id="rel-firefly-glow" x="-200%" y="-200%" width="500%" height="500%">' +
+            '<feGaussianBlur stdDeviation="2.2" result="b"/>' +
+            '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>' +
+            '</filter>' +
+            '</defs>' +
+            '<ellipse cx="60" cy="142" rx="38" ry="4.5" fill="rgba(0,0,0,.5)"/>' +
+            '<rect x="33" y="9" width="54" height="12" rx="6" fill="#d8a659"/>' +
+            '<rect x="36" y="11" width="48" height="3.2" rx="1.6" fill="rgba(255,244,220,.7)"/>' +
+            '<rect x="33" y="18" width="54" height="3" rx="1.5" fill="rgba(120,78,34,.8)"/>' +
+            '<rect x="38" y="21" width="44" height="5" rx="2.5" fill="rgba(40,22,12,.75)"/>' +
+            '<path d="M30 31 h60 a12 12 0 0 1 12 12 v69 a28 28 0 0 1 -28 28 h-28 a28 28 0 0 1 -28 -28 v-69 a12 12 0 0 1 12 -12 z" ' +
+            'fill="rgba(22,18,19,.62)" stroke="rgba(255,226,190,.30)" stroke-width="1.2"/>' +
+            '<path d="M30 31 h60 a12 12 0 0 1 12 12 v69 a28 28 0 0 1 -28 28 h-28 a28 28 0 0 1 -28 -28 v-69 a12 12 0 0 1 12 -12 z" ' +
+            'fill="url(#rel-glass)"/>' +
+            '<ellipse cx="60" cy="112" rx="34" ry="30" fill="url(#rel-glow)"/>' +
+            '<path d="M26 102 q34 10 68 0 v10 a28 28 0 0 1 -28 28 h-12 a28 28 0 0 1 -28 -28 z" fill="rgba(244,162,140,.09)"/>' +
+            '<path d="M44 44 v50" stroke="rgba(255,246,228,.26)" stroke-width="2.4" stroke-linecap="round"/>' +
+            '<path d="M49 47 v28" stroke="rgba(255,246,228,.13)" stroke-width="1.1" stroke-linecap="round"/>' +
+            '<path d="M79 54 v38" stroke="rgba(244,162,140,.16)" stroke-width="1.6" stroke-linecap="round"/>' +
+            flies +
+            '<text class="rel-jar-count" x="60" y="126" text-anchor="middle">' + n + '</text>' +
+            '</svg>';
+    }
+
     function renderJar() {
         var el = $("rel-jar");
         if (!el) return;
@@ -1481,13 +1737,20 @@
         }
         if (!rows) rows = '<div class="rel-empty">Пока пусто. Первая записка — самая тёплая.</div>';
 
+        var capsule = counts.pending
+            ? '<div class="rel-capsule">' +
+                '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V8a3 3 0 0 0-6 0v2z"/></svg>' +
+                counts.pending + ' ' + plural(counts.pending, 'ЗАПИСКА', 'ЗАПИСКИ', 'ЗАПИСОК') + ' ЖДЁТ ВЕЧЕРА</div>'
+            : '';
+
         el.innerHTML =
             '<section class="t-panel rel-panel rel-jar-panel">' +
                 '<div class="micro-row"><span>БАНКА ТЁПЛЫХ МОМЕНТОВ</span>' +
                     '<span>' + counts.total + ' В БАНКЕ</span></div>' +
-                '<div class="rel-jar" aria-hidden="true">' +
-                    '<div class="rel-jar-lid"></div>' +
-                    '<div class="rel-jar-body"><span class="rel-jar-count">' + counts.total + '</span></div>' +
+                '<div class="rel-jar-wrap">' +
+                    jarSvg(counts.total) +
+                    capsule +
+                    '<div class="rel-jar-hint">' + (counts.total ? 'КАЖДЫЙ ОГОНЁК — ТЁПЛАЯ ЗАПИСКА' : 'ПЕРВЫЙ ОГОНЁК ЗАЖЖЁТ ПЕРВАЯ ЗАПИСКА') + '</div>' +
                 '</div>' +
                 '<div class="rel-field"><span>НОВАЯ ЗАПИСКА</span>' +
                     '<textarea id="rel-note-text" class="rel-textarea" data-field="draftNote" rows="3" ' +
@@ -1501,7 +1764,6 @@
                 '<div class="rel-draw" id="rel-draw-slot"><span class="rel-draw-empty">ЗДЕСЬ ПОЯВИТСЯ ЗАПИСКА</span></div>' +
                 '<div class="rel-note-list">' + rows + '</div>' +
                 '<div class="rel-dim rel-note-small">' +
-                    (counts.pending ? counts.pending + ' ' + plural(counts.pending, 'ЗАПИСКА ЖДЁТ', 'ЗАПИСКИ ЖДУТ', 'ЗАПИСОК ЖДУТ') + ' ВЕЧЕРА. ' : '') +
                     'Доступно сейчас: ' + counts.available + '. ' +
                     (S.notesSource === 'local' ? 'Список хранится на устройстве.' : '') +
                 '</div>' +
@@ -1566,7 +1828,7 @@
             shown++;
             var busy = !!S.busyTask[id];
             cards += '<div class="rel-task' + (st === 'done' ? ' is-done' : '') +
-                (st === 'pending_confirm' ? ' is-pending' : '') + '">' +
+                (st === 'pending_confirm' ? ' is-pending' : '') + '" data-task-card="' + esc(id) + '">' +
                 '<div class="rel-task-top">' +
                     '<span class="rel-task-cat">' + esc(catTitle(t.category).toUpperCase()) + '</span>' +
                     '<span class="rel-task-status is-' + esc(st) + '">' + esc(STATUS_LABEL[st] || st) + '</span>' +
@@ -1617,15 +1879,16 @@
                 '<button type="button" class="t-btn rel-wide" data-act="retry">ОБНОВИТЬ</button>';
         } else {
             var next = len > 1 ? S.questions[(idx + 1) % len] : null;
+            var after = len > 2 ? S.questions[(idx + 2) % len] : null;
             body =
                 '<div class="rel-deck-stage" id="rel-deck-stage">' +
-                    (next ? '<div class="rel-deck-shadow rel-deck-shadow-2"></div>' : '') +
+                    (after ? '<div class="rel-deck-shadow rel-deck-shadow-2"></div>' : '') +
                     (next ? '<div class="rel-deck-shadow rel-deck-shadow-1"></div>' : '') +
-                    '<div class="rel-deck-card" id="rel-deck-card">' +
+                    '<div class="rel-deck-card" id="rel-deck-card" data-qidx="' + idx + '">' +
                         '<div class="rel-deck-top"><span>ВОПРОС ' + (idx + 1) + ' / ' + len + '</span>' +
                             '<span>РАЗГОВОР БЕЗ МАСОК</span></div>' +
                         '<div class="rel-deck-text">' + esc(q.text) + '</div>' +
-                        '<div class="rel-deck-foot">СВАЙП ВЛЕВО — СЛЕДУЮЩИЙ</div>' +
+                        '<div class="rel-deck-foot">СВАЙП ВЛЕВО ИЛИ ВПРАВО</div>' +
                     '</div>' +
                 '</div>' +
                 '<div class="rel-deck-actions">' +
@@ -1641,45 +1904,77 @@
                     '<span>' + (len ? (idx + 1) + ' / ' + len : 'ПУСТО') + '</span></div>' +
                 body +
             '</section>';
+        if (q) bindDeckDrag();
     }
 
     function bindDeckDrag() {
         var card = $("rel-deck-card");
         if (!card || card.getAttribute("data-drag") === "1") return;
         card.setAttribute("data-drag", "1");
-        var startX = 0, startY = 0, dx = 0, active = false;
+        var startX = 0, startY = 0, dx = 0, dy = 0, active = false, moved = false;
+
+        function reset(animated) {
+            card.classList.remove("rel-dragging");
+            if (animated) card.classList.add("rel-return");
+            card.style.transform = "";
+            card.style.opacity = "";
+            setTimeout(function () { card.classList.remove("rel-return"); }, 480);
+        }
+
         card.addEventListener("pointerdown", function (ev) {
             if (ev.button != null && ev.button !== 0) return;
             active = true;
+            moved = false;
             startX = ev.clientX;
             startY = ev.clientY;
             dx = 0;
+            dy = 0;
             try { card.setPointerCapture(ev.pointerId); } catch (e) { }
+            card.classList.remove("rel-return");
             card.classList.add("rel-dragging");
         });
+
         card.addEventListener("pointermove", function (ev) {
             if (!active) return;
             dx = ev.clientX - startX;
-            var dy = ev.clientY - startY;
-            if (Math.abs(dy) > Math.abs(dx) + 24) {
-                dx = 0;
-                return;
-            }
-            var rot = clamp(dx / 14, -14, 14);
-            card.style.transform = "translateX(" + dx + "px) rotate(" + rot + "deg)";
+            dy = ev.clientY - startY;
+            if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
+            if (Math.abs(dy) > Math.abs(dx) + 40) return;
+            var rot = clamp(dx / 16, -16, 16);
+            card.style.transform = "translate(" + dx + "px," + (dy * 0.18) + "px) rotate(" + rot + "deg)";
         });
+
         function finish() {
             if (!active) return;
             active = false;
             card.classList.remove("rel-dragging");
-            card.style.transform = "";
-            if (dx <= -70) nextQuestion(1);
-            else if (dx >= 70) nextQuestion(-1);
+            var threshold = 82;
+            if (dx <= -threshold || dx >= threshold) {
+                var dir = dx < 0 ? -1 : 1;
+                card.classList.add("rel-fly");
+                card.style.transform = "translate(" + (dir * (window.innerWidth + 90)) + "px," + (dy * 0.2) + "px) rotate(" + (dir * 22) + "deg)";
+                card.style.opacity = "0";
+                haptic("soft");
+                setTimeout(function () {
+                    nextQuestion(dx < 0 ? 1 : -1);
+                }, 190);
+            } else {
+                reset(true);
+            }
             dx = 0;
+            dy = 0;
+            moved = false;
         }
+
         card.addEventListener("pointerup", finish);
         card.addEventListener("pointercancel", finish);
-        card.addEventListener("pointerleave", finish);
+        card.addEventListener("pointerleave", function (ev) {
+            if (active && ev.buttons === 0) finish();
+        });
+
+        card.addEventListener("click", function (ev) {
+            if (moved) { ev.preventDefault(); ev.stopPropagation(); }
+        }, true);
     }
 
     /* --------------------------------------------------------------- events -- */
