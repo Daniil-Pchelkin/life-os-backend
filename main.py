@@ -48,7 +48,9 @@ import envload
 import payment_flow
 import payments
 import reading
+import relationships
 import sbp
+import social
 import sbp_web
 import security
 import static_site
@@ -175,6 +177,12 @@ app.add_middleware(
     allow_headers=["Content-Type", "X-Telegram-Init-Data", "X-App-Token"],
     max_age=600,
 )
+
+# Сфера «Отношения»: пары, записки, задания, импульсы тепла.
+app.include_router(relationships.router)
+
+# Сфера «Люди»: друзья, личные сообщения, шеринг результатов.
+app.include_router(social.router)
 
 
 # ---------------------------------------------------------------------------
@@ -1799,6 +1807,59 @@ class ArenaModerateBody(Strict):
     reason: str = Field(default="", max_length=300)
 
 
+# --- Дебаты V2 -------------------------------------------------------------
+# Тело не содержит ни telegram_id, ни role, ни outcome: сторону и исход
+# определяет сервер по подписи и сохранённым оценкам.
+
+
+class ArenaDebateQueueBody(Strict):
+    """Встать в очередь: тема + категория. Тема сопернику не показывается."""
+
+    category: str = Field(min_length=2, max_length=32)
+    topic: str = Field(min_length=2, max_length=120)
+
+
+class ArenaDebateCancelBody(Strict):
+    debate_id: int = Field(gt=0)
+
+
+class ArenaDebateMessageBody(Strict):
+    body: str = Field(min_length=1, max_length=600)
+
+
+class ArenaDebatePickBody(Strict):
+    """Субъективный итог: я победил / соперник / ничья."""
+
+    pick: str = Field(pattern="^(me|opponent|draw)$")
+
+
+class ArenaDebateVoteBody(Strict):
+    """Голос в «Проверке»: за какую сторону дуэли."""
+
+    side: str = Field(pattern="^(host|guest)$")
+
+
+def arena_debates_empty() -> dict:
+    """Пустое состояние дебатов: клиент рисует «нет данных», а не 500."""
+    return {
+        "status": "success",
+        "ok": True,
+        "available": False,
+        "active": [],
+        "waiting": None,
+        "verification": [],
+        "history": [],
+        "stats": {"rating": int(arena.START_RATING), "wins": 0,
+                  "losses": 0, "draws": 0},
+        "categories": [
+            {"id": pillar, "label": arena.DEBATE_CATEGORY_RU[pillar]}
+            for pillar in arena.DEBATE_CATEGORY_ORDER
+        ],
+        "votes_needed": arena.DEBATE_VOTES_REQUIRED,
+        "server_ms": arena_now_ms(),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Маршруты.
 # ---------------------------------------------------------------------------
@@ -2354,6 +2415,168 @@ async def arena_moderate(
         except arena.ArenaError as exc:
             raise arena_error(exc) from exc
     return {"status": "success", "ok": True, **result}
+
+
+# ---------------------------------------------------------------------------
+# Дебаты V2: тема -> категория -> поиск -> переписка -> итог -> проверка.
+#
+# Правила те же, что у арены: доступ через require_active_access, личность
+# только из подписи, тело Strict, общий rate limit. Наружу не уходят
+# telegram_id и скрытая до матча тема соперника.
+# ---------------------------------------------------------------------------
+
+
+@app.get("/arena/debates")
+async def arena_debates_state(
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Состояние дебатов: ожидание, активные, «Проверка», история.
+
+    Ключи присутствуют всегда. Если слой ещё не создан или БД недоступна,
+    отдаём `available: false` с пустыми списками — клиент не должен падать.
+    """
+    tg_id, username = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+    try:
+        with arena_transaction() as cur:
+            data = arena.debate_overview(cur, tg_id, username)
+    except arena.ArenaError as exc:
+        raise arena_error(exc) from exc
+    except Exception:   # noqa: BLE001 — нет схемы/БД: пустое состояние
+        logger.exception("arena debates read failed")
+        return arena_debates_empty()
+
+    stats = data.get("stats") or {}
+    payload = dict(data)
+    payload.update({
+        "status": "success",
+        "ok": True,
+        "available": True,
+        "rank": arena_rank(int(stats.get("rating") or arena.START_RATING)),
+        "winrate": arena_winrate(
+            int(stats.get("wins") or 0),
+            int(stats.get("losses") or 0),
+            int(stats.get("draws") or 0),
+        ),
+        "matches_played": sum(
+            int(stats.get(key) or 0) for key in ("wins", "losses", "draws")
+        ),
+        "server_ms": arena_now_ms(),
+    })
+    return payload
+
+
+@app.get("/arena/debates/{debate_id}")
+async def arena_debate_detail(
+    debate_id: int,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Один дебат: переписка, оценки, голоса. Права проверяет arena.py."""
+    tg_id, _ = identity
+    await security.enforce_rate_limit(READ_LIMITER, request, key=f"r:{tg_id}")
+    try:
+        with arena_transaction() as cur:
+            view = arena.debate_view(cur, debate_id, tg_id)
+    except arena.ArenaError as exc:
+        raise arena_error(exc) from exc
+    return {"status": "success", "ok": True, "debate": view,
+            "server_ms": arena_now_ms()}
+
+
+@app.post("/arena/debates/queue")
+async def arena_debate_queue(
+    data: ArenaDebateQueueBody,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Встать в очередь. При мгновенном совпадении возвращает `matched`."""
+    tg_id, username = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    try:
+        with arena_transaction() as cur:
+            result = arena.debate_queue(
+                cur, tg_id, username, data.category, data.topic)
+    except arena.ArenaError as exc:
+        raise arena_error(exc) from exc
+    return {"status": "success", "ok": True, **result,
+            "category": data.category, "server_ms": arena_now_ms()}
+
+
+@app.post("/arena/debates/cancel")
+async def arena_debate_cancel(
+    data: ArenaDebateCancelBody,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Снять ожидающую заявку (до матча)."""
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    try:
+        with arena_transaction() as cur:
+            result = arena.debate_cancel(cur, tg_id, data.debate_id)
+    except arena.ArenaError as exc:
+        raise arena_error(exc) from exc
+    return {"status": "success", "ok": True, **result,
+            "server_ms": arena_now_ms()}
+
+
+@app.post("/arena/debates/{debate_id}/message")
+async def arena_debate_message(
+    debate_id: int,
+    data: ArenaDebateMessageBody,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Сообщение во время дебатов. Пишут только участники и только в active."""
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    try:
+        with arena_transaction() as cur:
+            result = arena.debate_post_message(cur, debate_id, tg_id, data.body)
+    except arena.ArenaError as exc:
+        raise arena_error(exc) from exc
+    return {"status": "success", "ok": True, "debate_id": debate_id, **result,
+            "server_ms": arena_now_ms()}
+
+
+@app.post("/arena/debates/{debate_id}/pick")
+async def arena_debate_pick(
+    debate_id: int,
+    data: ArenaDebatePickBody,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Свой итог дебатов. Сервер сводит оценки: согласие/«Проверка»."""
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    try:
+        with arena_transaction() as cur:
+            view = arena.debate_pick(cur, debate_id, tg_id, data.pick)
+    except arena.ArenaError as exc:
+        raise arena_error(exc) from exc
+    return {"status": "success", "ok": True, "debate": view,
+            "server_ms": arena_now_ms()}
+
+
+@app.post("/arena/debates/{debate_id}/vote")
+async def arena_debate_vote(
+    debate_id: int,
+    data: ArenaDebateVoteBody,
+    request: Request,
+    identity: tuple[int, str] = Depends(require_active_access),
+):
+    """Голос постороннего в «Проверке»; четвёртый голос закрывает дуэль."""
+    tg_id, _ = identity
+    await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
+    try:
+        with arena_transaction() as cur:
+            view = arena.debate_cast_vote(cur, debate_id, tg_id, data.side)
+    except arena.ArenaError as exc:
+        raise arena_error(exc) from exc
+    return {"status": "success", "ok": True, "debate": view,
+            "server_ms": arena_now_ms()}
 
 
 # ===========================================================================

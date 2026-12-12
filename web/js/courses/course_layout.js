@@ -154,8 +154,11 @@
             + ";--card-i:" + Math.min(idx, 22);
         var title = String(c.title == null ? "" : c.title);
         var desc = String(c.desc == null ? "" : c.desc);
+        var isDays = !!(c.days && c.days.length);
         var totalLabel = st.total
-            ? st.total + " " + plural(st.total, "МОДУЛЬ", "МОДУЛЯ", "МОДУЛЕЙ")
+            ? (isDays
+                ? st.total + " " + plural(st.total, "ДЕНЬ", "ДНЯ", "ДНЕЙ")
+                : st.total + " " + plural(st.total, "МОДУЛЬ", "МОДУЛЯ", "МОДУЛЕЙ"))
             : "МАТЕРИАЛ";
         var note = st.isDone ? "КУРС ЗАВЕРШЁН" : (st.started ? "В ПРОЦЕССЕ" : "НЕ НАЧАТ");
         var buttonLabel = st.isDone ? "✓ ПОВТОРИТЬ МАТЕРИАЛ"

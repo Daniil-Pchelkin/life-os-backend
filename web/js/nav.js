@@ -48,6 +48,13 @@
             ]
         },
         {
+            title: "Люди",
+            items: [
+                { view: "friends", name: "Друзья", hint: "чат и результаты", icon: "people" },
+                { view: "relationship", name: "Отношения", hint: "вы вдвоём", icon: "heart" }
+            ]
+        },
+        {
             title: "Ритм",
             items: [
                 { view: "goals",  name: "Цели",     hint: "год, месяц, день", icon: "flag" },
@@ -161,6 +168,12 @@
                 break;
             case "star":
                 p = '<path d="m12 4 2.35 4.9 5.15.7-3.8 3.6.95 5.2L12 15.9 7.35 18.4l.95-5.2-3.8-3.6 5.15-.7z"/>';
+                break;
+            case "people":
+                p = '<circle cx="9" cy="8.4" r="3.3"/>' +
+                    '<path d="M3.4 19.6c.6-3.2 2.9-4.9 5.6-4.9s5 1.7 5.6 4.9"/>' +
+                    '<path d="M15.4 5.6a3.2 3.2 0 0 1 0 6.2"/>' +
+                    '<path d="M16.6 14.9c2.2.3 3.7 1.9 4.1 4.7"/>';
                 break;
             case "chev":
                 p = '<path d="m9.5 6 6 6-6 6"/>';

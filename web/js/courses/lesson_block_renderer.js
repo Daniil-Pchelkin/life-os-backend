@@ -24,6 +24,220 @@
         return 60;
     }
 
+    /* =================================================================
+       YOUTUBE — единый нормализатор и рендер iframe.
+       -----------------------------------------------------------------
+       Контент новых курсов может отдавать video как ID, как ссылку
+       watch?v=, youtu.be/, shorts/, embed/ или live/. Раньше такие
+       строки не проходили safeYtId() и урок показывал «недоступно».
+       Здесь всё приводится к 11-символьному ID, а битая ссылка даёт
+       аккуратную плашку вместо пустого прямоугольника.
+       ================================================================= */
+    var YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+    var YT_ALLOW = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+
+    function normalizeYoutubeId(value) {
+        if (typeof value !== "string") return "";
+        var raw = value.trim();
+        if (!raw) return "";
+        if (YT_ID_RE.test(raw)) return raw;
+        var m = raw.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#\s]*&)?v=|embed\/|shorts\/|live\/|v\/))([A-Za-z0-9_-]{11})/i);
+        if (m) return m[1];
+        m = raw.match(/[?&]v=([A-Za-z0-9_-]{11})/i);
+        if (m) return m[1];
+        m = raw.match(/\/embed\/([A-Za-z0-9_-]{11})/i);
+        if (m) return m[1];
+        return "";
+    }
+
+    function youtubeEmbedUrl(id) {
+        return "https://www.youtube.com/embed/" + id + "?rel=0&modestbranding=1&playsinline=1";
+    }
+
+    function escapeText(value) {
+        return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    /* Один iframe для всех курсов: YouTube + 16/9 + lazy + allow. */
+    function youtubeFrame(idOrUrl, title, escfn) {
+        var id = normalizeYoutubeId(idOrUrl);
+        if (!id) return videoUnavailable(escfn);
+        var esc = escfn || escapeText;
+        return `<div class="lbr-video-frame"><iframe
+            src="${youtubeEmbedUrl(id)}"
+            title="${esc(title || "Видео-урок")}"
+            loading="lazy"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allow="${YT_ALLOW}"
+            allowfullscreen></iframe></div>`;
+    }
+
+    function videoUnavailable(escfn) {
+        var esc = escfn || escapeText;
+        return `<div class="lbr-video-missing" role="note">
+            <span class="lbr-video-missing-icon" aria-hidden="true">▣</span>
+            <span><b>Видео недоступно</b><br>ссылка не распознана — проверь адрес ролика.</span>
+        </div>`;
+    }
+
+    /* Если главный скрипт не передал свой videoBlock (standalone-рендер,
+       песочница, другой экран) — встраиваем тем же youtubeFrame, а не падаем. */
+    function fallbackVideoBlock(videoId, searchQ, label, extra, dayNum) {
+        var id = normalizeYoutubeId(videoId);
+        var html = id
+            ? youtubeFrame(id, label || searchQ || "Видео-урок")
+            : videoUnavailable();
+        if (Array.isArray(extra) && extra.length && !dayNum) {
+            html += '<div class="lbr-video-more">';
+            extra.slice(0, 3).forEach(function (v) {
+                var xid = v && normalizeYoutubeId(v.id);
+                if (xid) html += youtubeFrame(xid, (v && v.label) || "");
+            });
+            html += "</div>";
+        }
+        return '<div class="lbr-video-set">' + html + "</div>";
+    }
+
+    function safeBlockList(items) {
+        return (Array.isArray(items) ? items : []).filter(function (x) {
+            return x != null && String(x).trim() !== "";
+        });
+    }
+
+    /* =================================================================
+       БЛОКИ УРОКА (docs/course-blocks.md)
+       ================================================================= */
+    function renderBlocks(lesson, opts) {
+        var H = (opts && opts.helpers) || {};
+        var esc = (typeof H.escHtml === "function") ? H.escHtml : escapeText;
+        var blocks = lesson && Array.isArray(lesson.blocks) ? lesson.blocks : [];
+        var out = [];
+        for (var i = 0; i < blocks.length; i++) {
+            var b = blocks[i];
+            if (!b || typeof b !== "object") continue;
+            var html = "";
+            switch (b.type) {
+                case "diagram": html = blockDiagram(b, esc); break;
+                case "chart": html = blockChart(b, esc); break;
+                case "compare": html = blockCompare(b, esc); break;
+                case "steps": html = blockSteps(b, esc); break;
+                case "note": html = blockNote(b, esc); break;
+                case "list": html = blockList(b, esc); break;
+                case "anim": html = blockAnim(b, esc); break;
+                case "video": html = blockVideo(b, esc); break;
+                default: html = "";
+            }
+            if (html) out.push(html);
+        }
+        return out.length ? `<div class="lbr-blocks">${out.join("")}</div>` : "";
+    }
+
+    function blockHead(b, esc, extraCls) {
+        var cls = "lbr-block" + (extraCls ? " " + extraCls : "");
+        return `<section class="${cls}">` +
+            (b.title ? `<div class="lbr-block-title">${esc(b.title)}</div>` : "");
+    }
+
+    function blockCaption(b, esc) {
+        return b.caption ? `<div class="lbr-caption">${esc(b.caption)}</div>` : "";
+    }
+
+    function blockDiagram(b, esc) {
+        var D = window.LessonDiagramBlocks;
+        var svg = (D && typeof D.diagram === "function") ? D.diagram(b) : "";
+        if (!svg) {
+            var nodes = Array.isArray(b.nodes) ? b.nodes : [];
+            if (!nodes.length) return "";
+            svg = `<ul class="lbr-plain-list">${nodes.map(function (n) {
+                if (typeof n === "string") return `<li>${esc(n)}</li>`;
+                return `<li><b>${esc(n && n.label)}</b>${n && n.detail ? " — " + esc(n.detail) : ""}</li>`;
+            }).join("")}</ul>`;
+        }
+        return blockHead(b, esc, "lbr-block-diagram") + svg + blockCaption(b, esc) + "</section>";
+    }
+
+    function blockChart(b, esc) {
+        var D = window.LessonDiagramBlocks;
+        var svg = (D && typeof D.chart === "function") ? D.chart(b) : "";
+        if (!svg) return "";
+        return blockHead(b, esc, "lbr-block-chart") + svg + blockCaption(b, esc) + "</section>";
+    }
+
+    function blockAnim(b, esc) {
+        var D = window.LessonDiagramBlocks;
+        var svg = (D && typeof D.anim === "function") ? D.anim(b) : "";
+        if (!svg) return "";
+        return blockHead(b, esc, "lbr-block-anim") + svg + blockCaption(b, esc) + "</section>";
+    }
+
+    function blockCompare(b, esc) {
+        var left = b.left || {}, right = b.right || {};
+        var li = function (items) {
+            var list = safeBlockList(items);
+            if (!list.length) return "";
+            return `<ul>${list.map(function (x) { return `<li>${esc(x)}</li>`; }).join("")}</ul>`;
+        };
+        if (!li(left.items) && !li(right.items)) return "";
+        return blockHead(b, esc, "lbr-block-compare") +
+            `<div class="lbr-compare">
+                <div class="lbr-compare-col"><div class="lbr-compare-head">${esc(left.title || "ЗА")}</div>${li(left.items)}</div>
+                <div class="lbr-compare-col"><div class="lbr-compare-head">${esc(right.title || "ПРОТИВ")}</div>${li(right.items)}</div>
+            </div>` + blockCaption(b, esc) + "</section>";
+    }
+
+    function blockSteps(b, esc) {
+        var items = safeBlockList(b.items);
+        if (!items.length) return "";
+        var rows = items.map(function (it, i) {
+            var title = it, text = "";
+            if (it && typeof it === "object") {
+                title = it.title || it.label || "";
+                text = it.text || it.detail || "";
+            }
+            return `<div class="lbr-step">
+                <span class="lbr-step-num">${i + 1}</span>
+                <span class="lbr-step-body">${title ? `<b>${esc(title)}</b>` : ""}${text ? `<span>${esc(text)}</span>` : ""}</span>
+            </div>`;
+        }).join("");
+        return blockHead(b, esc, "lbr-block-steps") + rows + blockCaption(b, esc) + "</section>";
+    }
+
+    function blockNote(b, esc) {
+        var tone = (b.tone === "warn" || b.tone === "good") ? b.tone : "info";
+        var icon = tone === "warn" ? "!" : (tone === "good" ? "✓" : "i");
+        var label = tone === "warn" ? "ВАЖНО" : (tone === "good" ? "ХОРОШО" : "КОРОТКО");
+        return `<section class="lbr-block lbr-block-note lbr-note-${tone}">
+            <span class="lbr-note-icon" aria-hidden="true">${icon}</span>
+            <span class="lbr-note-body">
+                <span class="lbr-note-label">${label}${b.title ? " // " + esc(b.title) : ""}</span>
+                ${b.text ? `<span class="lbr-note-text">${esc(b.text)}</span>` : ""}
+            </span>
+        </section>`;
+    }
+
+    function blockList(b, esc) {
+        var items = safeBlockList(b.items);
+        if (!items.length) return "";
+        var tag = b.ordered ? "ol" : "ul";
+        return blockHead(b, esc, "lbr-block-list") +
+            `<${tag} class="lbr-list">${items.map(function (x) { return `<li>${esc(x)}</li>`; }).join("")}</${tag}>` +
+            blockCaption(b, esc) + "</section>";
+    }
+
+    function blockVideo(b, esc) {
+        var id = normalizeYoutubeId(b.youtubeId);
+        if (!id) return blockHead(b, esc, "lbr-block-video") + videoUnavailable(esc) + "</section>";
+        return blockHead(b, esc, "lbr-block-video") +
+            youtubeFrame(id, b.title || "Видео-урок", esc) +
+            (b.note ? `<div class="lbr-caption">${esc(b.note)}</div>` : "") +
+            "</section>";
+    }
+
     /* ================= МОДУЛЬ (обычный курс) ================= */
     function renderModuleLesson(l, opts) {
         const H = (opts && opts.helpers) || {};
@@ -33,9 +247,9 @@
         const done = opts.done;
         const allDone = !!opts.allDone;
         const unlocked = !!opts.unlocked;
-        const escHtml = pick(H, "escHtml");
+        const escHtml = (H && typeof H.escHtml === "function") ? H.escHtml : escapeText;
         const schemBlock = pick(H, "schemBlock");
-        const videoBlock = pick(H, "videoBlock");
+        const videoBlock = (H && typeof H.videoBlock === "function") ? H.videoBlock : fallbackVideoBlock;
         const isLessonDone = pick(H, "isLessonDone");
         const isLessonUnlocked = pick(H, "isLessonUnlocked");
         const courseModuleIsDone = pick(H, "courseModuleIsDone");
@@ -43,6 +257,13 @@
         const TH = explainThreshold(H);
         const CI = window.CourseIcons || null;
         const hasVideo = !!opts.hasVideo;
+        const videoId = normalizeYoutubeId(l.video);
+        const videoBroken = typeof l.video === "string" && !!l.video.trim() && !videoId;
+        const videoHtml = videoBroken
+            ? videoUnavailable(escHtml)
+            : ((hasVideo || l.videoSearch || videoId)
+                ? videoBlock(videoId || l.video, l.videoSearch || l.videoLabel || l.title, l.videoLabel, l.videos)
+                : "");
 
         return `
                 <div class="mod-lock-bar ${allDone ? 'open' : (unlocked ? 'open' : '')}" style="${allDone ? 'border-color:rgba(94,214,133,.6); background:rgba(94,214,133,.08); color:#8ce0a8;' : ''}">
@@ -67,9 +288,10 @@
                     ${l.text
                         ? `<div style="color:var(--text); line-height:1.6;">${l.text}</div>`
                         : (l.planDesc ? `<div style="color:var(--text); line-height:1.6;">${escHtml(l.planDesc)}.</div><div style="color:var(--ash); font-size:10px;">Практика. Внизу кнопка «Я ВЫПОЛНИЛ»: сделай шаг по теме модуля и разверни видео${l.tips && l.tips.length ? " и «КАК ПРИМЕНИТЬ»" : ""}.</div>` : "")}
+                    ${renderBlocks(l, opts)}
                     ${l.tips ? `<div class="module-sub" style="margin-top:10px;">КАК ПРИМЕНИТЬ</div><ul class="tips-list">${l.tips.map(t => `<li>${t}</li>`).join("")}</ul>` : ""}
                     ${l.practice ? `<div class="module-sub" style="margin-top:10px;">УПРАЖНЕНИЕ</div><div style="color:var(--text); line-height:1.55; border-left:2px solid var(--amber-dim); padding-left:10px;">${l.practice}</div>` : ""}
-                    ${(hasVideo || l.videoSearch) ? `<div data-module-slot="${cur}">${videoBlock(l.video, l.videoSearch || l.videoLabel || l.title, l.videoLabel, l.videos)}</div>` : ""}
+                    ${videoHtml ? `<div data-module-slot="${cur}">${videoHtml}</div>` : ""}
                     <div style="margin-top:12px; display:flex; flex-direction:column; gap:6px;">
                         ${courseModuleIsDone(c, cur)
                             ? `<button class="t-btn" style="width:100%; opacity:0.7;" onclick="moduleNext(${cur})">${cur + 1 < total ? "СЛЕДУЮЩИЙ МОДУЛЬ →" : "К ТЕСТУ →"}</button>`
@@ -103,11 +325,16 @@
         const doneCount = opts.doneCount;
         const lockedCount = opts.lockedCount;
         const week = opts.week || "";
-        const escHtml = pick(H, "escHtml");
-        const videoBlock = pick(H, "videoBlock");
+        const escHtml = (H && typeof H.escHtml === "function") ? H.escHtml : escapeText;
+        const videoBlock = (H && typeof H.videoBlock === "function") ? H.videoBlock : fallbackVideoBlock;
         const lessonArt = pick(H, "lessonArt");
         const isDayUnlocked = pick(H, "isDayUnlocked");
         const isDayVideoWatched = pick(H, "isDayVideoWatched");
+        const dayVideoId = normalizeYoutubeId(d.video);
+        const dayVideoBroken = typeof d.video === "string" && !!d.video.trim() && !dayVideoId;
+        const dayVideoHtml = dayVideoBroken
+            ? videoUnavailable(escHtml)
+            : videoBlock(dayVideoId || d.video, d.videoSearch || d.title, d.videoLabel, d.videos, day);
 
         return `
                 <div class="day-nav">
@@ -136,6 +363,7 @@
                     ${d.en ? `<div style="font-size:12px; color:var(--amber-bright); font-weight:600; margin-bottom:6px; font-family:'Rajdhani',sans-serif;">${d.en}</div>` : ""}
                     <img class="lesson-img" src="${lessonArt(d.art || "book", "ДЕНЬ " + d.day, d.en || d.title)}" alt="${d.title}">
                     <div style="color:var(--text); line-height:1.55;">${d.text}</div>
+                    ${renderBlocks(d, opts)}
                     ${d.vocab && d.vocab.length ? `
                         <div class="module-sub" style="margin-top:10px;">СЛОВАРЬ ДНЯ</div>
                         <div class="vocab-grid">${d.vocab.map(v => `<div class="vocab-row"><span class="en">${v[0]}</span><span class="ru">${v[1]}</span></div>`).join("")}</div>
@@ -146,7 +374,7 @@
                             ? `<span class="video-req-badge">✓ ДЕНЬ ПРОЙДЕН</span><span class="video-req-txt">Объяснение сохранено. Переходи к следующему дню.</span>`
                             : `<span class="video-req-badge">ЗАДАНИЕ ДНЯ</span><span class="video-req-txt">Видео — по желанию. День закрывает объяснение темы своими словами (панель ниже).</span>`}
                     </div>
-                    <div data-video-day="${day}">${(d.video || d.videos || d.videoSearch) ? videoBlock(d.video, d.videoSearch || d.title, d.videoLabel, d.videos, day) : ""}</div>
+                    <div data-video-day="${day}">${(d.video || d.videos || d.videoSearch) ? dayVideoHtml : ""}</div>
                     <div style="margin-top:12px;">
                         ${watched
                             ? (day >= c.days.length
@@ -170,6 +398,10 @@
     window.LessonBlockRenderer = {
         render: render,
         renderModuleLesson: renderModuleLesson,
-        renderDayLesson: renderDayLesson
+        renderDayLesson: renderDayLesson,
+        renderBlocks: renderBlocks,
+        normalizeYoutubeId: normalizeYoutubeId,
+        youtubeEmbedUrl: youtubeEmbedUrl,
+        youtubeFrame: youtubeFrame
     };
 })();

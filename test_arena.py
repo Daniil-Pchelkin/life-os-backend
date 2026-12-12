@@ -1961,5 +1961,86 @@ class TestSchemaFile(unittest.TestCase):
         self.assertNotRegex(sql, r"host_id\s*<>\s*%s")
 
 
+class TestDebateFlowRules(unittest.TestCase):
+    """Правила дебатов V2: субъективные оценки и четыре голоса.
+
+    Проверяем чистые функции — они определяют исход, поэтому их ошибка
+    стоила бы дороже всего. БД для этих тестов не нужна.
+    """
+
+    def test_categories_cover_all_pillars(self):
+        self.assertEqual(set(arena.DEBATE_CATEGORY_ORDER),
+                         set(arena.VALID_PILLARS))
+        self.assertEqual(set(arena.DEBATE_CATEGORY_RU), set(arena.VALID_PILLARS))
+
+    def test_votes_required_is_four(self):
+        self.assertEqual(arena.DEBATE_VOTES_REQUIRED, 4)
+
+    def test_agreement_both_draw(self):
+        self.assertEqual(arena.debate_resolve_picks("draw", "draw"),
+                         ("agreement", "draw"))
+
+    def test_agreement_host_win(self):
+        self.assertEqual(arena.debate_resolve_picks("me", "opponent"),
+                         ("agreement", "host"))
+        self.assertEqual(arena.debate_resolve_picks("opponent", "me"),
+                         ("agreement", "guest"))
+
+    def test_disagreement_goes_to_verification(self):
+        cases = [
+            ("me", "me"),
+            ("me", "draw"),
+            ("draw", "me"),
+            ("opponent", "draw"),
+            ("opponent", "opponent"),
+        ]
+        for host_pick, guest_pick in cases:
+            with self.subTest(host_pick=host_pick, guest_pick=guest_pick):
+                self.assertEqual(
+                    arena.debate_resolve_picks(host_pick, guest_pick),
+                    ("verification", None))
+
+    def test_invalid_pick_rejected(self):
+        with self.assertRaises(arena.ArenaError):
+            arena.debate_resolve_picks("host", "guest")
+
+    def test_tally_four_votes(self):
+        result = arena.debate_tally_votes(["host", "host", "guest", "guest"])
+        self.assertEqual(result["outcome"], "draw")
+        self.assertTrue(result["resolved"])
+        self.assertEqual(result["host_votes"], 2)
+        self.assertEqual(result["guest_votes"], 2)
+
+    def test_tally_three_one(self):
+        result = arena.debate_tally_votes(["host", "host", "host", "guest"])
+        self.assertEqual(result["outcome"], "host")
+        self.assertEqual(result["votes_total"], 4)
+
+    def test_tally_ignores_extra_votes(self):
+        result = arena.debate_tally_votes(
+            ["guest", "guest", "host", "host", "guest"])
+        self.assertEqual(result["votes_total"], 4)
+        self.assertEqual(result["outcome"], "draw")
+
+    def test_unresolved_before_four(self):
+        result = arena.debate_tally_votes(["host", "host", "host"])
+        self.assertFalse(result["resolved"])
+
+    def test_debate_sql_placeholders_balanced(self):
+        for name in dir(arena):
+            if not name.startswith("DEBATE_SQL_"):
+                continue
+            sql = getattr(arena, name)
+            if not isinstance(sql, str):
+                continue
+            with self.subTest(constant=name):
+                self.assertEqual(sql.count("%"), sql.count("%s"))
+
+    def test_debate_ddl_is_idempotent(self):
+        for statement in arena.DEBATE_SCHEMA_DDL:
+            self.assertNotRegex(statement, r"CREATE TABLE(?! IF NOT EXISTS)")
+            self.assertNotRegex(statement, r"CREATE INDEX(?! IF NOT EXISTS)")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

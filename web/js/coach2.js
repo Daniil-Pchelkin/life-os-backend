@@ -522,7 +522,27 @@
 
     /* ---------------- АНАЛИЗ: КУРСЫ (реальные уроки) ---------------- */
 
-    function coursesList() { return list(gv("COURSES", [])); }
+    /* Список курсов. В index.html каталог объявлен как `const COURSES` —
+       это лексическая привязка, а не свойство window, поэтому gv("COURSES")
+       её не видит. Второй источник — сам каталог window.SYNAPSE_COURSES,
+       собранный из js/data/courses/catalog.js, плюс порядок из манифеста. */
+    function coursesList() {
+        const direct = list(gv("COURSES", []));
+        if (direct.length) return direct;
+        const defs = obj(gv("SYNAPSE_COURSES", null));
+        const order = list(gv("SYNAPSE_COURSE_ORDER", [])).map(String);
+        const out = [];
+        const seen = {};
+        const push = function (c) {
+            const o = obj(c);
+            if (typeof o.id !== "string" || !o.id || seen[o.id]) return;
+            seen[o.id] = true;
+            out.push(o);
+        };
+        if (order.length) order.forEach(function (id) { push(defs[id]); });
+        else Object.keys(defs).forEach(function (id) { push(defs[id]); });
+        return out;
+    }
 
     function courseProgressOf(c) {
         const cp = obj(st().courseProgress);
@@ -709,8 +729,14 @@
         briefOpen: false,   // подробности плана (факты, победа, завтра)
         doneOpen: false,    // лента уже сделанного
         doneDay: "",        // какой день загружен в UI.done
+        times: {},          // ключ блока -> «ЧЧ:ММ», когда отмечен
+        manualArch: false,  // ручной режим: показывать архив выполненных
         tab: ""             // активная вкладка коуча (см. C2_TAB ниже)
     };
+    /* Мед-напоминания: одно и то же не чаще раза в MED_TTL_DAYS дней,
+       и только пока нет свежей записи. Правило живёт в medEligibility(). */
+    const MED_TTL_DAYS = 3;
+    const MANUAL_MAX = 40;
     const DONE_STORE = "coach2-done-v1";
     let CLICK_HOOK = "";   // страховочный click-обработчик ставится только один раз
     let WRAPPER = null;    // наша обёртка renderCoach — чтобы не навесить её дважды
@@ -1043,8 +1069,14 @@
         const nm = num(o.nowMin, 0, 1439) != null ? num(o.nowMin) : nowMin();
         const hr = Math.floor(nm / 60);
         const A = analyze(nm);
+        /* TTL мед-напоминаний проверяем ДО сборки: старый план нужен, чтобы
+           не дублировать уже висящее незакрытое напоминание. */
+        A.med = medEligibility(A, o.oldPlan || null);
         const plan = assemble(A, nm, hr);
-        return enrichByHistory(plan, A);
+        attachCourseTasks(plan, nm);
+        const enriched = enrichByHistory(plan, A);
+        enriched.medSig = medSignature();
+        return enriched;
     }
 
     /* ---------- ИСТОРИЯ: переносы, разнообразие, итог вчера ---------- */
@@ -1074,7 +1106,7 @@
 
     function enrichByHistory(plan, A) {
         if (!plan || !Array.isArray(plan.blocks)) return plan;
-        plan.planVersion = 2;
+        plan.planVersion = 3;
         const blocks = plan.blocks;
         const titles = {};
         blocks.forEach(b => { titles[String(b.title || "").toLowerCase()] = true; });
@@ -1274,8 +1306,13 @@
             warnings.push({ kind: "mood", text: "Сегодня настроение " + A.mood.last + "/10. План снял нагрузку и оставил минимальный набор шагов, это нормально." });
         }
 
+        /* ---------- 1.5 МЕД-НАПОМИНАНИЯ ПО TTL (сон/вес/вода) ----------
+           Давление обрабатывается отдельным блоком ниже: у него есть
+           конкретное время повторного замера. */
+        medExtraBlocks(A, blocks).forEach(b => blocks.push(b));
+
         /* ---------- 2. БЛОК ИЗМЕРЕНИЯ ДАВЛЕНИЯ (если требуется повторный замер) ---------- */
-        if (bpHigh) {
+        if (bpHigh && (!A.med || !obj(A.med.bp) || obj(A.med.bp).ok !== false)) {
             const at = placeAfter(cursor, nm, nm + BP_GAP_MIN);
             pushBlock(blocks, {
                 time: showTime(at, hr),
@@ -1290,7 +1327,8 @@
                 goal: "запись добавлена в дневник давления",
                 action: "switchView('health')",
                 actionLabel: "ЖУРНАЛ ДАВЛЕНИЯ",
-                xp: 0
+                xp: 0,
+                med: "bp"
             });
             factor.bp = true;
             cursor = at + BP_GAP_MIN;
@@ -2005,6 +2043,423 @@
         return "Заполни сон и настроение: завтрашний план станет точнее.";
     }
 
+    /* ---------------- РЕЖИМ «ВРУЧНУЮ»: КОУЧ ВЫКЛЮЧЕН ----------------
+       Пользователь может полностью отключить коуча и вести план на день сам.
+       Ручные задачи живут в state.modules.coach2.manual отдельным списком:
+       пересборка коучингового плана их не читает и не перетирает. */
+    function c2box() {
+        const s = st();
+        const mods = (s.modules && typeof s.modules === "object" && !Array.isArray(s.modules)) ? s.modules : (s.modules = {});
+        const b = mods.coach2;
+        if (b && typeof b === "object" && !Array.isArray(b)) {
+            /* Старые сохранения приходят без новых полей: доводим на месте,
+               иначе запись в box.med падает на undefined. */
+            if (b.off !== true) b.off = false;
+            if (!Array.isArray(b.manual)) b.manual = [];
+            if (!b.med || typeof b.med !== "object" || Array.isArray(b.med)) b.med = {};
+            return b;
+        }
+        mods.coach2 = { off: false, manual: [], med: {} };
+        return mods.coach2;
+    }
+
+    function c2save() {
+        try {
+            const sv = gv("saveState", null);
+            if (typeof sv === "function") sv();
+        } catch (e) { /* без сохранения не критично */ }
+    }
+
+    function coachOff() {
+        return c2box().off === true;
+    }
+
+    function manualList() {
+        const raw = c2box().manual;
+        if (!Array.isArray(raw)) return [];
+        return raw.filter(t => t && typeof t === "object" && typeof t.title === "string" && t.title.trim())
+            .map(t => ({
+                id: typeof t.id === "string" ? t.id : "mt" + hash32(String(t.title) + String(t.createdAt || "")),
+                title: String(t.title).slice(0, 120),
+                done: t.done === true,
+                doneAt: typeof t.doneAt === "string" ? t.doneAt : "",
+                createdAt: typeof t.createdAt === "string" ? t.createdAt : ""
+            }));
+    }
+
+    function manualDoneToday() {
+        return manualList().filter(t => t.done && dayKeyOf(t.doneAt) === dayKey()).length;
+    }
+
+    function hhmmIso(iso) {
+        const d = new Date(String(iso || ""));
+        if (!isFinite(d.getTime())) return "";
+        return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    }
+
+    function dateRuIso(iso) {
+        const d = new Date(String(iso || ""));
+        if (!isFinite(d.getTime())) return "";
+        return pad2(d.getDate()) + "." + pad2(d.getMonth() + 1);
+    }
+
+    function manualAdd() {
+        const el = document.getElementById("c2-manual-input");
+        if (!el) return;
+        const t = String(el.value || "").replace(/\s+/g, " ").trim().slice(0, 120);
+        if (!t) {
+            toast("НАПИШИ ЗАДАЧУ");
+            try { el.focus(); } catch (e) { /* ок */ }
+            return;
+        }
+        const box = c2box();
+        const arr = manualList();
+        if (arr.length >= MANUAL_MAX) { toast("ПРЕДЕЛ " + MANUAL_MAX + " ЗАДАЧ"); return; }
+        if (arr.some(x => !x.done && x.title.toLowerCase() === t.toLowerCase())) {
+            toast("ТАКАЯ ЗАДАЧА УЖЕ ЕСТЬ");
+            return;
+        }
+        arr.push({
+            id: "mt" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+            title: t, done: false, doneAt: "",
+            createdAt: new Date().toISOString()
+        });
+        box.manual = arr;
+        click(600);
+        c2save();
+        renderPanel(false);
+        toast("ДОБАВЛЕНО В ПЛАН");
+    }
+
+    function manualToggle(id) {
+        const box = c2box();
+        const arr = manualList();
+        const t = arr.find(x => x.id === String(id));
+        if (!t) return;
+        t.done = !t.done;
+        t.doneAt = t.done ? new Date().toISOString() : "";
+        box.manual = arr;
+        click(t.done ? 680 : 420);
+        c2save();
+        if (t.done) {
+            try { if (typeof burstParticles === "function") burstParticles(); } catch (e) { /* ок */ }
+        }
+        renderPanel(false);
+        toast(t.done ? "СДЕЛАНО · " + manualDoneToday() + " ЗА СЕГОДНЯ" : "ВОЗВРАЩЕНО В ПЛАН");
+    }
+
+    function manualDelete(id) {
+        const box = c2box();
+        const arr = manualList();
+        const t = arr.find(x => x.id === String(id));
+        if (!t) return;
+        box.manual = arr.filter(x => x.id !== t.id);
+        click(320);
+        c2save();
+        renderPanel(false);
+        toast("УДАЛЕНО ИЗ ПЛАНА");
+    }
+
+    function manualMove(id, delta) {
+        const box = c2box();
+        const arr = manualList();
+        const act = arr.filter(t => !t.done);
+        const i = act.findIndex(t => t.id === String(id));
+        const j = i + (delta > 0 ? 1 : -1);
+        if (i < 0 || j < 0 || j >= act.length) return;
+        const a = act[i], b = act[j];
+        const ia = arr.indexOf(a), ib = arr.indexOf(b);
+        arr[ia] = b;
+        arr[ib] = a;
+        box.manual = arr;
+        click(460);
+        c2save();
+        renderPanel(false);
+    }
+
+    /* ---------------- МЕД-НАПОМИНАНИЯ: TTL И СВЕЖЕСТЬ ----------------
+       Старое поведение: если вчера давление было высоким, коуч повторял
+       «измерь давление» ещё два дня, даже когда человек уже перемерил.
+       Теперь по каждой метрике (давление/сон/вес/вода):
+         • повтор не чаще раза в MED_TTL_DAYS дней;
+         • свежая запись (замер сегодня) снимает напоминание;
+         • незакрытое напоминание не дублируется — оно уже в плане. */
+    function waterTodayMl() {
+        const mods = obj(st().modules);
+        const t = dayKey();
+        let ml = 0;
+        list(obj(mods.calories).water).forEach(x => {
+            const o = obj(x);
+            if (String(o.d || "") === t) ml = Math.max(ml, num(o.ml, 0, 20000) || 0);
+        });
+        if (!ml) {
+            const hp = obj(obj(mods.health2).profile);
+            if (String(hp.waterDate || "") === t) ml = Math.max(ml, (num(hp.water, 0, 40) || 0) * 250);
+        }
+        return ml;
+    }
+
+    function medShownDays(metric) {
+        const box = c2box();
+        const shown = dayKeyOf(obj(box.med)[metric]);
+        if (!shown) return null;
+        const a = dayIndex(shown), b = dayIndex(today());
+        if (a == null || b == null) return null;
+        return b - a;
+    }
+
+    function medMarkShown(metrics) {
+        const box = c2box();
+        const t = dayKey();
+        let changed = false;
+        list(metrics).forEach(m => {
+            const k = String(m || "");
+            if (["bp", "sleep", "weight", "water"].indexOf(k) < 0) return;
+            if (obj(box.med)[k] !== t) { box.med[k] = t; changed = true; }
+        });
+        if (changed) c2save();
+    }
+
+    /* Показанные в плане напоминания отмечаем: следующее — не раньше TTL. */
+    function markPlanMed(plan) {
+        const ids = (plan && Array.isArray(plan.blocks) ? plan.blocks : [])
+            .map(b => obj(b).med).filter(Boolean);
+        if (ids.length) medMarkShown(ids);
+    }
+
+    function medPending(oldPlan, metric) {
+        if (!oldPlan || !Array.isArray(oldPlan.blocks)) return false;
+        return oldPlan.blocks.some(b => obj(b).med === metric && UI.done[blockId(obj(b))] !== true);
+    }
+
+    /* ok: можно показать напоминание сейчас; fresh: запись уже есть сегодня.
+       opts.sameDay: разрешить повторный показ в тот же день (нужно разметке,
+       которая перерисовывается по нескольку раз: отметка «показано» ставится
+       при первом рендере и не должна гасить напоминание до конца дня). */
+    function medEligibility(A, oldPlan, opts) {
+        const sameDay = !!(opts && opts.sameDay);
+        const out = {
+            bp: { ok: false, fresh: false, why: "" },
+            sleep: { ok: false, fresh: false, why: "" },
+            weight: { ok: false, fresh: false, why: "" },
+            water: { ok: false, fresh: false, why: "" }
+        };
+        const box = c2box();
+        function allow(metric, fresh) {
+            if (fresh) return false;
+            if (obj(box.med)[metric] === dayKey()) {
+                return sameDay ? true : medPending(oldPlan, metric);
+            }
+            if (medPending(oldPlan, metric)) return true;
+            const d = medShownDays(metric);
+            return d == null || d >= MED_TTL_DAYS;
+        }
+
+        const bp = obj(A && A.bp);
+        const bpFresh = !!(bp.has && bp.last && bp.last.ago === 0);
+        out.bp.fresh = bpFresh;
+        if (bp.has && (bp.sysHigh || bp.crisis)) {
+            out.bp.ok = allow("bp", bpFresh);
+            out.bp.why = bpFresh ? "сегодня уже мерил" : "последний замер не сегодня";
+        }
+
+        const sl = obj(A && A.sleep);
+        if (sl.has && sl.isOld) {
+            out.sleep.ok = allow("sleep", false);
+            out.sleep.why = "последняя запись сна " + (sl.last && sl.last.ago != null ? sl.last.ago + " дн. назад" : "давно");
+        }
+
+        const h = obj(st().health);
+        const w = String(h.weight || "").trim();
+        if (!w) {
+            out.weight.ok = allow("weight", false);
+            out.weight.why = "веса в профиле нет";
+        }
+
+        const ml = waterTodayMl();
+        if (ml > 0) out.water.fresh = true;
+        const nm = (A && isFinite(A.nowMin)) ? A.nowMin : nowMin();
+        if (!ml && nm >= 11 * 60) {
+            out.water.ok = allow("water", false);
+            out.water.why = "воды за день нет";
+        }
+        return out;
+    }
+
+    function medSignature() {
+        const s = st();
+        const bp = obj(list(s.bpLog)[0]);
+        const sl = obj(list(s.sleepLog)[0]);
+        const h = obj(s.health);
+        return [dayKey(), dayKeyOf(bp.date) || "", num(bp.sys, 0, 300) || "",
+            num(bp.dia, 0, 300) || "", dayKeyOf(sl.date) || "", waterTodayMl(),
+            String(h.weight || "")].join("|");
+    }
+
+    /* Дополнительные мед-блоки, которые не входят в основную сборку. */
+    function medExtraBlocks(A, blocks) {
+        const med = obj(A && A.med);
+        const out = [];
+        const titles = {};
+        list(blocks).forEach(b => { titles[normTitle(obj(b).title)] = true; });
+        const nm = (A && isFinite(A.nowMin)) ? A.nowMin : nowMin();
+        const hr = Math.floor(nm / 60);
+        function add(spec) {
+            const t = normTitle(spec.title);
+            if (!t || titles[t]) return;
+            titles[t] = true;
+            const at = Math.min(21 * 60, Math.max(nm + 45, 10 * 60) + out.length * 40);
+            out.push(Object.assign({
+                time: showTime(at, hr), min: at, duration: 5, kind: "body",
+                icon: "◈", xp: 0, why: "мед-напоминание", goal: "запись обновлена"
+            }, spec, { time: showTime(at, hr), min: at }));
+        }
+        if (med.sleep && med.sleep.ok) {
+            add({
+                med: "sleep", icon: "🌙", duration: 3,
+                title: "Записать сон за последнюю ночь",
+                detail: "Последняя запись сна старше двух дней. Без неё коуч не видит, откуда упадок сил, и план повторяется.",
+                why: med.sleep.why, goal: "сон записан в «Здоровье»",
+                action: "switchView('health')", actionLabel: "СОН"
+            });
+        }
+        if (med.weight && med.weight.ok) {
+            add({
+                med: "weight", icon: "⚖", duration: 3,
+                title: "Взвеситься и записать вес",
+                detail: "Вес нужен не для оценки, а для тренда: одно измерение в неделю точнее ежедневных колебаний. Запиши в «Здоровье».",
+                why: med.weight.why, goal: "вес записан",
+                action: "switchView('health')", actionLabel: "ЗДОРОВЬЕ"
+            });
+        }
+        if (med.water && med.water.ok) {
+            add({
+                med: "water", icon: "💧", duration: 3,
+                title: "Допить воды до нормы",
+                detail: "За сегодня вода ещё не записана. Стакан каждые 40–60 минут ровнее, чем литр за раз.",
+                why: med.water.why, goal: "вода записана",
+                action: "switchView('health')", actionLabel: "ВОДА"
+            });
+        }
+        return out;
+    }
+
+    /* ---------------- ЗАДАЧИ ИЗ АКТИВНЫХ КУРСОВ ----------------
+       Максимум 3 задачи, по одной на курс, без повторов в течение дня.
+       Отметка «взято сегодня» — сам план и журнал выполненных: если задача
+       уже есть в плане или закрыта сегодня, второй раз её не добавляем. */
+    function normTitle(v) {
+        return String(v == null ? "" : v).toLowerCase().replace(/\s+/g, " ").trim();
+    }
+
+    function courseTaskFor(row) {
+        const p = row.pick, raw = row.raw;
+        const short = String(p.title || "курс").replace(/\s+/g, " ").trim();
+        const kind = ["body", "mind", "inner_state", "career", "connections"].indexOf(p.pillar) >= 0 ? p.pillar : "mind";
+        const where = "«" + short + "», " + (p.isDayPlan ? "день " : "модуль ") + p.moduleNo + " из " + p.totalModules;
+        if (p.isDayPlan) {
+            const days = list(raw && raw.days);
+            const dayRow = obj(days.find(d => num(obj(d).day) === num(p.moduleNo)) || days[num(p.moduleNo) - 1]);
+            const vocab = list(dayRow.vocab).map(v => list(v)).filter(w => w.length && w[0]);
+            if (vocab.length) {
+                const words = vocab.slice(0, 10);
+                return {
+                    key: "words:" + p.id + ":" + p.moduleNo,
+                    title: "Повтори " + words.length + " " + plural(words.length, "слово", "слова", "слов") + " · " + short,
+                    detail: words.slice(0, 6).map(w => String(w[0]) + (w[1] ? " — " + String(w[1]) : "")).join(" · ")
+                        + ". Проговори вслух и придумай по предложению с тремя словами.",
+                    kind: kind, courseTask: true, courseId: p.id, duration: 12, xp: 0,
+                    why: "курс «" + short + "», день " + p.moduleNo + " из " + p.totalModules,
+                    goal: "слова повторены"
+                };
+            }
+            return {
+                key: "day:" + p.id + ":" + p.moduleNo,
+                title: "День " + p.moduleNo + " · " + short,
+                detail: (p.nextTitle ? "Тема: «" + p.nextTitle + "». " : "")
+                    + "Пройди день курса и отметь здесь: прогресс курса важнее идеального конспекта.",
+                kind: kind, courseTask: true, courseId: p.id, duration: 20, xp: 0,
+                why: where, goal: "день курса пройден"
+            };
+        }
+        const lesson = obj(list(raw && raw.lessons)[num(p.moduleNo) - 1]);
+        const practice = typeof lesson.practice === "string" ? lesson.practice.replace(/\s+/g, " ").trim() : "";
+        if (practice) {
+            const pr = practice.length > 52 ? practice.slice(0, 51) + "…" : practice;
+            return {
+                key: "prac:" + p.id + ":" + p.moduleNo,
+                title: "Практика дня: " + pr,
+                detail: "Курс " + where + (p.nextTitle ? ", «" + p.nextTitle + "»" : "")
+                    + ". Сделай упражнение и отметь здесь.",
+                kind: kind, courseTask: true, courseId: p.id, duration: 15, xp: 0,
+                why: where, goal: "практика выполнена"
+            };
+        }
+        return {
+            key: "mod:" + p.id + ":" + p.moduleNo,
+            title: "Модуль " + p.moduleNo + " · " + short,
+            detail: (p.nextTitle ? "«" + p.nextTitle + "». " : "")
+                + "Пройди модуль курса и запиши одну мысль, которую применишь сегодня.",
+            kind: kind, courseTask: true, courseId: p.id, duration: 20, xp: 0,
+            why: where, goal: "модуль пройден"
+        };
+    }
+
+    function courseTaskCandidates() {
+        const rawById = {};
+        coursesList().forEach(c => {
+            const o = obj(c);
+            const id = safeCourseId(o.id);
+            if (id) rawById[id] = o;
+        });
+        const rows = [];
+        courseSet().forEach(p => {
+            const raw = rawById[p.id] || null;
+            let started = false;
+            if (raw) {
+                if (raw.hasDayPlan === true) started = (num(st().englishDay, 1) || 1) > 1;
+                else started = courseProgressOf(raw).doneCount > 0;
+            }
+            rows.push({ pick: p, raw, started, remains: num(p.remains, 1) || 1 });
+        });
+        /* Сначала начатые курсы, затем те, где ближе финиш. */
+        rows.sort((a, b) => (b.started ? 1 : 0) - (a.started ? 1 : 0)
+            || a.remains - b.remains || String(a.pick.id).localeCompare(String(b.pick.id)));
+        return rows.map(courseTaskFor).filter(Boolean);
+    }
+
+    function attachCourseTasks(plan, nmArg) {
+        if (!plan || !Array.isArray(plan.blocks)) return;
+        let n = plan.blocks.filter(b => b && b.courseTask).length;
+        if (n >= 3) return;
+        const titles = {};
+        plan.blocks.forEach(b => { titles[normTitle(b.title)] = true; });
+        const doneIds = todayLog().ids;
+        list(todayLog().blocks).forEach(b => {
+            const o = obj(b);
+            if (doneIds[o.id] === true) titles[normTitle(o.title)] = true;
+        });
+        const used = {};
+        plan.blocks.forEach(b => { if (b && b.courseTask) used[b.courseId] = true; });
+        const nm = isFinite(nmArg) ? nmArg : nowMin();
+        let at = Math.max(nm + 40, 10 * 60);
+        plan.blocks.forEach(b => {
+            at = Math.max(at, (num(b.min, 0, 1440) || 0) + (num(b.duration, 5, 90) || 15));
+        });
+        courseTaskCandidates().forEach(t => {
+            if (n >= 3) return;
+            if (used[t.courseId]) return;
+            const key = normTitle(t.title);
+            if (!key || titles[key]) return;
+            if (at > 21 * 60) at = 21 * 60;
+            plan.blocks.push(Object.assign({}, t, { time: hhmm(at), min: at, next: "" }));
+            titles[key] = true;
+            used[t.courseId] = true;
+            n++;
+            at += 30;
+        });
+    }
+
     /* ---------------- КЭШ ПЛАНА (весь день стабилен) ---------------- */
 
     function planCache() {
@@ -2013,7 +2468,10 @@
         if (c.date !== today() || !c.plan || typeof c.plan !== "object") return null;
         /* планы старого формата не содержали переносов/разнообразия —
            один раз пересобираем, чтобы изменения доехали до пользователя */
-        if (c.plan.planVersion !== 2) return null;
+        if (c.plan.planVersion !== 3) return null;
+        /* новые данные (замер, вода, вес) снимают кэш: намерение «плана на
+           весь день» важнее, но напоминание не должно переживать свежую запись */
+        if (c.plan.medSig && c.plan.medSig !== medSignature()) return null;
         return c;
     }
 
@@ -2022,7 +2480,7 @@
         const cached = planCache();
         if (!force && cached) return cached.plan;
         const oldPlan = cached ? cached.plan : null;
-        const plan = buildDayPlan();
+        const plan = buildDayPlan({ oldPlan: oldPlan });
         /* Пересборка не должна обнулять отметки: переносим их по смыслу
            блока, а не по позиции в массиве. */
         if (oldPlan) remapDone(oldPlan, plan);
@@ -2096,7 +2554,7 @@
         const all = coachDoneLog();
         const t = dayKey();
         const row = (all[t] && typeof all[t] === "object" && !Array.isArray(all[t])) ? all[t] : {};
-        return { ids: obj(row.ids), blocks: Array.isArray(row.blocks) ? row.blocks : [], total: row.total, closed: row.closed === true, xp: obj(row.xp), at: row.at };
+        return { ids: obj(row.ids), blocks: Array.isArray(row.blocks) ? row.blocks : [], total: row.total, closed: row.closed === true, xp: obj(row.xp), at: row.at, times: obj(row.times) };
     }
 
     function blockSummary(b) {
@@ -2131,9 +2589,10 @@
         const oldById = {};
         oldPlan.blocks.forEach(b => { oldById[blockId(b)] = b; });
         const renamed = {};
+        const renamedTimes = {};
         Object.keys(UI.done).forEach(k => {
             if (UI.done[k] !== true) return;
-            if (newPlan.blocks.some(b => blockId(b) === k)) { renamed[k] = true; return; }
+            if (newPlan.blocks.some(b => blockId(b) === k)) { renamed[k] = true; if (UI.times[k]) renamedTimes[k] = UI.times[k]; return; }
             const old = oldById[k];
             if (!old) return;
             /* план пересобрали: время/заголовок могли сдвинуться — ищем тот же
@@ -2141,15 +2600,25 @@
             const cand = newPlan.blocks.find(b =>
                 String(b.kind || "") === String(old.kind || "") &&
                 String(b.title || "") === String(old.title || ""));
-            if (cand) renamed[blockId(cand)] = true;
+            if (cand) {
+                const nk = blockId(cand);
+                renamed[nk] = true;
+                if (UI.times[k]) renamedTimes[nk] = UI.times[k];
+            }
         });
         UI.done = renamed;
+        UI.times = renamedTimes;
     }
 
     function loadDone(plan) {
         const row = todayLog();
         UI.done = {};
+        UI.times = {};
         Object.keys(row.ids).forEach(k => { if (row.ids[k] === true) UI.done[k] = true; });
+        Object.keys(row.times).forEach(k => {
+            const t = String(row.times[k] || "");
+            if (row.ids[k] === true && /^\d{2}:\d{2}$/.test(t)) UI.times[k] = t;
+        });
 
         /* Старое хранилище: только localStorage, ключи с индексом. Импортируем
            один раз и переводим на стабильные id — иначе отметки терялись. */
@@ -2187,7 +2656,13 @@
         const prev = all[t] && typeof all[t] === "object" ? all[t] : {};
         const blocks = plan && Array.isArray(plan.blocks) ? plan.blocks : [];
         const ids = {};
-        Object.keys(UI.done).forEach(k => { if (UI.done[k] === true) ids[k] = true; });
+        const times = {};
+        Object.keys(UI.done).forEach(k => {
+            if (UI.done[k] !== true) return;
+            ids[k] = true;
+            const t = String(UI.times[k] || "");
+            if (/^\d{2}:\d{2}$/.test(t)) times[k] = t;
+        });
         const total = blocks.length;
         const doneN = blocks.filter(b => ids[blockId(b)] === true).length;
         all[t] = {
@@ -2196,6 +2671,7 @@
             total: total,
             closed: total > 0 && doneN === total,
             xp: prev.xp && typeof prev.xp === "object" ? prev.xp : {},
+            times: times,
             at: new Date().toISOString()
         };
         /* храним две недели, чтобы не раздувать state */
@@ -2325,7 +2801,9 @@
     function planHtml(plan) {
         const blocks = Array.isArray(plan.blocks) ? plan.blocks : [];
         const total = blocks.length;
-        const doneN = blocks.filter(b => isDone(b)).length;
+        const doneBlocks = blocks.filter(b => isDone(b));
+        const active = blocks.filter(b => !isDone(b));
+        const doneN = doneBlocks.length;
         const pct = total ? Math.round(doneN / total * 100) : 0;
         const streakRaw = st();
         const streakN = num(streakRaw && streakRaw.streak, 0, null);
@@ -2341,19 +2819,21 @@
         if (!total) {
             return out + `<div class="c2-empty">На сегодня блоков нет. Загляни в задания, там есть что закрыть.</div>`;
         }
-        if (doneN === total) {
+        if (doneN === total && total > 0) {
             const f = plan.focusOfDay || {};
             out += `<div class="c2-daydone">
                 <div class="c2-daydone-k">ИТОГ ДНЯ · ВСЁ ЗАКРЫТО</div>
                 <div class="c2-daydone-v">${doneN} из ${total} пунктов сделано. Фокус дня «${esc(f.ru || "баланс")}» закрыт.</div>
-                <div class="c2-daydone-n">Серия: ${streak} ${plural(streak, "день", "дня", "дней")}. Завтра коуч учтёт сегодняшние отметки и не предложит то же самое.</div>
+                <div class="c2-daydone-n">Серия: ${streak} ${plural(streak, "день", "дня", "дней")}. Сделанное ушло в историю дня, в плане остались только незакрытые пункты.</div>
             </div>`;
         }
 
-        const shown = UI.showAll ? blocks.slice() : blocks.slice(0, 5);
+        /* Выполненное больше не висит в «на сегодня»: оно уходит ниже,
+           в группу «Сделано сегодня» с временем отметки. */
+        const shown = UI.showAll ? active : active.slice(0, 5);
         let lastPart = "";
-        for (let i = 0; i < blocks.length; i++) {
-            const b = blocks[i];
+        for (let i = 0; i < active.length; i++) {
+            const b = active[i];
             if (shown.indexOf(b) < 0) continue;
             const part = dayPart(b);
             if (part.id !== lastPart) {
@@ -2362,10 +2842,141 @@
             }
             out += blockHtml(b, i);
         }
-        if (total > 5) {
-            out += `<button class="t-btn c2-wide" onclick="__coach2_all()">${UI.showAll ? "СВЕРНУТЬ" : "ВСЕ ПУНКТЫ · " + total}</button>`;
+        if (active.length > 5) {
+            out += `<button class="t-btn c2-wide" onclick="__coach2_all()">${UI.showAll ? "СВЕРНУТЬ" : "ВСЕ ПУНКТЫ · " + active.length}</button>`;
+        }
+        if (!active.length) {
+            out += `<div class="c2-empty">Активных пунктов нет: всё, что было в плане, уже сделано и лежит в истории ниже.</div>`;
+        }
+
+        if (doneBlocks.length) {
+            const rows = doneBlocks.slice().sort((a, b) => (num(a.min, 0, 1440) || 0) - (num(b.min, 0, 1440) || 0)).map(b => {
+                const k = blockId(b);
+                const when = UI.times[k] || (b.time !== "сейчас" ? b.time : "") || "";
+                return `<div class="c2-done-row">
+                    <button class="c2-done-undo" onclick="__coach2_done('${attrJs(k)}')" aria-label="вернуть в план">↩</button>
+                    <span class="c2-done-t">${esc(when || "—")}</span>
+                    <span class="c2-done-title">${esc(b.title)}</span>
+                    ${b.xp ? `<span class="c2-done-xp">+${b.xp} XP</span>` : ""}
+                </div>`;
+            }).join("");
+            out += `<div class="c2-sec-h c2-sec-h2">СДЕЛАНО СЕГОДНЯ <span class="c2-note">${doneN}</span></div>
+                <div class="c2-done-list">${rows}</div>`;
         }
         return out;
+    }
+
+    /* ---------------- РУЧНОЙ ПЛАН: РАЗМЕТКА ---------------- */
+
+    function coachToggleHtml(off) {
+        return `<button class="c2-switch${off ? " off" : ""}" onclick="__coach2_coach_toggle()" aria-pressed="${off ? "false" : "true"}" title="${off ? "Включить коуча" : "Выключить коуча и вести план вручную"}">
+            <span class="c2-switch-dot"></span>${off ? "КОУЧ ВЫКЛ" : "КОУЧ ВКЛ"}</button>`;
+    }
+
+    /* В ручном режиме мед-напоминания остаются только подсказкой-строкой:
+       свои задачи пользователь ставит сам, коуч их не подмешивает. */
+    function medStripHtml() {
+        let med;
+        try { med = medEligibility(analyze(nowMin()), null, { sameDay: true }); } catch (e) { return ""; }
+        const rows = [];
+        if (med.bp && med.bp.ok) rows.push({ ic: "♥", metric: "bp", text: "Давление: " + med.bp.why + ". Перемерь в «Здоровье»." });
+        if (med.sleep && med.sleep.ok) rows.push({ ic: "☾", metric: "sleep", text: "Сон: " + med.sleep.why + ". Запиши ночь." });
+        if (med.weight && med.weight.ok) rows.push({ ic: "⚖", metric: "weight", text: "Вес: " + med.weight.why + "." });
+        if (med.water && med.water.ok) rows.push({ ic: "💧", metric: "water", text: "Вода: " + med.water.why + "." });
+        if (!rows.length) return "";
+        medMarkShown(rows.map(r => r.metric));
+        return `<div class="c2-meds">
+            <div class="c2-k">НАПОМИНАНИЯ · НЕ ЧАЩЕ РАЗА В ${MED_TTL_DAYS} ДНЯ</div>
+            ${rows.map(r => `<div class="c2-med"><span class="c2-med-ic">${r.ic}</span>${esc(r.text)}</div>`).join("")}
+            <button class="t-btn c2-med-open" onclick="switchView('health')">ОТКРЫТЬ ЗДОРОВЬЕ</button>
+        </div>`;
+    }
+
+    function manualHtml() {
+        const arr = manualList();
+        const active = arr.filter(t => !t.done);
+        const doneToday = arr.filter(t => t.done && dayKeyOf(t.doneAt) === dayKey())
+            .sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)));
+        const doneOld = arr.filter(t => t.done && dayKeyOf(t.doneAt) !== dayKey())
+            .sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)));
+        const coachDone = Object.keys(todayLog().ids).filter(k => todayLog().ids[k] === true).length;
+        const todayAll = active.length + doneToday.length;
+        const pct = todayAll ? Math.round(doneToday.length / todayAll * 100) : 0;
+
+        const rowActive = active.map((t, i) => `
+            <div class="c2-m-task">
+                <button class="c2-check" onclick="__c2_manual_done('${attrJs(t.id)}')" aria-label="выполнено"></button>
+                <div class="c2-m-main"><div class="c2-m-title">${esc(t.title)}</div></div>
+                <div class="c2-m-acts">
+                    <button class="c2-m-btn" onclick="__c2_manual_move('${attrJs(t.id)}',-1)" aria-label="выше"${i === 0 ? " disabled" : ""}>▲</button>
+                    <button class="c2-m-btn" onclick="__c2_manual_move('${attrJs(t.id)}',1)" aria-label="ниже"${i === active.length - 1 ? " disabled" : ""}>▼</button>
+                    <button class="c2-m-del" onclick="__c2_manual_del('${attrJs(t.id)}')" aria-label="удалить">×</button>
+                </div>
+            </div>`).join("");
+
+        const doneRow = (t, withDate) => `
+            <div class="c2-m-task done">
+                <button class="c2-check on" onclick="__c2_manual_done('${attrJs(t.id)}')" aria-label="вернуть в план">✓</button>
+                <div class="c2-m-main">
+                    <div class="c2-m-title">${esc(t.title)}</div>
+                    <div class="c2-m-meta">${esc((withDate ? dateRuIso(t.doneAt) + " · " : "") + (hhmmIso(t.doneAt) || "—") + " · СДЕЛАНО")}</div>
+                </div>
+                <button class="c2-m-del" onclick="__c2_manual_del('${attrJs(t.id)}')" aria-label="удалить">×</button>
+            </div>`;
+
+        const doneTodayHtml = doneToday.map(t => doneRow(t, false)).join("");
+        const doneOldHtml = doneOld.map(t => doneRow(t, true)).join("");
+
+        return `<div class="c2-manual">
+            <div class="c2-manual-head">
+                <div class="c2-manual-intro">
+                    <div class="c2-k">ПЛАН НА ДЕНЬ // РУЧНОЙ РЕЖИМ</div>
+                    <div class="c2-sub">Коуч не добавляет свои пункты. Задачи ниже — только твои: добавь, отметь, переставь или удали.</div>
+                </div>
+                <div class="c2-manual-big">${active.length}</div>
+            </div>
+            <div class="c2-progress"><i style="width:${pct}%"></i></div>
+            <div class="c2-manual-stat">${doneToday.length} из ${todayAll} сделано сегодня${coachDone ? " · коуч: " + coachDone : ""}</div>
+
+            <div class="c2-form">
+                <input id="c2-manual-input" class="t-input c2-input" type="text" maxlength="120" autocomplete="off"
+                    placeholder="что сделать сегодня" onkeydown="if(event.key==='Enter'){event.preventDefault();window.__c2_manual_add();}">
+                <button class="t-btn t-btn-amber c2-add" onclick="__c2_manual_add()">ДОБАВИТЬ</button>
+            </div>
+
+            <div class="c2-sec-h">НА СЕГОДНЯ <span class="c2-note">${active.length}</span></div>
+            ${active.length ? rowActive : `<div class="c2-empty">Пока пусто. Добавь первый пункт: одно конкретное действие на сегодня.</div>`}
+
+            ${doneToday.length ? `
+                <div class="c2-sec-h c2-sec-h2">СДЕЛАНО СЕГОДНЯ <span class="c2-note">${doneToday.length}</span></div>
+                <div class="c2-m-list">${doneTodayHtml}</div>` : ""}
+
+            ${doneOld.length ? `
+                <button class="t-btn c2-wide c2-arch-btn" onclick="__c2_manual_arch()">${UI.manualArch ? "СКРЫТЬ ИСТОРИЮ" : "ИСТОРИЯ · " + doneOld.length}</button>
+                ${UI.manualArch ? `<div class="c2-m-list">${doneOldHtml}</div>` : ""}` : ""}
+
+            ${medStripHtml()}
+
+            <div class="c2-manual-note">Коуч выключен, но сон, давление, вес и вода продолжают копиться в «Здоровье»: включать его можно в любой момент, история не потеряется.</div>
+        </div>`;
+    }
+
+    function offScreenHtml() {
+        return `<div class="c2-panel c2-panel-manual">
+            <div class="c2-head">
+                <div class="c2-head-l">
+                    <span class="c2-tag">КОУЧ // ВЫКЛЮЧЕН</span>
+                    <span class="c2-date">${esc(today())} · ${esc(hhmm(nowMin()))}</span>
+                </div>
+                <div class="c2-head-r">${coachToggleHtml(true)}</div>
+            </div>
+            ${manualHtml()}
+            <div hidden>
+                <div data-c2tab-slot="${C2_SLOTS.plan}" data-c2tab-panel="coach-plan"></div>
+                <div data-c2tab-slot="${C2_SLOTS.interests}" data-c2tab-panel="coach-interests"></div>
+                <div data-c2tab-slot="${C2_SLOTS.quests}" data-c2tab-panel="quest-list"></div>
+            </div>
+        </div>`;
     }
 
     function factsHtml(plan) {
@@ -2784,9 +3395,41 @@
         renderPanel(false);
     };
 
+    /* Ручной режим: статические блоки коуча (план с кнопкой «Собрать заново»,
+       интересы, задания) прячем, чтобы остался только план пользователя.
+       Возвращаем их обратно, когда коуча включают. */
+    function c2OffChrome(host, off) {
+        const sec = document.getElementById("view-coach");
+        if (!sec || !host) return;
+        const kids = sec.children || [];
+        for (let i = 0; i < kids.length; i++) {
+            const el = kids[i];
+            if (!el || el === host) continue;
+            if (off) {
+                if (el.getAttribute("data-c2-off") === "1") continue;
+                el.setAttribute("data-c2-off", "1");
+                el.setAttribute("hidden", "");
+            } else if (el.getAttribute("data-c2-off") === "1") {
+                el.removeAttribute("data-c2-off");
+                el.removeAttribute("hidden");
+            }
+        }
+    }
+
     function renderPanel(forceRebuild) {
         const host = document.getElementById("coach2-panel");
         if (!host) return;
+        /* Ручной режим: коуч выключен — панель показывает только план
+           пользователя. ensurePlan в этом режиме не зовём: он бы писал
+           кэш и XP за блоки, которых на экране нет. */
+        if (coachOff()) {
+            host.innerHTML = offScreenHtml();
+            c2OffChrome(host, true);
+            try { c2PlacePanels(host); } catch (ePlace) { /* старый WebView */ }
+            try { c2PanelStamp(host); } catch (eStamp) { /* не критично */ }
+            return;
+        }
+        c2OffChrome(host, false);
         let plan;
         try {
             plan = ensurePlan(forceRebuild);
@@ -2816,6 +3459,15 @@
            можно проверить без живого документа. Панель в документе после
            отрисовки только сверяет отметки (c2SyncTabs). */
         paneOn = c2PanelSelect(TAB_NOW);
+        /* Мед-напоминания считаются показанными только когда план реально
+           виден: раньше отметка ставилась при сборке плана (даже выключенного
+           коуча), и это глушило напоминание на TTL. */
+        if (paneOn === C2_TAB.PLAN) {
+            const secEl = document.getElementById("view-coach");
+            if (!secEl || (secEl.classList && secEl.classList.contains("active"))) {
+                try { markPlanMed(plan); } catch (eMark) { /* не критично */ }
+            }
+        }
         /* Вкладка «СОВЕТЫ» — главный экран, и он не должен быть пустым.
            advShowOnce всё равно считает A/B-показы один раз на план. */
         const advList = pickAdvices(plan, true);
@@ -2841,6 +3493,7 @@
                         <span class="c2-date">${esc(plan.date)} · ${esc(plan.generatedAt)}</span>
                     </div>
                     <div class="c2-head-r">
+                        ${coachToggleHtml(false)}
                         <span class="c2-forecast">+${plan.forecast.xpNow} XP</span>
                     </div>
                 </div>
@@ -3165,6 +3818,120 @@
         .c2-ab-row:first-of-type { border-top: 0; }
         .c2-ab-n { color: var(--text); overflow-wrap: anywhere; }
         .c2-ab-v { white-space: nowrap; font-variant-numeric: tabular-nums; }
+        /* --- выключатель коуча и ручной план --- */
+        .c2-head-r { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+        .c2-switch {
+            display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+            font-family: inherit; font-size: 8px; font-weight: 700; letter-spacing: 0.1em;
+            color: #0b0b0d; background: var(--amber); border: 1px solid var(--amber-bright);
+            padding: 5px 7px; line-height: 1; white-space: nowrap;
+            transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+        }
+        .c2-switch-dot {
+            width: 6px; height: 6px; border-radius: 50%; background: #0b0b0d;
+            box-shadow: 0 0 0 0 rgba(11,11,13,0.5); transition: background 0.18s ease;
+        }
+        .c2-switch.off {
+            color: var(--ash); background: transparent; border-color: var(--line-bright);
+        }
+        .c2-switch.off .c2-switch-dot { background: var(--danger); animation: c2Pulse 2.2s ease-in-out infinite; }
+        .c2-switch:active { transform: translateY(1px); }
+        @keyframes c2Pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+        .c2-panel-manual::before { background: linear-gradient(180deg, var(--danger), transparent 70%); opacity: 0.55; }
+        .c2-manual-head {
+            display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+            margin: 10px 0 8px;
+        }
+        .c2-manual-intro { min-width: 0; }
+        .c2-manual-big {
+            flex: none; font-size: 26px; font-weight: 700; line-height: 1; color: var(--amber-bright);
+            font-variant-numeric: tabular-nums;
+        }
+        .c2-manual-stat {
+            font-size: 8.5px; color: var(--ash); letter-spacing: 0.06em; margin: 5px 0 12px;
+        }
+        .c2-manual .c2-progress { margin: 8px 0 0; }
+        .c2-form { display: flex; gap: 6px; margin: 0 0 12px; }
+        .c2-input {
+            flex: 1 1 auto; min-width: 0; background: rgba(0,0,0,0.22);
+            border: 1px solid var(--line-bright); color: var(--text);
+            font-family: inherit; font-size: 11px; padding: 8px 9px;
+        }
+        .c2-input:focus { outline: none; border-color: var(--amber); }
+        .c2-input::placeholder { color: var(--ash); opacity: 0.75; }
+        .c2-add { flex: none; font-size: 8px !important; letter-spacing: 0.1em; padding: 8px 10px !important; }
+        .c2-m-list { display: flex; flex-direction: column; gap: 4px; margin-top: 7px; }
+        .c2-m-task {
+            display: flex; align-items: center; gap: 8px;
+            border: 1px solid var(--line); background: var(--bg-panel-2);
+            padding: 7px 8px; animation: c2In 0.25s ease backwards;
+        }
+        .c2-m-task.done { opacity: 0.6; }
+        .c2-check {
+            flex: none; width: 17px; height: 17px; cursor: pointer;
+            background: transparent; border: 1px solid var(--line-bright);
+            color: #0b0b0d; font-size: 10px; line-height: 1; padding: 0;
+            transition: background 0.16s ease, border-color 0.16s ease;
+        }
+        .c2-check:hover { border-color: var(--amber); }
+        .c2-check.on { background: var(--amber); border-color: var(--amber-bright); }
+        .c2-m-main { flex: 1 1 auto; min-width: 0; }
+        .c2-m-title { font-size: 11px; color: var(--text); line-height: 1.4; overflow-wrap: anywhere; }
+        .c2-m-task.done .c2-m-title { text-decoration: line-through; text-decoration-color: var(--line-bright); }
+        .c2-m-meta { font-size: 8px; color: var(--ash); letter-spacing: 0.06em; margin-top: 2px; }
+        .c2-m-acts { display: flex; align-items: center; gap: 3px; flex: none; }
+        .c2-m-btn, .c2-m-del {
+            width: 22px; height: 22px; padding: 0; cursor: pointer; font-family: inherit;
+            background: transparent; border: 1px solid var(--line); color: var(--ash);
+            font-size: 11px; line-height: 1;
+        }
+        .c2-m-btn:disabled { opacity: 0.3; cursor: default; }
+        .c2-m-btn:not(:disabled):hover { border-color: var(--amber); color: var(--amber-bright); }
+        .c2-m-del { font-size: 13px; }
+        .c2-m-del:hover { border-color: var(--danger); color: var(--danger); }
+        .c2-arch-btn { margin-top: 10px; }
+        .c2-manual-note {
+            font-size: 8.5px; color: var(--ash); line-height: 1.5; margin-top: 12px;
+            border-top: 1px dashed var(--line); padding-top: 8px;
+        }
+        /* --- сделанное сегодня: ушло из активного плана --- */
+        .c2-done-list { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+        .c2-done-row {
+            display: flex; align-items: center; gap: 6px;
+            border-left: 2px solid #3d5c48; background: rgba(143,214,180,0.045);
+            padding: 5px 7px; font-size: 9px; color: var(--ash);
+        }
+        .c2-done-undo {
+            flex: none; width: 18px; height: 18px; padding: 0; cursor: pointer;
+            background: transparent; border: 1px solid var(--line); color: var(--ash);
+            font-size: 10px; line-height: 1;
+        }
+        .c2-done-undo:hover { border-color: var(--amber); color: var(--amber-bright); }
+        .c2-done-t { flex: none; font-variant-numeric: tabular-nums; color: #8fd6b4; letter-spacing: 0.05em; }
+        .c2-done-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; text-decoration: line-through; text-decoration-color: var(--line-bright); }
+        .c2-done-xp { flex: none; color: var(--amber); font-size: 8px; }
+        /* --- мед-напоминания в ручном режиме --- */
+        .c2-meds {
+            border: 1px solid var(--line); border-left: 2px solid var(--danger);
+            background: rgba(217,107,67,0.05); padding: 8px 9px; margin-top: 12px;
+        }
+        .c2-meds .c2-k { margin-bottom: 6px; }
+        .c2-med {
+            display: flex; gap: 7px; font-size: 9px; color: var(--text); line-height: 1.5;
+            padding: 3px 0; border-top: 1px solid rgba(255,255,255,0.04);
+        }
+        .c2-med:first-of-type { border-top: 0; }
+        .c2-med-ic { flex: none; opacity: 0.85; }
+        .c2-med-open { font-size: 8px !important; padding: 5px 8px !important; margin-top: 7px; letter-spacing: 0.1em; }
+        @media (max-width: 430px) {
+            .c2-manual-head { gap: 6px; }
+            .c2-manual-big { font-size: 22px; }
+            .c2-form { flex-wrap: wrap; }
+            .c2-add { width: 100%; }
+            .c2-switch { font-size: 7.5px; padding: 4px 6px; }
+            .c2-m-acts { gap: 2px; }
+            .c2-m-btn, .c2-m-del { width: 20px; height: 20px; }
+        }
         @keyframes c2In { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
         @keyframes c2BlockIn {
             from { opacity: 0; transform: translateX(-6px); }
@@ -3172,6 +3939,7 @@
         }
         .c2-block.c2-noanim { animation: none !important; opacity: 1 !important; transform: none !important; }
         @media (prefers-reduced-motion: reduce) {
+            .c2-block { animation: none !important; opacity: 1 !important; transform: none !important; }
             .c2-block, .c2-warn, .c2-focus, .c2-explain { animation-duration: 0.12s !important; }
         }
         @media (max-width: 360px) {
@@ -3216,6 +3984,57 @@
         }
         return "Спасибо, учту.";
     }
+
+    /* Публичный API ручного режима: выключатель коуча и свои задачи.
+       Всё пишется в state.modules.coach2 (off/manual) через c2save(). */
+    window.__coach2_coach_toggle = function () {
+        click(420);
+        const box = c2box();
+        box.off = !box.off;
+        c2save();
+        renderPanel(false);
+        if (box.off) {
+            toast("КОУЧ ВЫКЛЮЧЕН · ПЛАН НА ДЕНЬ ВЕДЁШЬ САМ");
+        } else {
+            try { ensurePlan(false); } catch (e) { /* соберётся при отрисовке */ }
+            toast("КОУЧ ВКЛЮЧЕН · ПЛАН СОБРАН ПО ДАННЫМ");
+        }
+    };
+    window.__c2_manual_add = function () {
+        const input = document.getElementById("c2-manual-input");
+        const raw = input ? String(input.value || "") : "";
+        if (!raw.trim()) { if (input && input.focus) { try { input.focus(); } catch (e) { } } return; }
+        click(320);
+        if (input) input.value = "";
+        const t = manualAdd(raw);
+        renderPanel(false);
+        if (t) toast("ДОБАВЛЕНО · " + (String(t.title).length > 40 ? String(t.title).slice(0, 40) + "…" : t.title));
+    };
+    window.__c2_manual_done = function (id) {
+        click(420);
+        const t = manualToggle(id);
+        if (!t) return;
+        renderPanel(false);
+        if (t.done) toast("СДЕЛАНО · " + (String(t.title).length > 36 ? String(t.title).slice(0, 36) + "…" : t.title) + (t.doneAt ? " · " + hhmmIso(t.doneAt) : ""));
+        else toast("ВОЗВРАЩЕНО В ПЛАН");
+    };
+    window.__c2_manual_del = function (id) {
+        click(360);
+        const title = manualDelete(id);
+        if (!title) return;
+        renderPanel(false);
+        toast("УДАЛЕНО · " + (String(title).length > 40 ? String(title).slice(0, 40) + "…" : title));
+    };
+    window.__c2_manual_move = function (id, delta) {
+        click(220);
+        if (!manualMove(id, delta)) return;
+        renderPanel(false);
+    };
+    window.__c2_manual_arch = function () {
+        click(220);
+        UI.manualArch = !UI.manualArch;
+        renderPanel(false);
+    };
 
     function buildExtraBlock(plan) {
         const A = analyze(nowMin());
@@ -3272,7 +4091,13 @@
         const blocks = plan && Array.isArray(plan.blocks) ? plan.blocks : [];
         const b = blocks.find(x => blockId(x) === k) || null;
         const was = UI.done[k] === true;
-        if (was) delete UI.done[k]; else UI.done[k] = true;
+        if (was) {
+            delete UI.done[k];
+            delete UI.times[k];
+        } else {
+            UI.done[k] = true;
+            UI.times[k] = hhmm(nowMin());
+        }
         const gained = b ? awardBlockXp(b, !was) : 0;
         saveDone(plan);
         const doneN = blocks.filter(x => isDone(x)).length;
@@ -3498,6 +4323,37 @@
         buildPlan: function (nowMinOverride) { return buildDayPlan({ nowMin: nowMinOverride }); },
         renderHtml: function (nowMinOverride) { return window.coach2RenderHtml(nowMinOverride); },
         normalizeState: normalizeState,
+        /* Ручной режим и мед-напоминания: доступно и приложению, и проверкам. */
+        coachOff: function () { return coachOff(); },
+        setCoachOff: function (v) {
+            const box = c2box();
+            box.off = v === true;
+            c2save();
+            try { renderPanel(false); } catch (e) { /* DOM не обязателен */ }
+            return box.off;
+        },
+        manualList: function () { return manualList().slice(); },
+        manualAdd: function (title) {
+            const t = manualAdd(title);
+            try { renderPanel(false); } catch (e) { /* DOM не обязателен */ }
+            return t;
+        },
+        manualToggle: function (id) {
+            const t = manualToggle(id);
+            try { renderPanel(false); } catch (e) { /* DOM не обязателен */ }
+            return t;
+        },
+        manualRemove: function (id) {
+            const r = manualDelete(id);
+            try { renderPanel(false); } catch (e) { /* DOM не обязателен */ }
+            return r;
+        },
+        manualMove: function (id, delta) { return manualMove(id, delta); },
+        manualHtml: function () { return manualHtml(); },
+        medEligibility: function (nowMinOverride, oldPlan) {
+            return medEligibility(analyze(nowMinOverride == null ? nowMin() : nowMinOverride), oldPlan || null);
+        },
+        courseTasks: function (nowMinOverride) { return courseTaskCandidates(nowMinOverride == null ? nowMin() : nowMinOverride); },
         advices: function (plan) {
             var p = plan;
             if (!p) { try { p = ensurePlan(false); } catch (e) { p = null; } }

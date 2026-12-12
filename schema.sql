@@ -944,3 +944,237 @@ CREATE TABLE IF NOT EXISTS app_tokens (
 COMMIT;
 
 
+
+
+
+-- ---------------------------------------------------------------------------
+-- RELATIONSHIPS V1: сфера «Отношения» (пары, банка записок, задания).
+--
+-- Пара — две строки users, связанные строкой pairs. Пока второй участник
+-- не принял приглашение, pairs.user2_id IS NULL: это приглашение, а не
+-- пара. Все выборки активной пары требуют user2_id IS NOT NULL.
+-- Кулдаун импульса (15 минут) считается по pair_impulses на пару;
+-- XP за совместное задание начисляет только сервер после подтверждения
+-- партнёром (+40 каждому в users.total_xp, +80 в pairs.pair_xp).
+-- Блок идемпотентный: таблицы и индексы создаются через IF NOT EXISTS,
+-- ленивую копию делает relationships._ensure_schema при первом запросе.
+-- ---------------------------------------------------------------------------
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS pairs (
+    id SERIAL PRIMARY KEY,
+    user1_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    user2_id BIGINT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    pair_xp INTEGER NOT NULL DEFAULT 0 CHECK (pair_xp >= 0),
+    pair_streak INTEGER NOT NULL DEFAULT 0 CHECK (pair_streak >= 0),
+    invite_code VARCHAR(6) NULL,
+    relationship_start_date DATE NULL,
+    user1_mood VARCHAR(16) NULL,
+    user2_mood VARCHAR(16) NULL,
+    notifications_on BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT pairs_not_self CHECK (user2_id IS NULL OR user2_id <> user1_id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS pairs_invite_code_uniq
+    ON pairs (invite_code) WHERE invite_code IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS pairs_one_active_user1
+    ON pairs (user1_id) WHERE user2_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS pairs_one_active_user2
+    ON pairs (user2_id) WHERE user2_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS pairs_pending_invite_idx
+    ON pairs (user1_id) WHERE user2_id IS NULL;
+
+CREATE TABLE IF NOT EXISTS pair_tasks (
+    id SERIAL PRIMARY KEY,
+    pair_id INTEGER NOT NULL REFERENCES pairs(id) ON DELETE CASCADE,
+    task_id VARCHAR(32) NOT NULL,
+    title VARCHAR(200) NOT NULL DEFAULT '',
+    category VARCHAR(32) NOT NULL DEFAULT 'custom',
+    kind VARCHAR(16) NOT NULL DEFAULT 'common',
+    status VARCHAR(20) NOT NULL DEFAULT 'new',
+    initiator_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    picked_at TIMESTAMP WITH TIME ZONE NULL,
+    done_at TIMESTAMP WITH TIME ZONE NULL,
+    completed_by BIGINT NULL REFERENCES users(telegram_id) ON DELETE SET NULL,
+    CONSTRAINT pair_tasks_status_check
+        CHECK (status IN ('new', 'picked', 'pending_confirm', 'done')),
+    CONSTRAINT pair_tasks_kind_check CHECK (kind IN ('common', 'cute'))
+);
+
+CREATE INDEX IF NOT EXISTS pair_tasks_pair_idx ON pair_tasks (pair_id, status);
+
+-- Для баз, где таблица уже создана прошлой версией блока.
+ALTER TABLE pair_tasks
+    ADD COLUMN IF NOT EXISTS completed_by BIGINT
+    REFERENCES users(telegram_id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS warm_notes (
+    id SERIAL PRIMARY KEY,
+    pair_id INTEGER NOT NULL REFERENCES pairs(id) ON DELETE CASCADE,
+    author_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    text VARCHAR(500) NOT NULL,
+    unlock_evening BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    unlocked_at TIMESTAMP WITH TIME ZONE NULL
+);
+
+CREATE INDEX IF NOT EXISTS warm_notes_pair_idx ON warm_notes (pair_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS pair_impulses (
+    id SERIAL PRIMARY KEY,
+    pair_id INTEGER NOT NULL REFERENCES pairs(id) ON DELETE CASCADE,
+    from_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS pair_impulses_pair_idx ON pair_impulses (pair_id, created_at DESC);
+
+COMMIT;
+
+-- ===========================================================================
+-- SOCIAL FRIENDS V1
+-- Друзья, личные сообщения и шеринг результатов (life-os-backend/social.py).
+-- Дружба хранится двумя зеркальными строками accepted; заявка — одной pending.
+-- ===========================================================================
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS social_friends (
+    owner_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    friend_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    status VARCHAR(16) NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (owner_id, friend_id),
+    CONSTRAINT social_friends_status_check
+        CHECK (status IN ('pending', 'accepted')),
+    CONSTRAINT social_friends_not_self CHECK (owner_id <> friend_id)
+);
+
+CREATE INDEX IF NOT EXISTS social_friends_owner_status_idx
+    ON social_friends (owner_id, status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS social_friends_friend_status_idx
+    ON social_friends (friend_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS social_messages (
+    id BIGSERIAL PRIMARY KEY,
+    from_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    to_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    text TEXT NOT NULL DEFAULT '',
+    card_json JSONB NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    read_at TIMESTAMP WITH TIME ZONE NULL,
+    CONSTRAINT social_messages_not_self CHECK (from_id <> to_id),
+    CONSTRAINT social_messages_has_content
+        CHECK (length(text) > 0 OR card_json IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS social_messages_pair_idx
+    ON social_messages (from_id, to_id, id DESC);
+CREATE INDEX IF NOT EXISTS social_messages_inbox_idx
+    ON social_messages (to_id, read_at, id DESC);
+CREATE INDEX IF NOT EXISTS social_messages_thread_idx
+    ON social_messages (from_id, to_id, created_at DESC);
+
+COMMIT;
+
+-- ---------------------------------------------------------------------------
+-- ARENA DEBATE V2: дебаты по теме «на интерес».
+--
+-- Отдельный слой, а не arena_matches: у дебатов своя механика (скрытая до
+-- матча тема, независимый выбор победителя каждым участником, очередь
+-- «Проверка», четыре голоса зрителей). Матчи блица и споры не затронуты,
+-- старые API-маршруты продолжают работать как раньше.
+--
+-- Блок идемпотентный: всё создаётся через IF NOT EXISTS, ленивую копию
+-- таблиц делает arena.ensure_debate_schema при первом обращении.
+-- ---------------------------------------------------------------------------
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS arena_debates (
+    id BIGSERIAL PRIMARY KEY,
+    category TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    host_id BIGINT NOT NULL,
+    host_name TEXT NOT NULL,
+    guest_id BIGINT NULL,
+    guest_name TEXT NULL,
+    host_topic TEXT NOT NULL,
+    guest_topic TEXT NULL,
+    status TEXT NOT NULL DEFAULT 'waiting',
+    host_pick TEXT NULL,
+    guest_pick TEXT NULL,
+    host_pick_at TIMESTAMPTZ NULL,
+    guest_pick_at TIMESTAMPTZ NULL,
+    result TEXT NULL,
+    resolution TEXT NULL,
+    winner_id BIGINT NULL,
+    host_delta INTEGER NOT NULL DEFAULT 0,
+    guest_delta INTEGER NOT NULL DEFAULT 0,
+    rating_counted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    matched_at TIMESTAMPTZ NULL,
+    picked_at TIMESTAMPTZ NULL,
+    finished_at TIMESTAMPTZ NULL,
+    CONSTRAINT arena_debates_status_check CHECK (
+        status IN ('waiting', 'active', 'picking', 'verification',
+                   'finished', 'cancelled')
+    ),
+    CONSTRAINT arena_debates_pick_check CHECK (
+        (host_pick IS NULL OR host_pick IN ('me', 'opponent', 'draw'))
+        AND (guest_pick IS NULL OR guest_pick IN ('me', 'opponent', 'draw'))
+    ),
+    CONSTRAINT arena_debates_result_check CHECK (
+        result IS NULL OR result IN ('host', 'guest', 'draw')
+    ),
+    CONSTRAINT arena_debates_resolution_check CHECK (
+        resolution IS NULL OR resolution IN ('agreement', 'vote', 'cancelled')
+    ),
+    CONSTRAINT arena_debates_self_check CHECK (
+        guest_id IS NULL OR guest_id <> host_id
+    )
+);
+
+CREATE TABLE IF NOT EXISTS arena_debate_messages (
+    id BIGSERIAL PRIMARY KEY,
+    debate_id BIGINT NOT NULL REFERENCES arena_debates(id) ON DELETE CASCADE,
+    author_id BIGINT NOT NULL,
+    author_role TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT arena_debate_messages_role_check CHECK (
+        author_role IN ('host', 'guest')
+    )
+);
+
+CREATE TABLE IF NOT EXISTS arena_debate_votes (
+    id BIGSERIAL PRIMARY KEY,
+    debate_id BIGINT NOT NULL REFERENCES arena_debates(id) ON DELETE CASCADE,
+    voter_id BIGINT NOT NULL,
+    side TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT arena_debate_votes_side_check CHECK (side IN ('host', 'guest')),
+    CONSTRAINT arena_debate_votes_one_per_person UNIQUE (debate_id, voter_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_arena_debates_waiting
+    ON arena_debates (category, created_at)
+    WHERE status = 'waiting';
+
+CREATE INDEX IF NOT EXISTS idx_arena_debates_host
+    ON arena_debates (host_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_arena_debates_guest
+    ON arena_debates (guest_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_arena_debate_messages_debate
+    ON arena_debate_messages (debate_id, id);
+
+CREATE INDEX IF NOT EXISTS idx_arena_debate_votes_debate
+    ON arena_debate_votes (debate_id, id);
+
+COMMIT;

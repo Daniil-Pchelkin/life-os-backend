@@ -971,7 +971,7 @@ var GROUPS = [
     }
 
     function normalizeState(v) {
-        var out = { v: STATE_VERSION, symptoms: [], coachTasks: [], firstSeen: "" };
+        var out = { v: STATE_VERSION, symptoms: [], exams: [], coachTasks: [], firstSeen: "" };
         if (!v || typeof v !== "object" || Array.isArray(v)) return out;
         var recs = arrOf(v.symptoms), i;
         for (i = 0; i < recs.length && out.symptoms.length < MAX_RECORDS; i++) {
@@ -979,6 +979,15 @@ var GROUPS = [
             if (r) out.symptoms.push(r);
         }
         out.symptoms.sort(function (a, b) {
+            if (a.date === b.date) return String(b.at).localeCompare(String(a.at));
+            return String(b.date).localeCompare(String(a.date));
+        });
+        var exams = arrOf(v.exams);
+        for (i = 0; i < exams.length && out.exams.length < QUIZ_MAX_EXAMS; i++) {
+            var ex = normExam(exams[i]);
+            if (ex) out.exams.push(ex);
+        }
+        out.exams.sort(function (a, b) {
             if (a.date === b.date) return String(b.at).localeCompare(String(a.at));
             return String(b.date).localeCompare(String(a.date));
         });
@@ -1020,7 +1029,7 @@ var GROUPS = [
             data.modules.health2 = st;
             if (typeof window.localStorage === "object" && window.localStorage && typeof window.localStorage.setItem === "function") {
                 window.localStorage.setItem("axiom_state", JSON.stringify(data));
-                window.localStorage.setItem(" SYNAPSE_STATE ", JSON.stringify(data));
+                window.localStorage.setItem("\u0000SYNAPSE_STATE\u0000", JSON.stringify(data));
                 return true;
             }
         } catch (e) { /* сохранять некуда — не ломаем экран */ }
@@ -1028,7 +1037,23 @@ var GROUPS = [
     }
 
     function commit(st) {
-        var saved = normalizeState({ symptoms: st.symptoms, coachTasks: st.coachTasks, firstSeen: st.firstSeen });
+        var saved = normalizeState({
+            symptoms: st.symptoms, exams: st.exams,
+            coachTasks: st.coachTasks, firstSeen: st.firstSeen
+        });
+        /* Профиль, выбранная подвкладка и прочие поля модуля не входят
+           в состояние журнала — переносим их как есть, иначе сохранение
+           осмотра или записи затирало бы вес, рост и вкладку. */
+        try {
+            var root = readRoot();
+            var mod = objOf(objOf(root).modules);
+            var prev = objOf(mod.health2), k;
+            for (k in prev) {
+                if (!Object.prototype.hasOwnProperty.call(prev, k)) continue;
+                if (k === "symptoms" || k === "exams" || k === "coachTasks" || k === "firstSeen" || k === "v") continue;
+                if (!Object.prototype.hasOwnProperty.call(saved, k)) saved[k] = prev[k];
+            }
+        } catch (e) { /* без сохранения лишних полей тоже работает */ }
         saveState(saved);
         return saved;
     }
@@ -2143,7 +2168,7 @@ var GROUPS = [
                 '</svg>'
         },
         {
-            id: "STATE", name: "СОСТОЯНИЕ", line: "У МЕНЯ ПРОБЛЕМА",
+            id: "STATE", name: "СОСТОЯНИЕ", line: "ОПРОСНИК",
             icon: '<svg class="h2-hr" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">' +
                 '<g class="h2-hr-brain"><path d="M17.5 8.5c-2.6-1.5-6-.4-6.2 3.1-2.6.6-3.6 4.4-1.4 6.1-1.6 2.3.5 5.6 3.2 5.4.4 2.6 3.6 3.8 5.5 1.8l.1-.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
                 '<path d="M18.5 8.5c2.6-1.5 6-.4 6.2 3.1 2.6.6 3.6 4.4 1.4 6.1 1.6 2.3-.5 5.6-3.2 5.4-.4 2.6-3.6 3.8-5.5 1.8l-.1-.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
@@ -3164,7 +3189,115 @@ var GROUPS = [
             '.h2-sleep-bar,.h2-bp-bar{animation:h2Fill .8s ease-out}',
             '@keyframes h2Draw{to{stroke-dashoffset:0}}',
             '@media (prefers-reduced-motion:reduce){.h2-sleep-line,.h2-bp-line{animation:none;stroke-dashoffset:0}.h2-water-fill{animation:none}}',
-            '.h2-hist-groups{max-height:none;overflow:visible}'
+            /* --- «Данные»: спокойная сводка, полоса метрик, строка дневника --- */
+            '.h2-head-btn{align-items:center}',
+            '.h2-edit{border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--amber);font-family:inherit;font-size:9px;letter-spacing:.08em;padding:6px 9px;cursor:pointer}',
+            '.h2-edit:hover{border-color:var(--amber)}',
+            '.h2-body{padding-bottom:8px}',
+            '.h2-sum-lite{gap:2px;margin-top:12px}',
+            '.h2-sum-lite .h2-sum-c{border:none;background:transparent;text-align:left;padding:2px 4px 2px 0}',
+            '.h2-sum-lite .h2-sum-c .v{font-size:23px;white-space:normal;line-height:1.1}',
+            '.h2-sum-lite .h2-sum-c:first-child .v{font-size:28px}',
+            '.h2-sum-lite .h2-sum-c .v .u{font-size:9px}',
+            '.h2-sum-lite .h2-sum-c .k{font-size:9px;letter-spacing:.02em;color:var(--ash);margin-top:5px;text-transform:none}',
+            '.h2-sum-lite .h2-sum-c .s{font-size:8px;line-height:1.3;margin-top:1px}',
+            '.h2-sum-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}',
+            '.h2-sum-cap{font-size:9px;color:var(--ash);letter-spacing:.02em}',
+            '.h2-sum-edit{border:none;background:transparent;color:var(--amber);font-family:inherit;font-size:10px;letter-spacing:.02em;padding:4px 0;cursor:pointer}',
+            '.h2-sum-edit:hover{color:var(--amber-bright,#f5dfb0)}',
+            '.h2-quickcard{padding:9px 11px 10px}',
+            '.h2-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}',
+            '.h2-qm{min-width:0;padding:2px 8px;border:0;border-left:1px solid var(--line);background:transparent;text-align:left;font-family:inherit;color:var(--text)}',
+            '.h2-qm:first-child{border-left:0;padding-left:0}',
+            '.h2-qm .k{font-size:9px;color:var(--ash);letter-spacing:0;text-transform:none}',
+            '.h2-qm .v{font-size:16px;line-height:1.2;color:var(--amber-bright,#f5dfb0);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.h2-qm .v .u{font-size:9px;color:var(--ash);margin-left:2px}',
+            '.h2-qm .s{font-size:8px;line-height:1.3;color:var(--ash-dim,#5b564d);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.h2-qm-tap{cursor:pointer}',
+            '.h2-qm-tap:hover .v{color:var(--amber)}',
+            '.h2-qm-act{display:flex;gap:4px;margin-top:5px}',
+            '.h2-qbtn{width:24px;height:22px;border:1px solid var(--line);border-radius:5px;background:transparent;color:var(--amber);font-family:inherit;font-size:11px;line-height:1;cursor:pointer;padding:0}',
+            '.h2-qbtn[disabled]{opacity:.35}',
+            '.h2-qbtn:active{transform:scale(.94)}',
+            '.h2-qinp{width:100%;box-sizing:border-box;border:0;border-bottom:1px dashed var(--line-bright,#464035);background:transparent;color:var(--amber-bright,#f5dfb0);font-family:inherit;font-size:15px;padding:0 0 2px;min-width:0}',
+            '.h2-qinp:focus{outline:none;border-color:var(--amber)}',
+            '.h2-dirow{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;box-sizing:border-box;text-align:left;font-family:inherit;cursor:pointer;transition:border-color .18s ease}',
+            '.h2-dirow:hover{border-color:var(--amber-dim,#7d6945)}',
+            '.h2-diary-main{display:flex;flex-direction:column;gap:3px;min-width:0}',
+            '.h2-diary-t{font-size:12px;color:var(--text)}',
+            '.h2-diary-s{font-size:9px;line-height:1.4;color:var(--ash);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.h2-diary-go{font-size:9px;letter-spacing:.04em;color:var(--amber);white-space:nowrap}',
+            /* --- «Состояние»: пошаговый опросник --- */
+            '.h2q-pane{animation:h2qIn .24s ease-out both;scroll-margin-top:96px}',
+            '.h2q-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}',
+            '.h2q-topic{font-size:10px;letter-spacing:.1em;color:var(--amber);text-transform:uppercase}',
+            '.h2q-step{font-size:9px;color:var(--ash);white-space:nowrap}',
+            '.h2q-ask{font-size:22px;line-height:1.2;color:var(--text);margin-top:12px}',
+            '.h2q-hint{font-size:10px;line-height:1.5;color:var(--ash);margin-top:6px}',
+            '.h2q-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}',
+            '@media (min-width:560px){.h2q-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}',
+            '.h2q-tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 11px;border:1px solid var(--line);border-radius:12px;background:var(--bg-panel-2,#151519);color:var(--text);font-family:inherit;text-align:left;cursor:pointer;transition:border-color .18s ease,transform .18s ease,background .18s ease}',
+            '.h2q-tile:hover{border-color:var(--amber-dim,#7d6945);background:rgba(226,190,125,.05);transform:translateY(-1px)}',
+            '.h2q-tile:active{transform:scale(.99)}',
+            '.h2q-ico{color:var(--amber);opacity:.9;line-height:0}',
+            '.h2q-tl{font-size:12px;letter-spacing:.08em;margin-top:5px}',
+            '.h2q-th{font-size:8px;line-height:1.4;color:var(--ash);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}',
+            '.h2q-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}',
+            '.h2q-stat{border-top:1px solid var(--line);padding-top:6px;min-width:0}',
+            '.h2q-stat b{display:block;font-size:10px;font-weight:400;line-height:1.3;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.h2q-stat span{display:block;font-size:8px;color:var(--ash);margin-top:2px;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.h2q-link{display:block;margin-top:10px;border:none;background:transparent;color:var(--amber);font-family:inherit;font-size:9px;letter-spacing:.06em;cursor:pointer;padding:4px 0;text-align:left}',
+            '.h2q-prog{height:2px;border-radius:2px;background:var(--line);margin-top:10px;overflow:hidden}',
+            '.h2q-prog i{display:block;height:100%;background:var(--amber);transition:width .3s ease}',
+            '.h2q-q{font-size:17px;line-height:1.35;color:var(--text);margin-top:12px}',
+            '.h2q-reshead{font-size:19px;line-height:1.25;color:var(--text);margin-top:2px}',
+            '.h2q-ressub{font-size:9px;line-height:1.4;color:var(--ash);letter-spacing:.04em;margin-top:3px}',
+            '.h2q-opts{display:flex;flex-direction:column;gap:6px;margin-top:12px}',
+            '.h2q-opt{display:flex;justify-content:space-between;gap:8px;align-items:center;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);font-family:inherit;font-size:12px;line-height:1.35;text-align:left;cursor:pointer;animation:h2qIn .2s ease-out both}',
+            '.h2q-opt:hover{border-color:var(--amber);background:rgba(226,190,125,.06)}',
+            '.h2q-opt:active{transform:scale(.995)}',
+            '.h2q-opt .a{color:var(--amber);opacity:.65;font-size:11px}',
+            '.h2q-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}',
+            '.h2q-back{border:none;background:transparent;color:var(--ash);font-family:inherit;font-size:9px;letter-spacing:.06em;cursor:pointer;padding:6px 0}',
+            '.h2q-back[disabled]{opacity:.35}',
+            '.h2q-urgent{border:1px solid #d96b43;border-radius:12px;padding:12px;background:rgba(217,107,67,.1);margin-bottom:10px;animation:h2qIn .24s ease-out both}',
+            '.h2q-urgent-t{font-size:12px;letter-spacing:.14em;color:#ffb59b}',
+            '.h2q-flag{font-size:10px;line-height:1.5;color:var(--text);margin-top:6px}',
+            '.h2q-urgent-row{display:flex;align-items:baseline;gap:8px;margin-top:8px;font-size:9px;color:var(--ash)}',
+            '.h2q-urgent-row b{font-size:22px;line-height:1;color:var(--amber-bright,#f5dfb0);letter-spacing:.04em}',
+            '.h2q-urgent .h2-btn{margin-top:9px}',
+            '.h2q-dir{border:1px solid var(--line);border-radius:12px;padding:10px 11px;margin-top:8px;background:var(--bg-panel-2,#151519);animation:h2qIn .28s ease-out both}',
+            '.h2q-dir-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}',
+            '.h2q-dir-t{font-size:13px;line-height:1.3;color:var(--amber-bright,#f5dfb0)}',
+            '.h2q-dir-spec{font-size:8px;line-height:1.3;color:var(--ash);text-align:right}',
+            '.h2q-lbl{font-size:8px;letter-spacing:.12em;color:var(--amber-dim,#7d6945);margin-top:8px}',
+            '.h2q-txt{font-size:10px;line-height:1.5;color:var(--text);margin-top:2px}',
+            '.h2q-txt.dim{color:var(--ash)}',
+            '.h2q-dir-flat{border:none;border-top:1px dashed var(--line);border-radius:0;background:transparent;padding:8px 0 0;margin-top:8px;animation:none}',
+            '.h2q-exam{border-top:1px solid var(--line);padding:8px 0}',
+            '.h2q-exam summary{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;cursor:pointer;list-style:none;outline:none}',
+            '.h2q-exam summary::-webkit-details-marker{display:none}',
+            '.h2q-exam-d{font-size:9px;color:var(--ash);white-space:nowrap}',
+            '.h2q-exam-t{font-size:10px;letter-spacing:.06em;color:var(--amber);line-height:1.4}',
+            '.h2q-exam-r{grid-column:1/-1;font-size:10px;line-height:1.4;color:var(--text)}',
+            '.h2q-exam[open] summary{margin-bottom:2px}',
+            '.h2q-exam-body{padding:4px 0 2px 10px;border-left:1px solid var(--line);margin-top:6px}',
+            '.h2q-ans{display:flex;flex-direction:column;gap:1px;margin-top:6px}',
+            '.h2q-ans span{font-size:9px;line-height:1.4;color:var(--ash)}',
+            '.h2q-ans b{font-size:10px;font-weight:400;line-height:1.4;color:var(--text)}',
+            '@keyframes h2qIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}',
+            '@media (max-width:380px){.h2q-ask{font-size:19px}.h2-sum-lite .h2-sum-c .v{font-size:20px}.h2-sum-lite .h2-sum-c:first-child .v{font-size:24px}.h2-qm{padding:2px 5px}.h2-qm .v{font-size:14px}.h2-qbtn{width:22px}}',
+            '@media (prefers-reduced-motion:reduce){.h2q-pane,.h2q-opt,.h2q-dir,.h2q-urgent{animation:none}.h2q-prog i{transition:none}.h2q-tile{transition:none}}',
+            '.h2-hist-groups{max-height:none;overflow:visible}',
+            /* ЖЁЛ в «Данных» — свёрнутая строка, чтобы не спорить со сводкой */
+            '.h2-lung{padding:10px 14px}',
+            '.h2-lung-row{display:flex;justify-content:space-between;align-items:center;gap:8px;font-family:inherit;font-size:12px;cursor:pointer;list-style:none;outline:none;color:var(--text)}',
+            '.h2-lung-row::-webkit-details-marker{display:none}',
+            '.h2-lung-row::marker{content:""}',
+            '.h2-lung-name{letter-spacing:0;text-transform:none}',
+            '.h2-lung-state{font-size:9px;letter-spacing:.08em;color:var(--amber);text-transform:uppercase}',
+            '.h2-lung[open]>summary{margin-bottom:4px}',
+            '.h2-lung>summary span:last-child{color:var(--amber)}'
         ];
         CSS_KB = A.concat([h2SubtabCss()]).join("\n");
         return CSS_KB;
@@ -3205,7 +3338,11 @@ var GROUPS = [
         bpForm: { sys: "", dia: "", pulse: "" },
         /* Лист «Изменить»: постоянной формы на экране больше нет. */
         profOpen: false,
-        profDraft: {}
+        profDraft: {},
+        /* Дневник питания раскрыт по ссылке из блока «Питание». */
+        diaryOpen: false,
+        /* Пошаговый опросник «Состояние» (живёт только в памяти). */
+        quiz: { topic: "", step: 0, answers: {}, result: null }
     };
     var DOM = { panel: null, lastHtml: "", listeners: false };
 
@@ -3590,7 +3727,7 @@ var GROUPS = [
         var root = objOf(readRoot());
         var h = root ? objOf(root.health) : {};
         var p = todayProfile(root);
-        var hh = [], i;
+        var hh = [];
         var dr = UI.profDraft || {};
         var weight = dr.weight != null && dr.weight !== "" ? dr.weight : (p.weight || (h && h.weight != null ? String(h.weight) : ""));
         var height = dr.height != null && dr.height !== "" ? dr.height : (p.height || (h && h.height != null ? String(h.height) : ""));
@@ -3607,82 +3744,63 @@ var GROUPS = [
         /* вода считается из общего источника с калориями (см. waterGlasses) */
         var water = waterGlasses(root, p.water);
         var calVals = caloriesVals();
-        var kcalVal = calVals.kcal !== null && calVals.kcal !== undefined ? String(Math.round(calVals.kcal)) : "—";
-        var kcalSub = calVals.norm ? "из " + Math.round(calVals.norm) + " ккал" : "нет нормы";
+        var kcalTxt = calVals.kcal !== null && calVals.kcal !== undefined ? String(Math.round(calVals.kcal)) : "—";
+        var kcalSub = calVals.norm ? "из " + Math.round(calVals.norm) + " ккал" : "норма не задана";
         var sl = sleepList(), lastSleep = sl.length ? sl[0] : null;
         var bps = arrOf(root ? root.bpLog : null), lastBp = bps.length ? bps[0] : null;
+        var sexTxt = sex === "m" ? "муж." : sex === "f" ? "жен." : "пол не указан";
 
-        /* 1. Компактная сводка: главные числа один раз, с единицами
-              и подписью «текущее» / «расчёт». */
-        hh.push('<div class="h2-card h2-hero">');
-        hh.push('<div class="h2-head"><span class="h2-title">ТЕЛО</span><span class="h2-sub">' + esc(todayStr()) + '</span></div>');
-        hh.push('<div class="h2-sum">');
-        hh.push(sumCellHtml("ВЕС", weight || "—", weight ? "кг" : "", "текущее", "weight"));
-        hh.push(sumCellHtml("РОСТ", height || "—", height ? "см" : "", "текущее", "height"));
-        hh.push(sumCellHtml("ИМТ", bmi || "—", "", bmi ? "расчёт · " + bmiWord(bmi) : "нужны вес и рост", "bmi"));
-        hh.push(sumCellHtml("ВОЗРАСТ", age || "—", age ? "лет" : "", "текущее", "age"));
+        /* 1. Сводка тела. Один спокойный блок: четыре числа и одна
+              кнопка «Изменить», которая открывает лист. */
+        hh.push('<div class="h2-card h2-hero h2-body">');
+        hh.push('<div class="h2-sum-top"><span class="h2-sum-cap">профиль тела</span>' +
+            '<button type="button" class="h2-sum-edit" data-act="hopen">Изменить</button></div>');
+        hh.push('<div class="h2-sum h2-sum-lite">');
+        hh.push(sumCellHtml("ВЕС", weight || "—", weight ? "кг" : "", weight ? "сегодня" : "не указан", "weight"));
+        hh.push(sumCellHtml("РОСТ", height || "—", height ? "см" : "", height ? "сегодня" : "не указан", "height"));
+        hh.push(sumCellHtml("ИМТ", bmi || "—", "", bmi ? bmiWord(bmi) : "нужны вес и рост", "bmi"));
+        hh.push(sumCellHtml("ВОЗРАСТ", age || "—", age ? "лет" : "", sexTxt, "age"));
         hh.push('</div>');
-        hh.push('<div class="h2-sumfoot"><button type="button" class="h2-btn h2-btn-main" data-act="hopen">ИЗМЕНИТЬ</button>');
-        hh.push('<span class="h2-micro">ВЕС · РОСТ · ВОЗРАСТ · ПОЛ</span></div>');
-        hh.push('</div>');
-
-        /* 2. Вторичные метрики — одна сетка вместо трёх отдельных карточек. */
-        hh.push('<div class="h2-card">');
-        hh.push('<div class="h2-head"><span class="h2-title">ЕЩЁ ПОКАЗАТЕЛИ</span><span class="h2-sub">СЕГОДНЯ И ПОСЛЕДНИЕ</span></div>');
-        hh.push('<div class="h2-sec">');
-
-        hh.push('<div class="h2-mini" data-hd="water">');
-        hh.push(miniValHtml(water + " / " + GLASS_GOAL, "ст."));
-        hh.push('<div class="k">ВОДА</div><div class="s">' + (water >= GLASS_GOAL ? "норма" : "сегодня") + '</div>');
-        hh.push('<div class="h2-mini-act">');
-        hh.push('<button type="button" class="h2-mini-btn" data-act="hwater" data-d="-1"' + (water > 0 ? "" : " disabled") + '>−</button>');
-        hh.push('<button type="button" class="h2-mini-btn" data-act="hwater" data-d="1">+</button>');
-        hh.push('</div></div>');
-
-        hh.push('<div class="h2-mini h2-mini-tap" data-hd="calories" data-act="hcal">');
-        hh.push(miniValHtml(kcalVal, "ккал"));
-        hh.push('<div class="k">КАЛОРИИ</div><div class="s">' + esc(kcalSub) + '</div>');
-        hh.push('<div class="s h2-mini-go">ДНЕВНИК ↓</div>');
         hh.push('</div>');
 
-        hh.push('<div class="h2-mini" data-hd="steps">');
-        hh.push('<div class="v"><input class="h2-mini-inp" type="number" inputmode="numeric" min="0" max="100000" data-hin="steps" value="' + esc(steps ? String(steps) : "") + '" placeholder="0"><span class="u">шаг.</span></div>');
-        hh.push('<div class="k">ШАГИ</div><div class="s">цель 8000</div>');
-        hh.push('<div class="h2-mini-act"><button type="button" class="h2-mini-btn" data-act="hsteps" data-d="1000">+1000</button></div>');
+        /* 2. Быстрые метрики одной полосой: вода, шаги, сон, давление. */
+        hh.push('<div class="h2-card h2-quickcard">');
+        hh.push('<div class="h2-quick">');
+        hh.push('<div class="h2-qm" data-hd="water">');
+        hh.push('<div class="k">Вода</div>');
+        hh.push('<div class="v">' + esc(water) + '<span class="u">/ ' + GLASS_GOAL + '</span></div>');
+        hh.push('<div class="h2-qm-act">' +
+            '<button type="button" class="h2-qbtn" aria-label="Убрать стакан воды" data-act="hwater" data-d="-1"' + (water > 0 ? "" : " disabled") + '>−</button>' +
+            '<button type="button" class="h2-qbtn" aria-label="Добавить стакан воды" data-act="hwater" data-d="1">+</button></div>');
+        hh.push('</div>');
+        hh.push('<div class="h2-qm h2-qm-inp" data-hd="steps">');
+        hh.push('<div class="k">Шаги</div>');
+        hh.push('<div class="v"><input class="h2-qinp" type="number" inputmode="numeric" min="0" max="100000" data-hin="steps" value="' +
+            esc(steps ? String(steps) : "") + '" placeholder="0" aria-label="Шаги сегодня"></div>');
+        hh.push('<div class="s">цель 8000</div>');
+        hh.push('</div>');
+        hh.push('<button type="button" class="h2-qm h2-qm-tap" data-hd="sleep" data-act="htab" data-tab="SLEEP">');
+        hh.push('<div class="k">Сон</div>');
+        hh.push('<div class="v">' + esc(lastSleep ? String(Math.round(num(lastSleep.hours, 0) * 10) / 10).replace(".", ",") : "—") +
+            '<span class="u">ч</span></div>');
+        hh.push('<div class="s">' + (lastSleep ? "прошлая ночь" : "нет записей") + '</div>');
+        hh.push('</button>');
+        hh.push('<button type="button" class="h2-qm h2-qm-tap" data-hd="bp" data-act="htab" data-tab="SLEEP">');
+        hh.push('<div class="k">Давление</div>');
+        hh.push('<div class="v">' + esc(lastBp ? num(lastBp.sys, 0) + "/" + num(lastBp.dia, 0) : "—") + '</div>');
+        hh.push('<div class="s">' + (lastBp ? esc(bpCat(lastBp.sys, lastBp.dia)) : "нет записей") + '</div>');
+        hh.push('</button>');
+        hh.push('</div>');
         hh.push('</div>');
 
-        hh.push('<div class="h2-mini h2-mini-tap" data-hd="sleep" data-act="htab" data-tab="SLEEP">');
-        hh.push(miniValHtml(lastSleep ? String(Math.round(num(lastSleep.hours, 0) * 10) / 10).replace(".", ",") : "—", "ч"));
-        hh.push('<div class="k">СОН</div><div class="s">' + (lastSleep ? "последняя ночь" : "нет записей") + '</div>');
-        hh.push('</div>');
+        /* 3. Дневник питания одной строкой: цифры и ссылка. Полный дневник
+              разворачивается ниже, в своём слоте, и не грузит вкладку. */
+        hh.push('<button type="button" class="h2-card h2-dirow" data-act="hdiary" aria-expanded="' + (UI.diaryOpen ? "true" : "false") + '">');
+        hh.push('<span class="h2-diary-main"><span class="h2-diary-t">Дневник питания</span>' +
+            '<span class="h2-diary-s">' + esc(kcalTxt) + ' ккал · ' + esc(kcalSub) + '</span></span>');
+        hh.push('<span class="h2-diary-go">' + (UI.diaryOpen ? "Свернуть" : "Открыть") + ' →</span>');
+        hh.push('</button>');
 
-        hh.push('<div class="h2-mini h2-mini-tap" data-hd="bp" data-act="htab" data-tab="SLEEP">');
-        hh.push(miniValHtml(lastBp ? num(lastBp.sys, 0) + "/" + num(lastBp.dia, 0) : "—", ""));
-        hh.push('<div class="k">ДАВЛЕНИЕ</div><div class="s">' + (lastBp ? esc(bpCat(lastBp.sys, lastBp.dia)) : "нет записей") + '</div>');
-        hh.push('</div>');
-
-        hh.push('<div class="h2-mini h2-mini-tap" data-hd="records" data-act="htab" data-tab="HISTORY">');
-        hh.push(miniValHtml(String(st.symptoms.length), ""));
-        hh.push('<div class="k">ЗАПИСЕЙ</div><div class="s">в журнале</div>');
-        hh.push('</div>');
-
-        hh.push('</div>');
-        hh.push('<div class="h2-note">Вода и шаги считаются за сегодня. Сон и давление — по последним записям.</div>');
-        hh.push('</div>');
-
-        /* 3. Дневник питания. Число калорий уже в сетке, здесь только дневник. */
-        hh.push(caloriesCardHtml());
-
-        if (st.symptoms.length) {
-            hh.push(summaryHtml(buildSummary(st.symptoms), 0));
-        } else {
-            hh.push('<div class="h2-card"><div class="h2-head"><span class="h2-title">СВОДКА</span><span class="h2-sub">ПОКА ПУСТО</span></div>');
-            hh.push('<div class="h2-empty">Нажми «ИЗМЕНИТЬ», чтобы внести вес и рост — ИМТ посчитается сам. Журнал симптомов появится здесь после первой записи.</div></div>');
-        }
-        hh.push('<div class="h2-row">');
-        hh.push('<button type="button" class="h2-btn h2-btn-ghost g" data-act="htab" data-tab="STATE">У МЕНЯ ПРОБЛЕМА</button>');
-        hh.push('<button type="button" class="h2-btn h2-btn-ghost g" data-act="htab" data-tab="SLEEP">СОН И ДАВЛЕНИЕ</button>');
-        hh.push('</div>');
         /* Лист редактирования поверх экрана, а не постоянная форма. */
         if (UI.profOpen) hh.push(profileSheetHtml(weight, height, age, sex, temp));
         return hh.join("");
@@ -3874,6 +3992,8 @@ var GROUPS = [
     function historyTabHtml(st) {
         var recs = st.symptoms, list = histFilter(recs), h = [], i, last = "";
         var f = UI.hist || {};
+        /* Осмотры идут первыми: это свежий и понятный итог разбора. */
+        h.push(examHistoryHtml(st));
         h.push('<div class="h2-card">');
         h.push('<div class="h2-head"><span class="h2-title">ИСТОРИЯ</span><span class="h2-sub">' +
             (recs.length ? "НАЙДЕНО " + list.length + " ИЗ " + recs.length : "ПОКА ПУСТО") + '</span></div>');
@@ -3891,7 +4011,7 @@ var GROUPS = [
         h.push('</div>');
         h.push('<div class="h2-row" style="margin-top:8px;">');
         h.push('<button type="button" class="h2-btn h2-btn-ghost g" data-act="hhist" data-kind="all">СБРОСИТЬ ФИЛЬТРЫ</button>');
-        h.push('<button type="button" class="h2-btn h2-btn-main g" data-act="htab" data-tab="STATE">У МЕНЯ ПРОБЛЕМА</button>');
+        h.push('<button type="button" class="h2-btn h2-btn-main g" data-act="htab" data-tab="STATE">НОВЫЙ РАЗБОР</button>');
         h.push('</div>');
         h.push('</div>');
 
@@ -3941,6 +4061,669 @@ var GROUPS = [
         return h.join("");
     }
 
+    /* =================================================================
+       ПОДВКЛАДКА «СОСТОЯНИЕ»: пошаговый опросник.
+       Бот задаёт вопросы, ответы ветвят следующие вопросы. В конце —
+       не диагноз, а 2–3 вероятных направления: почему так вышло,
+       что сделать сейчас и когда идти к врачу. Красные флаги — сверху.
+       Каждый осмотр пишется в state.exams и в статистику.
+       ================================================================= */
+
+    var QUIZ_MAX_EXAMS = 100;
+
+    var QUIZ_TOPICS = [
+        { id: "head", name: "ГОЛОВА", hint: "боль · тяжесть · свет" },
+        { id: "belly", name: "ЖИВОТ", hint: "боль · тошнота · стул" },
+        { id: "sleep", name: "СОН", hint: "заснуть · выспаться" },
+        { id: "anxiety", name: "ТРЕВОГА", hint: "напряжение · паника" },
+        { id: "fatigue", name: "УСТАЛОСТЬ", hint: "нет сил · разбитость" },
+        { id: "other", name: "ДРУГОЕ", hint: "грудь · спина · горло" }
+    ];
+
+    var QUIZ_ICONS = {
+        head: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 19v-2.4c0-.9.5-1.4 1.1-2A6.2 6.2 0 0 0 6 10.2c0 1.7.6 2.8 1.5 3.8.6.7.9 1.1.9 2V19"/><path d="M9.5 19h6"/></svg>',
+        belly: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="6.5"/><path d="M9.5 13c0-1.4 1.1-2.5 2.5-2.5s2.5 1.1 2.5 2.5"/><path d="M12 6.5V4"/></svg>',
+        sleep: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14.5A6.5 6.5 0 0 1 9.5 7c0-.6.1-1.2.2-1.7A7.5 7.5 0 1 0 19 14.3c-.7.2-1.4.2-2 .2z"/></svg>',
+        anxiety: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h3l2-5 3 10 2.5-7 2 4H21"/></svg>',
+        fatigue: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="15" height="8" rx="2"/><path d="M21 11v2"/><path d="M6 12h4"/></svg>',
+        other: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 9v6M9 12h6"/></svg>'
+    };
+
+    /* Вариант: [значение, подпись]. when(a) включает вопрос в ветку. */
+    var QUIZ_Q = {
+        head: [
+            { id: "dur", q: "Как давно это началось?", o: [["h", "Несколько часов"], ["d", "1–3 дня"], ["w", "Больше недели"], ["m", "Месяц и дольше"]] },
+            { id: "char", q: "Какая это боль?", o: [["press", "Давит, сжимает обручем"], ["throb", "Пульсирует, чаще с одной стороны"], ["thunder", "Резкая, как удар, самая сильная в жизни"], ["dull", "Тупая и постоянная"]] },
+            { id: "where", q: "Где болит сильнее всего?", o: [["forehead", "Лоб и глаза"], ["temple", "Виски"], ["back", "Затылок и шея"], ["all", "Вся голова"]] },
+            { id: "worse", q: "Что усиливает боль?", o: [["light", "Свет, шум, экран"], ["move", "Наклон, кашель, движение"], ["stress", "Стресс и недосып"], ["none", "Ничего, сама по себе"]] },
+            { id: "temp", q: "Температура сейчас?", o: [["no", "Нормальная"], ["sub", "До 38"], ["high", "38 и выше"], ["unknown", "Не мерил"]] },
+            { id: "nausea", q: "Тошнит?", o: [["no", "Нет"], ["yes", "Тошнит"], ["vomit", "Была рвота"], ["light", "Тошнит и режет свет"]] },
+            { id: "neck", q: "Получается наклонить голову к груди?", o: [["yes", "Да, свободно"], ["stiff", "Трудно, шея жёсткая"], ["unknown", "Не проверял"]] }
+        ],
+        belly: [
+            { id: "where", q: "Где болит?", o: [["upper", "Сверху, под рёбрами"], ["navel", "Вокруг пупка"], ["lowright", "Справа внизу"], ["all", "По всему животу"]] },
+            { id: "char", q: "Как болит?", o: [["ache", "Ноет"], ["colic", "Схватками, отпускает"], ["sharp", "Режет, остро"], ["burn", "Жжёт под ложечкой"]] },
+            { id: "dur", q: "Как давно?", o: [["h", "Несколько часов"], ["d", "1–3 дня"], ["w", "Больше недели"], ["m", "Месяц и дольше"]] },
+            { id: "stool", q: "Стул изменился?", o: [["normal", "Нет, как обычно"], ["loose", "Жидкий"], ["constip", "Запор"], ["blood", "Кровь или чёрный цвет"]] },
+            { id: "nausea", q: "Тошнит?", o: [["no", "Нет"], ["yes", "Тошнит"], ["vomit", "Была рвота"], ["blood", "Кровь в рвоте"]] },
+            { id: "temp", q: "Температура?", o: [["no", "Нормальная"], ["sub", "До 38"], ["high", "38 и выше"], ["unknown", "Не мерил"]] },
+            { id: "food", q: "Связано с едой?", o: [["after", "После еды"], ["empty", "Натощак"], ["fatty", "После жирного"], ["no", "Не связано"]] }
+        ],
+        sleep: [
+            { id: "kind", q: "Что со сном?", o: [["fall", "Долго не могу заснуть"], ["wake", "Часто просыпаюсь"], ["early", "Просыпаюсь слишком рано"], ["tired", "Сплю, но не высыпаюсь"]] },
+            { id: "dur", q: "Как давно?", o: [["d", "Несколько дней"], ["w", "2–3 недели"], ["m", "Месяцы"], ["y", "Больше года"]] },
+            { id: "hours", q: "Сколько часов сна выходит?", o: [["lt5", "Меньше 5"], ["5to7", "5–7"], ["7plus", "7 и больше"], ["irregular", "По-разному"]] },
+            { id: "day", q: "Как днём?", o: [["ok", "Бодро"], ["sleepy", "Сонливость"], ["nap", "Засыпаю днём"], ["broken", "Разбитость и туман"]] },
+            { id: "snore", q: "Храп или остановки дыхания?", o: [["no", "Нет"], ["yes", "Храплю"], ["stop", "Замечали остановки дыхания"], ["unknown", "Не знаю"]] },
+            { id: "mood", q: "Настроение и тревога?", o: [["ok", "Спокойно"], ["low", "Подавленность"], ["anxious", "Тревога"], ["noforce", "Нет сил ни на что"]] }
+        ],
+        anxiety: [
+            { id: "freq", q: "Как часто тревога?", o: [["episodes", "Отдельными эпизодами"], ["daily", "Почти каждый день"], ["constant", "Почти постоянно"], ["attacks", "Приступами с сердцебиением"]] },
+            { id: "body", q: "Что происходит с телом?", o: [["heart", "Сердцебиение"], ["breath", "Не хватает воздуха"], ["muscle", "Напряжение в мышцах"], ["none", "Ничего заметного"]] },
+            { id: "chest", q: "Бывает боль или давление в груди?", o: [["no", "Нет"], ["press", "Давит, сжимает"], ["radiate", "Отдаёт в руку или челюсть"], ["sharp", "Колет при вдохе"]] },
+            { id: "sleep", q: "Как со сном?", o: [["ok", "Нормально"], ["fall", "Тяжело заснуть"], ["wake", "Просыпаюсь ночью"], ["short", "Сплю мало"]] },
+            { id: "dur", q: "Как давно это?", o: [["d", "Несколько дней"], ["w", "2–3 недели"], ["m", "Месяцы"], ["y", "Больше года"]] },
+            { id: "self", q: "Бывают мысли навредить себе?", o: [["no", "Нет"], ["past", "Бывало раньше"], ["now", "Есть сейчас"]] }
+        ],
+        fatigue: [
+            { id: "dur", q: "Как давно нет сил?", o: [["d", "Несколько дней"], ["w", "2–3 недели"], ["m", "Месяцы"], ["y", "Больше года"]] },
+            { id: "sleep", q: "Сколько спишь?", o: [["7plus", "7–9 часов"], ["5to7", "5–7 часов"], ["lt5", "Меньше 5 часов"], ["irregular", "По-разному"]] },
+            { id: "kind", q: "Когда хуже?", o: [["morning", "Утром тяжело встать"], ["evening", "К вечеру"], ["all", "Всё время"], ["load", "После нагрузки"]] },
+            { id: "weight", q: "Вес изменился без усилий?", o: [["same", "Нет"], ["lost", "Потерял"], ["gained", "Набрал"], ["unknown", "Не следил"]] },
+            { id: "temp", q: "Температура?", o: [["no", "Нормальная"], ["sub", "До 38"], ["high", "38 и выше"], ["unknown", "Не мерил"]] },
+            { id: "breath", q: "Одышка или сердцебиение?", o: [["no", "Нет"], ["load", "При нагрузке"], ["rest", "В покое"], ["heart", "Сильное сердцебиение"]] },
+            { id: "mood", q: "Настроение?", o: [["ok", "Обычное"], ["low", "Подавленность"], ["anxious", "Тревога"], ["noforce", "Ничего не хочется"]] }
+        ],
+        other: [
+            { id: "area", q: "Где беспокоит?", o: [["chest", "Грудь"], ["back", "Спина, поясница"], ["throat", "Горло"], ["skin", "Кожа"]] },
+            { id: "chest", q: "Что в груди?", o: [["no", "Ничего, ошибся"], ["press", "Давит, сжимает"], ["radiate", "Отдаёт в руку или челюсть"], ["sharp", "Колет при вдохе"]], when: function (a) { return a.area === "chest"; } },
+            { id: "throat", q: "Как глотается?", o: [["no", "Нормально"], ["swallow", "Больно глотать"], ["bad", "Трудно глотать даже слюну"]], when: function (a) { return a.area === "throat"; } },
+            { id: "urine", q: "С мочеиспусканием всё обычно?", o: [["no", "Да, обычно"], ["often", "Часто и больно"], ["blood", "Есть кровь"]], when: function (a) { return a.area === "back"; } },
+            { id: "itch", q: "Что с кожей?", o: [["no", "Ничего"], ["dry", "Сухость"], ["rash", "Сыпь или пятна"], ["strong", "Сильный зуд"]], when: function (a) { return a.area === "skin"; } },
+            { id: "dur", q: "Как давно?", o: [["h", "Несколько часов"], ["d", "1–3 дня"], ["w", "Больше недели"], ["m", "Месяц и дольше"]] },
+            { id: "char", q: "Как ощущается?", o: [["ache", "Ноет"], ["sharp", "Остро, режет"], ["burn", "Жжёт"], ["periodic", "Периодически, волнами"]] },
+            { id: "temp", q: "Температура?", o: [["no", "Нормальная"], ["sub", "До 38"], ["high", "38 и выше"], ["unknown", "Не мерил"]] },
+            { id: "extra", q: "Что ещё заметил?", o: [["none", "Ничего особенного"], ["weak", "Слабость и озноб"], ["appetite", "Пропал аппетит"], ["worse", "За сутки стало хуже"]] }
+        ]
+    };
+
+    function quizTopicDef(id) {
+        for (var i = 0; i < QUIZ_TOPICS.length; i++) if (QUIZ_TOPICS[i].id === id) return QUIZ_TOPICS[i];
+        return null;
+    }
+
+    function quizTopicName(id) {
+        var t = quizTopicDef(id);
+        return t ? t.name : "";
+    }
+
+    function quizFindQ(topic, qid) {
+        var qs = QUIZ_Q[topic] || [], i;
+        for (i = 0; i < qs.length; i++) if (qs[i].id === qid) return qs[i];
+        return null;
+    }
+
+    function quizOptOf(q, v) {
+        if (!q) return null;
+        for (var i = 0; i < q.o.length; i++) if (q.o[i][0] === v) return q.o[i];
+        return null;
+    }
+
+    function quizPath(topic, ans) {
+        var qs = QUIZ_Q[topic] || [], out = [], i, q;
+        for (i = 0; i < qs.length; i++) {
+            q = qs[i];
+            if (!q) continue;
+            if (q.when && !q.when(ans || {})) continue;
+            out.push(q);
+        }
+        return out;
+    }
+
+    function quizWhy(topic, a, ids) {
+        var parts = [], i, q, opt;
+        for (i = 0; i < ids.length; i++) {
+            q = quizFindQ(topic, ids[i]);
+            opt = quizOptOf(q, a[ids[i]]);
+            if (opt) parts.push("«" + opt[1].toLowerCase() + "»");
+        }
+        return parts.join(" · ");
+    }
+
+    function quizFlags(topic, a) {
+        var f = [];
+        function add(t, w) { f.push({ title: t, why: w }); }
+        if (topic === "head") {
+            if (a.char === "thunder") add("Внезапная самая сильная боль", "Боль как удар — срочно исключают сосудистую катастрофу.");
+            if (a.neck === "stiff" && (a.temp === "high" || a.temp === "sub")) add("Температура и жёсткая шея", "Такое сочетание — повод срочно исключить менингит.");
+            else if (a.neck === "stiff") add("Жёсткая шея", "Голова не наклоняется — это срочно проверяет врач.");
+        }
+        if (topic === "belly") {
+            if (a.stool === "blood") add("Кровь или чёрный стул", "Возможное внутреннее кровотечение.");
+            if (a.nausea === "blood") add("Кровь в рвоте", "Нужна скорая помощь, не ждите.");
+            if (a.where === "lowright" && (a.temp === "high" || a.temp === "sub")) add("Боль справа внизу и температура", "Нужно срочно исключить аппендицит.");
+        }
+        if (topic === "anxiety") {
+            if (a.chest === "press" || a.chest === "radiate") add("Боль в груди с отдачей", "Проверяется как сердечная боль, не откладывая.");
+            if (a.self === "now") add("Мысли о вреде себе", "С этим нельзя оставаться одному — позвоните прямо сейчас.");
+        }
+        if (topic === "fatigue") {
+            if (a.breath === "rest") add("Одышка в покое", "Требует срочной оценки сердца и крови.");
+            if (a.temp === "high") add("Высокая температура", "Выше 38 — повод для очного осмотра.");
+        }
+        if (topic === "other") {
+            if (a.area === "chest" && (a.chest === "press" || a.chest === "radiate")) add("Боль в груди с отдачей", "Проверяется как сердечная боль, не откладывая.");
+            if (a.throat === "bad") add("Трудно глотать", "Может мешать дышать — нужен врач срочно.");
+            if (a.urine === "blood") add("Кровь в моче", "Нужен срочный осмотр уролога.");
+            if (a.temp === "high" && a.area === "chest") add("Высокая температура при боли в груди", "Сочетание требует скорой.");
+        }
+        return f;
+    }
+
+    function quizDirs(topic, a) {
+        var list = [], out = [];
+        function add(score, title, spec, ids, note, now, when) {
+            if (!(score > 0)) return;
+            list.push({
+                score: score, title: title, spec: spec,
+                because: quizWhy(topic, a, ids), note: note, now: now, when: when
+            });
+        }
+        if (topic === "head") {
+            add((a.char === "press" ? 4 : 0) + (a.where === "back" || a.where === "forehead" ? 2 : 0) +
+                (a.worse === "stress" ? 2 : 0) + (a.worse === "move" ? 1 : 0) + (a.temp === "no" ? 1 : 0),
+                "Головная боль напряжения", "Невролог · терапевт", ["char", "where", "worse"],
+                "Картина ближе к напряжению мышц шеи и головы, чем к сосудистому приступу.",
+                "Сон, вода, разгрузка шеи. Обезболивающее — по инструкции.",
+                "Если держится больше 3 дней или возвращается 2 раза в неделю.");
+            add((a.char === "throb" ? 4 : 0) + (a.worse === "light" ? 2 : 0) +
+                (a.nausea === "yes" || a.nausea === "vomit" || a.nausea === "light" ? 3 : 0) +
+                (a.where === "temple" ? 1 : 0),
+                "Мигренеподобный приступ", "Невролог", ["char", "nausea", "worse"],
+                "Пульсирующая боль со светом и тошнотой — типичный рисунок мигрени.",
+                "Тихая тёмная комната, прохладный компресс, покой.",
+                "Если приступы повторяются или не снимаются обычным средством.");
+            add((a.temp === "sub" || a.temp === "high" ? 3 : 0) + (a.where === "forehead" ? 2 : 0) +
+                (a.worse === "move" ? 1 : 0),
+                "Синусит или простуда", "Терапевт · ЛОР", ["temp", "where", "nausea"],
+                "Температура и тяжесть в области лба и глаз чаще идут от воспаления пазух.",
+                "Питьё, промывание носа, отдых.",
+                "Температура выше 38,5 держится 3 дня или боль в лице усиливается.");
+        }
+        if (topic === "belly") {
+            add((a.char === "colic" ? 4 : 0) + (a.stool === "loose" ? 3 : 0) + (a.where === "navel" ? 2 : 0) +
+                (a.dur === "h" || a.dur === "d" ? 1 : 0),
+                "Кишечная колика", "Терапевт · гастроэнтеролог", ["char", "stool", "where"],
+                "Схватки и жидкий стул обычно говорят о реакции кишечника.",
+                "Питьё малыми порциями, щадящая еда, наблюдение.",
+                "Боль не утихает 6 часов или появляется кровь.");
+            add((a.char === "burn" ? 4 : 0) + (a.where === "upper" ? 3 : 0) + (a.food === "fatty" ? 2 : 0) +
+                (a.food === "after" ? 1 : 0) + (a.dur === "w" || a.dur === "m" ? 1 : 0),
+                "Гастрит или рефлюкс", "Гастроэнтеролог", ["char", "where", "food"],
+                "Жжение сверху и связь с едой — картина раздражения слизистой.",
+                "Дробно, без жирного и острого. Не ложиться сразу после еды.",
+                "Боль повторяется больше недели или мешает есть.");
+            add((a.stool === "loose" ? 3 : 0) + (a.nausea === "yes" || a.nausea === "vomit" ? 3 : 0) +
+                (a.temp === "sub" || a.temp === "high" ? 2 : 0) + (a.dur === "h" ? 1 : 0),
+                "Пищевое отравление", "Терапевт", ["nausea", "stool", "temp"],
+                "Тошнота, жидкий стул и температура складываются в кишечную инфекцию.",
+                "Вода с электролитами, покой, лёгкая еда.",
+                "Не удерживается вода, температура выше 38,5 или кровь в стуле.");
+            add((a.where === "lowright" ? 4 : 0) + (a.char === "sharp" ? 2 : 0) +
+                (a.temp === "high" ? 2 : 0) + (a.dur === "h" || a.dur === "d" ? 2 : 0),
+                "Хирургия — проверить живот", "Хирург · скорая", ["where", "char", "temp"],
+                "Боль справа внизу с температурой требует исключить аппендицит.",
+                "Не есть, не пить, не греть живот. Ехать в приёмное.",
+                "Сейчас.");
+        }
+        if (topic === "sleep") {
+            add((a.kind === "fall" ? 3 : 0) + (a.hours === "lt5" ? 3 : 0) + (a.mood === "ok" ? 1 : 0),
+                "Нарушение гигиены сна", "Терапевт · сомнолог", ["kind", "hours"],
+                "Поздний экран и плавающий режим чаще всего ломают засыпание.",
+                "Фиксированное время подъёма, час без экрана, прохладная комната.",
+                "Через 2 недели режима сон не наладился.");
+            add((a.kind === "wake" || a.kind === "early" ? 2 : 0) +
+                (a.mood === "low" || a.mood === "anxious" || a.mood === "noforce" ? 3 : 0) +
+                (a.dur === "m" || a.dur === "y" ? 2 : 0) + (a.day === "broken" ? 1 : 0),
+                "Бессонница на фоне стресса", "Психотерапевт · сомнолог", ["kind", "mood", "dur"],
+                "Пробуждения и тревожный фон говорят о перегруженной нервной системе.",
+                "Дневник сна, дыхание на выдохе 6 секунд, не лежать в кровати днём.",
+                "Дольше месяца или сон мешает работе и настроению.");
+            add((a.snore === "stop" ? 6 : 0) + (a.snore === "yes" ? 3 : 0) +
+                (a.day === "sleepy" || a.day === "nap" ? 3 : 0) + (a.hours === "7plus" ? 1 : 0),
+                "Апноэ во сне", "Сомнолог", ["snore", "day", "hours"],
+                "Храп с остановками дыхания и дневная сонливость — повод проверить дыхание во сне.",
+                "Спать на боку, не пить алкоголь вечером.",
+                "Остановки дыхания заметил близкий — к сомнологу.");
+        }
+        if (topic === "anxiety") {
+            add((a.freq === "daily" || a.freq === "constant" ? 3 : 0) + (a.dur === "m" || a.dur === "y" ? 2 : 0) +
+                (a.sleep === "wake" || a.sleep === "short" ? 2 : 0) + (a.body === "muscle" ? 1 : 0),
+                "Тревожное расстройство", "Психотерапевт", ["freq", "body", "dur"],
+                "Постоянная тревога с телесным напряжением и плохим сном — рабочая версия для специалиста.",
+                "Дыхание 4–6, меньше кофе, одна прогулка в день.",
+                "Почти каждый день дольше 2 недель.");
+            add((a.freq === "attacks" ? 6 : 0) + (a.body === "heart" ? 3 : 0) + (a.body === "breath" ? 2 : 0) +
+                (a.chest === "press" || a.chest === "radiate" ? 1 : 0),
+                "Панические атаки", "Психотерапевт · психиатр", ["freq", "body", "chest"],
+                "Приступы с сердцебиением и нехваткой воздуха — типичная картина паники.",
+                "Не бежать от ощущений: ровный длинный выдох, назвать 5 предметов вокруг.",
+                "Приступы повторяются или появляется страх выходить.");
+            add((a.dur === "d" || a.dur === "w" ? 3 : 0) + (a.body === "muscle" ? 2 : 0) +
+                (a.freq === "episodes" ? 1 : 0) + (a.sleep === "fall" ? 1 : 0),
+                "Перегрузка и стресс", "Психолог · терапевт", ["dur", "body"],
+                "Короткая длительность и связь с нагрузкой больше похожи на реакцию на стресс.",
+                "Сон, паузы, снизить нагрузку хотя бы на день.",
+                "Не проходит 2 недели или появляется в покое.");
+        }
+        if (topic === "fatigue") {
+            add((a.sleep === "lt5" ? 4 : 0) + (a.sleep === "5to7" ? 2 : 0) + (a.kind === "evening" ? 2 : 0) +
+                (a.dur === "d" || a.dur === "w" ? 1 : 0),
+                "Недосып и перегрузка", "Терапевт", ["sleep", "kind", "dur"],
+                "Мало сна и много нагрузки объясняют усталость без других симптомов.",
+                "7–9 часов сна, короткая прогулка, паузы в работе.",
+                "Сон налажен 2 недели, а сил не прибавилось.");
+            add((a.breath === "load" ? 4 : 0) + (a.weight === "lost" ? 2 : 0) + (a.mood === "low" ? 1 : 0) +
+                (a.dur === "m" || a.dur === "y" ? 1 : 0),
+                "Анемия или дефицит железа", "Терапевт · гематолог", ["breath", "weight"],
+                "Одышка при нагрузке и потеря веса — повод проверить кровь на гемоглобин и железо.",
+                "Не начинать железо без анализа. Записать эпизоды слабости.",
+                "Одышка в покое или обморок — срочно.");
+            add((a.weight === "gained" ? 4 : 0) + (a.mood === "low" ? 2 : 0) +
+                (a.temp === "sub" ? 1 : 0) + (a.kind === "all" ? 2 : 0),
+                "Щитовидная железа", "Эндокринолог", ["weight", "kind", "temp"],
+                "Вес изменился без усилий вместе с упадком сил — частая картина у эндокринолога.",
+                "Записать вес и пульс за неделю.",
+                "Изменения веса продолжаются месяц.");
+            add((a.temp === "sub" || a.temp === "high" ? 4 : 0) + (a.dur === "d" || a.dur === "w" ? 2 : 0) +
+                (a.kind === "all" ? 1 : 0),
+                "Инфекция или воспаление", "Терапевт", ["temp", "dur"],
+                "Температура и разбитость могут быть вялотекущим воспалением.",
+                "Покой, питьё, термометрия утром и вечером.",
+                "Температура выше 38 или держится неделю.");
+        }
+        if (topic === "other") {
+            if (a.area === "chest") {
+                add(3 + (a.chest === "press" || a.chest === "radiate" ? 5 : 0),
+                    "Сердце и сосуды", "Скорая · кардиолог", ["chest", "char"],
+                    "Давление в груди с отдачей — признак, который проверяют в первую очередь.",
+                    "Не ждать и не ехать за рулём. Вызвать скорую.",
+                    "Сейчас, особенно при холоде и потливости.");
+                add((a.char === "sharp" ? 3 : 0) + (a.temp === "no" ? 1 : 0),
+                    "Мышцы грудной клетки", "Терапевт", ["char", "temp"],
+                    "Колет при вдохе и движении, без отдачи — чаще мышечная боль.",
+                    "Покой, тепло, не поднимать тяжёлое.",
+                    "Боль усиливается 2 дня.");
+            } else if (a.area === "back") {
+                add(2,
+                    "Мышцы спины", "Терапевт · невролог", ["char", "dur"],
+                    "Ноющая боль без температуры обычно мышечная.",
+                    "Движение по силам, не лежать сутками, тепло.",
+                    "Боль отдаёт в ногу, есть онемение или слабость.");
+                add((a.urine === "blood" ? 6 : 0) + (a.urine === "often" ? 3 : 0) + (a.temp !== "no" ? 1 : 0),
+                    "Почки", "Терапевт · уролог", ["urine", "temp"],
+                    "Боль в пояснице с мочевыми симптомами требует проверки почек.",
+                    "Питьё, записать цвет мочи, не терпеть.",
+                    "Кровь в моче или температура — срочно.");
+            } else if (a.area === "throat") {
+                add((a.temp === "sub" || a.temp === "high" ? 2 : 0) + (a.throat === "swallow" || a.throat === "bad" ? 3 : 0),
+                    "Ангина или ОРВИ", "Терапевт · ЛОР", ["throat", "temp"],
+                    "Температура и боль при глотании — типичный инфекционный рисунок горла.",
+                    "Тёплое питьё, покой, не разговаривать много.",
+                    "Трудно глотать слюну или температура выше 38,5 три дня.");
+                add(2, "Раздражение горла", "Терапевт", ["char", "dur"],
+                    "Без температуры и гнойного налёта чаще это раздражение от сухого воздуха или голоса.",
+                    "Увлажнить воздух, тёплое питьё, голосовой покой.",
+                    "Боль держится больше недели.");
+            } else {
+                add((a.itch === "rash" || a.itch === "strong" ? 4 : 0) + 2,
+                    "Аллергия или дерматит", "Дерматолог · терапевт", ["itch", "dur"],
+                    "Зуд и сыпь после контакта — реакция кожи на раздражитель.",
+                    "Убрать новый крем или еду, прохладный душ, не чесать.",
+                    "Сыпь быстро растёт или отёк лица и губ — срочно.");
+                add((a.itch === "dry" ? 3 : 0) + 1,
+                    "Сухость кожи", "Дерматолог", ["itch", "temp"],
+                    "Сухость без сыпи чаще связана с уходом и воздухом.",
+                    "Мягкое увлажнение без отдушек, не мыться горячим.",
+                    "Появляются трещины или мокнутие.");
+            }
+        }
+        list.sort(function (x, y) { return y.score - x.score; });
+        var i;
+        for (i = 0; i < list.length && out.length < 3; i++) out.push(list[i]);
+        if (out.length < 2) {
+            var fb = {
+                score: 0, title: "Плановый разбор у терапевта", spec: "Терапевт",
+                because: quizWhy(topic, a, ["dur"]),
+                note: "Для точного направления нужен осмотр, но начать стоит с терапевта.",
+                now: "Записать ответы и что изменилось за сутки.",
+                when: "Если станет хуже или не пройдёт за 2–3 дня."
+            };
+            if (!out.length || out[0].title !== fb.title) out.push(fb);
+        }
+        return out;
+    }
+
+    function quizAnswerList(topic, ans) {
+        var path = quizPath(topic, ans), out = [], i, q, opt;
+        for (i = 0; i < path.length; i++) {
+            q = path[i];
+            opt = quizOptOf(q, ans[q.id]);
+            if (!opt) continue;
+            out.push({ qid: q.id, q: q.q, v: opt[0], a: opt[1] });
+        }
+        return out;
+    }
+
+    function normExam(raw) {
+        var o = objOf(raw), id = String(o.id || ""), date = String(o.date || ""), topic = String(o.topic || "");
+        if (!ID_RE.test(id) || !DATE_RE.test(date) || !QUIZ_Q[topic]) return null;
+        var answers = [], arr = arrOf(o.answers), i, x, a, qid, q, v, lab;
+        for (i = 0; i < arr.length && answers.length < 14; i++) {
+            x = objOf(arr[i]);
+            qid = String(x.qid || ""); q = String(x.q || ""); v = String(x.v || ""); lab = String(x.a || "");
+            if (!/^[a-z0-9_]{1,24}$/.test(qid) || !q || q.length > 180) continue;
+            if (!v || v.length > 24 || !lab || lab.length > 90) continue;
+            answers.push({ qid: qid, q: q.slice(0, 180), v: v, a: lab.slice(0, 90) });
+        }
+        if (!answers.length) return null;
+        var res = objOf(o.result), dirs = [], flags = [], j, d, f, src;
+        src = arrOf(res.directions);
+        for (j = 0; j < src.length && dirs.length < 3; j++) {
+            d = objOf(src[j]);
+            if (!d.title) continue;
+            dirs.push({
+                title: String(d.title).slice(0, 90),
+                spec: String(d.spec || "").slice(0, 90),
+                because: String(d.because || "").slice(0, 220),
+                note: String(d.note || "").slice(0, 220),
+                now: String(d.now || "").slice(0, 220),
+                when: String(d.when || "").slice(0, 220)
+            });
+        }
+        src = arrOf(res.flags);
+        for (j = 0; j < src.length && flags.length < 4; j++) {
+            f = objOf(src[j]);
+            if (!f.title) continue;
+            flags.push({ title: String(f.title).slice(0, 90), why: String(f.why || "").slice(0, 200) });
+        }
+        return {
+            id: id, date: date, at: num(o.at, 0) || Date.now(),
+            topic: topic, topicName: quizTopicName(topic),
+            answers: answers,
+            result: { directions: dirs, flags: flags, selfHarm: res.selfHarm === true }
+        };
+    }
+
+    function quizStats(exams) {
+        var map = {}, top = "", topN = 0, i, j, t, last = "";
+        for (i = 0; i < exams.length; i++) {
+            if (exams[i].date > last) last = exams[i].date;
+            var ds = arrOf(exams[i].result && exams[i].result.directions);
+            for (j = 0; j < ds.length; j++) {
+                t = String(ds[j].title || "");
+                if (!t) continue;
+                map[t] = (map[t] || 0) + 1;
+                if (map[t] > topN) { topN = map[t]; top = t; }
+            }
+        }
+        return { count: exams.length, top: top, topCount: topN, last: last };
+    }
+
+    function quizPlural(n, one, few, many) {
+        n = Math.abs(Number(n) || 0) % 100;
+        if (n >= 11 && n <= 14) return many;
+        n = n % 10;
+        if (n === 1) return one;
+        if (n >= 2 && n <= 4) return few;
+        return many;
+    }
+
+    /* ---------- действия опросника ---------- */
+
+    function quizStart(topic) {
+        if (!QUIZ_Q[topic]) return;
+        UI.quiz = { topic: topic, step: 0, answers: {}, result: null };
+        click(520);
+        DOM.lastHtml = "";
+        render();
+        quizScrollTop();
+    }
+
+    function quizAnswer(qid, v) {
+        var q = UI.quiz || {}, topic = q.topic, qs = quizPath(topic, q.answers), cur = qs[q.step], opt;
+        if (!cur || cur.id !== qid) return;
+        opt = quizOptOf(cur, v);
+        if (!opt) return;
+        q.answers[qid] = v;
+        q.step = q.step + 1;
+        click(480);
+        if (q.step >= quizPath(topic, q.answers).length) quizFinish();
+        else { DOM.lastHtml = ""; render(); quizScrollTop(); }
+    }
+
+    function quizBack() {
+        var q = UI.quiz || {}, topic = q.topic;
+        if (q.step > 0) {
+            q.step = q.step - 1;
+            delete q.answers[quizPath(topic, q.answers)[q.step].id];
+            q.result = null;
+        }
+        click(400);
+        DOM.lastHtml = "";
+        render();
+        quizScrollTop();
+    }
+
+    function quizRestart(topic) {
+        topic = topic || (UI.quiz && UI.quiz.topic) || "";
+        if (topic && QUIZ_Q[topic]) quizStart(topic);
+        else {
+            UI.quiz = { topic: "", step: 0, answers: {}, result: null };
+            DOM.lastHtml = "";
+            render();
+            quizScrollTop();
+        }
+    }
+
+    function quizFinish() {
+        var q = UI.quiz, topic = q.topic, ans = q.answers;
+        var flags = quizFlags(topic, ans), dirs = quizDirs(topic, ans);
+        var self = topic === "anxiety" && ans.self === "now";
+        var res = { directions: dirs, flags: flags, selfHarm: self };
+        q.result = res;
+        var exam = {
+            id: makeId("ex"), date: todayStr(), at: Date.now(),
+            topic: topic, answers: quizAnswerList(topic, ans), result: res
+        };
+        try {
+            var st = normalizeState(getState());
+            st.exams.unshift(exam);
+            commit(st);
+        } catch (e) { /* результат всё равно покажем */ }
+        click(660);
+        sound("burst");
+        DOM.lastHtml = "";
+        render();
+        quizScrollTop();
+    }
+
+    /* ---------- разметка «Состояния» ---------- */
+
+    function quizProgressHtml(step, total) {
+        var pct = total ? Math.min(100, Math.round((step + 1) / total * 100)) : 0;
+        return '<div class="h2q-prog" aria-hidden="true"><i style="width:' + pct + '%"></i></div>';
+    }
+
+    /* Каждый шаг опросника начинается сверху: иначе после длинного
+       результата следующий вопрос открывается «под шапкой». */
+    function quizScrollTop() {
+        try {
+            var panel = panelEl();
+            var node = panel && panel.querySelector ? panel.querySelector(".h2q-pane") : null;
+            if (!node || !node.getBoundingClientRect) return;
+            var reduce = false;
+            try { reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) {}
+            // Скроллим к панели раздела, а не к самому вопросу: так над ним
+            // остаются вкладки, и шапка не режет карточку на полуслове.
+            var anchor = panel && panel.getBoundingClientRect ? panel : node;
+            var y = anchor.getBoundingClientRect().top + (window.pageYOffset || 0) - 84;
+            if (y < 0) y = 0;
+            if (window.scrollTo) window.scrollTo({ top: y, behavior: reduce ? "auto" : "smooth" });
+        } catch (e2) {}
+    }
+
+    function quizStartHtml(st) {
+        var exams = arrOf(st.exams), stats = quizStats(exams), h = [], i, t;
+        h.push('<div class="h2-card h2q-start h2q-pane">');
+        h.push('<div class="h2q-ask">Что беспокоит?</div>');
+        h.push('<div class="h2q-hint">Несколько коротких вопросов. В конце — вероятные направления и когда идти к врачу. Диагноз не ставлю.</div>');
+        h.push('<div class="h2q-grid">');
+        for (i = 0; i < QUIZ_TOPICS.length; i++) {
+            t = QUIZ_TOPICS[i];
+            h.push('<button type="button" class="h2q-tile" data-act="quiz-start" data-topic="' + esc(t.id) + '">' +
+                '<span class="h2q-ico">' + (QUIZ_ICONS[t.id] || "") + '</span>' +
+                '<span class="h2q-tl">' + esc(t.name) + '</span>' +
+                '<span class="h2q-th">' + esc(t.hint) + '</span></button>');
+        }
+        h.push('</div>');
+        if (exams.length) {
+            h.push('<div class="h2q-stats">');
+            h.push('<div class="h2q-stat"><b>' + exams.length + '</b><span>ОСМОТРОВ</span></div>');
+            h.push('<div class="h2q-stat"><b>' + esc(stats.top ? stats.top : "—") + '</b><span>ЧАЩЕ ВСЕГО</span></div>');
+            h.push('<div class="h2q-stat"><b>' + esc(stats.last ? fmtDay(stats.last) : "—") + '</b><span>ПОСЛЕДНИЙ</span></div>');
+            h.push('</div>');
+            h.push('<button type="button" class="h2q-link" data-act="htab" data-tab="HISTORY">ИСТОРИЯ ОСМОТРОВ →</button>');
+        }
+        h.push('</div>');
+        h.push(disclaimerHtml());
+        return h.join("");
+    }
+
+    function quizQuestionHtml(st, q) {
+        var path = quizPath(q.topic, q.answers), step = Math.min(q.step, path.length - 1);
+        var cur = path[step], h = [], i, o;
+        h.push('<div class="h2-card h2q-pane">');
+        h.push('<div class="h2q-top"><span class="h2q-topic">' + esc(quizTopicName(q.topic)) + '</span>' +
+            '<span class="h2q-step">вопрос ' + (step + 1) + ' из ' + path.length + '</span></div>');
+        h.push(quizProgressHtml(step, path.length));
+        h.push('<div class="h2q-q">' + esc(cur.q) + '</div>');
+        h.push('<div class="h2q-opts">');
+        for (i = 0; i < cur.o.length; i++) {
+            o = cur.o[i];
+            h.push('<button type="button" class="h2q-opt" data-act="quiz-answer" data-q="' + esc(cur.id) + '" data-v="' + esc(o[0]) + '">' +
+                '<span>' + esc(o[1]) + '</span><span class="a">→</span></button>');
+        }
+        h.push('</div>');
+        h.push('<div class="h2q-foot">');
+        h.push('<button type="button" class="h2q-back" data-act="quiz-back"' + (q.step ? "" : " disabled") + '>← НАЗАД</button>');
+        h.push('<span class="h2-micro">ОДИН ВАРИАНТ</span>');
+        h.push('</div>');
+        h.push('</div>');
+        h.push(disclaimerHtml());
+        return h.join("");
+    }
+
+    function quizDirHtml(d) {
+        var h = [];
+        h.push('<div class="h2q-dir">');
+        h.push('<div class="h2q-dir-h"><span class="h2q-dir-t">' + esc(d.title) + '</span><span class="h2q-dir-spec">' + esc(d.spec) + '</span></div>');
+        if (d.because) h.push('<div class="h2q-lbl">ПОЧЕМУ ТАК</div><div class="h2q-txt">' + esc(d.because) + '</div>');
+        if (d.note) h.push('<div class="h2q-txt dim">' + esc(d.note) + '</div>');
+        if (d.now) h.push('<div class="h2q-lbl">СЕЙЧАС</div><div class="h2q-txt">' + esc(d.now) + '</div>');
+        if (d.when) h.push('<div class="h2q-lbl">КОГДА К ВРАЧУ</div><div class="h2q-txt">' + esc(d.when) + '</div>');
+        h.push('</div>');
+        return h.join("");
+    }
+
+    function quizResultHtml(st, q) {
+        var res = q.result || {}, dirs = arrOf(res.directions), flags = arrOf(res.flags), h = [], i;
+        h.push('<div class="h2q-result h2q-pane">');
+        if (res.selfHarm) h.push(selfHarmHtml());
+        if (flags.length) {
+            h.push('<div class="h2q-urgent">');
+            h.push('<div class="h2q-urgent-t">СРОЧНО К ВРАЧУ</div>');
+            h.push('<div class="h2q-hint">Это не «подождать до утра». Ниже — почему.</div>');
+            for (i = 0; i < flags.length; i++) {
+                h.push('<div class="h2q-flag"><b>' + esc(flags[i].title) + '.</b> ' + esc(flags[i].why) + '</div>');
+            }
+            h.push('<div class="h2q-urgent-row"><b>112</b><span>Скорая. Не едьте за рулём сами.</span></div>');
+            h.push('<button type="button" class="h2-btn h2-btn-dangerline g" data-act="show-emergency">ЭКСТРЕННЫЙ ЭКРАН</button>');
+            h.push('</div>');
+        }
+        h.push('<div class="h2-card">');
+        h.push('<div class="h2q-reshead">Вероятные направления</div>');
+        h.push('<div class="h2q-ressub">' + esc(quizTopicName(q.topic)) + ' · ' + esc(fmtDay(todayStr())) + '</div>');
+        h.push('<div class="h2q-hint">По ответам видно, к какому врачу идти и что проверить в первую очередь.</div>');
+        for (i = 0; i < dirs.length; i++) h.push(quizDirHtml(dirs[i]));
+        h.push('<div class="h2-row" style="margin-top:10px;">');
+        h.push('<button type="button" class="h2-btn h2-btn-main g" data-act="quiz-restart" data-topic="' + esc(q.topic) + '">ПРОЙТИ ЗАНОВО</button>');
+        h.push('<button type="button" class="h2-btn h2-btn-ghost g" data-act="quiz-topics">ДРУГАЯ ТЕМА</button>');
+        h.push('</div>');
+        h.push('<button type="button" class="h2q-link" data-act="htab" data-tab="HISTORY">ОТКРЫТЬ ИСТОРИЮ ОСМОТРОВ →</button>');
+        h.push('<div class="h2-note">Осмотр сохранён в историю. Ответы можно посмотреть позже.</div>');
+        h.push('</div>');
+        h.push(disclaimerHtml());
+        h.push('</div>');
+        return h.join("");
+    }
+
+    function stateTabHtml(st) {
+        var q = UI.quiz || {};
+        if (q.result) return quizResultHtml(st, q);
+        if (q.topic && QUIZ_Q[q.topic]) return quizQuestionHtml(st, q);
+        return quizStartHtml(st);
+    }
+
+    /* ---------- осмотры в истории ---------- */
+
+    function examHistoryHtml(st) {
+        var exams = arrOf(st.exams), stats = quizStats(exams), h = [], i, j, ex, dirs, ans;
+        h.push('<div class="h2-card">');
+        h.push('<div class="h2q-top"><span class="h2q-topic">осмотры</span><span class="h2q-step">' +
+            (exams.length ? "в журнале: " + exams.length : "пока пусто") + '</span></div>');
+        if (!exams.length) {
+            h.push('<div class="h2-empty">Здесь появятся пройденные разборы: дата, ответы и направления.</div>');
+            h.push('<div class="h2-row"><button type="button" class="h2-btn h2-btn-main g" data-act="htab" data-tab="STATE">НАЧАТЬ РАЗБОР</button></div>');
+        } else {
+            h.push('<div class="h2q-stats">');
+            h.push('<div class="h2q-stat"><b>' + stats.count + '</b><span>' + quizPlural(stats.count, "ОСМОТР", "ОСМОТРА", "ОСМОТРОВ") + '</span></div>');
+            h.push('<div class="h2q-stat"><b>' + esc(stats.top || "—") + '</b><span>ЧАЩЕ ВСЕГО · ' + stats.topCount + ' ' + quizPlural(stats.topCount, "РАЗ", "РАЗА", "РАЗ") + '</span></div>');
+            h.push('<div class="h2q-stat"><b>' + esc(stats.last ? fmtDay(stats.last) : "—") + '</b><span>ПОСЛЕДНИЙ</span></div>');
+            h.push('</div>');
+            for (i = 0; i < exams.length && i < 12; i++) {
+                ex = exams[i];
+                dirs = arrOf(ex.result && ex.result.directions);
+                h.push('<details class="h2q-exam"><summary>');
+                h.push('<span class="h2q-exam-d">' + esc(fmtDay(ex.date)) + '</span>');
+                h.push('<span class="h2q-exam-t">' + esc(ex.topicName) + '</span>');
+                h.push('<span class="h2q-exam-r">');
+                for (j = 0; j < dirs.length; j++) h.push((j ? ' · ' : '') + esc(dirs[j].title));
+                h.push('</span></summary>');
+                h.push('<div class="h2q-exam-body">');
+                ans = arrOf(ex.answers);
+                for (j = 0; j < ans.length; j++) {
+                    h.push('<div class="h2q-ans"><span>' + esc(ans[j].q) + '</span><b>' + esc(ans[j].a) + '</b></div>');
+                }
+                var fl = arrOf(ex.result && ex.result.flags);
+                if (fl.length) {
+                    h.push('<div class="h2q-lbl">КРАСНЫЕ ФЛАГИ</div>');
+                    for (j = 0; j < fl.length; j++) h.push('<div class="h2q-flag"><b>' + esc(fl[j].title) + '.</b> ' + esc(fl[j].why) + '</div>');
+                }
+                for (j = 0; j < dirs.length; j++) {
+                    h.push('<div class="h2q-dir h2q-dir-flat">');
+                    h.push('<div class="h2q-dir-h"><span class="h2q-dir-t">' + esc(dirs[j].title) + '</span><span class="h2q-dir-spec">' + esc(dirs[j].spec || "") + '</span></div>');
+                    if (dirs[j].because) h.push('<div class="h2q-txt dim">' + esc(dirs[j].because) + '</div>');
+                    if (dirs[j].when) h.push('<div class="h2q-txt dim">Когда к врачу: ' + esc(dirs[j].when) + '</div>');
+                    h.push('</div>');
+                }
+                h.push('</div></details>');
+            }
+        }
+        h.push('</div>');
+        return h.join("");
+    }
+
     /* Сборка одной выбранной подвкладки (работает и без нашей панели:
        живые блоки index.html показываются отдельно через h2ApplyLive).
        В разметку попадает ТОЛЬКО активная подвкладка и только в одном
@@ -3953,7 +4736,7 @@ var GROUPS = [
         h.push(h2TabsHtml());
         h.push('<div class="h2-tabpane" data-h2-tab="' + htab + '">');
         if (htab === H2_SUBTAB.SLEEP) h.push(sleepTabHtml(st));
-        else if (htab === H2_SUBTAB.STATE) h.push('<div class="h2-kbinner on">' + kbHtml() + '</div>');
+        else if (htab === H2_SUBTAB.STATE) h.push(stateTabHtml(st));
         else if (htab === H2_SUBTAB.HISTORY) h.push(historyTabHtml(st));
         else h.push(dataTabHtml(st));
         h.push('</div>');
@@ -4309,6 +5092,22 @@ var GROUPS = [
                 render();
                 return;
             }
+            if (act === "hdiary") {
+                UI.diaryOpen = !UI.diaryOpen;
+                click(460);
+                DOM.lastHtml = "";
+                render();
+                try {
+                    var calP = byId("calories-panel");
+                    if (UI.diaryOpen && calP && calP.scrollIntoView) calP.scrollIntoView({ block: "start", behavior: "smooth" });
+                } catch (eDiary) { /* скролл не обязателен */ }
+                return;
+            }
+            if (act === "quiz-start") { quizStart(attr(t, "data-topic")); return; }
+            if (act === "quiz-answer") { quizAnswer(attr(t, "data-q"), attr(t, "data-v")); return; }
+            if (act === "quiz-back") { quizBack(); return; }
+            if (act === "quiz-restart") { quizRestart(attr(t, "data-topic")); return; }
+            if (act === "quiz-topics") { quizRestart(""); return; }
             if (act === "open-pick") { openPick(); return; }
             if (act === "open-pick-today") { openPickToday(); return; }
             if (act === "open-analysis" || act === "run-analysis") { runAnalysis(); return; }
@@ -4650,6 +5449,16 @@ var GROUPS = [
             if (blocks[i].slot === slot) { h2ShowBlock(blocks[i].el); shown++; }
             else h2HideBlock(blocks[i].el);
         }
+        /* Дневник питания живёт в своём слоте ниже панели. На «Данных»
+           он свёрнут в одну строку и разворачивается по клику. */
+        try {
+            var calP = byId("calories-panel");
+            var calSlot = calP && calP.parentNode;
+            if (calSlot && calSlot !== sec) {
+                if (v === H2_SUBTAB.DATA && UI.diaryOpen) h2ShowBlock(calSlot);
+                else h2HideBlock(calSlot);
+            }
+        } catch (eDiary) { /* слот не обязателен */ }
         /* разделы внутри нашей панели (своя разметка .h2-subtab) */
         h2ApplySubtab(DOM.panel || null, v);
         return shown;

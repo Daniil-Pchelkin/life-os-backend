@@ -230,6 +230,11 @@
                 body = '<circle cx="7" cy="17" r="2.2"/><circle cx="17" cy="17" r="2.2"/><circle cx="12" cy="6" r="2.2"/>'
                     + '<path d="M12 8.2 7 15"/><path d="M12 8.2 17 15"/><path d="M9.2 17h5.6"/>';
                 break;
+            case "pair": /* пара: два сердца */
+                body = '<path d="M9.4 19.2S4.6 16.2 4.6 12.6A2.9 2.9 0 0 1 9.4 10.9a2.9 2.9 0 0 1 4.8 1.7c0 3.6-4.8 6.6-4.8 6.6Z"/>'
+                    + '<path d="M15.6 12.9c0-1.2.7-2.1 1.9-2.3"/>'
+                    + '<path d="M16.4 9.2c.5-.6 1.4-.6 1.9 0 .6.7.3 1.6-.2 2.1"/>';
+                break;
             case "assist": /* помощник: микрофон */
                 body = '<rect x="9" y="3" width="6" height="10" rx="3"/>'
                     + '<path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/>';
@@ -279,6 +284,12 @@
                 + '<span class="hb-tile-lv">LVL ' + lv + '</span>'
                 + '</button>';
         }
+        html += '<button type="button" class="hb-tile hb-tile-pair' + (active === "pair" ? " on" : "")
+            + '" data-act="relationship" aria-label="Открыть сферу Отношения">'
+            + '<span class="hb-tile-ico">' + icon("pair") + '</span>'
+            + '<span class="hb-tile-lbl">ПАРА</span>'
+            + '<span class="hb-tile-lv">ВМЕСТЕ</span>'
+            + '</button>';
         html += '<button type="button" class="hb-tile hb-tile-assist' + (active === "assist" ? " on" : "")
             + '" data-act="assist" aria-label="Открыть помощника">'
             + '<span class="hb-tile-ico">' + icon("assist") + '</span>'
@@ -560,6 +571,9 @@
                             if (act === "pillar") onTile(t.getAttribute("data-pillar") || "");
                             else if (act === "level") onTile("level");
                             else if (act === "assist") onAssist();
+                            else if (act === "relationship") {
+                                try { if (typeof window.switchView === "function") window.switchView("relationship"); } catch (e2) { }
+                            }
                             else if (act === "close") onClose();
                             return;
                         }

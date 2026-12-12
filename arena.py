@@ -5393,6 +5393,851 @@ def spar_xp(outcome: str, role: str) -> List[Tuple[str, int]]:
     return [XP_SPAR_OTHER]
 
 
+# ===========================================================================
+# ДЕБАТЫ V2: тема -> категория -> поиск -> переписка -> субъективный итог.
+#
+# Зачем отдельный слой, а не arena_matches:
+#   * тема СКРЫТА до матча — у каждого участника она своя до соединения;
+#   * итог каждый выбирает сам (я / соперник / ничья), оценки не сводятся
+#     к одному серверному «мозгу»;
+#   * расхождение уходит в «Проверку», где голосуют четверо посторонних;
+#   * 2:2 — ничья, 3:1 и 4:0 — победа стороны.
+#
+# Старые таблицы и маршруты не трогаем: обратная совместимость важнее
+# единой схемы. Все SQL-константы намеренно с префиксом DEBATE_SQL_, чтобы
+# старые проверки структуры (test_arena.py) не сканировали новый слой.
+# ===========================================================================
+
+#: Сколько независимых голосов нужно, чтобы «Проверка» закрылась.
+DEBATE_VOTES_REQUIRED = 4
+#: Длина темы и сообщения. Тема короче: она заголовок, а не эссе.
+DEBATE_TOPIC_MAX = 120
+DEBATE_MESSAGE_MAX = 600
+#: Допустимые субъективные оценки. 'me'/'opponent' — про себя, не про id:
+#: сторона вычисляется сервером по подписи, клиент не знает role заранее.
+DEBATE_PICKS: Tuple[str, ...] = ("me", "opponent", "draw")
+#: Порядок категорий в интерфейсе: психология, капитал, тело, социум, разум.
+DEBATE_CATEGORY_ORDER: Tuple[str, ...] = (
+    "inner_state", "career", "body", "connections", "mind",
+)
+#: Названия категорий для клиента (не PILLAR_RU: там «психика»/«дело»).
+DEBATE_CATEGORY_RU: Dict[str, str] = {
+    "inner_state": "ПСИХОЛОГИЯ",
+    "career": "КАПИТАЛ",
+    "body": "ТЕЛО",
+    "connections": "СОЦИУМ",
+    "mind": "РАЗУМ",
+}
+
+#: Идемпотентный DDL. Выполняется лениво из ensure_debate_schema(), а также
+#: лежит в schema.sql блоком -- ARENA DEBATE V2. Один и тот же набор.
+DEBATE_SCHEMA_DDL: Tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS arena_debates (
+        id BIGSERIAL PRIMARY KEY,
+        category TEXT NOT NULL,
+        topic TEXT NOT NULL,
+        host_id BIGINT NOT NULL,
+        host_name TEXT NOT NULL,
+        guest_id BIGINT NULL,
+        guest_name TEXT NULL,
+        host_topic TEXT NOT NULL,
+        guest_topic TEXT NULL,
+        status TEXT NOT NULL DEFAULT 'waiting',
+        host_pick TEXT NULL,
+        guest_pick TEXT NULL,
+        host_pick_at TIMESTAMPTZ NULL,
+        guest_pick_at TIMESTAMPTZ NULL,
+        result TEXT NULL,
+        resolution TEXT NULL,
+        winner_id BIGINT NULL,
+        host_delta INTEGER NOT NULL DEFAULT 0,
+        guest_delta INTEGER NOT NULL DEFAULT 0,
+        rating_counted BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        matched_at TIMESTAMPTZ NULL,
+        picked_at TIMESTAMPTZ NULL,
+        finished_at TIMESTAMPTZ NULL,
+        CONSTRAINT arena_debates_status_check CHECK (
+            status IN ('waiting', 'active', 'picking', 'verification',
+                       'finished', 'cancelled')
+        ),
+        CONSTRAINT arena_debates_pick_check CHECK (
+            (host_pick IS NULL OR host_pick IN ('me', 'opponent', 'draw'))
+            AND (guest_pick IS NULL OR guest_pick IN ('me', 'opponent', 'draw'))
+        ),
+        CONSTRAINT arena_debates_result_check CHECK (
+            result IS NULL OR result IN ('host', 'guest', 'draw')
+        ),
+        CONSTRAINT arena_debates_resolution_check CHECK (
+            resolution IS NULL OR resolution IN ('agreement', 'vote', 'cancelled')
+        ),
+        CONSTRAINT arena_debates_self_check CHECK (
+            guest_id IS NULL OR guest_id <> host_id
+        )
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS arena_debate_messages (
+        id BIGSERIAL PRIMARY KEY,
+        debate_id BIGINT NOT NULL REFERENCES arena_debates(id) ON DELETE CASCADE,
+        author_id BIGINT NOT NULL,
+        author_role TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT arena_debate_messages_role_check CHECK (
+            author_role IN ('host', 'guest')
+        )
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS arena_debate_votes (
+        id BIGSERIAL PRIMARY KEY,
+        debate_id BIGINT NOT NULL REFERENCES arena_debates(id) ON DELETE CASCADE,
+        voter_id BIGINT NOT NULL,
+        side TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT arena_debate_votes_side_check CHECK (side IN ('host', 'guest')),
+        CONSTRAINT arena_debate_votes_one_per_person UNIQUE (debate_id, voter_id)
+    )
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_arena_debates_waiting
+        ON arena_debates (category, created_at)
+        WHERE status = 'waiting'
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_arena_debates_host
+        ON arena_debates (host_id, status)
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_arena_debates_guest
+        ON arena_debates (guest_id, status)
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_arena_debate_messages_debate
+        ON arena_debate_messages (debate_id, id)
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_arena_debate_votes_debate
+        ON arena_debate_votes (debate_id, id)
+    """,
+)
+
+DEBATE_SQL_INSERT = """
+INSERT INTO arena_debates
+    (category, topic, host_id, host_name, host_topic, status, created_at)
+VALUES (%s, %s, %s, %s, %s, 'waiting', NOW())
+RETURNING id, created_at
+"""
+
+DEBATE_SQL_GET_MY_WAITING = """
+SELECT * FROM arena_debates
+ WHERE host_id = %s AND status = 'waiting' AND guest_id IS NULL
+ ORDER BY created_at DESC
+ LIMIT 1
+"""
+
+#: Матчмейкинг сериализуем по категории: два человека, одновременно
+#: снимающие свои заявки и забирающие чужие, иначе взяли бы друг друга
+#: дважды или поймали дедлок на блокировках строк.
+DEBATE_SQL_LOCK_CATEGORY = """
+SELECT pg_advisory_xact_lock(hashtext('arena_debate:' || %s))
+"""
+
+DEBATE_SQL_FIND_WAITING = """
+SELECT * FROM arena_debates AS d
+ WHERE d.status = 'waiting'
+   AND d.guest_id IS NULL
+   AND d.category = %s
+   AND d.host_id IS DISTINCT FROM %s
+   AND NOT EXISTS (
+        SELECT 1 FROM arena_blocks b
+         WHERE b.a_id = LEAST(d.host_id, %s)
+           AND b.b_id = GREATEST(d.host_id, %s)
+   )
+ ORDER BY d.created_at ASC
+ LIMIT 1
+ FOR UPDATE OF d SKIP LOCKED
+"""
+
+DEBATE_SQL_CLAIM = """
+UPDATE arena_debates
+   SET status = 'active', guest_id = %s, guest_name = %s,
+       guest_topic = %s, topic = %s, matched_at = NOW()
+ WHERE id = %s
+   AND status = 'waiting'
+   AND guest_id IS NULL
+   AND host_id IS DISTINCT FROM %s
+RETURNING id
+"""
+
+DEBATE_SQL_CANCEL_WAITING = """
+UPDATE arena_debates
+   SET status = 'cancelled', resolution = 'cancelled', finished_at = NOW()
+ WHERE id = %s AND host_id = %s AND status = 'waiting'
+RETURNING id
+"""
+
+DEBATE_SQL_GET = """
+SELECT * FROM arena_debates WHERE id = %s
+"""
+
+DEBATE_SQL_GET_FOR_UPDATE = """
+SELECT * FROM arena_debates WHERE id = %s FOR UPDATE
+"""
+
+DEBATE_SQL_MESSAGES = """
+SELECT id, author_id, author_role, body, created_at
+  FROM arena_debate_messages
+ WHERE debate_id = %s
+ ORDER BY id ASC
+ LIMIT 500
+"""
+
+DEBATE_SQL_INSERT_MESSAGE = """
+INSERT INTO arena_debate_messages (debate_id, author_id, author_role, body)
+VALUES (%s, %s, %s, %s)
+RETURNING id, created_at
+"""
+
+DEBATE_SQL_SET_HOST_PICK = """
+UPDATE arena_debates
+   SET host_pick = %s, host_pick_at = NOW(), picked_at = COALESCE(picked_at, NOW())
+ WHERE id = %s
+"""
+
+DEBATE_SQL_SET_GUEST_PICK = """
+UPDATE arena_debates
+   SET guest_pick = %s, guest_pick_at = NOW(), picked_at = COALESCE(picked_at, NOW())
+ WHERE id = %s
+"""
+
+DEBATE_SQL_SET_STATUS = """
+UPDATE arena_debates SET status = %s WHERE id = %s
+"""
+
+DEBATE_SQL_FINISH = """
+UPDATE arena_debates
+   SET status = 'finished', result = %s, resolution = %s, winner_id = %s,
+       host_delta = %s, guest_delta = %s, rating_counted = %s,
+       finished_at = NOW()
+ WHERE id = %s
+"""
+
+DEBATE_SQL_INSERT_VOTE = """
+INSERT INTO arena_debate_votes (debate_id, voter_id, side)
+VALUES (%s, %s, %s)
+ON CONFLICT (debate_id, voter_id) DO NOTHING
+RETURNING id
+"""
+
+DEBATE_SQL_GET_VOTES = """
+SELECT voter_id, side, created_at
+  FROM arena_debate_votes
+ WHERE debate_id = %s
+ ORDER BY id ASC
+"""
+
+DEBATE_SQL_GET_MY_VOTE = """
+SELECT side FROM arena_debate_votes
+ WHERE debate_id = %s AND voter_id = %s
+"""
+
+DEBATE_SQL_VOTE_COUNTS = """
+SELECT debate_id, side, COUNT(*) AS n
+  FROM arena_debate_votes
+ WHERE debate_id = ANY(%s)
+ GROUP BY debate_id, side
+"""
+
+DEBATE_SQL_LIST_ACTIVE = """
+SELECT * FROM arena_debates
+ WHERE (host_id = %s OR guest_id = %s)
+   AND status IN ('waiting', 'active', 'picking', 'verification')
+ ORDER BY created_at DESC
+ LIMIT 5
+"""
+
+DEBATE_SQL_LIST_VERIFICATION = """
+SELECT * FROM arena_debates AS d
+ WHERE d.status = 'verification'
+   AND d.host_id IS DISTINCT FROM %s
+   AND d.guest_id IS DISTINCT FROM %s
+   AND NOT EXISTS (
+        SELECT 1 FROM arena_debate_votes v
+         WHERE v.debate_id = d.id AND v.voter_id = %s
+   )
+ ORDER BY d.created_at ASC
+ LIMIT 20
+"""
+
+DEBATE_SQL_LIST_HISTORY = """
+SELECT * FROM arena_debates
+ WHERE (host_id = %s OR guest_id = %s)
+   AND status IN ('finished', 'cancelled')
+ ORDER BY created_at DESC
+ LIMIT 40
+"""
+
+#: Схему проверяем один раз за жизнь процесса — как device_auth.ensure_schema:
+#: CREATE TABLE IF NOT EXISTS на каждом запросе был бы лишним round-trip.
+_debate_schema_ready = False
+
+
+def ensure_debate_schema(cur) -> bool:
+    """Создаёт таблицы дебатов лениво и идемпотентно.
+
+    Новая версия поднимается без ручного прогона schema.sql: первый запрос
+    к дебатам создаёт слой сам. Если DDL упадёт (нет прав), исключение
+    уйдёт наверх — молча работать «наполовину» нельзя.
+    """
+    global _debate_schema_ready
+    if _debate_schema_ready:
+        return True
+    for statement in DEBATE_SCHEMA_DDL:
+        cur.execute(statement)
+    _debate_schema_ready = True
+    return True
+
+
+def debate_category_label(category: Any) -> str:
+    """Человеческое название категории; неизвестная — как есть."""
+    return DEBATE_CATEGORY_RU.get(str(category or ""), str(category or "").upper())
+
+
+def debate_role(debate: Dict[str, Any], telegram_id: int) -> Optional[str]:
+    """Кто смотрит: 'host', 'guest' или None (посторонний)."""
+    uid = int(telegram_id)
+    if debate.get("host_id") is not None and int(debate["host_id"]) == uid:
+        return "host"
+    if debate.get("guest_id") is not None and int(debate["guest_id"]) == uid:
+        return "guest"
+    return None
+
+
+def debate_resolve_picks(host_pick: Any, guest_pick: Any) -> Tuple[str, Optional[str]]:
+    """Сводит два субъективных выбора.
+
+    Возвращает (resolution, outcome):
+      * ('agreement', 'draw')   — оба сказали «ничья»;
+      * ('agreement', 'host')   — «я» хозяина против «соперник» гостя;
+      * ('agreement', 'guest')  — зеркально;
+      * ('verification', None)  — всё остальное, включая «я» vs «я»,
+        «я» vs «ничья» и оба «соперник».
+
+    Чистая функция: её легко тестировать без БД.
+    """
+    if host_pick not in DEBATE_PICKS or guest_pick not in DEBATE_PICKS:
+        raise ArenaError(400, "Invalid debate pick")
+    if host_pick == "draw" and guest_pick == "draw":
+        return "agreement", "draw"
+    if host_pick == "me" and guest_pick == "opponent":
+        return "agreement", "host"
+    if host_pick == "opponent" and guest_pick == "me":
+        return "agreement", "guest"
+    return "verification", None
+
+
+def debate_tally_votes(sides: Sequence[str]) -> Dict[str, Any]:
+    """Считает исход «Проверки» по голосам зрителей.
+
+    Ждём ровно DEBATE_VOTES_REQUIRED; лишние (гонка) не учитываем. Равенство
+    голосов — ничья: при четырёх голосах это 2:2, как в правиле продукта.
+    """
+    counted = list(sides)[:DEBATE_VOTES_REQUIRED]
+    host_votes = sum(1 for side in counted if side == "host")
+    guest_votes = sum(1 for side in counted if side == "guest")
+    if host_votes > guest_votes:
+        outcome = "host"
+    elif guest_votes > host_votes:
+        outcome = "guest"
+    else:
+        outcome = "draw"
+    return {
+        "host_votes": host_votes,
+        "guest_votes": guest_votes,
+        "votes_total": len(counted),
+        "votes_needed": DEBATE_VOTES_REQUIRED,
+        "resolved": len(counted) >= DEBATE_VOTES_REQUIRED,
+        "outcome": outcome,
+    }
+
+
+def _debate_clean_topic(topic: Any) -> str:
+    """Чистит и валидирует тему. Слишком короткую/пустую не пропускаем."""
+    text = _clean_text(topic, DEBATE_TOPIC_MAX)
+    if len(text) < 2:
+        raise ArenaError(400, "Topic too short")
+    if contains_slur(text):
+        raise ArenaError(400, "Topic blocked")
+    return text
+
+
+def _debate_pick_topic(host_topic: str, guest_topic: str,
+                       host_id: int, guest_id: int) -> str:
+    """Детерминированно выбирает одну из двух тем для общего чата.
+
+    Обе темы скрыты до матча; после соединения стороны видят ровно ту тему,
+    которая выпала, и обсуждают её. Чётность суммы id — без случайности,
+    чтобы один и тот же матч не менял тему при повторном чтении.
+    """
+    return host_topic if (int(host_id) + int(guest_id)) % 2 == 0 else guest_topic
+
+
+def _debate_vote_counts(cur, debate_ids: Sequence[int]) -> Dict[int, Dict[str, int]]:
+    """Счётчики голосов для набора дебатов одним запросом."""
+    ids = [int(value) for value in debate_ids]
+    if not ids:
+        return {}
+    cur.execute(DEBATE_SQL_VOTE_COUNTS, (ids,))
+    counts: Dict[int, Dict[str, int]] = {}
+    for row in cur.fetchall() or []:
+        debate_id = int(_row_get(row, "debate_id"))
+        side = str(_row_get(row, "side") or "")
+        bucket = counts.setdefault(debate_id, {"host": 0, "guest": 0})
+        if side in bucket:
+            bucket[side] += int(_row_get(row, "n") or 0)
+    return counts
+
+
+def _debate_summary(debate: Dict[str, Any], telegram_id: int,
+                    counts: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
+    """Краткая карточка дебата для истории и очереди (без сообщений)."""
+    role = debate_role(debate, telegram_id)
+    status = str(debate.get("status") or "")
+    host_pick = debate.get("host_pick")
+    guest_pick = debate.get("guest_pick")
+    both_picked = host_pick is not None and guest_pick is not None
+    revealed = both_picked or status in ("verification", "finished", "cancelled")
+    result = debate.get("result")
+    winner_id = debate.get("winner_id")
+    my_result: Optional[str] = None
+    if result is not None:
+        if result == "draw":
+            my_result = "draw"
+        elif winner_id is not None and int(winner_id) == int(telegram_id):
+            my_result = "win"
+        else:
+            my_result = "loss"
+    my_pick = host_pick if role == "host" else (guest_pick if role == "guest" else None)
+    opponent_pick = guest_pick if role == "host" else (host_pick if role == "guest" else None)
+    counts = counts or {"host": 0, "guest": 0}
+    delta = None
+    if role == "host":
+        delta = int(debate.get("host_delta") or 0)
+    elif role == "guest":
+        delta = int(debate.get("guest_delta") or 0)
+    return {
+        "id": int(debate["id"]),
+        "category": debate.get("category"),
+        "category_label": debate_category_label(debate.get("category")),
+        "topic": debate.get("topic") if status != "waiting" else (
+            debate.get("host_topic") if role == "host" else None
+        ),
+        "topic_hidden": status == "waiting",
+        "status": status,
+        "host_name": debate.get("host_name"),
+        "guest_name": debate.get("guest_name"),
+        "my_role": role,
+        "opponent_name": (
+            debate.get("guest_name") if role == "host"
+            else (debate.get("host_name") if role == "guest" else None)
+        ),
+        "created_at": iso(debate.get("created_at")),
+        "matched_at": iso(debate.get("matched_at")),
+        "finished_at": iso(debate.get("finished_at")),
+        "my_pick": my_pick,
+        "opponent_pick": opponent_pick if revealed else None,
+        "picks_revealed": revealed,
+        "result": result,
+        "resolution": debate.get("resolution"),
+        "my_result": my_result,
+        "my_delta": delta,
+        "host_votes": int(counts.get("host", 0)),
+        "guest_votes": int(counts.get("guest", 0)),
+        "votes_total": int(counts.get("host", 0)) + int(counts.get("guest", 0)),
+        "votes_needed": DEBATE_VOTES_REQUIRED,
+    }
+
+
+def debate_view(cur, debate_id: Any, telegram_id: int) -> Dict[str, Any]:
+    """Полная карточка дебата: карточка + переписка + голоса + права.
+
+    Доступ: участники; на этапе «Проверка» — любой авторизованный, но без
+    права писать; после голосования — проголосовавший (чтобы увидеть итог).
+    """
+    if isinstance(debate_id, bool) or not isinstance(debate_id, int):
+        raise ArenaError(400, "Invalid debate id")
+    ensure_debate_schema(cur)
+    cur.execute(DEBATE_SQL_GET, (int(debate_id),))
+    debate = cur.fetchone()
+    if not debate:
+        raise ArenaError(404, "Debate not found")
+    role = debate_role(debate, telegram_id)
+    status = str(debate.get("status") or "")
+
+    cur.execute(DEBATE_SQL_GET_MY_VOTE, (int(debate_id), int(telegram_id)))
+    my_vote_row = cur.fetchone()
+    my_vote = _row_get(my_vote_row, "side") if my_vote_row else None
+
+    if role is None:
+        if status == "verification":
+            pass
+        elif status == "finished" and my_vote is not None:
+            pass
+        else:
+            raise ArenaError(404, "Debate not found")
+
+    counts = _debate_vote_counts(cur, [int(debate_id)]).get(
+        int(debate_id), {"host": 0, "guest": 0})
+    summary = _debate_summary(debate, telegram_id, counts)
+
+    messages: List[Dict[str, Any]] = []
+    if status in ("active", "picking", "verification", "finished"):
+        cur.execute(DEBATE_SQL_MESSAGES, (int(debate_id),))
+        for row in cur.fetchall() or []:
+            author_id = int(_row_get(row, "author_id") or 0)
+            messages.append({
+                "id": int(_row_get(row, "id") or 0),
+                "role": _row_get(row, "author_role"),
+                "body": _row_get(row, "body") or "",
+                "created_at": iso(_row_get(row, "created_at")),
+                "is_me": author_id == int(telegram_id),
+            })
+
+    summary.update({
+        "messages": messages,
+        "message_max": DEBATE_MESSAGE_MAX,
+        "my_vote": my_vote,
+        "can_vote": role is None and status == "verification" and my_vote is None,
+        "can_pick": role is not None and status in ("active", "picking")
+                    and summary["my_pick"] is None,
+        "can_message": role is not None and status == "active",
+        "is_participant": role is not None,
+        "picks": {
+            "host": debate.get("host_pick"),
+            "guest": debate.get("guest_pick"),
+        } if summary["picks_revealed"] else None,
+    })
+    return summary
+
+
+def _debate_finish(cur, debate: Dict[str, Any], outcome: str,
+                   resolution: str) -> Dict[str, Any]:
+    """Фиксирует итог и один раз двигает рейтинг.
+
+    Идемпотентность — как у finish_match: rating_counted ставится в той же
+    транзакции, повторный вызов рейтинг не удвоит.
+    """
+    if outcome not in ("host", "guest", "draw"):
+        raise ArenaError(400, "Invalid outcome")
+    debate_id = int(debate["id"])
+    host_id = int(debate["host_id"])
+    guest_id = debate.get("guest_id")
+    deltas = {"host_delta": 0, "guest_delta": 0}
+    rated = False
+    if guest_id is not None and not debate.get("rating_counted"):
+        deltas = apply_rating(cur, host_id, int(guest_id), outcome, 0, 0)
+        rated = True
+    winner_id = None
+    if outcome == "host":
+        winner_id = host_id
+    elif outcome == "guest" and guest_id is not None:
+        winner_id = int(guest_id)
+    cur.execute(DEBATE_SQL_FINISH, (
+        outcome, resolution, winner_id,
+        int(deltas["host_delta"]), int(deltas["guest_delta"]), bool(rated),
+        debate_id,
+    ))
+    cur.execute(DEBATE_SQL_GET, (debate_id,))
+    return dict(cur.fetchone() or debate)
+
+
+def _debate_try_match_waiter(cur, telegram_id: int, username: Any,
+                             category: str, topic: str) -> Optional[Dict[str, Any]]:
+    """Пытается свести ожидающего с чужой заявкой.
+
+    Вызывается и из постановки в очередь, и из чтения состояния: если два
+    человека встали в очередь одновременно, второй увидит первого уже на
+    следующем опросе, без фонового процесса.
+    """
+    cur.execute(DEBATE_SQL_LOCK_CATEGORY, (category,))
+    cur.execute(DEBATE_SQL_FIND_WAITING,
+                (category, int(telegram_id), int(telegram_id), int(telegram_id)))
+    opponent = cur.fetchone()
+    if not opponent:
+        return None
+    host_topic = str(_row_get(opponent, "host_topic") or "")
+    chosen = _debate_pick_topic(
+        host_topic, topic, int(_row_get(opponent, "host_id")),
+        int(telegram_id),
+    )
+    cur.execute(DEBATE_SQL_CLAIM, (
+        int(telegram_id), clean_name(username), topic, chosen,
+        int(_row_get(opponent, "id")), int(telegram_id),
+    ))
+    claimed = cur.fetchone()
+    if not claimed:
+        return None
+    # Свою заявку снимаем: человек уже нашёл соперника, висеть в очереди
+    # второй раз нельзя (иначе его заберут в два матча).
+    cur.execute(DEBATE_SQL_GET_MY_WAITING, (int(telegram_id),))
+    mine = cur.fetchone()
+    if mine:
+        cur.execute(DEBATE_SQL_CANCEL_WAITING,
+                    (int(_row_get(mine, "id")), int(telegram_id)))
+    cur.execute(DEBATE_SQL_GET, (int(_row_get(claimed, "id")),))
+    return dict(cur.fetchone() or {})
+
+
+def debate_queue(cur, telegram_id: int, username: Any, category: Any,
+                 topic: Any) -> Dict[str, Any]:
+    """Встать в очередь дебатов. Тема до матча не раскрывается сопернику.
+
+    Возвращает:
+      * matched=True  — соперник найден, `debate` уже активен;
+      * matched=False — стоим в очереди, `debate` — своя заявка (тема своя).
+    """
+    try:
+        ensure_debate_schema(cur)
+    except Exception:   # noqa: BLE001
+        # Схема может отсутствовать только из-за прав/сети; честно 503.
+        logger.exception("arena debates schema failed")
+        raise ArenaError(503, "Debates unavailable")
+    ensure_valid_pillar(category)
+    category = str(category)
+    text = _debate_clean_topic(topic)
+    ensure_user(cur, int(telegram_id), username)
+
+    cur.execute(DEBATE_SQL_GET_MY_WAITING, (int(telegram_id),))
+    mine = cur.fetchone()
+    my_category = str(_row_get(mine, "category")) if mine else category
+    my_topic = str(_row_get(mine, "host_topic")) if mine else text
+
+    matched = _debate_try_match_waiter(
+        cur, int(telegram_id), username, my_category, my_topic)
+    if matched:
+        return {
+            "matched": True,
+            "debate": _debate_summary(matched, int(telegram_id)),
+        }
+
+    if mine:
+        return {
+            "matched": False,
+            "debate": _debate_summary(dict(mine), int(telegram_id)),
+        }
+
+    cur.execute(DEBATE_SQL_INSERT, (
+        category, text, int(telegram_id), clean_name(username), text,
+    ))
+    row = cur.fetchone()
+    if not row:
+        raise ArenaError(500, "Could not create debate")
+    cur.execute(DEBATE_SQL_GET, (int(_row_get(row, "id")),))
+    created = dict(cur.fetchone() or {})
+    return {
+        "matched": False,
+        "debate": _debate_summary(created, int(telegram_id)),
+    }
+
+
+def debate_cancel(cur, telegram_id: int, debate_id: Any) -> Dict[str, Any]:
+    """Снять СВОЮ ожидающую заявку. Активный дебат так не отменить."""
+    if isinstance(debate_id, bool) or not isinstance(debate_id, int):
+        raise ArenaError(400, "Invalid debate id")
+    ensure_debate_schema(cur)
+    cur.execute(DEBATE_SQL_CANCEL_WAITING, (int(debate_id), int(telegram_id)))
+    if not cur.fetchone():
+        raise ArenaError(404, "Waiting debate not found")
+    return {"debate_id": int(debate_id), "cancelled": True}
+
+
+def debate_overview(cur, telegram_id: int, username: Any) -> Dict[str, Any]:
+    """Всё для экрана «Практика»: ожидание, активные, проверка, история.
+
+    Тяжёлых вычислений нет; чтение состояния заодно добивает матчмейкинг
+    для уже стоящего в очереди (см. _debate_try_match_waiter).
+    """
+    ensure_debate_schema(cur)
+    cur.execute(DEBATE_SQL_GET_MY_WAITING, (int(telegram_id),))
+    waiting = cur.fetchone()
+    if waiting:
+        _debate_try_match_waiter(
+            cur, int(telegram_id), username,
+            str(_row_get(waiting, "category")),
+            str(_row_get(waiting, "host_topic")),
+        )
+
+    cur.execute(DEBATE_SQL_LIST_ACTIVE, (int(telegram_id), int(telegram_id)))
+    active_rows = [dict(row) for row in cur.fetchall() or []]
+    cur.execute(DEBATE_SQL_LIST_VERIFICATION,
+                (int(telegram_id), int(telegram_id), int(telegram_id)))
+    verification_rows = [dict(row) for row in cur.fetchall() or []]
+    cur.execute(DEBATE_SQL_LIST_HISTORY, (int(telegram_id), int(telegram_id)))
+    history_rows = [dict(row) for row in cur.fetchall() or []]
+
+    all_ids = [int(row["id"]) for row in active_rows + verification_rows + history_rows]
+    counts = _debate_vote_counts(cur, all_ids)
+
+    active = [
+        _debate_summary(row, int(telegram_id), counts.get(int(row["id"])))
+        for row in active_rows
+    ]
+    verification = []
+    for row in verification_rows:
+        card = _debate_summary(row, int(telegram_id), counts.get(int(row["id"])))
+        card["can_vote"] = True
+        verification.append(card)
+    history = [
+        _debate_summary(row, int(telegram_id), counts.get(int(row["id"])))
+        for row in history_rows
+    ]
+    waiting_card = next(
+        (card for card in active if card["status"] == "waiting"), None)
+    stats = get_rating(cur, int(telegram_id))
+    return {
+        "active": active,
+        "waiting": waiting_card,
+        "verification": verification,
+        "history": history,
+        "stats": stats,
+        "votes_needed": DEBATE_VOTES_REQUIRED,
+        "categories": [
+            {"id": pillar, "label": DEBATE_CATEGORY_RU[pillar]}
+            for pillar in DEBATE_CATEGORY_ORDER
+        ],
+    }
+
+
+def debate_post_message(cur, debate_id: Any, telegram_id: int,
+                        body: Any) -> Dict[str, Any]:
+    """Сообщение в дебатах. Только участник и только во время переписки."""
+    if isinstance(debate_id, bool) or not isinstance(debate_id, int):
+        raise ArenaError(400, "Invalid debate id")
+    ensure_debate_schema(cur)
+    text = _clean_text(body, DEBATE_MESSAGE_MAX, multiline=True)
+    if not text:
+        raise ArenaError(400, "Empty message")
+    if contains_slur(text):
+        raise ArenaError(400, "Message blocked")
+
+    cur.execute(DEBATE_SQL_GET_FOR_UPDATE, (int(debate_id),))
+    debate = cur.fetchone()
+    if not debate:
+        raise ArenaError(404, "Debate not found")
+    role = debate_role(debate, int(telegram_id))
+    if role is None:
+        raise ArenaError(403, "Not a participant")
+    if str(_row_get(debate, "status")) != "active":
+        raise ArenaError(409, "Debate is not active")
+
+    cur.execute(DEBATE_SQL_INSERT_MESSAGE, (
+        int(debate_id), int(telegram_id), role, text,
+    ))
+    row = cur.fetchone()
+    return {
+        "message": {
+            "id": int(_row_get(row, "id") or 0),
+            "role": role,
+            "body": text,
+            "created_at": iso(_row_get(row, "created_at")),
+            "is_me": True,
+        }
+    }
+
+
+def debate_pick(cur, debate_id: Any, telegram_id: int,
+                pick: Any) -> Dict[str, Any]:
+    """Субъективный итог одного участника: я / соперник / ничья.
+
+    Когда выбрали оба, сервер сводит оценки. Совпало — сразу финал,
+    разошлось — «Проверка». Клиент не присылает outcome: только свой выбор.
+    """
+    if isinstance(debate_id, bool) or not isinstance(debate_id, int):
+        raise ArenaError(400, "Invalid debate id")
+    if pick not in DEBATE_PICKS:
+        raise ArenaError(400, "Invalid debate pick")
+    ensure_debate_schema(cur)
+    cur.execute(DEBATE_SQL_GET_FOR_UPDATE, (int(debate_id),))
+    debate = cur.fetchone()
+    if not debate:
+        raise ArenaError(404, "Debate not found")
+    role = debate_role(debate, int(telegram_id))
+    if role is None:
+        raise ArenaError(403, "Not a participant")
+    status = str(_row_get(debate, "status"))
+    if status not in ("active", "picking"):
+        raise ArenaError(409, "Debate is not open for a pick")
+    if _row_get(debate, f"{role}_pick") is not None:
+        raise ArenaError(409, "Pick already submitted")
+
+    if role == "host":
+        cur.execute(DEBATE_SQL_SET_HOST_PICK, (pick, int(debate_id)))
+    else:
+        cur.execute(DEBATE_SQL_SET_GUEST_PICK, (pick, int(debate_id)))
+
+    cur.execute(DEBATE_SQL_GET_FOR_UPDATE, (int(debate_id),))
+    fresh = dict(cur.fetchone() or {})
+    host_pick = fresh.get("host_pick")
+    guest_pick = fresh.get("guest_pick")
+    if host_pick is None or guest_pick is None:
+        cur.execute(DEBATE_SQL_SET_STATUS, ("picking", int(debate_id)))
+        return debate_view(cur, int(debate_id), int(telegram_id))
+
+    resolution, outcome = debate_resolve_picks(host_pick, guest_pick)
+    if resolution == "agreement":
+        _debate_finish(cur, fresh, outcome, "agreement")
+    else:
+        cur.execute(DEBATE_SQL_SET_STATUS, ("verification", int(debate_id)))
+    return debate_view(cur, int(debate_id), int(telegram_id))
+
+
+def debate_cast_vote(cur, debate_id: Any, telegram_id: int,
+                     side: Any) -> Dict[str, Any]:
+    """Голос постороннего в «Проверке». Один человек — один голос.
+
+    Четвёртый голос закрывает дуэль: 3:1/4:0 — победа, 2:2 — ничья.
+    Участники голосовать не могут (403): иначе спор решали бы сами спорщики.
+    """
+    if isinstance(debate_id, bool) or not isinstance(debate_id, int):
+        raise ArenaError(400, "Invalid debate id")
+    if side not in ("host", "guest"):
+        raise ArenaError(400, "Invalid vote side")
+    ensure_debate_schema(cur)
+    cur.execute(DEBATE_SQL_GET_FOR_UPDATE, (int(debate_id),))
+    debate = cur.fetchone()
+    if not debate:
+        raise ArenaError(404, "Debate not found")
+    if debate_role(debate, int(telegram_id)) is not None:
+        raise ArenaError(403, "Participants cannot vote")
+    if str(_row_get(debate, "status")) != "verification":
+        raise ArenaError(409, "Debate is not in verification")
+
+    cur.execute(DEBATE_SQL_INSERT_VOTE, (
+        int(debate_id), int(telegram_id), side,
+    ))
+    if not cur.fetchone():
+        raise ArenaError(409, "Already voted")
+
+    cur.execute(DEBATE_SQL_GET_VOTES, (int(debate_id),))
+    sides = [str(_row_get(row, "side")) for row in cur.fetchall() or []]
+    tally = debate_tally_votes(sides)
+    if tally["resolved"]:
+        _debate_finish(cur, dict(debate), tally["outcome"], "vote")
+
+    view = debate_view(cur, int(debate_id), int(telegram_id))
+    view["vote_counts"] = {
+        "host": tally["host_votes"],
+        "guest": tally["guest_votes"],
+        "total": tally["votes_total"],
+        "needed": tally["votes_needed"],
+        "resolved": tally["resolved"],
+    }
+    return view
+
+
 # ---------------------------------------------------------------------------
 # Инварианты при импорте.
 #

@@ -35,6 +35,9 @@
     var MAX_ID = 64;            // предел длины id
     var SVG_R = 16;             // радиус кругового прогресса
     var SVG_C = 2 * Math.PI * SVG_R;  // длина окружности (для stroke-dasharray)
+    /* Фильтр списка по горизонту: "all" | "overdue". Не состояние данных,
+       а режим просмотра, поэтому в localStorage не пишется. */
+    var GOALS_FILTER = { year: "all", month: "all", day: "all" };
 
     /* -------- Вспомогательные функции -------- */
 
@@ -121,6 +124,37 @@
 
     /* Текущий месяц 'YYYY-MM'. */
     function thisMonth() { return today().slice(0, 7); }
+
+    /* Сдвиг даты 'YYYY-MM-DD' на n дней (локально, без UTC-сдвигов). */
+    function addDaysIso(iso, n) {
+        var p = String(iso || "").split("-");
+        if (p.length !== 3) return iso;
+        var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+        d.setDate(d.getDate() + n);
+        return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+    }
+
+    /* Последний день месяца. Месячный дедлайн храним полной датой
+       'YYYY-MM-DD' (последний день месяца), а не 'YYYY-MM': штатный
+       нормализатор состояния в index.html принимает только полные даты и
+       иначе обнулял бы срок месячной цели при перезагрузке. */
+    function lastDayIso(v) {
+        var m = /^(\d{4})-(\d{2})/.exec(String(v || ""));
+        if (!m) return "";
+        var y = Number(m[1]), mo = Number(m[2]);
+        if (!(mo >= 1 && mo <= 12)) return "";
+        var d = new Date(y, mo, 0);
+        return y + "-" + pad2(mo) + "-" + pad2(d.getDate());
+    }
+
+    /* Срок в человеческом виде: для месяца — «ММ.ГГГГ», иначе ДД.ММ.ГГГГ. */
+    function dueRu(due, horizon) {
+        var s = String(due || "");
+        if (!s) return "без срока";
+        if (horizon === "month" && /^\d{4}-\d{2}/.test(s)) return s.slice(5, 7) + "." + s.slice(0, 4);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.split("-").reverse().join(".");
+        return s;
+    }
 
     /* Обрезка строки по числу символов (а не единиц UTF-16 — иначе эмодзи
        может разрезаться посередине). */
@@ -249,7 +283,11 @@
         var s = v.trim();
         if (!s) return "";
         if (horizon === "month") {
-            return /^\d{4}-(0[1-9]|1[0-2])$/.test(s) ? s : null;
+            // Принимаем и старый 'YYYY-MM', и полную дату: наружу отдаём
+            // последний день месяца, чтобы срок пережил перезагрузку.
+            if (/^\d{4}-(0[1-9]|1[0-2])$/.test(s)) return lastDayIso(s);
+            if (/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(s)) return lastDayIso(s);
+            return null;
         }
         var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
         if (m) {
@@ -367,7 +405,7 @@
     function isOverdue(g) {
         if (g.done) return false;
         if (g.horizon === "month") {
-            return /^\d{4}-\d{2}$/.test(g.due) && g.due < thisMonth();
+            return /^\d{4}-\d{2}/.test(g.due) && g.due.slice(0, 7) < thisMonth();
         }
         return /^\d{4}-\d{2}-\d{2}$/.test(g.due) && g.due < today();
     }
@@ -449,6 +487,27 @@
             "  padding: 7px 12px; letter-spacing: 0.1em; cursor: pointer; width: 100%; }",
             ".goals-submit:hover { background: var(--amber); color: #0b0b0d; }",
             ".goals-hint { font-size: 8px; color: var(--ash); letter-spacing: 0.04em; line-height: 1.5; }",
+            ".goals-filters { display: flex; gap: 6px; margin: 0 0 8px; flex-wrap: wrap; }",
+            ".goals-filter { background: transparent; border: 1px solid var(--line-bright);",
+            "  color: var(--ash); font-family: 'JetBrains Mono', monospace; font-size: 8px;",
+            "  letter-spacing: 0.1em; padding: 4px 8px; cursor: pointer; transition: border-color 0.15s ease; }",
+            ".goals-filter:hover { border-color: var(--amber); color: var(--amber-bright); }",
+            ".goals-filter.on { border-color: var(--amber); color: var(--amber-bright);",
+            "  background: rgba(226, 190, 125, 0.07); }",
+            ".goals-filter.danger { color: var(--danger); }",
+            ".goals-filter.on.danger { border-color: var(--danger); color: var(--danger);",
+            "  background: rgba(217, 107, 67, 0.08); }",
+            ".goals-group { font-size: 8px; font-weight: 700; letter-spacing: 0.14em;",
+            "  color: var(--ash); margin: 2px 0 2px; padding-bottom: 4px;",
+            "  border-bottom: 1px solid var(--line); }",
+            ".goals-group.danger { color: var(--danger); border-bottom-color: rgba(217, 107, 67, 0.45); }",
+            ".goal-acts { display: flex; gap: 6px; margin-top: 7px; flex-wrap: wrap; }",
+            ".goal-act { background: transparent; border: 1px solid var(--line-bright);",
+            "  color: var(--ash); font-family: 'JetBrains Mono', monospace; font-size: 8px;",
+            "  letter-spacing: 0.08em; padding: 4px 7px; cursor: pointer; }",
+            ".goal-act:hover { border-color: var(--amber); color: var(--amber-bright); }",
+            ".goal-act.goal-extend { color: var(--amber); border-color: var(--amber-dim); }",
+            ".goal-act.goal-close:hover { border-color: var(--danger); color: var(--danger); }",
             "@media (max-width: 380px) { .goals-head { gap: 8px; } }"
         ].join("\n");
         document.head.appendChild(st);
@@ -590,7 +649,7 @@
     function dueLabel(g) {
         if (!g.due) return "";
         if (g.horizon === "month") {
-            var parts = g.due.split("-");
+            var parts = g.due.slice(0, 7).split("-");
             return "СРОК: " + parts[1] + "." + parts[0];
         }
         return "СРОК: " + g.due.split("-").reverse().join(".");
@@ -635,6 +694,17 @@
         }
         if (meta.length) parts.push('<div class="goal-meta">' + meta.join("") + "</div>");
 
+        /* Просроченная цель не исчезает и не закрывается сама: у неё есть
+           два явных действия — продлить срок на неделю или закрыть. */
+        if (overdue) {
+            parts.push('<div class="goal-acts">'
+                + '<button class="goal-act goal-extend" onclick="GoalsModule.extend(' + jsStr(aid) + ')">'
+                + 'ПРОДЛИТЬ НА НЕДЕЛЮ</button>'
+                + '<button class="goal-act goal-close" onclick="GoalsModule.close(' + jsStr(aid) + ')">'
+                + 'ЗАКРЫТЬ</button>'
+                + "</div>");
+        }
+
         parts.push("</div>");
         parts.push('<button class="goal-del" title="Удалить цель" aria-label="удалить"'
             + ' onclick="GoalsModule.remove(' + jsStr(aid) + ')">&#215;</button>');
@@ -643,7 +713,21 @@
         return parts.join("");
     }
 
-    /* Список целей горизонта. Пустое состояние — отдельный безопасный блок. */
+    /* Переключатель режима списка: все цели или только просроченные.
+       Режим — часть разметки, поэтому он виден и после перерисовки. */
+    function filterRow(h, total, overdueN) {
+        var mode = GOALS_FILTER[h] === "overdue" ? "overdue" : "all";
+        return '<div class="goals-filters" id="goals-filters-' + h + '">'
+            + '<button class="goals-filter' + (mode === "all" ? " on" : "") + '"'
+            + ' onclick="GoalsModule.setFilter(\'' + h + '\',\'all\')">ВСЕ · ' + total + "</button>"
+            + '<button class="goals-filter' + (mode === "overdue" ? " on danger" : "") + '"'
+            + ' onclick="GoalsModule.setFilter(\'' + h + '\',\'overdue\')">ПРОСРОЧЕНО · ' + overdueN + "</button>"
+            + "</div>";
+    }
+
+    /* Список целей горизонта. Пустое состояние — отдельный безопасный блок.
+       Просроченные идут отдельной группой сверху: цель не теряется, но
+       её видно и можно продлить или закрыть. */
     function renderHorizon(h) {
         var listEl = document.getElementById("goals-list-" + h);
         var ringEl = document.getElementById("goals-ring-" + h);
@@ -654,36 +738,65 @@
         /* Индекс цели в общем state.goals нужен для безопасной метки в атрибутах
            (attrId): порядок после сортировки ниже сохранить нельзя. */
         var allGoals = goalsArr();
+        var mode = GOALS_FILTER[h] === "overdue" ? "overdue" : "all";
+
+        var overdueList = [];
+        var actual = [];
+        for (var q = 0; q < list.length; q++) {
+            if (isOverdue(list[q])) overdueList.push(list[q]); else actual.push(list[q]);
+        }
+
         /* Порядок: сначала незавершённые, затем выполненные; внутри —
            ближайший срок выше. Без due — в конце. */
-        list.sort(function (a, b) {
+        var byDue = function (a, b) {
             if (a.done !== b.done) return a.done ? 1 : -1;
             if (!a.due && !b.due) return 0;
             if (!a.due) return 1;
             if (!b.due) return -1;
             return a.due < b.due ? -1 : (a.due > b.due ? 1 : 0);
-        });
+        };
+        actual.sort(byDue);
+        overdueList.sort(byDue);
 
         var st = progress(list);
         if (ringEl) ringEl.innerHTML = ringMarkup(st);
         if (countEl) {
-            var overdueN = 0;
-            for (var i = 0; i < list.length; i++) if (isOverdue(list[i])) overdueN++;
+            var overdueN = overdueList.length;
             countEl.textContent = st.done + " / " + st.total + (overdueN ? " // " + overdueN + " ПРОСРОЧ." : "");
             countEl.style.color = overdueN ? "var(--danger)" : "var(--amber)";
         }
 
+        var html = filterRow(h, list.length, overdueList.length);
         if (!list.length) {
-            listEl.innerHTML = '<div class="goals-empty">' + esc(HORIZON_TITLES[h] + " БЕЗ ЦЕЛЕЙ. ДОБАВЬ ПЕРВУЮ.") + "</div>";
+            listEl.innerHTML = html + '<div class="goals-empty">' + esc(HORIZON_TITLES[h] + " БЕЗ ЦЕЛЕЙ. ДОБАВЬ ПЕРВУЮ.") + "</div>";
             return;
         }
 
-        var html = "";
-        for (var j = 0; j < list.length; j++) {
+        if (mode === "overdue") {
+            if (!overdueList.length) {
+                html += '<div class="goals-empty">ПРОСРОЧЕННЫХ ЦЕЛЕЙ НЕТ</div>';
+            } else {
+                html += '<div class="goals-group">ПРОСРОЧЕНО · ' + overdueList.length + '</div>';
+                for (var o = 0; o < overdueList.length; o++) {
+                    html += goalItemMarkup(overdueList[o], allGoals.indexOf(overdueList[o]));
+                }
+            }
+            listEl.innerHTML = html;
+            return;
+        }
+
+        if (overdueList.length) {
+            html += '<div class="goals-group danger">ПРОСРОЧЕНО · ' + overdueList.length + '</div>';
+            for (var i2 = 0; i2 < overdueList.length; i2++) {
+                html += goalItemMarkup(overdueList[i2], allGoals.indexOf(overdueList[i2]));
+            }
+            if (actual.length) html += '<div class="goals-group">ОСТАЛЬНЫЕ · ' + actual.length + '</div>';
+        }
+        for (var j = 0; j < actual.length; j++) {
             // Индекс цели НЕ в этом списке, а в общем state.goals:
             // метка "~N" в атрибутах обязана давать настоящий id (см. resolveRef).
-            var gi = allGoals.indexOf(list[j]);
-            html += goalItemMarkup(list[j], gi);
+            var gi = allGoals.indexOf(actual[j]);
+            html += goalItemMarkup(actual[j], gi);
         }
         listEl.innerHTML = html;
     }
@@ -764,13 +877,14 @@
         if (!g) { renderGoals(); return; }
         var newDone = !g.done;
         /* Новый массив и новые объекты: мутация не задевает ссылки,
-           которые могут держать другие части приложения. */
+           которые могут держать другие части приложения. Копируем все поля
+           целиком, иначе новые поля (extendedAt) потерялись бы. */
         state.goals = goalsArr().map(function (x) {
             if (x !== g) return x;
-            return {
-                id: x.id, title: x.title, horizon: x.horizon, done: newDone,
-                note: x.note, parentId: x.parentId, due: x.due, createdAt: x.createdAt
-            };
+            var copy = {};
+            for (var k in x) if (Object.prototype.hasOwnProperty.call(x, k)) copy[k] = x[k];
+            copy.done = newDone;
+            return copy;
         });
         click(newDone ? 660 : 440);
         save();
@@ -781,6 +895,56 @@
             }
             toast("ЦЕЛЬ ЗАКРЫТА");
         }
+    }
+
+    /* Режим списка: все / только просроченные. */
+    function setFilter(h, mode) {
+        if (HORIZONS.indexOf(h) < 0) return;
+        GOALS_FILTER[h] = mode === "overdue" ? "overdue" : "all";
+        click(180);
+        renderHorizon(h);
+    }
+
+    /* Продление просроченной цели: срок уезжает на неделю вперёд от
+       сегодняшнего дня (или от старого срока, если он ещё в будущем).
+       Цель остаётся в своём горизонте и не закрывается автоматически. */
+    function extend(ref) {
+        var g = findGoal(String(ref));
+        if (!g) { renderGoals(); return; }
+        var base = today();
+        if (g.due) {
+            var raw = String(g.due);
+            var iso = raw;
+            if (g.horizon === "month" && /^\d{4}-\d{2}$/.test(raw)) iso = raw + "-01";
+            if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && iso > base) base = iso;
+        }
+        var shifted = addDaysIso(base, 7);
+        var newDue = g.horizon === "month" ? lastDayIso(shifted) : shifted.slice(0, 10);
+
+        state.goals = goalsArr().map(function (x) {
+            if (x !== g) return x;
+            /* Копируем объект целиком: toggle() уже показал, что пересборка
+               по списку полей теряет новые поля. */
+            var copy = {};
+            for (var k in x) if (Object.prototype.hasOwnProperty.call(x, k)) copy[k] = x[k];
+            copy.due = newDue;
+            copy.extendedAt = new Date().toISOString();
+            return copy;
+        });
+        click(340);
+        save();
+        renderGoals();
+        toast("СРОК СДВИНУТ: " + dueRu(newDue, g.horizon));
+    }
+
+    /* Закрыть просроченную цель — то же, что отметить выполненной, но
+       отдельной кнопкой: так действие не спрятано в чекбоксе. */
+    function closeGoal(ref) {
+        var g = findGoal(String(ref));
+        if (!g) { renderGoals(); return; }
+        if (g.done) { renderGoals(); return; }
+        toggle(ref);
+        toast("ЦЕЛЬ ЗАКРЫТА · ПРОСРОЧКА СНЯТА");
     }
 
     /* Удаление с подтверждением. confirm в Telegram WebApp доступен не всегда,
@@ -954,6 +1118,9 @@
         render: renderGoals,
         toggle: toggle,
         remove: remove,
+        setFilter: setFilter,
+        extend: extend,
+        close: closeGoal,
         addFromForm: addFromForm,
         onHorizonChange: onHorizonChange,
         normalize: normalizeGoals,

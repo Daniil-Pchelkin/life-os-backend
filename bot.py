@@ -66,6 +66,7 @@ import assistant_store
 import device_auth
 import payment_flow
 import payments
+import relationships
 import sbp
 import subscriptions
 
@@ -86,6 +87,15 @@ envload.load_env_or_die()
 BOT_TOKEN = (os.getenv("BOT_TOKEN") or "").strip()
 WEBAPP_URL = (os.getenv("WEBAPP_URL") or "").strip().rstrip("/")
 BOT_USERNAME = (os.getenv("BOT_USERNAME") or "").strip().lstrip("@")
+
+# База API для внутренних вызовов бота (связка пары по deep-link).
+# На Render бот и API — разные сервисы, поэтому PUBLIC_BASE_URL должен
+# указывать на API. API_BASE_URL — явный override для локальной отладки.
+API_BASE_URL = (
+    (os.getenv("API_BASE_URL") or "").strip()
+    or (os.getenv("PUBLIC_BASE_URL") or "").strip()
+    or app_version.DEFAULT_PUBLIC_BASE_URL
+).rstrip("/")
 
 # Прокси для доступа к api.telegram.org.
 #
@@ -495,6 +505,12 @@ async def cmd_start_ref(message: types.Message, command: CommandObject) -> None:
     if payload.lower() == "get_apk":
         await send_apk(message)
         return
+    # start=pair_<CODE> — приглашение в пару из сферы «Отношения».
+    # Связку делает API: у бота нет прав писать в пары напрямую, зато
+    # Telegram сам сообщает достоверный telegram_id написавшего.
+    if payload[:5].lower() == "pair_":
+        await _handle_pair_start(message, payload)
+        return
     # start=app_<CODE> — вход в APK по коду из приложения. Регистр кода
     # не важен: Telegram мог передать payload как есть, а человек — набрать
     # руками; нормализация в upper() живёт в device_auth.
@@ -503,6 +519,92 @@ async def cmd_start_ref(message: types.Message, command: CommandObject) -> None:
         return
     referrer = parse_ref(payload)
     await _send_welcome(message, referrer_id=referrer)
+
+
+async def _handle_pair_start(message: types.Message, payload: str) -> None:
+    """Связывает пару по deep-link ``?start=pair_CODE`` и приветствует обоих.
+
+    Код приходит из API (``POST /relationships/pair/accept``) с header
+    ``X-Internal-Token``: бот — единственный, кто знает достоверный
+    telegram_id из update, поэтому API разрешает ему назвать id в теле.
+    """
+    code = relationships.parse_pair_payload(payload)
+    if code is None:
+        await message.answer(
+            "Ссылка на пару повреждена. Попроси партнёра прислать новую.",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    user = message.from_user
+    if user is None:
+        return
+    _ensure_user_and_trial(user)
+    pair = await _accept_pair_via_api(code, user.id)
+    if pair is None:
+        await message.answer(
+            "Не получилось соединить пару: код мог устареть или уже сработать. "
+            "Открой «Отношения» и попроси новую ссылку.",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    partner = pair.get("partner") or {}
+    partner_name = esc(partner.get("name"))
+    self_name = esc(user.first_name)
+    together = pair.get("together_days") or 1
+    await message.answer(
+        f"💞 <b>Вы теперь пара</b>\n\n"
+        f"{partner_name} уже рядом. Счётчик пошёл: вместе {together} дн.\n"
+        "Откройте «Отношения»: импульс тепла, банка записок и задания на двоих.",
+        parse_mode=ParseMode.HTML,
+        reply_markup=webapp_kb("💞 Открыть «Отношения»"),
+    )
+
+    partner_id = partner.get("telegram_id")
+    if partner_id and message.bot is not None:
+        try:
+            await message.bot.send_message(
+                partner_id,
+                f"💞 <b>{self_name}</b> принял(а) твоё приглашение — теперь вы пара.\n"
+                "Загляните в «Отношения» вместе: импульс тепла, записки и задания.",
+                parse_mode=ParseMode.HTML,
+                reply_markup=webapp_kb("💞 Открыть «Отношения»"),
+            )
+        except Exception:  # noqa: BLE001 — партнёр мог заблокировать бота
+            logger.warning("не удалось поприветствовать партнёра пары", exc_info=True)
+
+
+async def _accept_pair_via_api(code: str, telegram_id: int) -> Optional[dict]:
+    """POST /relationships/pair/accept от имени бота. None при любой ошибке."""
+    token = (os.getenv("INTERNAL_TOKEN") or "").strip()
+    if not token:
+        logger.warning(
+            "INTERNAL_TOKEN не задан: связка пары из бота недоступна. "
+            "Добавьте INTERNAL_TOKEN в переменные окружения бота и API."
+        )
+        return None
+    url = f"{API_BASE_URL}/relationships/pair/accept"
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(
+                url,
+                json={"code": code, "telegram_id": telegram_id},
+                headers={"X-Internal-Token": token},
+            )
+    except Exception:  # noqa: BLE001 — сеть не должна ронять обработчик /start
+        logger.exception("не удалось вызвать API для связки пары")
+        return None
+    if response.status_code != 200:
+        logger.warning(
+            "pair accept вернул %s: %s", response.status_code, response.text[:200]
+        )
+        return None
+    try:
+        return (response.json() or {}).get("pair")
+    except ValueError:
+        logger.warning("pair accept вернул не JSON")
+        return None
 
 
 @router.message(CommandStart())

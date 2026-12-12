@@ -931,3 +931,333 @@
     60%      { transform: translateX(-3px); }
     80%      { transform: translateX(3px); }
 }
+
+/* =====================================================================
+   БЛОКИ УРОКА (docs/course-blocks.md)
+   Схемы, графики, сравнения, шаги, врезки, списки, SVG-анимации.
+   Всё инлайновое, цвета — из css/tokens.css, тёмная тема, тонкие рамки.
+   ===================================================================== */
+.lbr-blocks {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.lbr-block {
+    border: 1px solid var(--line);
+    background: var(--bg-panel);
+    padding: 10px 10px 9px;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.lbr-block-title {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin-bottom: 8px;
+}
+
+.lbr-caption {
+    margin-top: 7px;
+    font-size: 9px;
+    line-height: 1.45;
+    color: var(--ash);
+}
+
+.lbr-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+}
+
+.lbr-svg text {
+    font-family: 'JetBrains Mono', monospace;
+}
+
+.lbr-plain-list {
+    margin: 0;
+    padding-left: 16px;
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: var(--text);
+}
+
+.lbr-plain-list li { margin-bottom: 4px; }
+.lbr-plain-list li::marker { color: var(--amber-dim); }
+
+/* ---- сравнение ---- */
+.lbr-compare {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+}
+
+.lbr-compare-col {
+    min-width: 0;
+    border: 1px solid var(--line-bright);
+    background: var(--bg-panel-2);
+    padding: 8px;
+}
+
+.lbr-compare-head {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--amber-bright);
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 4px;
+}
+
+.lbr-compare-col ul {
+    margin: 0;
+    padding-left: 14px;
+    font-size: 10px;
+    line-height: 1.45;
+    color: var(--text);
+}
+
+.lbr-compare-col li { margin-bottom: 4px; overflow-wrap: anywhere; }
+.lbr-compare-col li::marker { color: var(--amber-dim); }
+
+/* ---- шаги ---- */
+.lbr-step {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 6px 0;
+    border-top: 1px dashed var(--line);
+}
+
+.lbr-step:first-of-type { border-top: 0; padding-top: 0; }
+
+.lbr-step-num {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    border: 1px solid var(--amber-dim);
+    color: var(--amber);
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    margin-top: 1px;
+}
+
+.lbr-step-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--text);
+}
+
+.lbr-step-body b {
+    color: var(--amber-bright);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+/* ---- врезка ---- */
+.lbr-block-note {
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+    padding: 9px 10px;
+    border-left: 3px solid var(--line-bright);
+    background: var(--bg-panel-2);
+}
+
+.lbr-note-icon {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+}
+
+.lbr-note-body {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.lbr-note-label {
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.lbr-note-text {
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.lbr-note-info { color: var(--ash); border-left-color: var(--line-bright); }
+
+.lbr-note-warn {
+    color: var(--danger);
+    border-left-color: var(--danger);
+    background: rgba(217, 107, 67, 0.07);
+}
+
+.lbr-note-warn .lbr-note-label { color: var(--danger); }
+.lbr-note-warn .lbr-note-text { color: var(--text); }
+
+.lbr-note-good {
+    color: #5ed685;
+    border-left-color: #3fae6a;
+    background: rgba(94, 214, 133, 0.07);
+}
+
+.lbr-note-good .lbr-note-text { color: var(--text); }
+
+.lbr-note-info .lbr-note-label { color: var(--amber); }
+
+/* ---- список ---- */
+.lbr-list {
+    margin: 0;
+    padding-left: 17px;
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: var(--text);
+}
+
+.lbr-list li { margin-bottom: 4px; overflow-wrap: anywhere; }
+.lbr-list li::marker { color: var(--amber); }
+
+/* ---- видео ---- */
+.lbr-block-video { padding-bottom: 10px; }
+
+/* Запасной путь: рендер без videoBlock из index.html (standalone). */
+.lbr-video-set { display: grid; gap: 8px; }
+.lbr-video-more { display: grid; gap: 8px; }
+
+.lbr-video-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #000;
+    border: 1px solid var(--line-bright);
+    overflow: hidden;
+}
+
+.lbr-video-frame iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+}
+
+.lbr-video-missing {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 12px 10px;
+    border: 1px dashed var(--line-bright);
+    background: var(--bg-panel-2);
+    color: var(--ash);
+    font-size: 10px;
+    line-height: 1.45;
+}
+
+.lbr-video-missing b { color: var(--amber-bright); font-weight: 700; }
+
+.lbr-video-missing-icon {
+    flex: 0 0 auto;
+    color: var(--amber-dim);
+    font-size: 16px;
+    line-height: 1;
+}
+
+/* ---- SVG-анимации ---- */
+.lbr-block-anim .lbr-svg {
+    width: 100%;
+    max-width: 220px;
+    margin: 0 auto;
+}
+
+.lbr-pulse-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: lbrPulse 2.6s ease-out infinite;
+}
+
+.lbr-pulse-2 { animation-delay: 0.55s; }
+.lbr-pulse-3 { animation-delay: 1.1s; }
+
+.lbr-orbit-dot {
+    transform-box: view-box;
+    transform-origin: 80px 60px;
+    animation: lbrOrbit 6s linear infinite;
+}
+
+.lbr-grow-bar {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: lbrGrow 1.7s ease-in-out infinite alternate;
+}
+
+.lbr-grow-2 { animation-delay: 0.18s; }
+.lbr-grow-3 { animation-delay: 0.36s; }
+
+.lbr-flow-dash {
+    animation: lbrFlow 1.3s linear infinite;
+}
+
+@keyframes lbrPulse {
+    0%   { transform: scale(0.55); opacity: 0.85; }
+    70%  { opacity: 0.18; }
+    100% { transform: scale(1.35); opacity: 0; }
+}
+
+@keyframes lbrOrbit {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+}
+
+@keyframes lbrGrow {
+    from { transform: scaleY(0.35); }
+    to   { transform: scaleY(1); }
+}
+
+@keyframes lbrFlow {
+    from { stroke-dashoffset: 32; }
+    to   { stroke-dashoffset: 0; }
+}
+
+@media (max-width: 430px) {
+    .lbr-block { padding: 8px; }
+    .lbr-compare { gap: 6px; }
+    .lbr-compare-col { padding: 7px 6px; }
+    .lbr-compare-col ul { font-size: 9.5px; }
+    .lbr-step-body, .lbr-note-text, .lbr-list { font-size: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lbr-pulse-ring,
+    .lbr-orbit-dot,
+    .lbr-grow-bar,
+    .lbr-flow-dash {
+        animation: none !important;
+    }
+}
+

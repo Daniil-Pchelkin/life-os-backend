@@ -1587,6 +1587,10 @@
       Подключён последним, чтобы перекрывать старые копии правил в inline <style>.
     -->
     <link rel="stylesheet" href="css/courses.css">
+    <!-- Сфера «Люди»: друзья, чат и шеринг результатов (см. js/friends.js). -->
+    <link rel="stylesheet" href="css/friends.css">
+    <!-- Сфера «Отношения»: пары, тепло, банка моментов (см. js/relationship.js). -->
+    <link rel="stylesheet" href="css/relationship.css">
 
     <!-- ===== ЗАСТАВКА ЗАГРУЗКИ =====
          Стили заставки живут в <head> и подключаются раньше body: иначе
@@ -1982,11 +1986,13 @@
     <!-- Биометрия переехала в health2.js: сводка «ТЕЛО» + лист «ИЗМЕНИТЬ».
          Статичный дубль полей удалён, чтобы одни и те же числа не
          показывались трижды. ЖЁЛ остаётся здесь. -->
-    <div class="t-panel">
-            <div class="micro-row">
-                <span>ОБЪЁМ ЛЁГКИХ // ЖЁЛ</span>
-                <span id="lung-status">НЕ ПРОЙДЕН</span>
-            </div>
+    <!-- ЖЁЛ свёрнут в спокойную строку: тест доступен, но не забирает
+         пол-экрана у сводки тела и быстрых метрик. -->
+    <details class="t-panel h2-lung">
+            <summary class="h2-lung-row">
+                <span class="h2-lung-name">Объём лёгких · ЖЁЛ</span>
+                <span class="h2-lung-state" id="lung-status">НЕ ПРОЙДЕН</span>
+            </summary>
             <div style="font-size:10px; color:var(--ash); line-height:1.5; margin-bottom:8px;">
                 <b style="color:var(--amber);">Как работает:</b> вдохни как можно глубже и жми «НАЧАТЬ ВЫДОХ».
                 Выдыхай, пока хватает воздуха. Без остановок.
@@ -2009,7 +2015,7 @@
             </div>
             <div id="lung-result" style="margin-top:10px;"></div>
     
-                </div>
+                </details>
             </div>
 
             <div hidden data-h2tab-slot="sleep">
@@ -2147,6 +2153,10 @@
         <section id="view-books" class="view"></section>
         <!-- ГРАФ МЫСЛЕЙ: левитирующие заметки-узлы (рендерит js/graph.js) -->
         <section id="view-graph" class="view"></section>
+        <!-- ЛЮДИ: друзья, заявки, поиск и чат (рендерит js/friends.js) -->
+        <section id="view-friends" class="view"></section>
+        <!-- ОТНОШЕНИЯ: пара, тепло, банка моментов (рендерит js/relationship.js) -->
+        <section id="view-relationship" class="view"></section>
     </div>
 
     <!-- НИЖНЯЯ НАВИГАЦИЯ -->
@@ -6476,7 +6486,11 @@ const DEEP_VIDEO = {
                         // видео и создавали повторы — убираем
                         delete lesson.videos;
                     });
-                    c.duration = c.lessons.length + " МОДУЛЕЙ";
+                    if (c.lessons.length) {
+                        c.duration = c.lessons.length + " МОДУЛЕЙ";
+                    } else if (Array.isArray(c.days) && c.days.length) {
+                        c.duration = c.days.length + " ДНЕЙ";
+                    }
                 });
             }
             // Курсы, написанные раньше: текст уже полный, добавляем схемы
@@ -7876,7 +7890,7 @@ const COURSE_QUIZ_FIX = {
         }
 
         function switchView(name) {
-            const order = ["home", "courses", "arena", "vocab", "finance", "reports", "energy", "profile", "health", "records", "coach", "books", "graph"];
+            const order = ["home", "courses", "arena", "vocab", "finance", "reports", "energy", "profile", "health", "records", "coach", "books", "graph", "friends", "relationship"];
             const cur = (document.querySelector(".dock-btn.active") || {}).dataset;
             const dir = cur && order.indexOf(name) > order.indexOf(cur.view) ? "right" : "left";
             playTabSwitch(dir);
@@ -11926,6 +11940,9 @@ const COURSE_QUIZ_FIX = {
             "ui_home",     // UI v2: главная — hero, помощник, день
             "books",       // книги: трекер чтения + статистика
             "graph",       // граф мыслей: заметки-узлы
+            "friends",     // люди: друзья, заявки, чат и шеринг результатов
+            "data/relationship_content", // отношения: задания, вопросы, настроения (данные)
+            "relationship", // отношения: пара, тепло, банка моментов, колода
         ];
         /* ЯДРО грузится сразу: то, без чего не собрать первый экран, — шапка,
            док, главная, согласие и онбординг. Остальные разделы подгружаются
@@ -11944,7 +11961,7 @@ const COURSE_QUIZ_FIX = {
             /* Рендер курсов вынесен в отдельные модули: карточки списка и
                содержимое урока/модалки. Грузятся в ядре, до первого
                renderCourses()/renderCourseLessons() из конца body. */
-            "courses/course_layout", "courses/lesson_block_renderer",
+            "courses/course_layout", "courses/diagram_blocks", "courses/lesson_block_renderer",
             /* update_check в ядре, а не в VIEW_MODULES: проверка запускается
                на старте, к профилю не привязана. */
             "update_check"
@@ -11966,6 +11983,8 @@ const COURSE_QUIZ_FIX = {
             coach: ["coach2", "course_quiz_extra", "course_quiz_8"],
             books: ["books"],
             graph: ["graph"],
+            friends: ["friends"],
+            relationship: ["data/relationship_content", "relationship"],
             goals: ["goals"],
             diary: ["diary"],
             mood: ["mood"],
@@ -12223,5 +12242,6 @@ const COURSE_QUIZ_FIX = {
         ]).then(finish, finish);
     })();
     </script>
+    <script src="js/arena.js" defer></script>
 </body>
 </html>
