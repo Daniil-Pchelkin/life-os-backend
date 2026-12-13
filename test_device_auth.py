@@ -561,3 +561,74 @@ class TestCorsOrigins(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+# ---------------------------------------------------------------------------
+# Внутренний мост «бот -> API»: POST /auth/device/confirm
+# ---------------------------------------------------------------------------
+
+class TestInternalConfirmEndpoint(unittest.TestCase):
+    """Подтверждение кода из бота через API (а не прямой записью в БД).
+
+    Так на Render бот не зависит от собственного соединения с базой: у API
+    оно заведомо рабочее, потому что через него же выдаются коды.
+    """
+
+    TOKEN = "test-internal-token"
+
+    def setUp(self):
+        main.AUTH_LIMITER = security.RateLimiter(1000, 1000.0)
+        self.fixture = FakeDBFixture()
+        self.db = self.fixture.__enter__()
+        self.addCleanup(self._cleanup)
+        patcher = mock.patch.dict(os.environ, {"INTERNAL_TOKEN": self.TOKEN})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _cleanup(self):
+        self.fixture.__exit__(None, None, None)
+
+    def _post(self, payload, token: str | None = None, **extra):
+        headers = {"X-Internal-Token": token} if token is not None else {}
+        return client.post("/auth/device/confirm", json=payload, headers=headers, **extra)
+
+    def test_requires_internal_token(self):
+        code = device_auth.create_code()
+        resp = self._post({"code": code, "telegram_id": 424242})
+        self.assertEqual(resp.status_code, 403)
+        self.assertIsNone(self.db.codes[code]["telegram_id"])
+
+    def test_rejects_wrong_token(self):
+        code = device_auth.create_code()
+        resp = self._post({"code": code, "telegram_id": 424242}, token="nope")
+        self.assertEqual(resp.status_code, 403)
+        self.assertIsNone(self.db.codes[code]["telegram_id"])
+
+    def test_confirms_pending_code(self):
+        code = device_auth.create_code()
+        resp = self._post({"code": code.lower(), "telegram_id": 424242}, token=self.TOKEN)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"confirmed": True})
+        self.assertEqual(self.db.codes[code]["telegram_id"], 424242)
+
+    def test_reports_expired_code_as_not_confirmed(self):
+        code = device_auth.create_code()
+        self.db.codes[code]["expired"] = True
+        resp = self._post({"code": code, "telegram_id": 424242}, token=self.TOKEN)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"confirmed": False})
+        self.assertIsNone(self.db.codes[code]["telegram_id"])
+
+    def test_rejects_bad_telegram_id(self):
+        code = device_auth.create_code()
+        for bad in ("abc", -5, 0, None):
+            resp = self._post({"code": code, "telegram_id": bad}, token=self.TOKEN)
+            self.assertEqual(resp.status_code, 422, bad)
+        self.assertIsNone(self.db.codes[code]["telegram_id"])
+
+    def test_unknown_code_is_not_confirmed(self):
+        resp = self._post({"code": "ZZZZZZZZ", "telegram_id": 424242}, token=self.TOKEN)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"confirmed": False})
+
+

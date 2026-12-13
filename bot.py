@@ -697,25 +697,30 @@ def _ensure_user_and_trial(user: Optional[types.User]) -> str:
 
 
 async def _confirm_app_login(message: types.Message, raw_code: str) -> None:
-    """Подтверждает код входа из приложения от имени написавшего бота.
+    """Подтверждает код входа из приложения от имени написавшего боту.
 
-    Код привязан к `telegram_id` ТОЛЬКО здесь, в боте: приложение не может
-    назвать себя чужим id, а этот id Telegram сам положил в update.
+    Код привязан к `telegram_id` ТОЛЬКО здесь: приложение не может назвать
+    себя чужим id, а этот id Telegram сам положил в update. Само подтверждение
+    делает API (у него здоровое соединение с базой); прямая запись — запасной
+    путь, если внутренний мост не настроен.
     """
     user = message.from_user
-    # Пользователя заводим и пробный период стартуем ДО подтверждения:
-    # приложение после входа сразу запросит /access, и запись уже должна
-    # существовать — как после обычного /start.
-    _ensure_user_and_trial(user)
 
+    # Сначала подтверждение: оно идёт через API и занимает секунды. Заводить
+    # пользователя здесь не обязательно — это сделает GET /access при первом
+    # входе (access.start_trial_if_needed). Синхронный psycopg2 уводим в пул
+    # потоков и не ждём: иначе отвалившаяся у бота база вешала ответ на минуту.
     confirmed = False
+    reachable = False
     if user is not None and raw_code:
-        try:
-            confirmed = device_auth.confirm_code(raw_code, user.id)
-        except Exception:
-            logger.exception("не удалось подтвердить код входа из приложения")
+        confirmed, reachable = await _confirm_device_code(raw_code, user.id)
 
     if confirmed:
+        if user is not None:
+            try:
+                asyncio.create_task(asyncio.to_thread(_ensure_user_and_trial, user))
+            except Exception:
+                logger.exception("не удалось запланировать завод пользователя")
         await message.answer(
             "Готово. Вернись в приложение — оно уже подключается.",
             parse_mode=ParseMode.HTML,
@@ -723,10 +728,48 @@ async def _confirm_app_login(message: types.Message, raw_code: str) -> None:
         )
         return
 
+    try:
+        await asyncio.to_thread(_ensure_user_and_trial, user)
+    except Exception:
+        logger.exception("не удалось завести пользователя перед входом")
+
+    if not reachable:
+        await message.answer(
+            "Сервер не ответил. Код живёт 10 минут — попробуй ещё раз через "
+            "минуту: «Войти» в приложении.",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
     await message.answer(
         "Код устарел. Открой приложение и нажми «Войти» ещё раз.",
         parse_mode=ParseMode.HTML,
     )
+
+
+async def _confirm_device_code(raw_code: str, telegram_id: int) -> tuple[bool, bool]:
+    """Возвращает (подтверждён, сервер_доступен)."""
+    token = (os.getenv("INTERNAL_TOKEN") or "").strip()
+    if token:
+        try:
+            async with httpx.AsyncClient(timeout=12.0) as client:
+                resp = await client.post(
+                    f"{API_BASE_URL}/auth/device/confirm",
+                    json={"code": raw_code, "telegram_id": telegram_id},
+                    headers={"X-Internal-Token": token},
+                )
+            if resp.status_code == 200:
+                return bool((resp.json() or {}).get("confirmed")), True
+            logger.warning("подтверждение кода через API: HTTP %s", resp.status_code)
+        except Exception:
+            logger.warning("подтверждение кода через API не удалось", exc_info=True)
+
+    try:
+        ok = await asyncio.to_thread(device_auth.confirm_code, raw_code, telegram_id)
+        return bool(ok), True
+    except Exception:
+        logger.exception("не удалось подтвердить код входа из приложения")
+        return False, False
 
 
 async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> None:

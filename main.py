@@ -29,7 +29,7 @@ from datetime import date, datetime, timezone
 from typing import Any, Iterator, List, Literal, Optional
 
 import psycopg2
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, status
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -3374,5 +3374,54 @@ async def graph_delete(
 # ---------------------------------------------------------------------------
 # Статика: Synapse PWA прямо с бэкенда (см. static_site.py)
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Внутреннее подтверждение кода входа: бот -> API
+# ---------------------------------------------------------------------------
+#
+# Зачем: на Render бот и API — разные сервисы. У API соединение с базой
+# здоровое (через него создаются коды и опрашивается состояние), а у сервиса
+# бота оно может отваливаться — тогда подтверждение «висит» и человек видит
+# «код устарел». Поэтому основную работу делает API: бот лишь передаёт
+# доверенный telegram_id из update и внутренний токен.
+#
+# Эндпоинт не публичный: без X-Internal-Token (INTERNAL_TOKEN) — 403. Если
+# INTERNAL_TOKEN не задан, доступ закрыт (fail-closed), и бот работает по
+# старой схеме — прямой записью в БД.
+
+@app.post("/auth/device/confirm")
+def device_auth_confirm(
+    payload: dict = Body(...),
+    x_internal_token: str = Header(default=None, alias="X-Internal-Token"),
+):
+    """Помечает код подтверждённым от имени telegram_id из апдейта бота."""
+    if not relationships._internal_token_ok(x_internal_token):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+
+    raw_code = str(payload.get("code") or "")
+    try:
+        telegram_id = int(payload.get("telegram_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=422,  # UNPROCESSABLE_ENTITY; литерал — чтобы не ловить DeprecationWarning
+            detail="telegram_id must be a positive integer",
+        )
+    if telegram_id <= 0:
+        raise HTTPException(
+            status_code=422,  # UNPROCESSABLE_ENTITY; литерал — чтобы не ловить DeprecationWarning
+            detail="telegram_id must be a positive integer",
+        )
+
+    try:
+        confirmed = device_auth.confirm_code(raw_code, telegram_id)
+    except Exception:
+        logger.exception("не удалось подтвердить код входа через API")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Service unavailable",
+        )
+    return {"confirmed": bool(confirmed)}
+
+
 if static_site.mount(app):
     logger.info("статика Synapse: раздаём %s", static_site.WEB_DIR)
