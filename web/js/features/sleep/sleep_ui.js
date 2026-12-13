@@ -760,6 +760,20 @@
         closeReportOnly();
     }
 
+    /* Движок останавливается на pagehide, а страница может вернуться из
+       bfcache — карточка не должна врать «ЗАПИСЬ» при остановленном трекере. */
+    function onPageshow() {
+        try {
+            var state = UI.engine && UI.engine.getState ? UI.engine.getState() : null;
+            if (!state || state.running || !UI.running) return;
+            UI.running = false;
+            closeAll();
+            var btn = document.getElementById("slp-start");
+            if (btn) { btn.disabled = false; btn.textContent = "ЛЕЧЬ СПАТЬ"; }
+            setBadge("ГОТОВ", "");
+        } catch (e) {}
+    }
+
     window.SleepTrackerUI = {
         mount: mount,
         open: openNight,
@@ -772,6 +786,10 @@
         window.__MODULES = window.__MODULES || {};
         window.__MODULES["features/sleep/sleep_ui"] = true;
     } catch (e) {}
+
+    try {
+        window.addEventListener("pageshow", onPageshow);
+    } catch (e3) {}
 
     try {
         if (document.readyState === "loading") {

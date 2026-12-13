@@ -1162,13 +1162,19 @@
         '.ar2-tab.on { color:var(--ink); } .ar2-tab.on:after { background:var(--amber); }',
         '.ar2-badge { display:inline-flex; min-width:16px; height:16px; align-items:center; justify-content:center;',
         '  margin-left:6px; border-radius:8px; background:var(--amber); color:#171614; font-size:9px; padding:0 4px; }',
-        '.ar2-steps { display:flex; align-items:center; gap:6px; margin: 4px 0 14px; overflow:hidden; }',
-        '.ar2-step { display:flex; align-items:center; gap:6px; color:#5f5a52; font-size:8px; letter-spacing:.12em; white-space:nowrap; }',
+        /* 360px: шаги не влезали и последний «ИТОГ» срезался — разрешаем
+           горизонтальный свайп по индикатору вместо жёсткого overflow:hidden. */
+        '.ar2-steps { display:flex; align-items:center; gap:6px; margin: 4px 0 14px; overflow-x:auto;',
+        '  overflow-y:hidden; scrollbar-width:none; -webkit-overflow-scrolling:touch; }',
+        '.ar2-steps::-webkit-scrollbar { display:none; }',
+        '.ar2-step { flex:0 0 auto; display:flex; align-items:center; gap:6px; color:#5f5a52; font-size:8px; letter-spacing:.12em; white-space:nowrap; }',
         '.ar2-step .n { display:inline-flex; width:18px; height:18px; align-items:center; justify-content:center;',
         '  border:1px solid var(--line2); border-radius:50%; font-size:8px; }',
         '.ar2-step.on { color:var(--amber); } .ar2-step.on .n { border-color:rgba(226,190,125,.5); }',
         '.ar2-step.cur { color:var(--ink); } .ar2-step.cur .n { background:var(--amber); color:#171614; border-color:var(--amber); }',
-        '.ar2-step-line { flex:1; min-width:8px; height:1px; background:var(--line); }',
+        '.ar2-step-line { flex:1 1 8px; min-width:5px; height:1px; background:var(--line); }',
+        '@media (max-width:390px) { .ar2-steps { gap:4px; } .ar2-step { gap:4px; letter-spacing:.06em; }',
+        '  .ar2-step-line { min-width:4px; } }',
         '.ar2-step-line.on { background:rgba(226,190,125,.4); }',
         '.ar2-card { position:relative; background:var(--card); border:1px solid var(--line); border-radius:16px;',
         '  padding:16px; margin-bottom:12px; overflow:hidden; }',
@@ -1642,7 +1648,32 @@
         });
     }
 
+    /* Свежий тик единого опроса /api/sync/state (index.html).
+       Арена больше не держит собственный setInterval: общий опрос зовёт нас
+       только когда раздел реально важен (открытая вкладка, активная дуэль,
+       экран «Проверка»). При отсутствии SynapseSync (standalone-загрузка
+       модуля) ниже остаётся прежний таймер как запасной путь. */
+    function onCentralSync() {
+        if (UI.disposed) return;
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        var visible = isArenaVisible() === true;
+        if (!visible && !needsPoll()) return;
+        if (UI.tab === "rating" && !visible) return;
+        loadOverview(true).then(function () {
+            if (UI.checkId && UI.tab === "check") loadCheck(UI.checkId);
+        });
+    }
+
     function syncPoll() {
+        if (!UI.syncHooked && window.SynapseSync && typeof window.SynapseSync.subscribe === "function") {
+            UI.syncHooked = true;
+            try {
+                UI.syncUnsub = window.SynapseSync.subscribe(onCentralSync);
+                UI.pollAt = now();
+                return;
+            } catch (e) { UI.syncHooked = false; }
+        }
+        if (UI.syncHooked) return;
         var need = needsPoll();
         if (!need) {
             if (UI.pollTimer) {
@@ -1759,6 +1790,7 @@
         refresh: function () { loadOverview(false); },
         dispose: function () {
             UI.disposed = true;
+            if (typeof UI.syncUnsub === "function") { try { UI.syncUnsub(); } catch (e) {} UI.syncUnsub = null; }
             if (UI.pollTimer) { try { clearTimeout(UI.pollTimer); } catch (e) {} }
             if (UI.toastTimer) { try { clearTimeout(UI.toastTimer); } catch (e) {} }
         },

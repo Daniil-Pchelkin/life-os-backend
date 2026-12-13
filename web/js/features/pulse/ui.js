@@ -497,6 +497,10 @@
 
     function startCameraScan() {
         if (!window.PPGHeartRate) return;
+        // Повторный клик по «СТАРТ» не должен запускать второй замер:
+        // движок вытеснил бы первый, а его отмена закрыла бы модалку
+        // вместе с только что открытой камерой.
+        if (engineRunning) return;
         wave = [];
         lastResult = null;
         saving = false;
@@ -558,6 +562,12 @@
         if (result.reason === "cancelled") {
             // Отмена — просто закрываем; модалку мог уже закрыть пользователь.
             if (els.modal && !els.modal.hidden) closeModal();
+            return;
+        }
+        if (result.reason === "interrupted") {
+            // Камеру/вспышку уже погасил движок; показываем причину и даём
+            // повторить замер, не оставляя модалку в состоянии «идёт».
+            handleFailure(result);
             return;
         }
         if (!result.ok) {
@@ -787,6 +797,9 @@
         setInterval(mount, 1500);
         window.addEventListener("resize", function () {
             if (els.modal && !els.modal.hidden) drawGraph();
+        });
+        window.addEventListener("pagehide", function () {
+            stopDemo();
         });
         try {
             var q = new URLSearchParams(location.search);

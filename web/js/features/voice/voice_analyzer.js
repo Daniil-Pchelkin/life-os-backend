@@ -199,6 +199,45 @@
     }
 
     /* ------------------------------------------------------------------
+       Уход со страницы: микрофон и AudioContext не должны переживать
+       сворачивание/закрытие, иначе микрофон остаётся занятым до
+       перезапуска приложения.
+       ------------------------------------------------------------------ */
+
+    var lifecycleBound = false;
+
+    function interrupt(message) {
+        if (!current) return false;
+        var state = current;
+        state.done = true;
+        release(state);
+        current = null;
+        try {
+            if (state.opts.onError) {
+                state.opts.onError({ ok: false, reason: "interrupted", message: message });
+            }
+        } catch (e) { /* ignore */ }
+        return true;
+    }
+
+    function bindLifecycle() {
+        if (lifecycleBound) return;
+        if (typeof document === "undefined" || !document.addEventListener) return;
+        lifecycleBound = true;
+        document.addEventListener("visibilitychange", function () {
+            if (document.visibilityState === "hidden") {
+                interrupt("Запись прервана: приложение свёрнуто.");
+            }
+        });
+        window.addEventListener("pagehide", function () {
+            interrupt("Запись прервана: страница закрыта.");
+        });
+        window.addEventListener("beforeunload", function () {
+            interrupt("Запись прервана: страница закрыта.");
+        });
+    }
+
+    /* ------------------------------------------------------------------
        Один кадр: RMS, шумовой пол, VAD, F0, спектр для эквалайзера
        ------------------------------------------------------------------ */
 
@@ -670,7 +709,10 @@
                     var Ctx = window.AudioContext || window.webkitAudioContext;
                     state.ctx = new Ctx();
                     if (state.ctx.state === "suspended" && typeof state.ctx.resume === "function") {
-                        try { state.ctx.resume(); } catch (e3) { /* ignore */ }
+                        try {
+                            var resumed = state.ctx.resume();
+                            if (resumed && typeof resumed.catch === "function") resumed.catch(function () {});
+                        } catch (e3) { /* ignore */ }
                     }
                     state.analyser = state.ctx.createAnalyser();
                     state.analyser.fftSize = DEFAULTS.fftSize;
@@ -717,6 +759,8 @@
         current = null;
         return true;
     }
+
+    bindLifecycle();
 
     window.VoicePowerAnalyzer = {
         start: start,

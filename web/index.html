@@ -2278,6 +2278,8 @@
         </div>
     </div>
 
+
+    <script src="js/native/telegram_link.js"></script>
     <script>
         const PILLARS = [
             { id: "mind", code: "CL-1", short: "РАЗУМ", ru: "Разум и Интеллект", archetype: "СТРАТЕГ РАЗУМА", nx: 52, ny: 92, tx: 162, ty: 82 },
@@ -7046,6 +7048,10 @@ const COURSE_QUIZ_FIX = {
             saveStateLocal();          // только на устройство, без PUT
 
             playGentleError();
+            /* Оптимистичный старт: сначала — снимок прошлого запуска
+               (имя/уровень/серия/XP), затем обычная отрисовка из localStorage.
+               Сеть (auth/access/state) идёт следом и не держит экран. */
+            try { paintBootSnapshot(); } catch (e) { }
             renderAll();
 
             // 3. Удаляем на сервере, чтобы сброс пережил перезапуск
@@ -7587,10 +7593,76 @@ const COURSE_QUIZ_FIX = {
             } catch (e) {}
         }
 
+        /* === OPTIMISTIC BOOT: снимок главного экрана ===
+           Пока сеть просыпается, приложение уже рисует имя, уровень, серию
+           и XP из прошлого запуска. Снимок маленький и обновляется вместе
+           с локальным сохранением, поэтому старт не зависит от /access и
+           /state: они догоняют фоном и перерисовывают экран, когда придут. */
+        const BOOT_CACHE_KEY = "so939_boot_v1";
+
+        function writeBootCache() {
+            try {
+                const stats = (state && state.stats) || {};
+                let xp = 0;
+                Object.keys(stats).forEach((k) => {
+                    const v = stats[k];
+                    if (v && typeof v.xp === "number" && isFinite(v.xp)) xp += v.xp;
+                });
+                const snap = {
+                    v: 1,
+                    at: Date.now(),
+                    name: String(state.username || "").slice(0, 40),
+                    streak: Math.max(0, Math.round(Number(state.streak) || 0)),
+                    xp: Math.max(0, Math.round(xp)),
+                    level: Math.floor(xp / 100) + 1,
+                };
+                localStorage.setItem(BOOT_CACHE_KEY, JSON.stringify(snap));
+            } catch (e) { /* приватный режим/переполнение — молча */ }
+        }
+
+        function readBootCache() {
+            try {
+                const raw = localStorage.getItem(BOOT_CACHE_KEY);
+                if (!raw) return null;
+                const snap = JSON.parse(raw);
+                if (!snap || snap.v !== 1) return null;
+                /* Снимок старше 30 дней показывать нечестно — лучше пустой
+                   скелет, чем «серия 42» из прошлой жизни. */
+                if (!snap.at || Date.now() - snap.at > 30 * 24 * 3600 * 1000) return null;
+                return snap;
+            } catch (e) { return null; }
+        }
+
+        /* Мгновенная отрисовка из снимка: пока модули (hudbar/home) не
+           приехали, в пустой #hudbar-panel кладём компактную карточку.
+           Как только модуль отрисуется, он заменит её своим содержимым. */
+        function paintBootSnapshot() {
+            const snap = readBootCache();
+            const host = document.getElementById("hudbar-panel");
+            if (!host || !snap || host.childElementCount) return false;
+            const esc = (typeof escHtml === "function") ? escHtml
+                : (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => (
+                    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+            host.innerHTML =
+                '<div class="t-panel boot-snap" aria-label="Последний сохранённый прогресс">' +
+                    '<div class="micro-row"><span>СИНАПС // ' +
+                        (snap.name ? esc(snap.name) : "ЛИЧНАЯ ОПЕРАЦИОННАЯ") +
+                    '</span><span class="boot-snap-tag">ИЗ КЭША</span></div>' +
+                    '<div class="boot-snap-row">' +
+                        '<div class="boot-snap-cell"><b>' + esc(snap.level) + '</b><span>УРОВЕНЬ</span></div>' +
+                        '<div class="boot-snap-cell"><b>' + esc(snap.streak) + '</b><span>СЕРИЯ</span></div>' +
+                        '<div class="boot-snap-cell"><b>' + esc(snap.xp) + '</b><span>XP</span></div>' +
+                    '</div>' +
+                '</div>';
+            host.setAttribute("data-boot-snap", "1");
+            return true;
+        }
+
         /* Только в localStorage — используется, чтобы не устраивать
            лавину серверных запросов при внутренних операциях. */
         function saveStateLocal() {
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+            writeBootCache();
         }
 
         /* === СИНХРОНИЗАЦИЯ С СЕРВЕРОМ ===
@@ -7606,13 +7678,18 @@ const COURSE_QUIZ_FIX = {
             failed: 0,
         };
 
-        /* Ставит сохранение в очередь. Частые вызовы (например, при вводе
-           в поле) схлопываются в один запрос через 1.5 секунды. */
-        function scheduleServerSave() {
+        /* Ставит сохранение в очередь. Частые вызовы (ввод в поле, шаги,
+           массовые отметки задач) схлопываются в один запрос. Задержка
+           2.4 с: серия быстрых нажатий даёт ОДИН PUT с итоговым состоянием,
+           а последнее действие не теряется — таймер перезапускается. */
+        const SERVER_SAVE_DEBOUNCE_MS = 2400;
+        function scheduleServerSave(delayMs) {
             if (!SYNC.enabled) return;
             SYNC.dirty = true;
             clearTimeout(SYNC.timer);
-            SYNC.timer = setTimeout(flushToServer, 1500);
+            let wait = (typeof delayMs === "number" && delayMs >= 2000 && delayMs <= 3000)
+                ? delayMs : SERVER_SAVE_DEBOUNCE_MS;
+            SYNC.timer = setTimeout(flushToServer, wait);
         }
 
         async function flushToServer() {
@@ -7643,15 +7720,23 @@ const COURSE_QUIZ_FIX = {
 
         /* Загружает состояние с сервера при старте.
            Если сервер прислал состояние — оно главнее локального. */
-        async function loadFromServer() {
+        async function loadFromServer(retry) {
             if (!API_BASE_URL) return;
+            const res = await apiFetch("/state", { timeoutMs: 8000 });
             try {
-                const res = await apiFetch("/state");
                 if (res.status === 402) {
                     // Доступа нет — состояние не отдаётся, это нормально
                     return;
                 }
-                if (!res.ok || !res.data) return;
+                if (!res.ok || !res.data) {
+                    /* Сетевая ошибка/таймаут — один мягкий повтор через 2.5 с.
+                       Остальные ответы (401, 5xx) повторять бессмысленно. */
+                    if (retry !== 1 && res.status === 0) {
+                        return new Promise((resolve) => setTimeout(resolve, 2500))
+                            .then(() => loadFromServer(1));
+                    }
+                    return;
+                }
 
                 SYNC.enabled = true;
                 updateSyncIndicator();
@@ -7669,6 +7754,10 @@ const COURSE_QUIZ_FIX = {
                     flushToServer();
                 }
             } catch (e) {
+                if (retry !== 1) {
+                    return new Promise((resolve) => setTimeout(resolve, 2500))
+                        .then(() => loadFromServer(1));
+                }
                 SYNC.enabled = false;
             }
         }
@@ -7697,6 +7786,174 @@ const COURSE_QUIZ_FIX = {
             el.textContent = "СИНХРОНИЗИРОВАНО";
             el.style.color = "#8fd6b4";
         }
+
+        /* === ЕДИНЫЙ ФОНОВЫЙ ОПРОС /api/sync/state ===
+           Раньше каждая панель (арена, чат друзей) держала свой setInterval
+           со своим периодом: несколько параллельных запросов, разный ритм и
+           ни одной общей паузы. Теперь один опрос на всё приложение:
+             * период 7000 мс;
+             * пауза при document.hidden, возобновление при visible;
+             * 404 — тихо выключаемся (эндпоинта ещё нет), без спама в консоль;
+             * сетевая ошибка — один мягкий повтор через 2.5 с, потом
+               период отрастает до 14 с (не долбим спящий сервер);
+             * stop() на beforeunload/pagehide.
+           Модули не опрашивают сеть сами: они подписываются на
+           window.SynapseSync.subscribe(fn) и получают свежий payload.
+           Контракт: {unread_messages, friend_requests, debate_active,
+           debate_id, pair_updated_at, server_time, warm}. */
+        const SYNAPSE_SYNC = {
+            POLL_MS: 7000,
+            timer: null,
+            inFlight: false,
+            started: false,
+            off: false,
+            fails: 0,
+            waitedRetry: false,
+            last: null,
+            subs: [],
+            onVisibility: null,
+            onPageHide: null,
+        };
+        window.__SYNC_STATE = null;
+
+        function syncEmit(payload) {
+            SYNAPSE_SYNC.last = payload;
+            window.__SYNC_STATE = payload;
+            try {
+                window.dispatchEvent(new CustomEvent("synapse:sync", { detail: payload }));
+            } catch (e) {
+                try {
+                    const ev = document.createEvent("CustomEvent");
+                    ev.initCustomEvent("synapse:sync", false, false, payload);
+                    window.dispatchEvent(ev);
+                } catch (e2) { }
+            }
+            const subs = SYNAPSE_SYNC.subs.slice();
+            for (let i = 0; i < subs.length; i++) {
+                try { subs[i](payload); } catch (e) { }
+            }
+        }
+
+        function syncSchedule(ms) {
+            if (!SYNAPSE_SYNC.started || SYNAPSE_SYNC.off) return;
+            clearTimeout(SYNAPSE_SYNC.timer);
+            SYNAPSE_SYNC.timer = setTimeout(syncTick, Math.max(0, ms));
+        }
+
+        async function syncTick() {
+            SYNAPSE_SYNC.timer = null;
+            if (!SYNAPSE_SYNC.started || SYNAPSE_SYNC.off) return;
+            if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+                /* Вернёмся по visibilitychange — не тратим трафик в фоне. */
+                return;
+            }
+            if (SYNAPSE_SYNC.inFlight) return;
+            SYNAPSE_SYNC.inFlight = true;
+            let res = null;
+            try {
+                res = await apiFetch("/api/sync/state", { timeoutMs: 8000 });
+            } catch (e) {
+                res = { ok: false, status: 0, reason: "network" };
+            } finally {
+                SYNAPSE_SYNC.inFlight = false;
+            }
+            if (SYNAPSE_SYNC.off || !SYNAPSE_SYNC.started) return;
+
+            if (res && res.status === 404) {
+                /* Эндпоинт ещё не выкатили: выключаемся один раз и молча. */
+                SYNAPSE_SYNC.off = true;
+                try { console.info("[sync] /api/sync/state недоступен — фоновый опрос выключен"); } catch (e) { }
+                return;
+            }
+            if (res && res.ok && res.data && typeof res.data === "object") {
+                SYNAPSE_SYNC.fails = 0;
+                SYNAPSE_SYNC.waitedRetry = false;
+                syncEmit(res.data);
+                syncSchedule(SYNAPSE_SYNC.POLL_MS);
+                return;
+            }
+            if (res && (res.status === 401 || res.status === 402)) {
+                /* Нет доступа/подписи — это не сетевая ошибка, но и не повод
+                   сыпать запросами: проверяем редко, экран уже показывает
+                   вход/оплату. */
+                syncSchedule(SYNAPSE_SYNC.POLL_MS * 4);
+                return;
+            }
+            SYNAPSE_SYNC.fails += 1;
+            if (!SYNAPSE_SYNC.waitedRetry) {
+                /* Мягкий повтор: одна попытка через 2.5 с. */
+                SYNAPSE_SYNC.waitedRetry = true;
+                syncSchedule(2500);
+                return;
+            }
+            SYNAPSE_SYNC.waitedRetry = false;
+            syncSchedule(Math.min(SYNAPSE_SYNC.POLL_MS * 2, 30000));
+        }
+
+        window.SynapseSync = {
+            POLL_MS: SYNAPSE_SYNC.POLL_MS,
+            get last() { return SYNAPSE_SYNC.last; },
+            get disabled() { return SYNAPSE_SYNC.off; },
+            subscribe(fn) {
+                if (typeof fn !== "function") return function () { };
+                if (SYNAPSE_SYNC.subs.indexOf(fn) < 0) SYNAPSE_SYNC.subs.push(fn);
+                /* Поздний подписчик сразу получает последний снимок. */
+                if (SYNAPSE_SYNC.last) {
+                    try { fn(SYNAPSE_SYNC.last); } catch (e) { }
+                }
+                return function () { window.SynapseSync.unsubscribe(fn); };
+            },
+            unsubscribe(fn) {
+                const i = SYNAPSE_SYNC.subs.indexOf(fn);
+                if (i >= 0) SYNAPSE_SYNC.subs.splice(i, 1);
+            },
+            request() {
+                if (SYNAPSE_SYNC.off) return false;
+                syncSchedule(0);
+                return true;
+            },
+            start() {
+                if (SYNAPSE_SYNC.started) return;
+                SYNAPSE_SYNC.started = true;
+                if (!SYNAPSE_SYNC.onVisibility) {
+                    SYNAPSE_SYNC.onVisibility = function () {
+                        if (SYNAPSE_SYNC.off) return;
+                        if (document.visibilityState === "hidden") {
+                            clearTimeout(SYNAPSE_SYNC.timer);
+                            SYNAPSE_SYNC.timer = null;
+                        } else {
+                            syncSchedule(600);
+                        }
+                    };
+                    document.addEventListener("visibilitychange", SYNAPSE_SYNC.onVisibility);
+                }
+                if (!SYNAPSE_SYNC.onPageHide) {
+                    SYNAPSE_SYNC.onPageHide = function () {
+                        /* Последнее действие не должно потеряться: гасим
+                           опрос и, если есть несохранённое, отправляем. */
+                        clearTimeout(SYNAPSE_SYNC.timer);
+                        try { if (SYNC.dirty && SYNC.enabled) flushToServer(); } catch (e) { }
+                    };
+                    window.addEventListener("pagehide", SYNAPSE_SYNC.onPageHide);
+                    window.addEventListener("beforeunload", SYNAPSE_SYNC.onPageHide);
+                }
+                syncSchedule(1200);
+            },
+            stop() {
+                SYNAPSE_SYNC.started = false;
+                clearTimeout(SYNAPSE_SYNC.timer);
+                SYNAPSE_SYNC.timer = null;
+                if (SYNAPSE_SYNC.onVisibility) {
+                    document.removeEventListener("visibilitychange", SYNAPSE_SYNC.onVisibility);
+                    SYNAPSE_SYNC.onVisibility = null;
+                }
+                if (SYNAPSE_SYNC.onPageHide) {
+                    window.removeEventListener("pagehide", SYNAPSE_SYNC.onPageHide);
+                    window.removeEventListener("beforeunload", SYNAPSE_SYNC.onPageHide);
+                    SYNAPSE_SYNC.onPageHide = null;
+                }
+            },
+        };
 
         function getLevel(xp) { return Math.floor(xp / 100) + 1; }
         function getTotalXp() { return Object.values(state.stats).reduce((a, b) => a + b.xp, 0); }
@@ -10306,6 +10563,7 @@ const COURSE_QUIZ_FIX = {
                     }
                 }
             });
+            writeBootCache();
         }
 
         /* ===== КЛИЕНТ API =====
@@ -10354,7 +10612,13 @@ const COURSE_QUIZ_FIX = {
             if (opts.headers) Object.assign(headers, opts.headers);
 
             const controller = typeof AbortController === "function" ? new AbortController() : null;
-            const timer = controller ? setTimeout(() => controller.abort(), 25000) : null;
+            /* Таймаут можно сузить на один запрос: стартовой синхронизации
+               хватает 8 секунд, а 25 с ожидания держали бы её в фоне слишком
+               долго. По умолчанию поведение прежнее. */
+            const timeoutMs = (typeof opts.timeoutMs === "number" && opts.timeoutMs > 0)
+                ? Math.min(opts.timeoutMs, 25000)
+                : 25000;
+            const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
             try {
                 const res = await fetch(API_BASE_URL + path, {
                     signal: controller ? controller.signal : undefined,
@@ -10777,6 +11041,15 @@ const COURSE_QUIZ_FIX = {
             const openBtn = appLoginEl("app-login-open");
             if (openBtn) openBtn.addEventListener("click", () => {
                 playSoftClick(520);
+                if (isNativeApp() && window.TelegramLink && typeof window.TelegramLink.start === "function") {
+                    try {
+                        window.TelegramLink.start({
+                            onLinked: function () { try { location.reload(); } catch (e) { /* тихо */ } },
+                            onTimeout: function () { appLoginError("Не дождались подтверждения — попробуй ещё раз."); }
+                        });
+                        return;
+                    } catch (e) { /* ниже обычный путь */ }
+                }
                 openAppLoginDeepLink();
             });
             const restart = appLoginEl("app-login-restart");
@@ -10835,18 +11108,20 @@ const COURSE_QUIZ_FIX = {
                 return;
             }
 
-            // Пробуем несколько раз: бесплатный Render «засыпает» после
-            // 15 минут простоя, и первый запрос может отвалиться по таймауту.
+            // Пробуем дважды: бесплатный Render «засыпает» после 15 минут
+            // простоя, и первый запрос может отвалиться по таймауту. Один
+            // мягкий повтор через 2.5 с — и хватит: заставка не должна ждать
+            // сеть, а таймаут запроса сужен до 8 с.
             let acc = null;
-            for (let attempt = 0; attempt < 3; attempt++) {
-                acc = await apiFetch("/access");
+            for (let attempt = 0; attempt < 2; attempt++) {
+                acc = await apiFetch("/access", { timeoutMs: 8000 });
                 if (acc.ok && acc.data) break;
                 // Ответ сервера (4xx) повторять бессмысленно.
                 if (acc.status >= 400 && acc.status < 500) break;
                 // 503 — сервис неверно настроен (нет BOT_TOKEN): повтор
                 // не поможет, только тратит время пользователя.
                 if (acc.status === 503) break;
-                await new Promise(res => setTimeout(res, 1200 * (attempt + 1)));
+                await new Promise(res => setTimeout(res, 2500));
             }
             ACCESS_LAST = acc;
 
@@ -12002,6 +12277,13 @@ const COURSE_QUIZ_FIX = {
             Promise.all([bootAccess, bootState]).then(function () {
                 // Если сервер отказал в доступе, локальный прогресс уже
                 // отрисован; экран оплаты показывает ensureAccess.
+                /* Единый фоновый опрос включаем только после того, как
+                   выяснился доступ: без него каждый тик получал бы 401/402. */
+                try {
+                    if (!ACCESS_STATE || ACCESS_STATE.allowed !== false) {
+                        window.SynapseSync.start();
+                    }
+                } catch (e) { }
             });
         })();
 
@@ -12288,6 +12570,52 @@ const COURSE_QUIZ_FIX = {
             <div id="rival-body"></div>
         </div>
     </div>
+    <!-- ===== ОПТИМИСТИЧНЫЙ СТАРТ: снимок из кэша и типографика ===== -->
+    <style id="release-audit-style">
+        /* 1) Цифры счётчиков не «пляшут» при обновлении: ширина цифры
+              фиксирована во всём приложении (наследуется). */
+        body { font-variant-numeric: tabular-nums; }
+        .boot-snap .micro-row { margin-bottom: 10px; }
+        .boot-snap-tag { color: var(--amber, #e6c383); opacity: .75; }
+        .boot-snap-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .boot-snap-cell {
+            display: flex; flex-direction: column; gap: 4px; align-items: center;
+            padding: 12px 6px; border: 1px solid rgba(255, 255, 255, .06);
+            border-radius: 10px; background: rgba(255, 255, 255, .02);
+        }
+        .boot-snap-cell b {
+            font-family: 'JetBrains Mono', monospace; font-size: 22px; line-height: 1;
+            color: var(--amber, #e6c383); font-variant-numeric: tabular-nums;
+        }
+        .boot-snap-cell span {
+            font-size: 10px; letter-spacing: .16em; color: var(--ash, #8a8278);
+        }
+        /* 2) Эффекты не должны перехватывать нажатия, даже если сторонний
+              модуль перерисует оверлей. */
+        #juice-canvas, #juice-streak { pointer-events: none !important; }
+        /* 3) Узкие экраны 360–390px: подписи не мельче 12px и никакой
+              горизонтальной прокрутки от схем/таблиц/видео. */
+        @media (max-width: 390px) {
+            :where(.micro-row, .boot-snap-cell span, [class*="-cap"], [class*="-sub"],
+                   [class*="-tag"], [class*="-meta"], [class*="-hint"], [class*="-foot"],
+                   .splash-sub, .splash-mono, .splash-foot) {
+                font-size: 12px;
+            }
+            .boot-snap-cell b { font-size: 20px; }
+            #view-courses .lbr-blocks,
+            #view-courses .lbr-diagram,
+            #view-courses .lbr-chart,
+            #view-courses .lbr-anim,
+            #view-courses .lbr-video-frame,
+            #view-courses .lbr-video-set { max-width: 100%; min-width: 0; }
+            #view-courses .lbr-diagram,
+            #view-courses .lbr-chart { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+            #view-courses .lbr-diagram svg,
+            #view-courses .lbr-chart svg { max-width: 100%; height: auto; }
+            #view-courses table { max-width: 100%; }
+        }
+    </style>
+
     <!-- ===== СНЯТИЕ ЗАСТАВКИ =====
          Ждём window.__CORE_READY (ядро), событие load (шрифты/картинки) и два
          кадра, чтобы не показать полупустой экран. Жёсткий потолок 7 с: даже
@@ -12349,13 +12677,18 @@ const COURSE_QUIZ_FIX = {
             ? window.__CORE_READY
             : Promise.resolve();
 
+        /* Оптимистичный старт: заставка снимается максимум через 1.6 с и НЕ
+           ждёт сетевую загрузку модулей. Главный экран уже нарисован из
+           localStorage и снимка, а модули догоняют фоном и перерисовывают
+           свои панели. Раньше потолок был 7 с — при медленной сети человек
+           всё это время смотрел на лоадер. */
         Promise.race([
             core.then(afterLoad).then(function () {
                 return new Promise(function (r) {
                     requestAnimationFrame(function () { requestAnimationFrame(r); });
                 });
             }),
-            new Promise(function (r) { setTimeout(r, 7000); })
+            new Promise(function (r) { setTimeout(r, 1600); })
         ]).then(finish, finish);
     })();
     </script>
@@ -12384,7 +12717,7 @@ const COURSE_QUIZ_FIX = {
                     var vs = document.createElement("div");
                     vs.id = "hardware-speech-slot";
                     vs.className = "hw-slot";
-                    vocab.appendChild(vs);
+                    vocab.insertBefore(vs, vocab.firstChild);
                 }
             } catch (e) {}
         }

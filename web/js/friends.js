@@ -1260,6 +1260,20 @@
     function startPolling() {
         stopPolling();
         if (!S.chat.user) return;
+        /* Единый опрос /api/sync/state (index.html): вместо собственного
+           setInterval подписываемся на общий тик и тихо дочитываем переписку
+           только когда чат открыт и вкладка видима. */
+        if (window.SynapseSync && typeof window.SynapseSync.subscribe === "function") {
+            S.syncUnsub = window.SynapseSync.subscribe(function () {
+                if (!S.chat.user) { stopPolling(); return; }
+                if (!isActive()) { stopPolling(); return; }
+                if (document.hidden) return;
+                if (S.pollBusy || S.chat.sending) return;
+                S.pollBusy = true;
+                loadMessagesSilent();
+            });
+            return;
+        }
         S.pollTimer = setInterval(function () {
             if (!S.chat.user) { stopPolling(); return; }
             if (!isActive()) { stopPolling(); return; }
@@ -1293,6 +1307,10 @@
     }
 
     function stopPolling() {
+        if (typeof S.syncUnsub === "function") {
+            try { S.syncUnsub(); } catch (e) {}
+            S.syncUnsub = null;
+        }
         if (S.pollTimer) {
             clearInterval(S.pollTimer);
             S.pollTimer = null;

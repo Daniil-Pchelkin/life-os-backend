@@ -553,18 +553,40 @@
 
     function stopTracks(session) {
         try {
+            if (session.track) {
+                try { session.track.onended = null; } catch (e) { }
+                try { session.track.onmute = null; } catch (e) { }
+            }
             if (session.stream && session.stream.getTracks) {
                 session.stream.getTracks().forEach(function (track) {
                     try { track.stop(); } catch (e) { }
                 });
             }
         } catch (e) { }
+        // Ссылки обнуляем: повторный вызов не должен дёргать мёртвый поток,
+        // а утечка камеры возможна только если трек остался жив.
+        session.stream = null;
+        session.track = null;
         try {
             if (session.videoEl) session.videoEl.srcObject = null;
         } catch (e) { }
         if (session.ghostVideo && session.videoEl && session.videoEl.parentNode) {
             try { session.videoEl.parentNode.removeChild(session.videoEl); } catch (e) { }
         }
+        session.ghostVideo = false;
+    }
+
+    // Камеру могут отобрать извне (звонок, другая вкладка, политика ОС).
+    // В этом случае замер обязан завершиться и погасить всё, что осталось.
+    function watchTrack(session) {
+        var track = session.track;
+        if (!track || typeof track.addEventListener !== "function") return;
+        try {
+            track.addEventListener("ended", function () {
+                if (session.resolved || session.cancelled) return;
+                finish(session, { ok: false, reason: "camera", message: "камера отключилась" });
+            });
+        } catch (e) { }
     }
 
     function cleanup(session) {
@@ -600,11 +622,45 @@
     }
 
     // ------------------------------------------------------------------
+    // Жизненный цикл страницы
+    //
+    // Камера и вспышка не должны переживать уход со страницы или скрытие
+    // вкладки: на Android/iOS это оставляет горящий светодиод и занятую
+    // камеру, а следующий замер потом не может открыть поток.
+    // ------------------------------------------------------------------
+
+    var lifecycleBound = false;
+
+    function interrupt(reason, message) {
+        var session = active;
+        if (!session) return;
+        session.cancelled = true;
+        finish(session, { ok: false, reason: reason || "interrupted", message: message || "замер прерван" });
+    }
+
+    function bindLifecycle() {
+        if (lifecycleBound) return;
+        if (typeof document === "undefined" || !document.addEventListener) return;
+        lifecycleBound = true;
+        document.addEventListener("visibilitychange", function () {
+            if (document.visibilityState !== "hidden") return;
+            interrupt("interrupted", "замер прерван: приложение свёрнуто");
+        });
+        window.addEventListener("pagehide", function () {
+            interrupt("interrupted", "замер прерван: страница закрыта");
+        });
+        window.addEventListener("beforeunload", function () {
+            interrupt("interrupted", "замер прерван: страница закрыта");
+        });
+    }
+
+    // ------------------------------------------------------------------
     // Публичные start / stop
     // ------------------------------------------------------------------
 
     async function start(options) {
         var opts = options || {};
+        bindLifecycle();
         if (active) {
             // Новый замер вытесняет предыдущий: UI не должен застрять.
             try { stop(); } catch (e) { }
@@ -630,6 +686,7 @@
                     prepareCanvas(session);
                     emitStatus(session, "запрашиваю камеру…", "opening", true);
                     await openCamera(session);
+                    watchTrack(session);
                     if (session.cancelled) {
                         // Камеру успели открыть уже после отмены — её надо
                         // погасить, иначе она останется занятой.

@@ -2316,6 +2316,24 @@
     function boot() {
         ensureStyles();
         hookSwitch();
+        /* Единый опрос /api/sync/state: как только у пары изменился
+           pair_updated_at (партнёр что-то сделал), тихо обновляем сферу —
+           но только если она открыта. Своего setInterval у модуля нет. */
+        try {
+            if (window.SynapseSync && typeof window.SynapseSync.subscribe === "function") {
+                var lastPairAt = null;
+                window.SynapseSync.subscribe(function (snap) {
+                    if (!snap || typeof snap !== "object") return;
+                    var at = snap.pair_updated_at || null;
+                    if (!at || at === lastPairAt) return;
+                    lastPairAt = at;
+                    var sec = document.getElementById("view-relationship");
+                    if (!sec || !sec.classList || !sec.classList.contains("active")) return;
+                    if (!S.mounted || S.loading) return;
+                    load({ force: true }).catch(function () { });
+                });
+            }
+        } catch (e) { }
         var sec = document.getElementById("view-relationship");
         if (sec && sec.classList.contains("active") && !sec.querySelector("#rel-screen")) {
             mount(sec);

@@ -6,13 +6,21 @@
 
 #view-relationship {
     --rel-bg: #0b0b0b;
+    /* Страховка от горизонтального скролла страницы на 360px: широкие
+       декоративные слои сферы (волны, лента) не должны растягивать layout.
+       clip, а не hidden — не создаёт новый scroll-контейнер и не ломает
+       внутренние горизонтальные ряды (.rel-moods/.rel-chips). */
+    overflow-x: clip;
     --rel-card: #151314;
     --rel-card-press: #1e1a1b;
     --rel-card-soft: #1a1718;
     --rel-line: rgba(244, 208, 170, 0.12);
     --rel-line-warm: rgba(244, 162, 140, 0.28);
-    --rel-gold: #e5b454;
-    --rel-gold-hi: #f5d08a;
+    /* Палитра релиза: тёмная база #151314 + розовое золото #F4A28C.
+       Токены *_gold оставлены историческими именами (их используют
+       заголовки/кнопки сферы), но значения переведены на розовое золото. */
+    --rel-gold: #f4a28c;
+    --rel-gold-hi: #ffcbb8;
     --rel-rose: #f4a28c;
     --rel-text: #f5f0ed;
     --rel-muted: #b0a8a4;
@@ -928,6 +936,10 @@
     display: flex;
     gap: 8px;
     overflow-x: auto;
+    /* Без min-width:0 flex/grid-родитель растягивается по min-content
+       ряда и сфера получает горизонтальный скролл на 360px. */
+    min-width: 0;
+    max-width: 100%;
     padding: 4px 2px 8px;
     scrollbar-width: none;
     scroll-snap-type: x proximity;
@@ -1186,6 +1198,8 @@
     display: flex;
     gap: 7px;
     overflow-x: auto;
+    min-width: 0;
+    max-width: 100%;
     padding: 2px 2px 10px;
     scrollbar-width: none;
 }
@@ -1575,4 +1589,3 @@
     .rel-collapse svg { transition: none; }
     .rel-tasks-body { animation: none; }
 }
-

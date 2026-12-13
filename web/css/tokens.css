@@ -19,3 +19,7 @@
     --text: #e8e2d5;
     --danger: #d96b43;
 }
+
+/* Слоты аппаратных модулей (пульс/сон/голос) */
+.hw-slot { display: block; margin: 14px 0 0; }
+.hw-slot:empty { display: none; }

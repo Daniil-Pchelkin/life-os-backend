@@ -468,7 +468,7 @@
         if (card) card.classList.remove("vpx-result-mode");
         if (idle) idle.hidden = true;
         if (result) result.hidden = true;
-        if (err) err.hidden = true;
+        if (err) { err.hidden = true; err.textContent = ""; }
         if (live) live.hidden = false;
         resetLive();
         haptic(14);

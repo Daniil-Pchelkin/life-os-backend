@@ -66,7 +66,7 @@
     /* Один iframe для всех курсов: YouTube + 16/9 + lazy + allow. */
     function youtubeFrame(idOrUrl, title, escfn) {
         var id = normalizeYoutubeId(idOrUrl);
-        if (!id) return videoUnavailable(escfn);
+        if (!id) return videoUnavailable(escfn, idOrUrl);
         var esc = escfn || escapeText;
         return `<div class="lbr-video-frame"><iframe
             src="${youtubeEmbedUrl(id)}"
@@ -77,11 +77,21 @@
             allowfullscreen></iframe></div>`;
     }
 
-    function videoUnavailable(escfn) {
+    function videoUnavailable(escfn, raw) {
         var esc = escfn || escapeText;
+        var text = String(raw == null ? "" : raw).trim();
+        var href = "";
+        if (/^https?:\/\//i.test(text)) href = text;
+        else if (/^[A-Za-z0-9_-]{11}$/.test(text)) href = "https://www.youtube.com/watch?v=" + text;
+        var btn = href
+            ? '<a class="lbr-video-missing-btn" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" '
+              + 'style="display:inline-block;margin-top:8px;padding:7px 11px;border:1px solid rgba(226,190,125,.35);'
+              + 'border-radius:4px;color:#e2be7d;text-decoration:none;font-size:11px;letter-spacing:.08em">ОТКРЫТЬ В YOUTUBE</a>'
+            : "";
         return `<div class="lbr-video-missing" role="note">
             <span class="lbr-video-missing-icon" aria-hidden="true">▣</span>
             <span><b>Видео недоступно</b><br>ссылка не распознана — проверь адрес ролика.</span>
+            ${btn}
         </div>`;
     }
 

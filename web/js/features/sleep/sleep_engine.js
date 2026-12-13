@@ -47,6 +47,7 @@
     var st = {
         running: false,
         starting: null,
+        cancelStart: false,
         startedAt: 0,
         endedAt: 0,
         alarmWindow: null,
@@ -74,6 +75,8 @@
     var wakeLock = null;
     var visibilityBound = false;
     var motionBound = false;
+    var motionWasActive = false;
+    var wakeRetryTimer = null;
 
     /* Аккумуляторы текущей пятиминутки. */
     var noiseAcc = null;
@@ -348,6 +351,7 @@
         motionAcc.count++;
         if (mag < 0.08) motionAcc.still++;
         lastEpochMotionSeen = true;
+        motionWasActive = true;
         if (st.motionStatus !== "active") {
             st.motionStatus = "active";
             if (st.note === "motion_unavailable") st.note = "";
@@ -423,7 +427,11 @@
                         st.note = "wake_lock_released";
                         /* Вернулись из фона / система отобрала лок — просим снова. */
                         if (typeof document === "undefined" || document.visibilityState === "visible") {
-                            setTimeout(function () { if (st.running) requestWakeLock(); }, 600);
+                            if (wakeRetryTimer) clearTimeout(wakeRetryTimer);
+                            wakeRetryTimer = setTimeout(function () {
+                                wakeRetryTimer = null;
+                                if (st.running) requestWakeLock();
+                            }, 600);
                         }
                     }
                 });
@@ -439,6 +447,7 @@
         var lock = wakeLock;
         wakeLock = null;
         if (!lock) return;
+        if (st.wakeLockStatus === "active") st.wakeLockStatus = "released";
         try {
             if (typeof lock.release === "function") lock.release();
         } catch (e) {}
@@ -446,8 +455,17 @@
 
     function onVisibility() {
         if (!st.running) return;
-        if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        var hidden = (typeof document !== "undefined" && document.visibilityState === "hidden");
+        if (hidden) {
+            /* Экран погас / приложение ушло в фон: система всё равно
+               отберёт лок, но отпускаем его сами, чтобы на Android не
+               оставалось «горящее» уведомление. Запись сна продолжаем —
+               микрофон ночью и есть смысл трекера. */
+            releaseWakeLock();
+            detachMotion();
+        } else if (typeof document !== "undefined" && document.visibilityState === "visible") {
             if (!wakeLock) requestWakeLock();
+            if (st.running && !motionBound && motionWasActive) attachMotion();
         }
         notifyTick();
     }
@@ -462,6 +480,14 @@
         if (!visibilityBound) return;
         visibilityBound = false;
         try { document.removeEventListener("visibilitychange", onVisibility); } catch (e) {}
+    }
+
+    /* Страница закрывается/уходит из bfcache — гасим железо синхронно,
+       иначе микрофон и wake lock остаются за сессией, которую уже никто
+       не увидит. Возврат на страницу покажет сохранённую сессию. */
+    function onPageHide() {
+        if (!st.running && !st.starting) return;
+        try { stop("pagehide"); } catch (e) {}
     }
 
     /* ------------------------------------------------------------------ */
@@ -568,7 +594,10 @@
                 ctx = audio.ctx = new Ctor();
             }
             if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-                try { ctx.resume(); } catch (e) {}
+                try {
+                    var resumed = ctx.resume();
+                    if (resumed && typeof resumed.catch === "function") resumed.catch(function () {});
+                } catch (e) {}
             }
             var t0 = ctx.currentTime;
             var osc = ctx.createOscillator();
@@ -694,11 +723,14 @@
     function resetRuntime() {
         if (st.tickTimer) { clearInterval(st.tickTimer); st.tickTimer = null; }
         if (st.alarmTimer) { clearTimeout(st.alarmTimer); st.alarmTimer = null; }
+        if (wakeRetryTimer) { clearTimeout(wakeRetryTimer); wakeRetryTimer = null; }
         unbindVisibility();
         detachMotion();
         releaseWakeLock();
         stopTracks();
         closeAudio();
+        /* Микрофон закрыт — статус не должен врать «active» после stop/pagehide. */
+        st.micStatus = "idle";
     }
 
     function stopTracks() {
@@ -718,7 +750,8 @@
     function closeAudio() {
         try {
             if (audio.ctx && audio.ctx.state !== "closed" && typeof audio.ctx.close === "function") {
-                audio.ctx.close();
+                var closed = audio.ctx.close();
+                if (closed && typeof closed.catch === "function") closed.catch(function () {});
             }
         } catch (e) {}
         audio.ctx = null;
@@ -728,6 +761,7 @@
         var opts = options || {};
         if (st.running) return;
         if (st.starting) return st.starting;
+        st.cancelStart = false;
 
         var win = normalizeWindow(opts.alarmWindow);
         if (!win) {
@@ -772,13 +806,23 @@
         st.starting = (async function () {
             try {
                 await initMic();
+                if (st.cancelStart) {
+                    resetRuntime();
+                    st.starting = null;
+                    throw makeError("cancelled", "Запуск отменён.");
+                }
+                await attachMotion();
+                if (st.cancelStart) {
+                    resetRuntime();
+                    st.starting = null;
+                    throw makeError("cancelled", "Запуск отменён.");
+                }
             } catch (err) {
                 resetRuntime();
                 st.starting = null;
-                notifyError(err);
+                if (!st.cancelStart) notifyError(err);
                 throw err;
             }
-            await attachMotion();
             st.running = true;
             saveSession(null);
             bindVisibility();
@@ -797,7 +841,14 @@
     }
 
     function stop(reason) {
+        st.cancelStart = true;
         if (!st.running) {
+            if (st.starting) {
+                /* getUserMedia ещё висит: рантайм уже выключен, а start()
+                   после возврата разрешения увидит cancelStart и не начнёт
+                   запись. */
+                resetRuntime();
+            }
             return st.startedAt ? buildReport() : null;
         }
         /* Дозакрываем частичную эпоху, если в ней уже есть данные. */
@@ -882,4 +933,8 @@
         var leftover = loadEpochs();
         if (leftover.length) st.epochs = leftover;
     } catch (e2) {}
+
+    try {
+        window.addEventListener("pagehide", onPageHide);
+    } catch (e3) {}
 })();
