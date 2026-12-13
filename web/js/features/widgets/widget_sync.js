@@ -222,6 +222,15 @@
             ? toBool(notes && notes.available > 0)
             : toBool(source.has_unread_warm_note);
 
+        // Имя пользователя — для инициалов в парном виджете. Источники по
+        // убыванию надёжности: явное поле, self из стейта отношений, профиль.
+        var relSelf = relationship && relationship.self ? relationship.self : null;
+        var profile = source.profile && typeof source.profile === "object" ? source.profile : null;
+        var selfName = toText(source.self_name,
+            toText(relSelf && (relSelf.name || relSelf.username),
+                toText(source.self && (source.self.name || source.self.username),
+                    toText(profile && (profile.name || profile.username), ""))));
+
         return {
             streak: toNumber(source.streak, toNumber(source.streak_count, 0)),
             xp: xp,
@@ -232,6 +241,7 @@
             top_task_is_pair: topTaskIsPair,
             api_base_url: readApiBase(),
             auth_token: readToken(),
+            self_name: selfName,
             is_paired: isPaired,
             partner_name: partnerName,
             days_together: daysTogether,
@@ -255,6 +265,7 @@
             if (data.total_count !== undefined) { payload.total_count = toNumber(data.total_count, 0); }
             if (data.top_task_title !== undefined) { payload.top_task_title = toText(data.top_task_title, ""); }
             if (data.top_task_is_pair !== undefined) { payload.top_task_is_pair = toBool(data.top_task_is_pair); }
+            if (data.self_name !== undefined) { payload.self_name = toText(data.self_name, ""); }
             if (data.is_paired !== undefined) { payload.is_paired = toBool(data.is_paired); }
             if (data.partner_name !== undefined) { payload.partner_name = toText(data.partner_name, ""); }
             if (data.days_together !== undefined) { payload.days_together = toNumber(data.days_together, 0); }

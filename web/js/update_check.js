@@ -19,6 +19,15 @@
    5. Ручная проверка из профиля (кнопка «Проверить обновления») — тот же
       запрос, но если обновлений нет, показываем тост «У вас актуальная
       версия».
+   6. Автопроверка не только на старте, но и при каждом возврате в
+      foreground (visibilitychange -> visible, window focus). Чтобы частые
+      переключения приложений не дёргали сервер, автоматическая проверка
+      идёт не чаще раза в 6 часов (localStorage
+      synapse_update_last_check). Ручная кнопка это ограничение игнорирует.
+   7. Найденное обновление запоминается и показывается постоянной плашкой
+      в панели «О приложении» рядом с «Версия X» — модалку можно закрыть
+      или отложить, а напоминание остаётся, пока версия не обновится
+      (сравнение идёт по той же версии, что и decide()).
 
    Чего модуль НЕ делает: не трогает разметку экранов, не переопределяет
    их рендер, не шлёт запросов в Telegram и в браузере. Всё, что он
@@ -34,11 +43,15 @@
        {"version":"1.2.0","until":<Date.now()+86400000>} */
     var SNOOZE_KEY = "synapse_update_snooze";
     var SNOOZE_MS = 86400000;      // сутки
+    /* Автопроверка (старт + foreground) — не чаще раза в 6 часов. */
+    var AUTO_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+    var LAST_CHECK_KEY = "synapse_update_last_check";
     var TIMEOUT_MS = 6000;         // дольше ждать сервер смысла нет
     var MODAL_ID = "upd-modal";
     var CRITICAL_ID = "upd-critical";
     var STYLE_ID = "upd-style";
     var ABOUT_ID = "profile-about";
+    var BANNER_ID = "upd-about-banner";
     var TOAST_MS = 2500;
 
     /* id кнопок вынесены: по ним кликают тесты и обработчики. */
@@ -51,6 +64,16 @@
         aboutCheck: "upd-about-check",
         aboutVersion: "upd-about-version"
     };
+
+    /* Последнее, что рассказал сервер. Нужно, чтобы плашка в профиле жила
+       дольше модалки и переживала перерисовку панели. */
+    var lastInfo = null;
+    var lastBranch = "none";
+    /* Слушатели foreground вешаем один раз, сколько бы раз ни звали init(). */
+    var foregroundBound = false;
+    /* Один запрос автопроверки в полёте: focus и visibilitychange часто
+       приходят парой, второй должен ждать первый, а не дублировать. */
+    var autoInFlight = null;
 
     /* ---------------- МЕЛОЧИ ---------------- */
 
@@ -186,6 +209,39 @@
 
     function clearSnooze() {
         try { window.localStorage.removeItem(SNOOZE_KEY); } catch (e) { }
+    }
+
+    /* ---------------- РАСПИСАНИЕ АВТОПРОВЕРКИ ----------------
+       Отметка времени живёт в localStorage, поэтому ограничение «раз в 6
+       часов» действует и между запусками, а не только внутри одной сессии.
+       Битое/отсутствующее значение считаем «проверок ещё не было». */
+
+    function readLastCheck() {
+        try {
+            var raw = window.localStorage && window.localStorage.getItem(LAST_CHECK_KEY);
+            var ts = parseInt(raw, 10);
+            return isFinite(ts) && ts > 0 ? ts : 0;
+        } catch (e) { return 0; }
+    }
+
+    function writeLastCheck(ts) {
+        var value = isFinite(ts) && ts > 0 ? ts : Date.now();
+        try {
+            window.localStorage.setItem(LAST_CHECK_KEY, String(value));
+        } catch (e) { /* приватный режим — проверим в следующий раз */ }
+        return value;
+    }
+
+    function clearLastCheck() {
+        try { window.localStorage.removeItem(LAST_CHECK_KEY); } catch (e) { }
+    }
+
+    /* Свежая отметка «в будущем» (сбились часы) не должна блокировать
+       проверки навсегда, но и спамить не даём: ждём, пока время догонит. */
+    function autoCheckDue() {
+        var last = readLastCheck();
+        if (!last) return true;
+        return Date.now() - last >= AUTO_CHECK_EVERY_MS;
     }
 
     /* ---------------- СЕТЬ ---------------- */
@@ -334,7 +390,14 @@
         /* панель «О приложении» в профиле */
         '.upd-about-row{display:flex;align-items:center;justify-content:space-between;gap:12px;}',
         '.upd-about-ver{font-size:12px;color:var(--amber,#e2be7d);letter-spacing:.04em;}',
-        '.upd-about-hint{font-size:10px;color:var(--ash,#8f8f8f);margin-top:6px;line-height:1.4;}'
+        '.upd-about-hint{font-size:10px;color:var(--ash,#8f8f8f);margin-top:6px;line-height:1.4;}',
+        /* постоянная плашка «Доступно обновление X»: остаётся, даже когда
+           модалку закрыли или отложили */
+        '.upd-about-banner{margin-top:8px;padding:9px 11px;border:1px solid rgba(226,190,125,.55);',
+        'border-radius:9px;background:rgba(226,190,125,.09);color:var(--amber,#e2be7d);',
+        'font-size:11px;font-weight:700;line-height:1.35;cursor:pointer;}',
+        '.upd-about-banner[hidden]{display:none;}',
+        '.upd-about-banner:active{transform:translateY(1px);}'
     ].join("");
 
     function ensureStyles() {
@@ -478,8 +541,43 @@
                 '<button type="button" class="t-btn" id="' + BTN.aboutCheck + '" ' +
                     'style="width:auto;">Проверить обновления</button>' +
             '</div>' +
+            '<div class="upd-about-banner" id="' + BANNER_ID + '" hidden></div>' +
             '<div class="upd-about-hint">Проверка обновлений работает в приложении на Android. ' +
                 'В Telegram и в браузере обновлять нечего — там всегда свежая версия.</div>';
+    }
+
+    /* Текст плашки. Для мягкого обновления — ровно «Доступно обновление
+       X»; критическое говорим прямее. Плашка не зависит от snooze: если
+       обновление есть и не установлено, напоминание видно всегда. */
+    function renderBanner() {
+        var node = el(BANNER_ID);
+        if (!node) return;
+        if (!lastInfo || lastBranch === "none") {
+            node.hidden = true;
+            node.textContent = "";
+            return;
+        }
+        var critical = lastBranch === "critical";
+        node.hidden = false;
+        node.textContent = (critical
+            ? "Требуется обновление "
+            : "Доступно обновление ") + lastInfo.latest;
+        node.title = "Нажмите, чтобы открыть окно обновления";
+    }
+
+    function remember(info, branch) {
+        lastInfo = info || null;
+        lastBranch = branch || "none";
+        renderBanner();
+    }
+
+    /* Клик по плашке — это явное действие пользователя: показываем окно
+       заново, даже если версия была отложена кнопкой «Позже». */
+    function openFromBanner() {
+        if (!lastInfo) return;
+        ensureStyles();
+        if (lastBranch === "critical") showCritical(lastInfo);
+        else showSoft(lastInfo);
     }
 
     /* Панель живёт в конце #view-profile. renderProfile() трогает только
@@ -507,6 +605,15 @@
                 checkNow();
             });
         }
+        var banner = el(BANNER_ID);
+        if (banner && !banner.__updBound) {
+            banner.__updBound = true;
+            banner.addEventListener("click", function (e) {
+                if (e && e.preventDefault) e.preventDefault();
+                openFromBanner();
+            });
+        }
+        renderBanner();
         return panel;
     }
 
@@ -520,6 +627,9 @@
         return fetchVersion().then(function (info) {
             if (!info) return manual ? "offline" : "off";
             var branch = decide(appVersion(), info.latest, info.min);
+            /* Запоминаем найденное ДО показа окна: плашка в профиле должна
+               появиться и тогда, когда модалку отложили или закрыли. */
+            remember(info, branch);
             if (branch === "none") return "none";
             if (branch === "critical") { showCritical(info); return "critical"; }
             if (!manual && snoozeActive(info.latest)) return "snoozed";
@@ -528,6 +638,47 @@
         }, function () {
             return manual ? "offline" : "off";
         });
+    }
+
+    /* Автопроверка: старт и возврат в foreground. Ручная кнопка идёт мимо
+       неё (check(true)), поэтому 6-часовой лимит её не касается. */
+    function autoCheck() {
+        if (!isNative() || inTelegram()) return Promise.resolve("off");
+        /* Окно уже открыто — не пересобираем его повторно на каждый focus. */
+        if (el(MODAL_ID) || el(CRITICAL_ID)) return Promise.resolve("busy");
+        if (!autoCheckDue()) return Promise.resolve("throttled");
+        if (autoInFlight) return autoInFlight;
+
+        autoInFlight = check(false).then(function (result) {
+            writeLastCheck(Date.now());
+            autoInFlight = null;
+            return result;
+        }, function () {
+            /* Даже неудачная попытка считается проверкой: иначе каждый
+               focus при лежащем сервере бил бы по сети заново. */
+            writeLastCheck(Date.now());
+            autoInFlight = null;
+            return "off";
+        });
+        return autoInFlight;
+    }
+
+    /* Один раз на страницу: visibilitychange и focus могут прийти парой,
+       autoInFlight склеит их в один запрос. В Telegram/браузере обработчик
+       молча выходит из autoCheck(). */
+    function bindForeground() {
+        if (foregroundBound) return;
+        foregroundBound = true;
+        if (document.addEventListener) {
+            document.addEventListener("visibilitychange", function () {
+                if (!document.visibilityState || document.visibilityState === "visible") {
+                    autoCheck();
+                }
+            });
+        }
+        if (window.addEventListener) {
+            window.addEventListener("focus", function () { autoCheck(); });
+        }
     }
 
     function checkNow() {
@@ -542,6 +693,14 @@
             return Promise.resolve("web");
         }
         return check(true).then(function (result) {
+            /* Ручная проверка сбрасывает 6-часовой таймер, чтобы следующий
+               focus не дублировал только что сделанный запрос. Офлайн не
+               отмечаем: иначе из-за одного сбоя сети автопроверка замолчит
+               на 6 часов. */
+            if (result === "none" || result === "soft" ||
+                    result === "critical" || result === "snoozed") {
+                writeLastCheck(Date.now());
+            }
             if (result === "none") toast("У вас актуальная версия " + appVersion());
             else if (result === "offline") toast("Сервер версий не ответил. Попробуй ещё раз через минуту.");
             else if (result === "off") toast("Адрес сервера не задан");
@@ -553,11 +712,12 @@
     function init() {
         ensureStyles();
         ensureAbout();
+        bindForeground();
         /* В Telegram и в браузере проверка не нужна и не должна шуметь
            запросами: там обновляется не APK, а страница. */
         if (!isNative()) return Promise.resolve("off");
         if (inTelegram()) return Promise.resolve("telegram");
-        return check(false);
+        return autoCheck();
     }
 
     /* ---------------- ПУБЛИЧНЫЙ ИНТЕРФЕЙС ---------------- */
@@ -586,8 +746,26 @@
                 var node = el("toast");
                 return node ? String(node.innerText || node.textContent || "") : "";
             },
+            bannerText: function () {
+                var node = el(BANNER_ID);
+                return node && !node.hidden
+                    ? String(node.textContent || "").trim() : "";
+            },
+            branchState: function () { return lastBranch; },
+            readLastCheck: readLastCheck,
+            writeLastCheck: writeLastCheck,
+            clearLastCheck: clearLastCheck,
+            autoCheckDue: autoCheckDue,
+            autoCheck: autoCheck,
+            resetState: function () {
+                lastInfo = null;
+                lastBranch = "none";
+                autoInFlight = null;
+                renderBanner();
+            },
             SNOOZE_KEY: SNOOZE_KEY,
-            SNOOZE_MS: SNOOZE_MS
+            SNOOZE_MS: SNOOZE_MS,
+            AUTO_CHECK_EVERY_MS: AUTO_CHECK_EVERY_MS
         }
     };
 

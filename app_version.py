@@ -44,16 +44,16 @@ SETTING_APK_FILE_ID = "apk_file_id"
 #: Нужна, чтобы бот сам сбрасывал устаревший кеш после новой сборки.
 SETTING_APK_FILE_VERSION = "apk_file_version"
 
-DEFAULT_LATEST_VERSION = "1.0.1"
+DEFAULT_LATEST_VERSION = "1.1.0"
 DEFAULT_MIN_SUPPORTED_VERSION = "1.0.0"
 DEFAULT_RELEASE_NOTES = (
-    "Отношения: пара, тепло, банка записок и задания",
+    "Курсы: 60 курсов с блоками и объяснением темы",
+    "Отношения: пара, банка записок и граф связей",
+    "Виджеты Synapse на главном экране Android",
+    "Звуки: мягкие сигналы и настройка громкости",
+    "Оффлайн-старт: приложение открывается без сети",
     "Друзья и личные сообщения",
-    "Дебаты в практике: тема, категория, голосование",
-    "60 курсов с блоками и объяснением темы",
     "Дневник питания и опросник состояния",
-    "Ручной план коуча",
-    "Сфера «Отношения» в навигации",
 )
 #: Откуда по умолчанию раздаётся APK. GitHub Releases больше не подходит:
 #: репозиторий приватный, и ссылка без авторизации отдаёт 404.
@@ -184,6 +184,32 @@ def release_notes_value(notes: Any) -> str:
     return json.dumps(parsed, ensure_ascii=False)
 
 
+def semver_tuple(value: Any) -> Optional[Tuple[int, int, int]]:
+    """Разбирает ``X.Y.Z`` в сравнимый кортеж; мусор/пусто -> ``None``."""
+    text = str(value or "").strip()
+    if not SEMVER_RE.fullmatch(text):
+        return None
+    major, minor, patch = text.split(".")
+    return int(major), int(minor), int(patch)
+
+
+def is_newer_version(candidate: Any, current: Any) -> bool:
+    """True, если ``candidate`` строго новее ``current``.
+
+    Невалидный ``candidate`` ничего не обновляет (лучше оставить как есть,
+    чем записать в БД мусор). Невалидный/пустой ``current`` считаем старее
+    любого валидного кандидата: иначе одна битая строка в настройках
+    навсегда заморозила бы версию.
+    """
+    new = semver_tuple(candidate)
+    old = semver_tuple(current)
+    if new is None:
+        return False
+    if old is None:
+        return True
+    return new > old
+
+
 def env_defaults() -> dict[str, str]:
     """Значения по умолчанию из env (используются при сидировании и fallback)."""
     bot_username = _env("APP_BOT_USERNAME", DEFAULT_BOT_USERNAME).lstrip("@")
@@ -298,7 +324,12 @@ def load_settings() -> dict[str, str]:
         if not _DEFAULTS_READY:
             ensure_defaults(cur)
             _DEFAULTS_READY = True
-        return fetch_settings(cur)
+        settings = fetch_settings(cur)
+        # После деплоя новой сборки в БД может лежать старый latest_version
+        # (сидирование идёт ON CONFLICT DO NOTHING). Подтягиваем его здесь
+        # же, чтобы публичный эндпоинт сразу отдавал новый номер.
+        upgrade_stale_latest_version(cur, settings)
+        return settings
 
 
 def load_settings_safe() -> dict[str, str]:
@@ -326,6 +357,8 @@ def ensure_defaults_safe() -> bool:
     try:
         with _fast_connection() as conn, subscriptions.cursor(conn) as cur:
             ensure_defaults(cur)
+            settings = fetch_settings(cur)
+            upgrade_stale_latest_version(cur, settings)
         return True
     except Exception as exc:  # noqa: BLE001
         logger.warning(
@@ -338,6 +371,64 @@ def write_settings(cur, values: dict[str, str]) -> None:
     """Upsert набора ключей одной транзакцией курсора."""
     for key, value in values.items():
         cur.execute(SQL_UPSERT, (key, str(value)))
+
+
+def upgrade_stale_latest_version(
+    cur,
+    settings: Optional[dict] = None,
+    defaults: Optional[dict[str, str]] = None,
+) -> bool:
+    """Поднимает сохранённый ``latest_version`` до текущего дефолта.
+
+    Зачем. Ключи в ``app_settings`` сидируются через
+    ``ON CONFLICT DO NOTHING`` — это правильно для ручных настроек админа,
+    но после деплоя новой сборки в БД остаётся старый ``latest_version``
+    (например, ``1.0.1``), и приложение продолжает считать себя актуальным.
+    Здесь мы сравниваем сохранённое значение с актуальным дефолтом и, если
+    оно старше, перезаписываем строку.
+
+    Идемпотентно: как только в БД лежит актуальный (или более новый) номер,
+    условие ложно и никаких UPDATE не выполняется. Более новая версия,
+    выставленная админом через ``/set_version``, не понижается.
+
+    Вместе с ``latest_version`` обновляются ``release_notes`` (иначе к новой
+    версии показался бы старый список изменений) и сбрасывается кеш
+    Telegram ``file_id`` — он привязан к прежней сборке.
+
+    ``settings`` — уже прочитанный словарь: его обновляем на месте, чтобы
+    вызывающий код сразу увидел новый номер. Возвращает True, если запись
+    действительно обновлена.
+    """
+    if settings is None:
+        # Без прочитанных настроек не знаем, что там лежит: ничего не пишем.
+        return False
+
+    effective = defaults if defaults is not None else env_defaults()
+    target = effective[SETTING_LATEST_VERSION]
+    stored = settings.get(SETTING_LATEST_VERSION)
+    if not is_newer_version(target, stored):
+        return False
+
+    updates = {
+        SETTING_LATEST_VERSION: target,
+        # write_settings кладёт str(value), поэтому список обязан стать
+        # JSON-массивом: иначе в БД попадёт Python-repr и профиль покажет
+        # одну строку «['Курсы: ...', ...]» вместо списка пунктов.
+        SETTING_RELEASE_NOTES: release_notes_value(
+            effective[SETTING_RELEASE_NOTES]
+        ),
+        SETTING_APK_FILE_ID: "",
+        SETTING_APK_FILE_VERSION: "",
+    }
+    write_settings(cur, updates)
+    settings.update(updates)
+    logger.info(
+        "app_settings: latest_version %r -> %s (release notes обновлены, "
+        "кеш APK сброшен)",
+        stored,
+        target,
+    )
+    return True
 
 
 # ---------------------------------------------------------------------------

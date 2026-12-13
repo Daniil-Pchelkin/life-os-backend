@@ -199,6 +199,8 @@ app.include_router(health_pulse.router)
 app.include_router(sleep_tracker.router)
 app.include_router(speech_voice.router)
 
+from widgets_api import router as widgets_router; app.include_router(widgets_router)
+
 
 # ---------------------------------------------------------------------------
 # Middleware: security headers + same-origin защита
