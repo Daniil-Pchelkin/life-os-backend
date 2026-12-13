@@ -25,7 +25,7 @@ import os
 import re
 import time
 from contextlib import asynccontextmanager, contextmanager
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any, Iterator, List, Literal, Optional
 
 import psycopg2
@@ -49,6 +49,7 @@ import payment_flow
 import payments
 import reading
 import health_pulse
+import migrate_release
 import relationships
 import sleep_tracker
 import speech_voice
@@ -151,6 +152,9 @@ async def lifespan(_app: FastAPI):
         await asyncio.to_thread(health_pulse.ensure_table_safe)
         await asyncio.to_thread(sleep_tracker.ensure_table_safe)
         await asyncio.to_thread(speech_voice.ensure_table_safe)
+        # Сверка схемы с schema.sql: добавляет колонки/индексы, которых нет
+        # в старой БД (CREATE TABLE IF NOT EXISTS их не добавляет).
+        await asyncio.to_thread(migrate_release.ensure_release_schema_safe)
     yield
 
 
@@ -940,7 +944,7 @@ async def upload_app_apk(
 
 
 @app.get("/health")
-async def health():
+def health():
     """Диагностика: видит ли сервер базу и какие настройки подхватил.
 
     Не раскрывает секретов (сама строка подключения не отдаётся), но
@@ -991,6 +995,120 @@ async def health():
         # Тип ошибки без текста строки подключения (там пароль)
         result["database_error"] = type(e).__name__
     return result
+
+
+@app.get("/health/live")
+def health_live():
+    """Сверхлёгкая проверка живости: без БД и без внешних вызовов.
+
+    Отдельно от `/health`, потому что `/health` — диагностика (ходит в БД,
+    отдаёт настройки пула) и не должна использоваться как liveness-probe:
+    при недоступной базе процесс всё ещё жив и обязан отвечать.
+    """
+    return {"status": "ok"}
+
+
+@app.get("/health/warm")
+def health_warm():
+    """Проверка «прогретой» БД: SELECT 1 с таймаутом, всегда HTTP 200.
+
+    Нужна мониторингу после деплоя: показывает, что пул реально отдаёт
+    соединение, а не только что процесс запустился. При недоступной БД
+    возвращает `db: false` (и тип ошибки без строки подключения), а не 500,
+    чтобы внешний uptime-check не принимал «база лежит» за «сервис упал».
+    """
+    started = time.monotonic()
+    db_ok = False
+    error: Optional[str] = None
+    if database_url():
+        try:
+            with get_conn() as conn, transaction(conn) as cur:
+                # SET LOCAL действует только до конца транзакции: не оставляем
+                # statement_timeout на переиспользуемом соединении пула.
+                cur.execute("SET LOCAL statement_timeout = 3000")
+                cur.execute("SELECT 1")
+                cur.fetchone()
+            db_ok = True
+        except Exception as exc:  # noqa: BLE001 — health не должен падать
+            error = type(exc).__name__
+            logger.warning("health/warm: БД недоступна: %s", error)
+    payload = {
+        "status": "ok",
+        "db": db_ok,
+        "ms": int(round((time.monotonic() - started) * 1000)),
+    }
+    if error:
+        payload["error"] = error
+    return payload
+
+
+@app.get("/api/sync/state")
+def sync_state(identity: tuple[int, str] = Depends(current_identity)):
+    """Компактное состояние для бейджей синхронизации (см. контракт).
+
+    Контракт: все поля обязательны, ответ — 200 даже на пустой БД или у
+    нового пользователя. Поэтому любая ошибка БД превращается в «нулевой»
+    снимок с `db: false`, а не в 500: приложение должно рисовать интерфейс
+    и без сервера.
+    """
+    tg_id, _ = identity
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    payload = {
+        "unread_messages": 0,
+        "friend_requests": 0,
+        "debate_active": False,
+        "debate_id": None,
+        "pair_updated_at": None,
+        "server_time": now_iso,
+        "warm": False,
+        "db": False,
+    }
+    if not database_url():
+        return payload
+    try:
+        with get_conn() as conn, transaction(conn) as cur:
+            cur.execute(
+                "SELECT COUNT(*) AS n FROM social_messages "
+                "WHERE to_id = %s AND read_at IS NULL",
+                (tg_id,),
+            )
+            payload["unread_messages"] = int((cur.fetchone() or {}).get("n") or 0)
+            cur.execute(
+                "SELECT COUNT(*) AS n FROM social_friends "
+                "WHERE friend_id = %s AND status = 'pending'",
+                (tg_id,),
+            )
+            payload["friend_requests"] = int((cur.fetchone() or {}).get("n") or 0)
+            cur.execute(
+                "SELECT id FROM arena_debates "
+                "WHERE (host_id = %s OR guest_id = %s) "
+                "AND status IN ('active', 'picking', 'verification') "
+                "ORDER BY id DESC LIMIT 1",
+                (tg_id, tg_id),
+            )
+            row = cur.fetchone()
+            if row and row.get("id") is not None:
+                payload["debate_active"] = True
+                payload["debate_id"] = int(row["id"])
+            cur.execute(
+                "SELECT created_at FROM pairs "
+                "WHERE user2_id IS NOT NULL AND (user1_id = %s OR user2_id = %s) "
+                "ORDER BY created_at DESC LIMIT 1",
+                (tg_id, tg_id),
+            )
+            pair_row = cur.fetchone()
+            created = (pair_row or {}).get("created_at")
+            if created is not None:
+                payload["pair_updated_at"] = (
+                    created.isoformat()
+                    if hasattr(created, "isoformat")
+                    else str(created)
+                )
+        payload["db"] = True
+        payload["warm"] = True
+    except Exception as exc:  # noqa: BLE001 — контракт требует 200
+        logger.warning("sync/state: БД недоступна: %s", type(exc).__name__)
+    return payload
 
 
 @app.get("/subscription")

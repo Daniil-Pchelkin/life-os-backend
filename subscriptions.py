@@ -19,6 +19,7 @@ import datetime as dt
 import logging
 import os
 import threading
+import time
 from contextlib import contextmanager
 from typing import Iterator, Optional, Tuple
 
@@ -60,52 +61,145 @@ _POOL_LOCK = threading.Lock()
 _CONNECTION_POOL = None
 _POOL_URL = ""
 
+#: Если база недоступна, ThreadedConnectionPool(minconn) пытается открыть
+#: minconn соединений и падает — по connect_timeout на каждое. Без паузы
+#: каждый запрос повторял бы эту попытку и занимал бы воркеры threadpool
+#: на десятки секунд. Запоминаем провал и 5 секунд отвечаем сразу.
+_POOL_FAILED_AT = 0.0
+_POOL_FAILED_URL = ""
+_POOL_RETRY_COOLDOWN_SEC = 5.0
+
+#: Neon (как и любой managed Postgres за прокси) закрывает простаивающие
+#: соединения со своей стороны. После этого psycopg2 видит «полуживой»
+#: сокет: `SELECT 1` иногда проходит, а следующий запрос падает с
+#: OperationalError. Поэтому:
+#:   * pre-ping — дешёвый SELECT 1 после getconn (ниже в _acquire);
+#:   * recycle — соединение старше 240 секунд пересоздаётся, чтобы не
+#:     дожить до серверного idle timeout (обычно 300 с у Neon).
+_POOL_MINCONN = 5
+_POOL_MAXCONN = 15
+_CONN_MAX_AGE_SEC = 240.0
+
+#: Время «рождения» соединения (monotonic). Ключ — id(conn): psycopg2-объекты
+#: не гарантированно поддерживают weakref, а запись удаляется при закрытии.
+_CONN_AGE_LOCK = threading.Lock()
+_CONN_ISSUED_AT = {}
+
 #: Диагностика пула для /health: видно, реально ли переиспользуются
 #: соединения или каждый запрос падает в запасной путь.
-POOL_STATS = {"created": 0, "pool_hits": 0, "fallbacks": 0, "last_error": ""}
+POOL_STATS = {
+    "created": 0,
+    "pool_hits": 0,
+    "fallbacks": 0,
+    "recycled": 0,
+    "ping_failures": 0,
+    "last_error": "",
+}
+
+
+def _mark_conn(conn) -> None:
+    with _CONN_AGE_LOCK:
+        _CONN_ISSUED_AT[id(conn)] = time.monotonic()
+
+
+def _conn_age(conn) -> Optional[float]:
+    with _CONN_AGE_LOCK:
+        born = _CONN_ISSUED_AT.get(id(conn))
+    if born is None:
+        return None
+    return time.monotonic() - born
+
+
+def _forget_conn(conn) -> None:
+    with _CONN_AGE_LOCK:
+        _CONN_ISSUED_AT.pop(id(conn), None)
 
 
 def _get_pool(url: str):
-    global _CONNECTION_POOL, _POOL_URL
+    global _CONNECTION_POOL, _POOL_URL, _POOL_FAILED_AT, _POOL_FAILED_URL
     with _POOL_LOCK:
         if _CONNECTION_POOL is None or _POOL_URL != url:
+            if (
+                _POOL_FAILED_URL == url
+                and time.monotonic() - _POOL_FAILED_AT < _POOL_RETRY_COOLDOWN_SEC
+            ):
+                raise StorageError("пул недоступен: недавняя неудача подключения")
             from psycopg2.pool import ThreadedConnectionPool
 
-            _CONNECTION_POOL = ThreadedConnectionPool(
-                1,
-                8,
-                envload.normalize_db_url(url),
-                connect_timeout=15,
-                keepalives=1,
-                keepalives_idle=30,
-                keepalives_interval=10,
-                keepalives_count=3,
-            )
+            old_pool = _CONNECTION_POOL
+            if old_pool is not None:
+                # Сменился DATABASE_URL — старые сокеты к другой базе не нужны.
+                try:
+                    old_pool.closeall()
+                except Exception:  # noqa: BLE001 — закрытие не должно мешать
+                    pass
+                with _CONN_AGE_LOCK:
+                    _CONN_ISSUED_AT.clear()
+            try:
+                _CONNECTION_POOL = ThreadedConnectionPool(
+                    _POOL_MINCONN,
+                    _POOL_MAXCONN,
+                    envload.normalize_db_url(url),
+                    connect_timeout=10,
+                    keepalives=1,
+                    keepalives_idle=30,
+                    keepalives_interval=10,
+                    keepalives_count=5,
+                )
+            except Exception:
+                _POOL_FAILED_AT = time.monotonic()
+                _POOL_FAILED_URL = url
+                raise
             _POOL_URL = url
+            _POOL_FAILED_AT = 0.0
+            _POOL_FAILED_URL = ""
             POOL_STATS["created"] += 1
         return _CONNECTION_POOL
 
 
 def _acquire(pool):
-    """Берёт живое соединение: idле-коннекты Render/Postgres иногда рвёт."""
+    """Берёт живое соединение: idle-коннекты Neon/Postgres иногда рвёт.
+
+    Это аналог SQLAlchemy pool_pre_ping + pool_recycle.
+    """
     last_exc = None
     for _ in range(3):
-        conn = pool.getconn()
-        if getattr(conn, "closed", 0):
-            pool.putconn(conn, close=True)
-            continue
+        conn = None
         try:
+            conn = pool.getconn()
+            if getattr(conn, "closed", 0):
+                _forget_conn(conn)
+                pool.putconn(conn, close=True)
+                continue
+            age = _conn_age(conn)
+            if age is None:
+                _mark_conn(conn)
+            elif age > _CONN_MAX_AGE_SEC:
+                # recycle: не даём соединению дожить до серверного idle timeout.
+                POOL_STATS["recycled"] += 1
+                _forget_conn(conn)
+                pool.putconn(conn, close=True)
+                continue
             cur = conn.cursor()
             cur.execute("SELECT 1")
+            cur.fetchone()
             cur.close()
             conn.rollback()
+            if getattr(conn, "closed", 0) or getattr(
+                conn, "status", 0
+            ) != psycopg2.extensions.STATUS_READY:
+                raise psycopg2.OperationalError("соединение не готово после ping")
             return conn
         except Exception as exc:
             last_exc = exc
-            try:
-                pool.putconn(conn, close=True)
-            except Exception:
-                pass
+            if isinstance(exc, (psycopg2.OperationalError, psycopg2.InterfaceError)):
+                POOL_STATS["ping_failures"] += 1
+            if conn is not None:
+                _forget_conn(conn)
+                try:
+                    pool.putconn(conn, close=True)
+                except Exception:
+                    pass
     raise last_exc or StorageError("не удалось получить соединение из пула")
 
 
@@ -140,8 +234,11 @@ def connection(timeout: int = 20) -> Iterator["psycopg2.extensions.connection"]:
                 broken = bool(getattr(conn, "closed", 0)) or getattr(
                     conn, "status", 0
                 ) != psycopg2.extensions.STATUS_READY
+                if broken:
+                    _forget_conn(conn)
                 pool.putconn(conn, close=broken)
             except Exception:
+                _forget_conn(conn)
                 try:
                     conn.close()
                 except Exception:

@@ -1200,4 +1200,82 @@ CREATE INDEX IF NOT EXISTS idx_arena_debate_messages_debate
 CREATE INDEX IF NOT EXISTS idx_arena_debate_votes_debate
     ON arena_debate_votes (debate_id, id);
 
+-- ===========================================================================
+-- RELEASE SCHEMA V1 (аудит 2026-12-13)
+-- Таблицы носимых устройств (пульс/сон/голос) раньше создавались
+-- только кодом при первом запросе. На чистой базе это работало, но не
+-- было видно в schema.sql и могло разъехаться с кодом. Здесь — истина.
+-- ===========================================================================
+
+CREATE TABLE IF NOT EXISTS health_pulse (
+    id BIGSERIAL PRIMARY KEY,
+    telegram_id BIGINT NOT NULL,
+    bpm INTEGER NOT NULL CHECK (bpm BETWEEN 30 AND 220),
+    rmssd DOUBLE PRECISION NOT NULL CHECK (rmssd >= 0),
+    stress_index INTEGER NOT NULL CHECK (stress_index BETWEEN 0 AND 100),
+    quality INTEGER NOT NULL CHECK (quality BETWEEN 0 AND 100),
+    measured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_health_pulse_user_time
+    ON health_pulse (telegram_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS sleep_sessions (
+    id BIGSERIAL PRIMARY KEY,
+    telegram_id BIGINT NOT NULL,
+    started_at TIMESTAMPTZ NOT NULL,
+    ended_at TIMESTAMPTZ NOT NULL,
+    duration_min INTEGER NOT NULL,
+    deep_pct DOUBLE PRECISION NOT NULL,
+    light_pct DOUBLE PRECISION NOT NULL,
+    rem_pct DOUBLE PRECISION NOT NULL,
+    wake_pct DOUBLE PRECISION NOT NULL,
+    recovery_score INTEGER,
+    alarm_start TEXT NOT NULL,
+    alarm_end TEXT NOT NULL,
+    epochs JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sleep_sessions_user_time
+    ON sleep_sessions (telegram_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS speech_voice_sessions (
+    id BIGSERIAL PRIMARY KEY,
+    telegram_id BIGINT NOT NULL,
+    exercise_id TEXT NOT NULL,
+    scores JSONB NOT NULL,
+    metrics JSONB NOT NULL,
+    duration_sec INTEGER NOT NULL CHECK (duration_sec BETWEEN 10 AND 120),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS speech_voice_sessions_owner_created_idx
+    ON speech_voice_sessions (telegram_id, created_at DESC);
+
+-- Колонки, которые раньше добавлялись только из кода: на старой базе
+-- они могли отсутствовать, и синхронизация/сфера пары падала на первом
+-- же SELECT. ADD COLUMN IF NOT EXISTS безопасен и на свежей базе.
+ALTER TABLE pairs
+    ADD COLUMN IF NOT EXISTS user1_mood VARCHAR(16) NULL;
+ALTER TABLE pairs
+    ADD COLUMN IF NOT EXISTS user2_mood VARCHAR(16) NULL;
+ALTER TABLE pairs
+    ADD COLUMN IF NOT EXISTS notifications_on BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE warm_notes
+    ADD COLUMN IF NOT EXISTS drawn_at TIMESTAMP WITH TIME ZONE NULL;
+ALTER TABLE warm_notes
+    ADD COLUMN IF NOT EXISTS drawn_by BIGINT NULL;
+ALTER TABLE social_friends
+    ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'pending';
+ALTER TABLE social_messages
+    ADD COLUMN IF NOT EXISTS card_json JSONB NULL;
+ALTER TABLE social_messages
+    ADD COLUMN IF NOT EXISTS read_at TIMESTAMP WITH TIME ZONE NULL;
+
+-- Индекс под GET /api/sync/state: непрочитанные сообщения пользователя.
+CREATE INDEX IF NOT EXISTS social_messages_unread_idx
+    ON social_messages (to_id, id DESC) WHERE read_at IS NULL;
+
 COMMIT;

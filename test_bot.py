@@ -391,5 +391,148 @@ class TestBotConfigSafety(unittest.TestCase):
         self.assertNotIn("YOUR_TELEGRAM_BOT_TOKEN", src)
 
 
+class TestQuickCommands(unittest.TestCase):
+    """Быстрые команды: шаги, давление, задача дня.
+
+    Разборщики чистые, поэтому проверяем именно их: что принимаем, что
+    отвергаем и что не превращаем в запись случайно.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        import bot
+        cls.bot = bot
+
+    def test_steps_formats(self):
+        cases = {
+            "+5000 стр": 5000,
+            "5000 шагов": 5000,
+            "шаги 5000": 5000,
+            "Сделал 1200 шагов": None,   # это разбирает помощник, не quick
+            "+3к шагов": 3000,
+            "0 шагов": None,
+            "999999 шагов": None,        # больше потолка
+        }
+        for text, expected in cases.items():
+            self.assertEqual(self.bot.parse_steps_quick(text), expected,
+                             f"{text!r}")
+
+    def test_pressure_formats(self):
+        self.assertEqual(self.bot.parse_pressure_quick("135/85"), (135, 85))
+        self.assertEqual(self.bot.parse_pressure_quick("135/85 мм рт ст"), (135, 85))
+        self.assertEqual(self.bot.parse_pressure_quick("давление 120 на 80"), (120, 80))
+        self.assertEqual(self.bot.parse_pressure_quick(" 135 / 85 "), (135, 85))
+
+    def test_pressure_rejects_nonsense(self):
+        for bad in ["85/135", "300/200", "135/85/70", "пульс 70", "135", "", None]:
+            self.assertIsNone(self.bot.parse_pressure_quick(bad), f"{bad!r}")
+
+    def test_task_formats(self):
+        self.assertEqual(self.bot.parse_task_quick("задача: помыть посуду"),
+                         "Помыть посуду")
+        self.assertEqual(self.bot.parse_task_quick("задача - позвонить маме"),
+                         "Позвонить маме")
+        # без двоеточия/тире — обычная фраза, не цель
+        self.assertIsNone(self.bot.parse_task_quick("задача сложная"))
+        self.assertIsNone(self.bot.parse_task_quick("задача:   "))
+
+    def test_pressure_comment_never_diagnoses(self):
+        self.assertIn("рабочем", self.bot.pressure_comment(135, 85))
+        for sys, dia in [(150, 95), (90, 55)]:
+            text = self.bot.pressure_comment(sys, dia)
+            self.assertNotIn("диагноз", text.lower())
+
+    def test_voice_note_parts(self):
+        title, body = self.bot.voice_note_parts("  Купить   хлеб и молоко  ")
+        self.assertEqual(title, "Купить хлеб и молоко")
+        self.assertEqual(body, "Купить хлеб и молоко")
+
+        long_text = "а" * 200
+        title, body = self.bot.voice_note_parts(long_text)
+        self.assertLessEqual(len(title), self.bot.VOICE_NOTE_TITLE_MAX + 1)
+        self.assertEqual(body, long_text)
+
+        self.assertEqual(self.bot.voice_note_parts("   "), ("", ""))
+
+    def test_quick_commands_run_before_intent(self):
+        """Порядок важен: иначе «+5000 стр» уходил бы в «не понял»."""
+        import inspect
+        src = inspect.getsource(self.bot.on_text)
+        self.assertLess(src.index("_try_quick_commands(message, text)"),
+                        src.index("match_intent(text)"))
+
+
+class TestMenuButton(unittest.TestCase):
+    """Кнопка меню бота: приложение открывается из чата одним тапом."""
+
+    @classmethod
+    def setUpClass(cls):
+        import bot
+        cls.bot = bot
+
+    def test_settings_point_to_webapp(self):
+        settings = self.bot.menu_button_settings()
+        self.assertIsNotNone(settings)
+        self.assertTrue(settings["url"].startswith("https://"))
+        self.assertTrue(settings["text"])
+
+    def test_publish_is_idempotent_and_safe(self):
+        import asyncio
+
+        calls = []
+
+        class FakeBot:
+            async def set_chat_menu_button(self, menu_button=None):
+                calls.append(menu_button)
+
+        ok = asyncio.run(self.bot.publish_menu_button(FakeBot()))
+        asyncio.run(self.bot.publish_menu_button(FakeBot()))
+        self.assertTrue(ok)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0].text, calls[1].text)
+        self.assertEqual(calls[0].web_app.url, calls[1].web_app.url)
+
+    def test_publish_does_not_raise_on_error(self):
+        import asyncio
+
+        class BrokenBot:
+            async def set_chat_menu_button(self, menu_button=None):
+                raise RuntimeError("telegram is down")
+
+        self.assertFalse(asyncio.run(self.bot.publish_menu_button(BrokenBot())))
+
+
+class TestExpiryAntispam(unittest.TestCase):
+    """Не больше одного «подписка кончается» в сутки на человека."""
+
+    @classmethod
+    def setUpClass(cls):
+        import bot
+        cls.bot = bot
+
+    def test_one_per_day(self):
+        sent = {}
+        self.assertTrue(self.bot.expiry_notice_allowed(42, "2026-12-13", sent))
+        self.bot.expiry_notice_sent(42, "2026-12-13", sent)
+        self.assertFalse(self.bot.expiry_notice_allowed(42, "2026-12-13", sent))
+        self.assertTrue(self.bot.expiry_notice_allowed(42, "2026-12-14", sent))
+
+    def test_other_users_unaffected(self):
+        sent = {}
+        self.bot.expiry_notice_sent(1, "2026-12-13", sent)
+        self.assertTrue(self.bot.expiry_notice_allowed(2, "2026-12-13", sent))
+
+    def test_store_is_bounded(self):
+        sent = {"old" + str(i): "2026-12-01" for i in range(3)}
+        old_limit = self.bot.MAX_EXPIRY_NOTIFIED
+        try:
+            self.bot.MAX_EXPIRY_NOTIFIED = 3
+            self.bot.expiry_notice_sent(42, "2026-12-13", sent)
+            self.assertLessEqual(len(sent), 4)
+            self.assertEqual(sent[42], "2026-12-13")
+        finally:
+            self.bot.MAX_EXPIRY_NOTIFIED = old_limit
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

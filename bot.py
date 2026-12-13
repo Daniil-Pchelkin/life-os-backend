@@ -66,9 +66,11 @@ import assistant_store
 import device_auth
 import payment_flow
 import payments
+import reading
 import relationships
 import sbp
 import subscriptions
+import userstate
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -175,6 +177,50 @@ def webapp_url() -> str:
         return WEBAPP_URL
     sep = "&" if "?" in WEBAPP_URL else "?"
     return WEBAPP_URL + sep + "b=" + quote(WEBAPP_CACHE_TAG, safe="")
+
+
+#: Каким текстом подписываем кнопку меню бота. Она открывает приложение —
+#: до этого в меню висела стандартная кнопка «Меню», и человек не догадывался,
+#: что приложение вообще есть.
+MENU_BUTTON_TEXT = "Открыть Synapse"
+
+
+def menu_button_settings() -> Optional[Dict[str, str]]:
+    """Настройки кнопки меню как словарь — чтобы тестировать без сети.
+
+    None, если WEBAPP_URL не задан: кнопка без адреса приложение не откроет,
+    и лучше оставить меню как есть, чем показывать сломанную кнопку.
+    """
+    url = webapp_url()
+    if not url:
+        return None
+    return {"text": MENU_BUTTON_TEXT, "url": url}
+
+
+async def publish_menu_button(bot: Bot) -> bool:
+    """Ставит кнопку «Открыть Synapse» в меню бота (идемпотентно).
+
+    Telegram перезаписывает кнопку одним и тем же значением, поэтому вызов
+    безопасен при каждом старте. Ошибка (сеть, старая Bot API, отсутствие
+    прав) не должна мешать боту работать: голосовые, команды и приём
+    сообщений от кнопки меню не зависят.
+    """
+    settings = menu_button_settings()
+    if settings is None:
+        logger.info("menu button skipped: WEBAPP_URL is not set")
+        return False
+    try:
+        await bot.set_chat_menu_button(
+            menu_button=types.MenuButtonWebApp(
+                text=settings["text"],
+                web_app=WebAppInfo(url=settings["url"]),
+            )
+        )
+        logger.info("chat menu button published")
+        return True
+    except Exception:
+        logger.exception("set_chat_menu_button failed")
+        return False
 
 
 def webapp_kb(text: str = "[ Открыть Synapse ]") -> InlineKeyboardMarkup:
@@ -1570,6 +1616,319 @@ async def cb_promo_hint(callback: CallbackQuery) -> None:
 
 
 # ===========================================================================
+# Быстрые команды: шаги, давление, задача дня
+#
+# Зачем отдельные разборщики, если есть ai.parse: у «+5000 стр» и «135/85»
+# нет слов-триггеров помощника, и они попадали в «не понял». Здесь —
+# короткие детерминированные команды без LLM, каждая пишет сразу (без
+# карточки подтверждения: это одна цифра, отменять нечего).
+#
+# Разборщики — чистые функции (текст -> значение), поэтому их удобно
+# тестировать без Telegram и БД.
+# ===========================================================================
+
+_QUICK_ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+
+def _quick_id(prefix: str) -> str:
+    """Короткий id в стиле модулей приложения: `g3f8k2xa`."""
+    return prefix + "".join(random.choice(_QUICK_ID_ALPHABET) for _ in range(8))
+
+
+# «135/85», «135/85 мм рт ст», «давление 135/85», «135 на 85».
+_BP_RE = re.compile(
+    r"(?iu)^\s*(?:давление|ад)?\s*[:\-—]?\s*"
+    r"(\d{2,3})\s*(?:/|\\|на)\s*(\d{2,3})"
+    r"\s*(?:мм\s*рт\.?\s*ст\.?|мм)?\s*$"
+)
+
+_STEPS_RES = (
+    # «+5000 стр», «5000 шагов», «шаги 5000», «+3к шагов»
+    re.compile(r"(?iu)^\s*\+?\s*(\d{1,6})\s*(?:шаг(?:ов|а)?|стр\.?|steps?)\s*$"),
+    re.compile(r"(?iu)^\s*(?:шаги|шагов|steps)\s*[:\-—]?\s*(\d{1,6})\s*$"),
+    re.compile(r"(?iu)^\s*\+?(\d{1,4}(?:[.,]\d)?)\s*(?:к|k|тыс\.?)\s*(?:шаг(?:ов|а)?)?\s*$"),
+)
+
+# «задача: помыть посуду» — только с двоеточием/тире, иначе обычный текст
+# («задача сложная») не должен превращаться в цель.
+_TASK_RE = re.compile(r"(?iu)^\s*задача\s*[:\-—]\s*(.{1,120})$")
+
+#: Максимум шагов в одну команду: 100к за день — уже нереально, а больше
+#: похоже на случайные цифры.
+MAX_STEPS_QUICK = 100000
+
+
+def parse_steps_quick(text: str) -> Optional[int]:
+    """«+5000 стр» / «5000 шагов» / «шаги 5000» -> 5000. Иначе None."""
+    if not isinstance(text, str):
+        return None
+    raw = text.strip()
+    if not raw or len(raw) > 40:
+        return None
+    for pattern in _STEPS_RES:
+        m = pattern.match(raw)
+        if not m:
+            continue
+        number = m.group(1).replace(",", ".")
+        if pattern is _STEPS_RES[2]:
+            # «3к» = 3000: суффикс «к/тыс» применим только к последнему шаблону
+            try:
+                value = int(round(float(number) * 1000))
+            except ValueError:
+                return None
+        else:
+            try:
+                value = int(number)
+            except ValueError:
+                return None
+        if 1 <= value <= MAX_STEPS_QUICK:
+            return value
+        return None
+    return None
+
+
+def parse_pressure_quick(text: str) -> Optional[tuple]:
+    """«135/85» -> (135, 85). Иначе None."""
+    if not isinstance(text, str):
+        return None
+    raw = text.strip()
+    if not raw or len(raw) > 40:
+        return None
+    m = _BP_RE.match(raw)
+    if not m:
+        return None
+    try:
+        systolic, diastolic = int(m.group(1)), int(m.group(2))
+    except ValueError:
+        return None
+    # Медицинские границы: за ними это уже не измерение, а опечатка.
+    if not (60 <= systolic <= 260):
+        return None
+    if not (30 <= diastolic <= 160):
+        return None
+    if systolic <= diastolic:
+        return None
+    return systolic, diastolic
+
+
+def parse_task_quick(text: str) -> Optional[str]:
+    """«задача: помыть посуду» -> «Помыть посуду». Иначе None."""
+    if not isinstance(text, str):
+        return None
+    m = _TASK_RE.match(text.strip())
+    if not m:
+        return None
+    title = " ".join(m.group(1).split()).strip(" .!?;,—-")
+    if not title:
+        return None
+    return title[:1].upper() + title[1:]
+
+
+def pressure_comment(systolic: int, diastolic: int) -> str:
+    """Короткая бытовая трактовка. Не диагноз и не лечение."""
+    if systolic >= 140 or diastolic >= 90:
+        return "Выше обычной нормы. Сядь, отдохни 5 минут и перемерь. " \
+               "Если так несколько дней — покажи цифры врачу."
+    if systolic < 100 or diastolic < 60:
+        return "Низковато. Попей воды, не вставай резко. " \
+               "Если кружится голова — приляг."
+    return "В рабочем диапазоне. Записал в дневник."
+
+
+def _quick_username(user: Optional[types.User]) -> str:
+    if user is None:
+        return ""
+    return (getattr(user, "username", "") or getattr(user, "first_name", "") or "").strip()
+
+
+def _quick_has_access(telegram_id: int) -> bool:
+    """Та же логика, что у помощника: сбой проверки не блокирует запись."""
+    try:
+        return access.check_access(telegram_id).allowed
+    except Exception:
+        logger.exception("быстрые команды: не удалось проверить доступ")
+        return True
+
+
+def _quick_save(telegram_id: int, username: str, draft: "ai.Draft") -> bool:
+    """Пишет черновик в состояние сразу. True — сохранилось."""
+    try:
+        applied = assistant_store.save_to_app(telegram_id, username, draft)
+    except Exception:
+        logger.exception("быстрая команда: не удалось сохранить")
+        return False
+    return bool(applied)
+
+
+async def _quick_paywall(message: types.Message) -> None:
+    await message.answer(
+        "Записывать в приложение можно на активном тарифе или пробном периоде. "
+        "Тарифы: /plans",
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[[InlineKeyboardButton(text="💎 Тарифы", callback_data="plans")]]
+        ),
+    )
+
+
+async def _try_quick_commands(message: types.Message, text: str) -> bool:
+    """Шаги / давление / задача дня. True — сообщение обработано."""
+    if not message.from_user:
+        return False
+    telegram_id = message.from_user.id
+    username = _quick_username(message.from_user)
+
+    steps = parse_steps_quick(text)
+    if steps is not None:
+        if not _quick_has_access(telegram_id):
+            await _quick_paywall(message)
+            return True
+        draft = ai.Draft()
+        draft.text = f"сделал {steps} шагов"
+        draft.add("steps", {"date": dt.date.today().isoformat(), "steps": steps})
+        if not _quick_save(telegram_id, username, draft):
+            await message.answer("Не смог записать шаги: хранилище недоступно. "
+                                 "Попробуй ещё раз позже.")
+            return True
+        await message.answer(
+            f"👟 Записал <b>{steps:,}</b> шагов за сегодня.".replace(",", " "),
+            parse_mode=ParseMode.HTML,
+        )
+        return True
+
+    pressure = parse_pressure_quick(text)
+    if pressure is not None:
+        if not _quick_has_access(telegram_id):
+            await _quick_paywall(message)
+            return True
+        systolic, diastolic = pressure
+        draft = ai.Draft()
+        draft.text = f"Давление {systolic}/{diastolic}"
+        draft.add("diary_note", f"Давление {systolic}/{diastolic}")
+        if not _quick_save(telegram_id, username, draft):
+            await message.answer("Не смог записать давление: хранилище недоступно.")
+            return True
+        await message.answer(
+            f"🩺 Записал давление <b>{systolic}/{diastolic}</b>.\n\n"
+            + esc(pressure_comment(systolic, diastolic)),
+            parse_mode=ParseMode.HTML,
+        )
+        return True
+
+    title = parse_task_quick(text)
+    if title is not None:
+        if not _quick_has_access(telegram_id):
+            await _quick_paywall(message)
+            return True
+        draft = ai.Draft()
+        draft.text = title
+        draft.add("goal", {"title": title, "horizon": "day"})
+        if not _quick_save(telegram_id, username, draft):
+            await message.answer("Не смог записать задачу: хранилище недоступно.")
+            return True
+        await message.answer(
+            f"✅ Задача дня: <b>{esc(title)}</b>\n\n"
+            "Она в целях на сегодня — откроется в приложении на главной.",
+            parse_mode=ParseMode.HTML,
+        )
+        return True
+
+    return False
+
+
+#: Сколько символов из голосового текста кладём в заголовок заметки графа.
+VOICE_NOTE_TITLE_MAX = 80
+
+
+def voice_note_parts(text: str) -> tuple:
+    """Заголовок и тело заметки графа из расшифровки. Чистая функция."""
+    clean = " ".join(str(text or "").split()).strip()
+    if not clean:
+        return "", ""
+    title = clean[:VOICE_NOTE_TITLE_MAX]
+    if len(clean) > VOICE_NOTE_TITLE_MAX:
+        # Обрезка по границе слова, чтобы заголовок не кончался на полуслове.
+        cut = title.rfind(" ")
+        if cut > VOICE_NOTE_TITLE_MAX // 2:
+            title = title[:cut]
+        title = title.rstrip(" ,.;:—–-") + "…"
+    return title, clean
+
+
+def save_voice_note(telegram_id: int, username: str, text: str) -> Optional[Dict[str, Any]]:
+    """Голосовая мысль -> заметка графа. None, если сохранить не удалось."""
+    title, body = voice_note_parts(text)
+    if not title or not body:
+        return None
+    try:
+        return reading.upsert_graph_note(
+            telegram_id=telegram_id,
+            username=username,
+            uid=_quick_id("v"),
+            title=title,
+            body=body,
+            tags=["голос", "мысль"],
+        )
+    except Exception:
+        logger.exception("голосовая заметка: не удалось сохранить в граф")
+        return None
+
+
+@router.message(F.voice)
+async def on_voice_message(message: types.Message) -> None:
+    """Голосовое: факт -> карточка помощника, мысль -> заметка графа.
+
+    Регистрируется здесь, а не в assistant_store: роутер bot.py подключается
+    первым, поэтому этот обработчик и решает судьбу голосового, а факты
+    передаёт в общий разбор помощника. Своего распознавания нет: текст берём
+    из транскрипции Telegram, голос никуда не отправляем.
+    """
+    if not message.from_user:
+        return
+    text = (getattr(message, "text", None)
+            or getattr(message, "caption", None)
+            or getattr(getattr(message, "voice", None), "transcript", None))
+    if not isinstance(text, str) or not text.strip():
+        # Нет расшифровки — пусть ответит общий обработчик: у него готовый
+        # текст «продиктуй сам».
+        await assistant_store.voice_handler(message)
+        return
+
+    text = text.strip()
+    if len(text) > MAX_FREE_TEXT:
+        await message.answer("Слишком длинная запись. Скажи короче — сохраню "
+                             "главное.")
+        return
+
+    if not _quick_has_access(message.from_user.id):
+        await _quick_paywall(message)
+        return
+
+    # Сначала пробуем как факт для дневника («выпил 2 литра воды»).
+    try:
+        if await assistant_store.handle_fact(message, text):
+            return
+    except Exception:
+        logger.exception("голосовое: разбор помощника не удался")
+
+    note = await asyncio.to_thread(
+        save_voice_note, message.from_user.id, _quick_username(message.from_user), text
+    )
+    if note is None:
+        await message.answer(
+            "Голосовое получил, но сохранить мысль не смог. "
+            "Напиши её текстом — запишу в граф."
+        )
+        return
+    await message.answer(
+        "🎙 Записал мысль в граф:\n"
+        f"«{esc(note.get('title') or text, 160)}»\n\n"
+        "Найдёшь в приложении: Граф → заметки. Можно связать с другими "
+        "мыслями и открыть как заметку.",
+        parse_mode=ParseMode.HTML,
+    )
+
+
+# ===========================================================================
 # Свободный текст — последним, после всех команд
 # ===========================================================================
 
@@ -1594,6 +1953,12 @@ async def on_text(message: types.Message) -> None:
             "Нет такой команды. Смотри /help.",
             reply_markup=main_menu_kb(),
         )
+        return
+
+    # Быстрые команды: «+5000 стр», «135/85», «задача: ...». Идут до
+    # match_intent и до помощника: у них нет слов-триггеров, и без этого
+    # блока они попадали в «не понял».
+    if await _try_quick_commands(message, text):
         return
 
     intent = match_intent(text)
@@ -1677,17 +2042,57 @@ def _query_users_with_state() -> list:
         return cur.fetchall()
 
 
+#: Кому уже напоминали о подписке сегодня: telegram_id -> дата ISO.
+#: Живёт в памяти процесса: после рестарта максимум одно лишнее напоминание,
+#: а в state писать не хотим — напоминание не должно затирать данные приложения.
+_EXPIRY_NOTIFIED: Dict[int, str] = {}
+
+#: Потолок карты, чтобы долгоживущий процесс не рос бесконечно.
+MAX_EXPIRY_NOTIFIED = 20000
+
+
+def expiry_notice_allowed(
+    telegram_id: int, today_iso: str, sent: Optional[Dict[int, str]] = None
+) -> bool:
+    """Можно ли сегодня напомнить этому человеку про подписку."""
+    store = _EXPIRY_NOTIFIED if sent is None else sent
+    return store.get(int(telegram_id)) != today_iso
+
+
+def expiry_notice_sent(
+    telegram_id: int, today_iso: str, sent: Optional[Dict[int, str]] = None
+) -> None:
+    """Отмечает факт напоминания, не давая словарю расти без предела."""
+    store = _EXPIRY_NOTIFIED if sent is None else sent
+    if len(store) >= MAX_EXPIRY_NOTIFIED:
+        # Удаляем записи за прошлые дни: сегодняшние должны остаться,
+        # иначе после чистки возможен дубль.
+        stale = [uid for uid, iso in store.items() if iso != today_iso]
+        for uid in stale[: max(1, len(store) // 2)]:
+            store.pop(uid, None)
+    store[int(telegram_id)] = today_iso
+
+
 async def expiry_reminder_loop(bot: Bot) -> None:
-    """Раз в 6 часов напоминает тем, у кого подписка кончается через ≤3 дня."""
+    """Раз в 6 часов напоминает тем, у кого подписка кончается через ≤3 дня.
+
+    Антиспам: не больше одного сообщения о подписке в сутки на человека.
+    Цикл просыпается каждые 6 часов, то есть без этой проверки человек
+    получал бы до четырёх одинаковых «подписка кончается» в день.
+    """
     if not subscriptions.has_database():
         return
     while True:
         try:
             rows = await asyncio.to_thread(_query_expiring_subscriptions)
             for row in rows:
+                uid = int(row["telegram_id"])
+                today_iso = dt.datetime.now(_MSK).date().isoformat()
+                if not expiry_notice_allowed(uid, today_iso):
+                    continue
                 try:
                     await bot.send_message(
-                        row["telegram_id"],
+                        uid,
                         "⏳ Подписка заканчивается через пару дней. Нужна: /plans. "
                         "Не нужна, тоже нормально, просто предупреждаю.",
                     )
@@ -1695,6 +2100,9 @@ async def expiry_reminder_loop(bot: Bot) -> None:
                     pass
                 except Exception:
                     logger.exception("reminder failed")
+                    continue
+                else:
+                    expiry_notice_sent(uid, today_iso)
                 await asyncio.sleep(0.05)   # не упираемся в лимиты Telegram
         except Exception:
             logger.exception("expiry loop failed")
@@ -2051,6 +2459,10 @@ async def main() -> None:
             logger.info("command list published")
         except Exception:
             logger.exception("set_my_commands failed")
+
+    # Кнопка «Открыть Synapse» в меню — заменяет стандартное «Меню».
+    # Идемпотентно и не критично: ошибка уже залогирована внутри.
+    await publish_menu_button(bot)
 
     tasks = [
         asyncio.create_task(expiry_reminder_loop(bot)),

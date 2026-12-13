@@ -991,7 +991,7 @@ router = APIRouter(prefix="/relationships", tags=["relationships"])
 
 
 @router.get("/state")
-async def relationship_state(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str, Any]:
+def relationship_state(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str, Any]:
     """Состояние сферы: я, пара, счётчики, записки, настройки."""
     telegram_id, username = identity
     with _cursor() as cur:
@@ -1024,7 +1024,7 @@ async def relationship_state(identity: Tuple[int, str] = Depends(require_identit
 
 
 @router.post("/invite")
-async def create_invite(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str, str]:
+def create_invite(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str, str]:
     """Выдаёт (или переиспользует) 6-значный код и deep-link на бота."""
     telegram_id, username = identity
     with _cursor() as cur:
@@ -1128,7 +1128,7 @@ async def accept_pair(
 
 
 @router.post("/pair/unlink")
-async def unlink_pair(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str, bool]:
+def unlink_pair(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str, bool]:
     """Растворяет пару. Записки/задания/импульсы уходят каскадом."""
     telegram_id, _username = identity
     with _cursor() as cur:
@@ -1140,7 +1140,7 @@ async def unlink_pair(identity: Tuple[int, str] = Depends(require_identity)) -> 
 
 
 @router.post("/settings")
-async def update_settings(
+def update_settings(
     body: SettingsRequest, identity: Tuple[int, str] = Depends(require_identity)
 ) -> Dict[str, Any]:
     """Дата начала отношений и тумблер уведомлений."""
@@ -1273,7 +1273,7 @@ async def send_impulse(identity: Tuple[int, str] = Depends(require_identity)) ->
 # ---------------------------------------------------------------------------
 
 @router.get("/notes")
-async def list_notes(
+def list_notes(
     unlocked: int = Query(default=0, ge=0, le=1),
     identity: Tuple[int, str] = Depends(require_identity),
 ) -> Dict[str, Any]:
@@ -1344,7 +1344,7 @@ async def create_note(
 
 
 @router.post("/notes/draw")
-async def draw_note(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str, Any]:
+def draw_note(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str, Any]:
     """Тянет случайную записку партнёра и убирает её из банки.
 
     Свои записки вытянуть нельзя; вытянутая помечается
@@ -1406,7 +1406,7 @@ async def list_tasks() -> Dict[str, Any]:
 
 
 @router.post("/tasks/pick")
-async def pick_task(
+def pick_task(
     body: TaskRequest, identity: Tuple[int, str] = Depends(require_identity)
 ) -> Dict[str, Any]:
     """Выбирает задание из каталога. Повторный pick идемпотентен."""

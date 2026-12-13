@@ -605,7 +605,7 @@ async def send_friend_request(
 
 
 @router.post("/requests/{user_id}/accept")
-async def accept_friend_request(
+def accept_friend_request(
     user_id: int,
     identity: Tuple[int, str] = Depends(require_identity),
 ) -> Dict[str, Any]:
@@ -641,7 +641,7 @@ async def accept_friend_request(
 
 
 @router.post("/requests/{user_id}/decline")
-async def decline_friend_request(
+def decline_friend_request(
     user_id: int,
     identity: Tuple[int, str] = Depends(require_identity),
 ) -> Dict[str, Any]:
@@ -662,7 +662,7 @@ async def decline_friend_request(
 
 
 @router.delete("/friends/{user_id}")
-async def remove_friend(
+def remove_friend(
     user_id: int,
     identity: Tuple[int, str] = Depends(require_identity),
 ) -> Dict[str, Any]:
@@ -681,7 +681,7 @@ async def remove_friend(
 
 
 @router.get("/requests")
-async def list_requests(
+def list_requests(
     identity: Tuple[int, str] = Depends(require_identity),
 ) -> Dict[str, Any]:
     """Входящие и исходящие заявки — для вкладки «Заявки»."""
@@ -731,7 +731,7 @@ async def list_requests(
 # ---------------------------------------------------------------------------
 
 @router.get("/friends")
-async def list_friends(
+def list_friends(
     limit: int = Query(default=DEFAULT_FRIEND_LIMIT, ge=1, le=MAX_FRIEND_LIMIT),
     identity: Tuple[int, str] = Depends(require_identity),
 ) -> Dict[str, Any]:
@@ -787,7 +787,7 @@ async def list_friends(
 
 
 @router.get("/messages/{friend_id}")
-async def list_messages(
+def list_messages(
     friend_id: int,
     since: str = Query(default="0", max_length=20),
     limit: int = Query(default=DEFAULT_MESSAGE_LIMIT, ge=1, le=MAX_MESSAGE_LIMIT),
@@ -895,7 +895,7 @@ async def send_message(
 
 
 @router.post("/messages/{friend_id}/read")
-async def mark_read(
+def mark_read(
     friend_id: int,
     body: Optional[MarkReadIn] = None,
     identity: Tuple[int, str] = Depends(require_identity),
