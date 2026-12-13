@@ -3401,8 +3401,8 @@ def _internal_bridge_ok(header_value) -> bool:
 
 
 @app.post("/auth/device/confirm")
-def device_auth_confirm(
-    payload: dict = Body(...),
+async def device_auth_confirm(
+    request: Request,
     x_internal_token: str = Header(default=None, alias="X-Internal-Token"),
 ):
     """Помечает код подтверждённым от имени telegram_id из апдейта бота."""
@@ -3412,22 +3412,25 @@ def device_auth_confirm(
     if not _internal_bridge_ok(x_internal_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
+    # Тело разбираем вручную: тело-в-виде-pydantic-модели здесь избыточно и
+    # уже один раз привело к ложному 422 на валидном JSON.
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=422, detail="Invalid request body")
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="Invalid request body")
+
     raw_code = str(payload.get("code") or "")
     try:
         telegram_id = int(payload.get("telegram_id"))
     except (TypeError, ValueError):
-        raise HTTPException(
-            status_code=422,  # UNPROCESSABLE_ENTITY; литерал — чтобы не ловить DeprecationWarning
-            detail="telegram_id must be a positive integer",
-        )
+        raise HTTPException(status_code=422, detail="telegram_id must be a positive integer")
     if telegram_id <= 0:
-        raise HTTPException(
-            status_code=422,  # UNPROCESSABLE_ENTITY; литерал — чтобы не ловить DeprecationWarning
-            detail="telegram_id must be a positive integer",
-        )
+        raise HTTPException(status_code=422, detail="telegram_id must be a positive integer")
 
     try:
-        confirmed = device_auth.confirm_code(raw_code, telegram_id)
+        confirmed = await asyncio.to_thread(device_auth.confirm_code, raw_code, telegram_id)
     except Exception:
         logger.exception("не удалось подтвердить код входа через API")
         raise HTTPException(
