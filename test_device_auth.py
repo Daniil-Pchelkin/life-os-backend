@@ -619,6 +619,24 @@ class TestInternalConfirmEndpoint(unittest.TestCase):
         self.assertEqual(resp.json(), {"confirmed": False})
         self.assertIsNone(self.db.codes[code]["telegram_id"])
 
+
+    def test_bot_token_works_when_internal_missing(self):
+        """Запасной секрет: BOT_TOKEN. Иначе воркер без INTERNAL_TOKEN не может
+        подтвердить вход и уходит на медленную прямую запись в базу."""
+        code = device_auth.create_code()
+        os.environ.pop("INTERNAL_TOKEN", None)
+        patcher = mock.patch.dict(os.environ, {"BOT_TOKEN": "123:bot-secret"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        resp = self._post({"code": code, "telegram_id": 424242}, token="123:bot-secret")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()["confirmed"])
+        self.assertEqual(self.db.codes[code]["telegram_id"], 424242)
+
+    def test_bot_token_does_not_open_other_routes(self):
+        resp = client.get("/status")
+        self.assertNotEqual(resp.status_code, 403)
+
     def test_rejects_bad_telegram_id(self):
         code = device_auth.create_code()
         for bad in ("abc", -5, 0, None):

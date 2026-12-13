@@ -40,6 +40,7 @@ import os
 import random
 import re
 import sys
+import time
 from typing import Any, Dict, Optional
 from urllib.parse import quote, urlparse
 
@@ -749,7 +750,10 @@ async def _confirm_app_login(message: types.Message, raw_code: str) -> None:
 
 async def _confirm_device_code(raw_code: str, telegram_id: int) -> tuple[bool, bool]:
     """Возвращает (подтверждён, сервер_доступен)."""
-    token = (os.getenv("INTERNAL_TOKEN") or "").strip()
+    token = (
+        (os.getenv("INTERNAL_TOKEN") or "").strip()
+        or (os.getenv("BOT_TOKEN") or "").strip()
+    )
     if token:
         # Free-план Render засыпает: первый ответ может идти десятки секунд.
         # Приложение на это время уходит в Telegram и таймер у него на паузе,
@@ -952,6 +956,77 @@ def _admin_ids() -> set[int]:
 def _is_admin(user: Optional[types.User]) -> bool:
     """Fail-closed: пустой ADMIN_ID = команда недоступна никому."""
     return bool(user) and user.id in _admin_ids()
+
+
+@router.message(Command("diag"))
+async def cmd_diag(message: types.Message) -> None:
+    """Диагностика окружения воркера: секреты, API, база. Только админам.
+
+    Нужна, когда «бот не отвечает» или «код устарел» и непонятно, где обрыв:
+    до API не доходит, база у воркера отвалилась или не задан общий секрет.
+    """
+    if not _is_admin(message.from_user):
+        return
+
+    lines = ["<b>ДИАГНОСТИКА</b>"]
+    internal = (os.getenv("INTERNAL_TOKEN") or "").strip()
+    bot_token = (os.getenv("BOT_TOKEN") or "").strip()
+    lines.append("INTERNAL_TOKEN: " + ("задан" if internal else "НЕ ЗАДАН"))
+    lines.append("BOT_TOKEN: " + ("задан" if bot_token else "НЕ ЗАДАН"))
+    lines.append("API: " + html.escape(API_BASE_URL))
+
+    started = time.monotonic()
+    try:
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            resp = await client.get(f"{API_BASE_URL}/healthz")
+        lines.append(
+            "GET /healthz: %s за %d мс" % (resp.status_code, int((time.monotonic() - started) * 1000))
+        )
+    except Exception as exc:  # noqa: BLE001 — это диагностика
+        lines.append(
+            "GET /healthz: ошибка %s за %d мс"
+            % (type(exc).__name__, int((time.monotonic() - started) * 1000))
+        )
+
+    secret = internal or bot_token
+    if secret:
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(
+                    f"{API_BASE_URL}/auth/device/confirm",
+                    json={"code": "DIAGNOSTIC", "telegram_id": 1},
+                    headers={"X-Internal-Token": secret},
+                )
+            lines.append(
+                "POST /auth/device/confirm: %s за %d мс (200/403 = мост жив)"
+                % (resp.status_code, int((time.monotonic() - started) * 1000))
+            )
+        except Exception as exc:  # noqa: BLE001
+            lines.append("POST /auth/device/confirm: ошибка %s" % type(exc).__name__)
+    else:
+        lines.append("мост подтверждения: нет секрета — только прямая запись в БД")
+
+    if subscriptions.has_database():
+        def _probe():
+            with subscriptions.connection() as conn, subscriptions.cursor(conn) as cur:
+                cur.execute("SELECT 1 AS one")
+                return cur.fetchone()
+
+        started = time.monotonic()
+        try:
+            await asyncio.wait_for(asyncio.to_thread(_probe), timeout=10.0)
+            lines.append(
+                "БД SELECT 1: ок за %d мс" % int((time.monotonic() - started) * 1000)
+            )
+        except asyncio.TimeoutError:
+            lines.append("БД SELECT 1: таймаут 10 с")
+        except Exception as exc:  # noqa: BLE001
+            lines.append("БД SELECT 1: ошибка %s" % type(exc).__name__)
+    else:
+        lines.append("БД: DATABASE_URL не задан")
+
+    await message.answer("\n".join(lines), parse_mode=ParseMode.HTML)
 
 
 @router.message(Command("set_version"))

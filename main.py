@@ -3389,13 +3389,27 @@ async def graph_delete(
 # INTERNAL_TOKEN не задан, доступ закрыт (fail-closed), и бот работает по
 # старой схеме — прямой записью в БД.
 
+def _internal_bridge_ok(header_value) -> bool:
+    """True, если заголовок равен INTERNAL_TOKEN или BOT_TOKEN (fail-closed)."""
+    if relationships._internal_token_ok(header_value):
+        return True
+    expected = (os.getenv("BOT_TOKEN") or "").strip()
+    provided = (header_value or "").strip()
+    if not expected or not provided:
+        return False
+    return hmac.compare_digest(expected, provided)
+
+
 @app.post("/auth/device/confirm")
 def device_auth_confirm(
     payload: dict = Body(...),
     x_internal_token: str = Header(default=None, alias="X-Internal-Token"),
 ):
     """Помечает код подтверждённым от имени telegram_id из апдейта бота."""
-    if not relationships._internal_token_ok(x_internal_token):
+    # Секрет моста: INTERNAL_TOKEN, а если он не задан — BOT_TOKEN. Второй
+    # вариант нужен, когда у воркера нет INTERNAL_TOKEN: иначе вход из APK
+    # упирается в 403 и бот молча уходит на медленную прямую запись в базу.
+    if not _internal_bridge_ok(x_internal_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
     raw_code = str(payload.get("code") or "")
