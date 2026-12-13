@@ -712,9 +712,9 @@ async def _confirm_app_login(message: types.Message, raw_code: str) -> None:
     # входе (access.start_trial_if_needed). Синхронный psycopg2 уводим в пул
     # потоков и не ждём: иначе отвалившаяся у бота база вешала ответ на минуту.
     confirmed = False
-    reachable = False
+    reason = "none"
     if user is not None and raw_code:
-        confirmed, reachable = await _confirm_device_code(raw_code, user.id)
+        confirmed, reason = await _confirm_device_code(raw_code, user.id)
 
     if confirmed:
         if user is not None:
@@ -734,31 +734,39 @@ async def _confirm_app_login(message: types.Message, raw_code: str) -> None:
     except Exception:
         logger.exception("не удалось завести пользователя перед входом")
 
-    if not reachable:
+    if reason in ("api-timeout", "api-5xx", "api-none"):
         await message.answer(
             "Сервер не ответил. Код живёт 10 минут — вернись в приложение через "
-            "полминуты: если оно ещё не подключилось, нажми «Войти» ещё раз.",
+            "полминуты: если оно ещё не подключилось, нажми «Войти» ещё раз.\n"
+            "Код причины: <code>%s</code>." % reason,
             parse_mode=ParseMode.HTML,
         )
         return
 
     await message.answer(
-        "Код устарел. Открой приложение и нажми «Войти» ещё раз.",
+        "Код устарел. Открой приложение и нажми «Войти» ещё раз.\n"
+        "Код причины: <code>%s</code>." % reason,
         parse_mode=ParseMode.HTML,
     )
 
 
-async def _confirm_device_code(raw_code: str, telegram_id: int) -> tuple[bool, bool]:
-    """Возвращает (подтверждён, сервер_доступен)."""
-    token = (
-        (os.getenv("INTERNAL_TOKEN") or "").strip()
-        or (os.getenv("BOT_TOKEN") or "").strip()
-    )
-    if token:
-        # Free-план Render засыпает: первый ответ может идти десятки секунд.
-        # Приложение на это время уходит в Telegram и таймер у него на паузе,
-        # поэтому ждать дольше одного обычного таймаута допустимо.
-        for attempt in (1, 2):
+async def _confirm_device_code(raw_code: str, telegram_id: int) -> tuple[bool, str]:
+    """Подтверждает код через API. Возвращает (подтверждён, причина).
+
+    Причина нужна в ответе бота: «код устарел» без пояснения не отличить от
+    «сервер ответил 403» или «API не дозвонились», и чинить вслепую дорого.
+    Секретов может быть два: INTERNAL_TOKEN и BOT_TOKEN; пробуем оба, потому
+    что они задаются в разных сервисах Render и могут разойтись.
+    """
+    tokens = []
+    for name in ("INTERNAL_TOKEN", "BOT_TOKEN"):
+        value = (os.getenv(name) or "").strip()
+        if value and value not in tokens:
+            tokens.append((name, value))
+
+    last_reason = "api-none"
+    for attempt in (1, 2):
+        for name, token in tokens:
             try:
                 async with httpx.AsyncClient(timeout=40.0) as client:
                     resp = await client.post(
@@ -767,25 +775,30 @@ async def _confirm_device_code(raw_code: str, telegram_id: int) -> tuple[bool, b
                         headers={"X-Internal-Token": token},
                     )
                 if resp.status_code == 200:
-                    return bool((resp.json() or {}).get("confirmed")), True
+                    logger.info("код входа подтверждён через API (%s)", name)
+                    return bool((resp.json() or {}).get("confirmed")), "api"
+                last_reason = "api-%s" % resp.status_code
                 logger.warning(
-                    "подтверждение кода через API: HTTP %s body=%s",
-                    resp.status_code, resp.text[:200],
+                    "подтверждение кода через API (%s): HTTP %s body=%s",
+                    name, resp.status_code, resp.text[:160],
                 )
             except Exception:
+                last_reason = "api-timeout"
                 logger.warning(
-                    "подтверждение кода через API не удалось (попытка %s)",
-                    attempt, exc_info=True,
+                    "подтверждение кода через API (%s) не удалось", name, exc_info=True,
                 )
-            if attempt == 1:
-                await asyncio.sleep(1.5)
+        if attempt == 1:
+            await asyncio.sleep(1.5)
 
     try:
         ok = await asyncio.to_thread(device_auth.confirm_code, raw_code, telegram_id)
-        return bool(ok), True
+        return bool(ok), "db"
     except Exception:
         logger.exception("не удалось подтвердить код входа из приложения")
-        return False, False
+        return False, "db-error"
+
+    return False, last_reason
+
 
 
 async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> None:
