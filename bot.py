@@ -735,8 +735,8 @@ async def _confirm_app_login(message: types.Message, raw_code: str) -> None:
 
     if not reachable:
         await message.answer(
-            "Сервер не ответил. Код живёт 10 минут — попробуй ещё раз через "
-            "минуту: «Войти» в приложении.",
+            "Сервер не ответил. Код живёт 10 минут — вернись в приложение через "
+            "полминуты: если оно ещё не подключилось, нажми «Войти» ещё раз.",
             parse_mode=ParseMode.HTML,
         )
         return
@@ -751,18 +751,30 @@ async def _confirm_device_code(raw_code: str, telegram_id: int) -> tuple[bool, b
     """Возвращает (подтверждён, сервер_доступен)."""
     token = (os.getenv("INTERNAL_TOKEN") or "").strip()
     if token:
-        try:
-            async with httpx.AsyncClient(timeout=12.0) as client:
-                resp = await client.post(
-                    f"{API_BASE_URL}/auth/device/confirm",
-                    json={"code": raw_code, "telegram_id": telegram_id},
-                    headers={"X-Internal-Token": token},
+        # Free-план Render засыпает: первый ответ может идти десятки секунд.
+        # Приложение на это время уходит в Telegram и таймер у него на паузе,
+        # поэтому ждать дольше одного обычного таймаута допустимо.
+        for attempt in (1, 2):
+            try:
+                async with httpx.AsyncClient(timeout=40.0) as client:
+                    resp = await client.post(
+                        f"{API_BASE_URL}/auth/device/confirm",
+                        json={"code": raw_code, "telegram_id": telegram_id},
+                        headers={"X-Internal-Token": token},
+                    )
+                if resp.status_code == 200:
+                    return bool((resp.json() or {}).get("confirmed")), True
+                logger.warning(
+                    "подтверждение кода через API: HTTP %s body=%s",
+                    resp.status_code, resp.text[:200],
                 )
-            if resp.status_code == 200:
-                return bool((resp.json() or {}).get("confirmed")), True
-            logger.warning("подтверждение кода через API: HTTP %s", resp.status_code)
-        except Exception:
-            logger.warning("подтверждение кода через API не удалось", exc_info=True)
+            except Exception:
+                logger.warning(
+                    "подтверждение кода через API не удалось (попытка %s)",
+                    attempt, exc_info=True,
+                )
+            if attempt == 1:
+                await asyncio.sleep(1.5)
 
     try:
         ok = await asyncio.to_thread(device_auth.confirm_code, raw_code, telegram_id)
