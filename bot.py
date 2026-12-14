@@ -2533,13 +2533,14 @@ def _build_session():
     Без прокси доступ к api.telegram.org в некоторых сетях блокируется,
     и бот падает с ClientConnectorError ещё на getMe.
     """
+    from aiogram.client.session.aiohttp import AiohttpSession
+
     if not TELEGRAM_PROXY:
         logger.info("соединение с Telegram: напрямую")
         return AiohttpSession()
 
     try:
         from aiohttp_socks import ProxyConnector
-        from aiogram.client.session.aiohttp import AiohttpSession
     except ImportError:
         _fail("Для TELEGRAM_PROXY нужен пакет aiohttp-socks. "
               "Установите: pip install aiohttp-socks")
