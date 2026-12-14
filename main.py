@@ -178,6 +178,12 @@ async def _tg_webhook_boot() -> bool:
         return False
     if _tg_app.get("bot") is not None and _tg_app.get("dp") is not None:
         return True
+    # bot.py при импорте проверяет WEBAPP_URL/BOT_TOKEN и при нехватке
+    # конфигурации вызывает sys.exit(1) (SystemExit — BaseException).
+    # В фоновой задаче это роняло event loop сразу после старта, health-check
+    # деплоя не проходил, и Render откатывался на старую версию.
+    if not os.getenv("WEBAPP_URL", "").strip():
+        os.environ["WEBAPP_URL"] = PUBLIC_BASE_URL
     try:
         from bot import build_bot_and_dispatcher
 
@@ -192,6 +198,9 @@ async def _tg_webhook_boot() -> bool:
         _tg_app.update({"bot": bot, "dp": dp, "secret": secret})
         _tg_log.info("telegram webhook установлен: %s", url)
         return True
+    except SystemExit:
+        _tg_log.error("webhook-бот не поднят: bot.py завершил импорт (проверь WEBAPP_URL/BOT_TOKEN в окружении API)")
+        return False
     except Exception:  # noqa: BLE001 — API обязан стартовать даже без сети
         _tg_log.exception("не удалось поднять webhook-бота")
         return False
