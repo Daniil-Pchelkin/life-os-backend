@@ -1,0 +1,228 @@
+/* ==========================================================================
+   Synapse Motion — глобальный слой движения
+   --------------------------------------------------------------------------
+   Подключается вместе с:
+     js/features/motion/haptics.js  — тактильный отклик (window.SynapseHaptics)
+     js/features/motion/motion.js   — каскад и переходы (window.SynapseMotion)
+
+   Что здесь есть:
+     1) Вход экрана:  .view.motion-view-enter       — fade + translateY(8px), 240 мс
+        Для главной и fixed-экранов (граф):
+                      .view.motion-view-enter-fade    — только fade, 200 мс
+     2) Каскад прямых дочерних карточек:
+                      .view.motion-cascade > .motion-stagger
+                      stagger 50 мс (--motion-i: 0..7), вход 280 мс
+        #view-home из каскада исключён в JS (главную анимирует js/ui_home.js).
+     3) Press-состояние интерактивных элементов: scale(.97), transition 120 мс.
+     4) Мягкий hover для карточек (только устройства с точным указателем).
+     5) @media (prefers-reduced-motion: reduce) — слой движения полностью
+        выключен: классы не добавляются (JS), входы экранов/панелей/карточек
+        не проигрываются, press/hover-правила из этого файла не применяются.
+
+   Важно про fill-mode: у всех наших анимаций стоит `backwards`, а не `both`.
+   Классы висят, пока экран активен (это подавляет старые `.view.active` /
+   `.t-panel` анимации и не даёт им перезапуститься). После окончания
+   `backwards`-анимации элемент возвращается к базовым стилям (opacity:1,
+   transform:none), поэтому:
+     • не остаётся containing block — position:fixed потомки (шторки, FAB,
+       фиксированные панели) снова считаются от вьюпорта;
+     • hover-transform карточек работает после каскада.
+
+   Никаких transform на родителях fixed-элементов (док, FAB) не ставится:
+   .bottom-dock, .fab, .hudbar и fixed/absolute/sticky-дети отсеиваются в JS.
+
+   Все переменные — новые (--motion-*), со ссылками на существующие --u2-*
+   и внятными fallback'ами. Файл ничего в существующих стилях не переопределяет
+   вне состояний, которыми управляет SynapseMotion (html.motion-ready + классы
+   motion-* / :active / :hover интерактивных).
+   ========================================================================== */
+
+/* ------------------------------- переменные ------------------------------ */
+
+:root {
+  --motion-ease: var(--u2-ease, cubic-bezier(0.22, 0.61, 0.36, 1));
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-view-dur: 240ms;
+  --motion-fade-dur: 200ms;
+  --motion-card-dur: 280ms;
+  --motion-stagger: 50ms;
+  --motion-press: 120ms;
+  --motion-hover: 180ms;
+  --motion-press-scale: 0.97;
+  --motion-hover-lift: -2px;
+  --motion-hover-border: rgba(226, 190, 125, 0.46);
+  --motion-hover-glow: 0 14px 34px rgba(0, 0, 0, 0.36), 0 0 22px rgba(226, 190, 125, 0.10);
+  --motion-hover-shadow: 0 14px 34px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(226, 190, 125, 0.10);
+}
+
+/* -------------------------------- keyframes ------------------------------- */
+
+/* Вход экрана: лёгкий подъём на 8px + проявление. Без scale — экран не «дышит». */
+@keyframes motion-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Главная и fixed-экраны: только fade, чтобы не создавать containing block. */
+@keyframes motion-view-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* Карточка каскада: чуть меньше масштаб + подъём 8px. */
+@keyframes motion-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ------------------------- движение разрешено системой ------------------- */
+
+@media (prefers-reduced-motion: no-preference) {
+
+  /* ---- 1. Вход экрана --------------------------------------------------- */
+
+  /* Обычные экраны: fade + translateY(8px), 240 мс.
+     Специфичность выше, чем у базового `.view.active` (0,2,0), поэтому
+     наш вход заменяет старый viewEnter, пока класс висит. */
+  html.motion-ready .view.motion-view-enter {
+    animation: motion-view-in var(--motion-view-dur) var(--motion-ease) backwards;
+  }
+
+  /* Главная (#view-home) и fixed-экраны (граф): только fade. */
+  html.motion-ready .view.motion-view-enter-fade {
+    animation: motion-view-fade var(--motion-fade-dur) ease backwards;
+  }
+
+  /* ---- 2. Каскад карточек ---------------------------------------------- */
+
+  /* Только прямые дети экрана с классом .motion-stagger (JS ставит не больше
+     8 штук и только безопасным элементам). Специфичность (0,4,1) перекрывает
+     `.t-panel` / `.course-card` / `.coach-card` / `.tele-row` со своими
+     entrance-анимациями, пока висит .motion-cascade. */
+  html.motion-ready .view.motion-cascade > .motion-stagger {
+    animation: motion-card-in var(--motion-card-dur) var(--motion-ease) backwards;
+    animation-delay: calc(var(--motion-i, 0) * var(--motion-stagger));
+  }
+
+  /* Короткий служебный класс: на время замера базовых transform/opacity
+     в motion.js (один кадр до отрисовки). */
+  html.motion-ready .view.motion-measure > * {
+    animation: none !important;
+  }
+
+  /* ---- 3. Press-состояние ----------------------------------------------- */
+
+  /* Только интерактивные: кнопки, role=button, .t-btn (включая a.t-btn),
+     .u2-act, .chip. Ссылки-абзацы и карточки-не-кнопки сюда не попадают.
+     transition — 120 мс на transform, остальное мягко (180 мс). */
+  html.motion-ready button:not(:disabled):not([aria-disabled="true"]),
+  html.motion-ready [role="button"]:not([aria-disabled="true"]),
+  html.motion-ready a.t-btn,
+  html.motion-ready .t-btn,
+  html.motion-ready .u2-act,
+  html.motion-ready .chip {
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      transform var(--motion-press) var(--motion-ease),
+      box-shadow var(--motion-hover) ease,
+      background-color var(--motion-hover) ease,
+      border-color var(--motion-hover) ease,
+      color var(--motion-hover) ease;
+  }
+
+  /* Нажатие: лёгкое сжатие .97. Специфичность (0,3,1)+: перекрывает
+     существующие .t-btn:active (.965/.97), .dock-btn:active (.965) и т.п. */
+  html.motion-ready button:not(:disabled):not([aria-disabled="true"]):active,
+  html.motion-ready [role="button"]:not([aria-disabled="true"]):active,
+  html.motion-ready a.t-btn:active,
+  html.motion-ready .t-btn:active,
+  html.motion-ready .u2-act:active,
+  html.motion-ready .chip:active {
+    transform: scale(var(--motion-press-scale));
+  }
+
+  /* ---- 4. Hover для карточек (только точный указатель) ------------------ */
+
+  @media (hover: hover) and (pointer: fine) {
+
+    html.motion-ready .t-panel,
+    html.motion-ready .course-card,
+    html.motion-ready .idea-tile,
+    html.motion-ready .coach-card {
+      transition:
+        transform var(--motion-hover) var(--motion-ease),
+        border-color var(--motion-hover) ease,
+        box-shadow var(--motion-hover) ease,
+        background-color var(--motion-hover) ease;
+    }
+
+    /* Панели: только мягкая подсветка рамки и тень — без transform,
+       чтобы не задеть fixed-потомков и не «прыгать» при наведении. */
+    html.motion-ready .t-panel:hover {
+      border-color: rgba(226, 190, 125, 0.38);
+      box-shadow: var(--motion-hover-shadow);
+    }
+
+    /* Карточки: лёгкий подъём на 2px + подсветка. :not(:active) — чтобы
+       нажатие не конфликтовало с собственными :active-масштабами карточек. */
+    html.motion-ready .course-card:hover:not(:active),
+    html.motion-ready .idea-tile:hover:not(:active),
+    html.motion-ready .coach-card:hover:not(:active) {
+      transform: translateY(var(--motion-hover-lift));
+      border-color: var(--motion-hover-border);
+      box-shadow: var(--motion-hover-glow);
+    }
+  }
+}
+
+/* ------------------------ движение отключено системой ------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+
+  /* Наши классы не должны давать ни движения, ни скрытого контента.
+     (JS при reduce их и не добавляет — это страховка на случай смены
+     настройки на лету или ручного вызова SynapseMotion.play().) */
+  html.motion-ready .view.motion-view-enter,
+  html.motion-ready .view.motion-view-enter-fade,
+  html.motion-ready .view.motion-cascade > .motion-stagger {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  html.motion-ready .view.motion-measure > * {
+    animation: none !important;
+  }
+
+  /* Входы экранов и контента выключаем полностью. В index.html при reduce
+     они лишь укорачиваются до 0.18s; здесь — мгновенное появление, без
+     сдвигов и каскадов. Декоративные бесконечные анимации (сетка, пульс,
+     скан) уже отключены штатным reduce-блоком index.html. */
+  html.motion-ready .view.active,
+  html.motion-ready .t-panel,
+  html.motion-ready .tele-row,
+  html.motion-ready .course-card,
+  html.motion-ready .coach-card,
+  html.motion-ready .modal-backdrop.open,
+  html.motion-ready .modal-backdrop.open > .modal-panel,
+  html.motion-ready .modal-backdrop.open > div:not(.modal-backdrop) {
+    animation: none !important;
+  }
+
+  /* press/hover-правила этого файла лежат в @media (prefers-reduced-motion:
+     no-preference), поэтому при reduce они не применяются вовсе. Существующий
+     короткий отклик index.html (.t-btn:active и т.п.) остаётся как был —
+     его мы не переопределяем. */
+}

@@ -433,6 +433,237 @@
     }
 
     /* =================================================================
+       1b. ЗАМОРОЗКА СЕРИИ
+       =================================================================
+       Одна заморозка, которая возвращается раз в 7 дней. Если вчера не
+       было отметок привычек, а серия до вчера была, заморозка закрывает
+       вчерашний день: серия продолжается, но привычки за вчера НЕ
+       считаются выполненными (habitCounts, пульс недели, «сегодня» и
+       счётчик привычек не меняются).
+
+       Хранение: state.home.streak_freeze (snake_case — только такие ключи
+       пропускает серверный sanitize_state; home чистится с depth=3, наши
+       поля в него укладываются). Поля:
+         available: 1|0            — снимок доступности (для чтения и сервера);
+         last_used_at: ISO|""      — когда применили; от него считается возврат;
+         frozen_days: ["YYYY-MM-DD"] — дни, покрытые заморозкой;
+         dismissed_for: "YYYY-MM-DD"|"" — день, на который нажали «Не сейчас».
+       Доступность всегда пересчитывается от last_used_at, поэтому
+       устаревшее поле available ничего не блокирует. */
+    var FREEZE_ID = "streak-freeze-card";
+    var FREEZE_PERIOD_DAYS = 7;
+    var FREEZE_MAX_DAYS = 60;
+
+    function freezeStore(st) {
+        var home = st ? obj(st.home) : null;
+        return home ? obj(home.streak_freeze) : null;
+    }
+
+    /* Даты, покрытые заморозкой: только валидные, без дублей, по порядку. */
+    function freezeDayList(st) {
+        var raw = freezeStore(st) || {};
+        var list = arr(raw.frozen_days);
+        var seen = {}, out = [];
+        for (var i = 0; i < list.length; i++) {
+            var d = str(list[i]);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || seen[d]) continue;
+            seen[d] = true;
+            out.push(d);
+        }
+        out.sort();
+        if (out.length > FREEZE_MAX_DAYS) out = out.slice(out.length - FREEZE_MAX_DAYS);
+        return out;
+    }
+
+    function freezeDaySet(st) {
+        var list = freezeDayList(st), set = {};
+        for (var i = 0; i < list.length; i++) set[list[i]] = true;
+        return set;
+    }
+
+    function freezeUsedAt(st) {
+        var raw = freezeStore(st) || {};
+        var s = str(raw.last_used_at);
+        if (!s) return 0;
+        var t = Date.parse(s);
+        return isFinite(t) ? t : 0;
+    }
+
+    /* Доступна, если ещё не использовалась или прошло не меньше 7 дней. */
+    function freezeAvailable(st) {
+        var used = freezeUsedAt(st);
+        if (!used) return true;
+        return (Date.now() - used) >= FREEZE_PERIOD_DAYS * 86400000;
+    }
+
+    /* Через сколько дней вернётся заморозка; 0 — уже доступна. */
+    function freezeDaysLeft(st) {
+        var used = freezeUsedAt(st);
+        if (!used) return 0;
+        var left = FREEZE_PERIOD_DAYS * 86400000 - (Date.now() - used);
+        if (left <= 0) return 0;
+        return Math.max(1, Math.ceil(left / 86400000));
+    }
+
+    /* Отметки привычек по дням: {ISO-дата → суммарное количество}. */
+    function habitDayCounts(st) {
+        var hIdx = habitIndex(st);
+        var counts = {};
+        for (var k in hIdx) {
+            if (!Object.prototype.hasOwnProperty.call(hIdx, k)) continue;
+            var tot = 0;
+            for (var hid in hIdx[k]) {
+                if (!Object.prototype.hasOwnProperty.call(hIdx[k], hid)) continue;
+                tot += hIdx[k][hid];
+            }
+            if (tot > 0) counts[k] = tot;
+        }
+        return counts;
+    }
+
+    /* Снимок состояния заморозки. Чистая функция: только читает state и
+       время, в DOM не пишет. mode:
+         "prompt"  — вчера пусто, серия под угрозой, заморозка есть → предложить;
+         "saved"   — вчера уже покрыт заморозкой, серия продолжается;
+         "risk"    — вчера пусто, серия под угрозой, но заморозка ещё не вернулась;
+         "compact" — всё спокойно (или сегодня уже нажали «Не сейчас»). */
+    function freezeStatus(st, today, todayTs, counts, frozenSet) {
+        var s = st || rootState();
+        today = today || todayIsoSafe();
+        todayTs = todayTs || parseIso(today);
+        if (todayTs === null) {
+            var nowD = new Date();
+            todayTs = Date.UTC(nowD.getFullYear(), nowD.getMonth(), nowD.getDate());
+        }
+        counts = counts || habitDayCounts(s);
+        frozenSet = frozenSet || freezeDaySet(s);
+        var yesterday = isoFromTs(todayTs - 86400000);
+        var frozenDays = freezeDayList(s);
+        var available = freezeAvailable(s);
+        var daysLeft = freezeDaysLeft(s);
+        var raw = freezeStore(s) || {};
+        var dismissedToday = str(raw.dismissed_for) === today;
+        var yesterdayMarked = !!counts[yesterday];
+        var yesterdayFrozen = !!frozenSet[yesterday];
+        /* Серия, которую спасает заморозка: подряд идущие дни с отметкой
+           или заморозкой. Если вчера отмечено (или уже заморожено) — считаем
+           со вчерашнего дня. Если вчера пусто — считаем с позавчерашнего:
+           именно эта серия сгорит без заморозки (0 — спасать нечего). */
+        var streakToYesterday = 0;
+        var streakStart = (yesterdayMarked || yesterdayFrozen) ? 1 : 2;
+        for (var back = streakStart; back <= 400; back++) {
+            var d = isoFromTs(todayTs - back * 86400000);
+            if (counts[d] || frozenSet[d]) streakToYesterday++;
+            else break;
+        }
+        var atRisk = !yesterdayMarked && !yesterdayFrozen && streakToYesterday > 0;
+        var canSave = atRisk && available && !dismissedToday;
+        var mode;
+        if (canSave) mode = "prompt";
+        else if (yesterdayFrozen && !yesterdayMarked) mode = "saved";
+        else if (atRisk && !available && !dismissedToday) mode = "risk";
+        else mode = "compact";
+        var used = freezeUsedAt(s);
+        return {
+            today: today,
+            yesterday: yesterday,
+            available: available,
+            daysLeft: daysLeft,
+            lastUsedAt: used ? new Date(used).toISOString() : "",
+            frozenDays: frozenDays,
+            yesterdayMarked: yesterdayMarked,
+            yesterdayFrozen: yesterdayFrozen,
+            atRisk: atRisk,
+            canSave: canSave,
+            dismissedToday: dismissedToday,
+            streakToYesterday: streakToYesterday,
+            mode: mode
+        };
+    }
+
+    /* Записать поля заморозки в state.home.streak_freeze, не теряя чужие. */
+    function freezeWriteStore(st, patch) {
+        if (!st) return null;
+        var home = obj(st.home);
+        if (!home) { home = {}; st.home = home; }
+        var raw = obj(home.streak_freeze);
+        if (!raw) { raw = {}; home.streak_freeze = raw; }
+        for (var k in patch) {
+            if (Object.prototype.hasOwnProperty.call(patch, k)) raw[k] = patch[k];
+        }
+        return raw;
+    }
+
+    /* Перерисовать главную и карточку после изменения заморозки. */
+    function freezeRefreshUi() {
+        try {
+            if (typeof renderAll === "function") renderAll();
+            else render();
+        } catch (e) {
+            try { render(); } catch (e2) { /* тихо */ }
+        }
+        try { mountFreeze(); } catch (e3) { /* тихо */ }
+    }
+
+    /* Применить заморозку ко вчерашнему дню. true — если день закрыт. */
+    function useFreeze() {
+        try {
+            var st = rootState();
+            if (!st || !freezeAvailable(st)) return false;
+            var info = freezeStatus(st);
+            if (!info.atRisk) return false;
+            var days = freezeDayList(st);
+            if (days.indexOf(info.yesterday) < 0) days.push(info.yesterday);
+            days.sort();
+            if (days.length > FREEZE_MAX_DAYS) days = days.slice(days.length - FREEZE_MAX_DAYS);
+            freezeWriteStore(st, {
+                available: 0,
+                last_used_at: new Date().toISOString(),
+                frozen_days: days,
+                dismissed_for: ""
+            });
+            try { if (typeof saveState === "function") saveState(); } catch (eS) { /* тихо */ }
+            freezeRefreshUi();
+            return true;
+        } catch (e) {
+            try { if (window.console && console.warn) console.warn("[freeze] use:", e && e.message); } catch (e2) {}
+            return false;
+        }
+    }
+
+    /* «Не сейчас»: не предлагать заморозку до конца сегодняшнего дня. */
+    function dismissFreeze() {
+        try {
+            var st = rootState();
+            if (!st) return false;
+            freezeWriteStore(st, {
+                available: freezeAvailable(st) ? 1 : 0,
+                dismissed_for: todayIsoSafe()
+            });
+            try { if (typeof saveState === "function") saveState(); } catch (eS) { /* тихо */ }
+            freezeRefreshUi();
+            return true;
+        } catch (e) { return false; }
+    }
+
+    /* Сброс для тестов и проверок: заморозка снова доступна. */
+    function resetFreeze() {
+        try {
+            var st = rootState();
+            if (!st) return null;
+            freezeWriteStore(st, {
+                available: 1,
+                last_used_at: "",
+                frozen_days: [],
+                dismissed_for: ""
+            });
+            try { if (typeof saveState === "function") saveState(); } catch (eS) { /* тихо */ }
+            freezeRefreshUi();
+            return freezeStatus(st);
+        } catch (e) { return null; }
+    }
+
+    /* =================================================================
        2. СВОДНАЯ КАРТИНА ДНЯ (один снимок на один render)
        ================================================================= */
 
@@ -451,22 +682,17 @@
         var goals = goalList(st);
 
         /* --- серия привычек: подряд идущие дни с хотя бы одной отметкой --- */
-        var habitCounts = {};
-        for (var k in hIdx) {
-            if (!Object.prototype.hasOwnProperty.call(hIdx, k)) continue;
-            var tot = 0;
-            for (var hid in hIdx[k]) {
-                if (!Object.prototype.hasOwnProperty.call(hIdx[k], hid)) continue;
-                tot += hIdx[k][hid];
-            }
-            if (tot > 0) habitCounts[k] = tot;
-        }
+        var habitCounts = habitDayCounts(st);
+        var frozenSet = freezeDaySet(st);
+        var freeze = freezeStatus(st, today, todayTs, habitCounts, frozenSet);
         var streak = int(st ? st.streak : null, 0, 100000);
         if (streak === null) streak = 0;
         var dayStreak = 0;
         for (var back = 0; back < 400; back++) {
             var dk = isoFromTs(todayTs - back * 86400000);
-            if (!habitCounts[dk]) {
+            /* Замороженный день продолжает серию, но не делает привычки
+               выполненными: habitCounts и недельный пульс не меняются. */
+            if (!habitCounts[dk] && !frozenSet[dk]) {
                 /* сегодня ещё не отмечено — серия считается от вчера */
                 if (back === 0) continue;
                 break;
@@ -474,6 +700,13 @@
             dayStreak++;
         }
         var shownStreak = Math.max(streak, dayStreak);
+        /* Пока идёт «окно спасения» (предложение заморозки или риск без
+           заморозки), hero показывает серию, которая ещё не сгорела: иначе
+           он писал бы «серия не начата», а карточка — «серия из 3 дней может
+           сгореть». После «Не сейчас» и на следующий день — как есть. */
+        if ((freeze.mode === "prompt" || freeze.mode === "risk") && freeze.streakToYesterday > 0) {
+            shownStreak = Math.max(shownStreak, freeze.streakToYesterday);
+        }
 
         /* --- отметки сегодня и за неделю (пн–вс текущей недели) --- */
         var mondayOffset = (dow + 6) % 7;                     // ПН = 0
@@ -551,6 +784,7 @@
             todayMarks: todayMarks,
             streak: shownStreak,
             dayStreak: dayStreak,
+            freeze: freeze,
             habits: habits,
             habitsDone: habitsDone,
             habitsMarked: todayMarks,
@@ -1049,7 +1283,10 @@
         if (lvlTimer) return;
         lvlTimer = setTimeout(function () {
             lvlTimer = 0;
-            mountLevel();
+            var snap = null;
+            try { snap = snapshot(); } catch (eS) { snap = null; }
+            try { mountLevel(snap); } catch (e1) { /* тихо */ }
+            try { mountFreeze(snap); } catch (e2) { /* тихо */ }
         }, 90);
     }
 
@@ -1062,6 +1299,138 @@
             lvlObserver.observe(host, { childList: true, subtree: true });
             return true;
         } catch (e) { return false; }
+    }
+
+    /* =================================================================
+       4c. КАРТОЧКА «ЗАМОРОЗКА СЕРИИ» В HERO
+       =================================================================
+       Живёт внутри #u2-hero (её строит UiHomeModule), после .u2-focus.
+       Переживает перерисовки главной: home.js и ui_home не трогают чужие
+       узлы hero, а обновляем мы только содержимое своей карточки. */
+    function freezeSvg(kind) {
+        if (kind === "check") {
+            return '<svg class="sf-svg" viewBox="0 0 24 24" width="14" height="14" fill="none"'
+                + ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'
+                + ' aria-hidden="true"><path d="M4.5 12.6l5 5 10-11"/></svg>';
+        }
+        return '<svg class="sf-svg" viewBox="0 0 24 24" width="14" height="14" fill="none"'
+            + ' stroke="currentColor" stroke-width="1.7" stroke-linecap="round"'
+            + ' aria-hidden="true"><path d="M12 2.6v18.8M4 7.3l16 9.4M20 7.3L4 16.7"/>'
+            + '<path d="M12 5.3L9.9 3.5M12 5.3l2.1-1.8M12 18.7l-2.1 1.8M12 18.7l2.1 1.8'
+            + 'M4.9 9.4l-.6-2.7M19.1 14.6l.6 2.7M19.1 9.4l.6-2.7M4.9 14.6l-.6 2.7"/></svg>';
+    }
+
+    /* Разметка карточки по режиму. Все пользовательские строки — через esc();
+       здесь только свои числа и подписи, но привычка остаётся. */
+    function freezeCardHtml(f) {
+        var N = Math.max(1, int(f.streakToYesterday, 0, 100000) || 1);
+        var daysGen = N + " " + plural(N, "дня", "дней", "дней");
+        var leftTxt = f.daysLeft + " " + plural(f.daysLeft, "день", "дня", "дней");
+        var pill = f.available ? "заморозка: есть" : ("заморозка: через " + leftTxt);
+        if (f.mode === "prompt") {
+            return '<div class="sf-head">'
+                + '<span class="sf-ico" aria-hidden="true">' + freezeSvg("snow") + '</span>'
+                + '<span class="sf-title">Серия под угрозой</span>'
+                + '<span class="sf-pill is-on">' + esc(pill) + '</span>'
+                + '</div>'
+                + '<p class="sf-text">Вчера без отметок — серия из <b>' + esc(daysGen) + '</b> может сгореть. '
+                + 'Заморозка закроет вчерашний день и вернёт её.</p>'
+                + '<div class="sf-actions">'
+                + '<button type="button" class="sf-btn sf-btn-main" data-sf-act="use">Заморозить</button>'
+                + '<button type="button" class="sf-btn sf-btn-ghost" data-sf-act="dismiss">Не сейчас</button>'
+                + '</div>'
+                + '<p class="sf-foot">Одна заморозка раз в 7 дней. Привычки за вчера выполненными не станут — '
+                + 'день просто не разорвёт серию.</p>';
+        }
+        if (f.mode === "saved") {
+            return '<div class="sf-head">'
+                + '<span class="sf-ico is-ok" aria-hidden="true">' + freezeSvg("check") + '</span>'
+                + '<span class="sf-title">Серия сохранена</span>'
+                + '<span class="sf-pill">' + esc(pill) + '</span>'
+                + '</div>'
+                + '<p class="sf-text">Вчерашний день покрыт заморозкой — серия из <b>' + esc(daysGen) + '</b> '
+                + 'продолжается. Привычки за вчера не считаются выполненными.</p>';
+        }
+        if (f.mode === "risk") {
+            return '<div class="sf-head">'
+                + '<span class="sf-ico is-warn" aria-hidden="true">' + freezeSvg("snow") + '</span>'
+                + '<span class="sf-title">Серия под угрозой</span>'
+                + '<span class="sf-pill is-warn">' + esc(pill) + '</span>'
+                + '</div>'
+                + '<p class="sf-text">Вчера без отметок — серия из <b>' + esc(daysGen) + '</b> сгорит. '
+                + 'Заморозка вернётся через ' + esc(leftTxt) + '.</p>';
+        }
+        return '<div class="sf-head">'
+            + '<span class="sf-ico" aria-hidden="true">' + freezeSvg("snow") + '</span>'
+            + '<span class="sf-title">Заморозка серии</span>'
+            + '<span class="sf-pill' + (f.available ? ' is-on' : '') + '">'
+            + esc(f.available ? "есть" : ("через " + leftTxt)) + '</span>'
+            + '</div>';
+    }
+
+    /* Делегирование кликов карточки: «Заморозить» / «Не сейчас». */
+    function onFreezeClick(ev) {
+        try {
+            var t = ev && ev.target;
+            var guard = 0;
+            while (t && guard < 6) {
+                var act = t.getAttribute ? t.getAttribute("data-sf-act") : null;
+                if (act === "use") {
+                    if (ev.preventDefault) ev.preventDefault();
+                    useFreeze();
+                    return;
+                }
+                if (act === "dismiss") {
+                    if (ev.preventDefault) ev.preventDefault();
+                    dismissFreeze();
+                    return;
+                }
+                t = t.parentNode;
+                guard++;
+            }
+        } catch (e) { /* клик не должен ломать экран */ }
+    }
+
+    /* Монтирует/обновляет карточку заморозки в hero. Никогда не бросает:
+       главная важнее эффекта. Возвращает true, если hero на месте. */
+    function mountFreeze(s) {
+        try {
+            var host = document.getElementById("view-home");
+            var hero = document.getElementById("u2-hero");
+            if (!hero || (host && !host.contains(hero))) return false;
+            var st = (s && s.st) ? s.st : rootState();
+            var today = (s && s.today) ? s.today : todayIsoSafe();
+            var info = (s && s.freeze && s.freeze.mode) ? s.freeze : freezeStatus(st, today);
+            var html = freezeCardHtml(info);
+            var card = document.getElementById(FREEZE_ID);
+            if (card && !hero.contains(card)) {
+                try { if (card.parentNode) card.parentNode.removeChild(card); } catch (eR) { /* тихо */ }
+                card = null;
+            }
+            if (!card) {
+                card = document.createElement("div");
+                card.id = FREEZE_ID;
+                card.className = "sf-card sf-card-" + info.mode;
+                card.setAttribute("role", "region");
+                card.setAttribute("aria-label", "Заморозка серии");
+                card.setAttribute("data-mode", info.mode);
+                card.addEventListener("click", onFreezeClick);
+                var focus = hero.querySelector(".u2-focus");
+                if (focus && focus.parentNode === hero) hero.insertBefore(card, focus.nextSibling);
+                else hero.appendChild(card);
+            }
+            var cls = "sf-card sf-card-" + info.mode;
+            if (card.className !== cls) card.className = cls;
+            if (card.getAttribute("data-mode") !== info.mode) card.setAttribute("data-mode", info.mode);
+            if (card.__sfHtml !== html) {
+                card.__sfHtml = html;
+                card.innerHTML = html;
+            }
+            return true;
+        } catch (e) {
+            try { if (window.console && console.warn) console.warn("[home] freeze:", e && e.message); } catch (e2) {}
+            return false;
+        }
     }
 
     function healthObj(st) {
@@ -2006,6 +2375,8 @@
         if (ok) {
             /* Блок уровня живёт в hero-карточке (её строит UiHomeModule). */
             try { mountLevel(s); } catch (eM) { /* тихо */ }
+            /* Карточка заморозки — там же, после .u2-focus. */
+            try { mountFreeze(s); } catch (eF) { /* тихо */ }
             try { skeleton(false); } catch (e3) { /* тихо */ }
         }
         return ok;
@@ -2054,7 +2425,11 @@
         },
         /* Пересобрать блок уровня (идемпотентно, безопасно). */
         mountLevel: function () { return mountLevel(); },
-        /* Готовая разметка блока «ЖИЗНЕННАЯ СИЛА» (пустая при сломанном со��ранении). */
+        /* Пересобрать карточку заморозки серии (идемпотентно, безопасно). */
+        mountFreeze: function () { return mountFreeze(); },
+        /* Снимок состояния заморозки серии (без побочных эффектов). */
+        freezeStatus: function () { try { return freezeStatus(); } catch (e) { return null; } },
+        /* Готовая разметка блока «ЖИЗНЕННАЯ СИЛА» (пустая при сломанном сохранении). */
         lifeForceHtml: function (st) {
             try {
                 var raw = obj(st) || obj(rootState()) || {};
@@ -2063,6 +2438,24 @@
                 return lifeForceHtml(s);
             } catch (e) { return ""; }
         }
+    };
+
+    /* Публичный API заморозки серии для других модулей и проверок. */
+    window.StreakFreeze = {
+        /* Доступна ли заморозка прямо сейчас. */
+        available: function () {
+            try { return freezeAvailable(rootState()); } catch (e) { return false; }
+        },
+        /* Применить заморозку ко вчерашнему дню. true — если день закрыт.
+           Не срабатывает, если заморозка недоступна или спасать нечего. */
+        use: function () { return useFreeze(); },
+        /* Снимок: available, daysLeft, atRisk, canSave, mode, yesterday,
+           frozenDays, streakToYesterday, lastUsedAt, dismissedToday. */
+        status: function () {
+            try { return freezeStatus(); } catch (e) { return null; }
+        },
+        /* Сброс для тестов и проверок: заморозка снова доступна. */
+        __reset: function () { return resetFreeze(); }
     };
 
     /* =================================================================
@@ -2080,9 +2473,13 @@
                добьём блок уровня, когда карточка уже на месте. */
             try {
                 mountLevel();
+                mountFreeze();
                 observeHero();
                 [160, 420, 900, 1600, 2800].forEach(function (ms) {
-                    setTimeout(function () { mountLevel(); }, ms);
+                    setTimeout(function () {
+                        try { mountLevel(); } catch (eM1) { /* тихо */ }
+                        try { mountFreeze(); } catch (eM2) { /* тихо */ }
+                    }, ms);
                 });
             } catch (eL) { /* тихо */ }
             /* Шапка (ui_base) сообщает, когда пересчитались опыт/уровень —

@@ -23,8 +23,8 @@
 
     /* Номер сборки. Менять ЗДЕСЬ и только здесь — вместе с versionCode
        в Android-проекте при выпуске нового APK. */
-    window.APP_VERSION = "1.1.4";
-    window.APP_VERSION_CODE = 114;
+    window.APP_VERSION = "1.1.5";
+    window.APP_VERSION_CODE = 115;
 
     /* True только внутри нативной оболочки Capacitor. */
     window.APP_IS_NATIVE = !!(window.Capacitor &&

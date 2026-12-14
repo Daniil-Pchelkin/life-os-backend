@@ -1084,6 +1084,26 @@
         } catch (e) { /* приватный режим браузера */ }
     }
 
+    /* Перечитать редактор и списки после внешней правки state.diary
+       (например, вечерний ритуал записал итоги дня). Сначала снимаем
+       отложенное автосохранение, иначе старый текст из полей затрёт
+       только что добавленную запись. */
+    function refreshFromState() {
+        try {
+            clearTimeout(saveTimer);
+            saveTimer = null;
+            ui.saving = false;
+            ui.saveError = "";
+            ensureDiary();
+            fillEditor();
+            renderStats();
+            renderSearchCount();
+            renderList();
+            setSaveLabel();
+            syncGraphDiary();
+        } catch (e) { /* обновление не должно ломать экран */ }
+    }
+
     init();
 
     // Публичный API модуля: может пригодиться другим модулям и проверкам.
@@ -1106,7 +1126,8 @@
         flush: flushDiarySave,
         saveNow: saveNow,
         selectDate: selectDate,
-        stats: saveStats
+        stats: saveStats,
+        refresh: refreshFromState
     };
 
     window.__MODULES = window.__MODULES || {};
