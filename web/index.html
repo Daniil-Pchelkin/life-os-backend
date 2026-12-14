@@ -7720,46 +7720,48 @@ const COURSE_QUIZ_FIX = {
 
         /* Загружает состояние с сервера при старте.
            Если сервер прислал состояние — оно главнее локального. */
-        async function loadFromServer(retry) {
-            if (!API_BASE_URL) return;
-            const res = await apiFetch("/state", { timeoutMs: 8000 });
-            try {
-                if (res.status === 402) {
-                    // Доступа нет — состояние не отдаётся, это нормально
-                    return;
+        /* Загружает состояние с сервера при старте.
+           Если сервер прислал состояние — оно главнее локального.
+           Render просыпается до ~90 с, поэтому ждём с повторами, а не
+           сдаёмся после 8 секунд: иначе в APK остаются дефолты. */
+        let STATE_LOADED = false;
+        let STATE_LOADING = null;
+
+        function loadFromServer() {
+            if (!API_BASE_URL) return Promise.resolve();
+            if (STATE_LOADED) return Promise.resolve();
+            if (STATE_LOADING) return STATE_LOADING;
+            STATE_LOADING = (async function () {
+                const tries = 4;
+                let res = null;
+                for (let i = 0; i < tries; i++) {
+                    res = await apiFetch("/state", { timeoutMs: 20000 });
+                    if (res.status === 402) return;
+                    if (res.ok && res.data) break;
+                    if (res.status === 401) return;      // нет токена/не подтверждён
+                    if (res.status >= 400 && res.status < 500) return;
+                    if (i < tries - 1) await new Promise(r => setTimeout(r, 2000));
                 }
-                if (!res.ok || !res.data) {
-                    /* Сетевая ошибка/таймаут — один мягкий повтор через 2.5 с.
-                       Остальные ответы (401, 5xx) повторять бессмысленно. */
-                    if (retry !== 1 && res.status === 0) {
-                        return new Promise((resolve) => setTimeout(resolve, 2500))
-                            .then(() => loadFromServer(1));
+                try {
+                    if (!res || !res.ok || !res.data) return;
+                    SYNC.enabled = true;
+                    updateSyncIndicator();
+                    if (res.data.exists && res.data.state) {
+                        const merged = mergeServerState(res.data.state);
+                        Object.keys(state).forEach(k => { delete state[k]; });
+                        Object.assign(state, merged);
+                        saveStateLocal();
+                        renderAll();
+                    } else {
+                        SYNC.dirty = true;
+                        flushToServer();
                     }
-                    return;
+                    STATE_LOADED = true;
+                } catch (e) {
+                    SYNC.enabled = false;
                 }
-
-                SYNC.enabled = true;
-                updateSyncIndicator();
-
-                if (res.data.exists && res.data.state) {
-                    const merged = mergeServerState(res.data.state);
-                    Object.keys(state).forEach(k => { delete state[k]; });
-                    Object.assign(state, merged);
-                    // На случай, если сервер прислал частичное состояние
-                    saveStateLocal();
-                    renderAll();
-                } else {
-                    // На сервере пусто — сразу выгружаем локальное
-                    SYNC.dirty = true;
-                    flushToServer();
-                }
-            } catch (e) {
-                if (retry !== 1) {
-                    return new Promise((resolve) => setTimeout(resolve, 2500))
-                        .then(() => loadFromServer(1));
-                }
-                SYNC.enabled = false;
-            }
+            })().finally(function () { STATE_LOADING = null; });
+            return STATE_LOADING;
         }
 
         /* Состояние с сервера прогоняем через ту же валидацию, что и
@@ -10751,13 +10753,20 @@ const COURSE_QUIZ_FIX = {
            * если сервер не ответил — повторяем проверку;
            * иначе — открываем бота для оплаты. */
         function gateAction() {
-            if (ACCESS_STATE && ACCESS_STATE.available === false && ACCESS_STATE.allowed === false
-                && (ACCESS_STATE.reason === "network" || ACCESS_STATE.reason === "server_error")) {
+            if (ACCESS_STATE && ACCESS_STATE.available === false && ACCESS_STATE.allowed === false) {
                 playSoftClick(520);
                 const btn = document.querySelector(".access-gate-btn");
                 if (btn) { btn.disabled = true; btn.textContent = "СМОТРЮ"; }
                 ACCESS_STATE = { checked: false, allowed: false, available: false };
-                ensureAccess().catch(() => {}).finally(() => {
+                ensureAccess().catch(() => {}).then(function () {
+                    /* После пробуждения сервера и успешной проверки доступа
+                       дотягиваем прогресс, если на старте он не загрузился. */
+                    try {
+                        if (ACCESS_STATE && ACCESS_STATE.allowed === true && API_BASE_URL) {
+                            return loadFromServer();
+                        }
+                    } catch (e) { }
+                }).catch(() => {}).finally(() => {
                     if (btn) btn.disabled = false;
                 });
                 return;
@@ -10893,8 +10902,21 @@ const COURSE_QUIZ_FIX = {
             );
         }
 
-        function finishAppLogin(token) {
+        function finishAppLogin(token, name) {
             setAppToken(token);
+            /* Имя из Telegram: в APK нет initData, и без него профиль
+               остаётся с заглушкой. Сервер кладёт first_name в ответ poll. */
+            try {
+                const nm = String(name == null ? "" : name).trim();
+                if (nm) {
+                    localStorage.setItem("synapse_user_name_v1", nm);
+                    if (typeof sanitizeText === "function") {
+                        state.username = sanitizeText(nm, state.username, 40).toUpperCase();
+                    }
+                    if (typeof saveStateLocal === "function") saveStateLocal();
+                    if (typeof renderAll === "function") renderAll();
+                }
+            } catch (e) { }
             APP_LOGIN.run++;
             APP_LOGIN.code = "";
             APP_LOGIN.deepLink = "";
@@ -10974,7 +10996,7 @@ const COURSE_QUIZ_FIX = {
 
                 errors = 0;
                 const status = res.data && res.data.status;
-                if (status === "ok" && res.data.token) { finishAppLogin(String(res.data.token)); return; }
+                if (status === "ok" && res.data.token) { finishAppLogin(String(res.data.token), res.data.name); return; }
                 if (status === "expired") {
                     appLoginError("Код устарел. Нажми «Повторить» — сделаю новый.");
                     return;
@@ -11041,15 +11063,11 @@ const COURSE_QUIZ_FIX = {
             const openBtn = appLoginEl("app-login-open");
             if (openBtn) openBtn.addEventListener("click", () => {
                 playSoftClick(520);
-                if (isNativeApp() && window.TelegramLink && typeof window.TelegramLink.start === "function") {
-                    try {
-                        window.TelegramLink.start({
-                            onLinked: function () { try { location.reload(); } catch (e) { /* тихо */ } },
-                            onTimeout: function () { appLoginError("Не дождались подтверждения — попробуй ещё раз."); }
-                        });
-                        return;
-                    } catch (e) { /* ниже обычный путь */ }
-                }
+                /* Открываем ссылку с ТЕМ ЖЕ кодом, который уже опрашивает
+                   appLoginCycle. Раньше здесь запускался TelegramLink.start():
+                   он создавал второй код, приложение опрашивало первый, а
+                   подтверждённый второй никто не забирал — экран входа висел
+                   вечно. */
                 openAppLoginDeepLink();
             });
             const restart = appLoginEl("app-login-restart");
@@ -11108,20 +11126,33 @@ const COURSE_QUIZ_FIX = {
                 return;
             }
 
-            // Пробуем дважды: бесплатный Render «засыпает» после 15 минут
-            // простоя, и первый запрос может отвалиться по таймауту. Один
-            // мягкий повтор через 2.5 с — и хватит: заставка не должна ждать
-            // сеть, а таймаут запроса сужен до 8 с.
+            // Бесплатный Render «засыпает» после 15 минут простоя: холодный
+            // старт занимает до минуты. Три попытки по 20 с с паузой 2 с —
+            // это ~66 с худшего случая; раньше таймаут был 8 с, и приложение
+            // сдавалось раньше, чем сервер просыпался.
+            /* Заранее будим Render: первый запрос уходит сразу, пока
+               интерфейс ещё дорисовывается. */
+            try {
+                fetch(API_BASE_URL.replace(/\/+$/, "") + "/health", { method: "GET", mode: "cors", cache: "no-store" }).catch(function () {});
+            } catch (e) { }
             let acc = null;
-            for (let attempt = 0; attempt < 2; attempt++) {
-                acc = await apiFetch("/access", { timeoutMs: 8000 });
-                if (acc.ok && acc.data) break;
+            const ACCESS_CACHE_KEY = "synapse_access_ok_v1";
+            for (let attempt = 0; attempt < 5; attempt++) {
+                acc = await apiFetch("/access", { timeoutMs: 20000 });
+                /* Сервер ответил, но проверить доступ не смог (БД не
+                   поднялась/соединение сорвалось на холодном старте).
+                   Это тот же «сервер не ответил» — пробуем ещё раз. */
+                if (acc.ok && acc.data) {
+                    if (acc.data.available !== false) break;
+                    if (attempt < 4) { await new Promise(res => setTimeout(res, 2000)); continue; }
+                    break;
+                }
                 // Ответ сервера (4xx) повторять бессмысленно.
                 if (acc.status >= 400 && acc.status < 500) break;
                 // 503 — сервис неверно настроен (нет BOT_TOKEN): повтор
                 // не поможет, только тратит время пользователя.
                 if (acc.status === 503) break;
-                await new Promise(res => setTimeout(res, 2500));
+                if (attempt < 4) await new Promise(res => setTimeout(res, 2000));
             }
             ACCESS_LAST = acc;
 
@@ -11140,13 +11171,29 @@ const COURSE_QUIZ_FIX = {
                     hideAccessGate();
                     return;
                 }
+                /* Сеть не ответила, но доступ уже был подтверждён раньше:
+                   не запираем человека без интернета — открываем на кэше.
+                   Сервер всё равно проверит доступ при следующем запросе. */
+                try {
+                    const raw = localStorage.getItem(ACCESS_CACHE_KEY);
+                    const cached = raw ? JSON.parse(raw) : null;
+                    const ageMs = cached && cached.ts ? Date.now() - cached.ts : Infinity;
+                    if (cached && cached.allowed === true && ageMs < 7 * 24 * 3600 * 1000) {
+                        ACCESS_STATE = { checked: true, allowed: true, available: false, reason: "offline-cache" };
+                        hideAccessGate();
+                        showToast("СЕРВЕР НЕ ОТВЕТИЛ — РАБОТАЮ НА КЭШЕ");
+                        return;
+                    }
+                } catch (e) { }
                 ACCESS_STATE = {
                     checked: true, allowed: false, available: false,
                     reason: acc && acc.reason === "network" ? "network" : "server_error",
                 };
                 showAccessGate({
                     trial_days: 0,
-                    plans: SUB_STATE.plans,
+                    // Пустые тарифы: экран «сервер не ответил» не должен
+                    // выглядеть как витрина оплаты (это сбивало с толку).
+                    plans: [],
                     unavailable: true,
                     status: acc ? acc.status : 0,
                 });
@@ -11157,9 +11204,22 @@ const COURSE_QUIZ_FIX = {
 
             // Сервер сам сказал, что проверка недоступна (нет БД и т.п.)
             if (data.available === false) {
+                /* Доступ уже подтверждался раньше — не запираем из-за
+                   временной ошибки БД у сервера: открываем на кэше. */
+                try {
+                    const rawC = localStorage.getItem(ACCESS_CACHE_KEY);
+                    const cachedC = rawC ? JSON.parse(rawC) : null;
+                    const ageC = cachedC && cachedC.ts ? Date.now() - cachedC.ts : Infinity;
+                    if (cachedC && cachedC.allowed === true && ageC < 7 * 24 * 3600 * 1000) {
+                        ACCESS_STATE = { checked: true, allowed: true, available: false, reason: "offline-cache" };
+                        hideAccessGate();
+                        showToast("СЕРВЕР НЕ ОТВЕТИЛ — РАБОТАЮ НА КЭШЕ");
+                        return;
+                    }
+                } catch (e) { }
                 ACCESS_STATE = { checked: true, allowed: false, available: false, reason: "unavailable" };
                 showAccessGate({ trial_days: Number(data.trial_days) || 0,
-                                 plans: SUB_STATE.plans, unavailable: true });
+                                 plans: [], unavailable: true });
                 return;
             }
 
@@ -11174,6 +11234,11 @@ const COURSE_QUIZ_FIX = {
                 reason: data.reason,
             };
 
+            try {
+                localStorage.setItem(ACCESS_CACHE_KEY, JSON.stringify({
+                    allowed: ACCESS_STATE.allowed === true, ts: Date.now(),
+                }));
+            } catch (e) { }
             if (!ACCESS_STATE.allowed) showAccessGate(info);
             else hideAccessGate();
         }
@@ -12255,6 +12320,29 @@ const COURSE_QUIZ_FIX = {
                     }
                 } catch (e) {}
             }
+            /* APK: Telegram initData нет, имя приходит от бота при входе. */
+            try {
+                if (!(tg && tg.initDataUnsafe && tg.initDataUnsafe.user) && window.localStorage) {
+                    var savedName = localStorage.getItem("synapse_user_name_v1");
+                    if (savedName) state.username = sanitizeText(savedName, state.username, 40).toUpperCase();
+                }
+            } catch (e) { }
+            window.addEventListener("synapse:telegram-linked", function () {
+                /* Модуль TelegramLink (или любой другой код) привязку завершил:
+                   токен уже в localStorage — перезапускаем приложение, чтобы
+                   оно подхватило его обычным путём. */
+                try { location.reload(); } catch (e) { /* тихо */ }
+            });
+            window.addEventListener("synapse:telegram-linked", function (ev) {
+                try {
+                    var n = ev && ev.detail && ev.detail.name;
+                    if (n) {
+                        state.username = sanitizeText(String(n), state.username, 40).toUpperCase();
+                        saveState();
+                        renderAll();
+                    }
+                } catch (e) { }
+            });
             renderAll();
             /* Сцена повышения стрика: раз в сутки, когда серия выросла. */
             try {
@@ -12273,7 +12361,13 @@ const COURSE_QUIZ_FIX = {
             // локального снимка. /state вернёт 402, если доступа нет, — это
             // нормальный ответ, локальные данные остаются на месте.
             var bootAccess = ensureAccess().catch(function () {});
-            var bootState = loadFromServer().catch(function () {});
+            /* В APK до входа токена нет: /state вернул бы 401 навсегда.
+               Поэтому там сначала ждём доступ (он же вход), потом тянем
+               прогресс. В браузере/Telegram initData есть сразу. */
+            var bootState = (isNativeApp() && !appToken())
+                ? bootAccess.then(function () { return loadFromServer(); })
+                : loadFromServer();
+            bootState = bootState.catch(function () {});
             Promise.all([bootAccess, bootState]).then(function () {
                 // Если сервер отказал в доступе, локальный прогресс уже
                 // отрисован; экран оплаты показывает ensureAccess.

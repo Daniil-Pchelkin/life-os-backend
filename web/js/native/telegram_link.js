@@ -253,7 +253,13 @@
             if (status === "ok" && data.token) {
                 var token = String(data.token);
                 storeAppToken(token);
-                emit("synapse:telegram-linked", { token: token, code: state.code });
+                /* Имя из бота: в APK нет initData, и без него профиль остаётся
+                   с заглушкой «АЛЕКСАНДР». Сервер кладёт first_name в ответ. */
+                var linkedName = String(data.name || "").trim();
+                if (linkedName) {
+                    try { localStorage.setItem("synapse_user_name_v1", linkedName); } catch (e) {}
+                }
+                emit("synapse:telegram-linked", { token: token, code: state.code, name: linkedName });
                 finish({ ok: true, token: token });
                 return;
             }
@@ -294,7 +300,13 @@
             state.errors = 0;
 
             return new Promise(function (resolve) {
-                state.resolve = resolve;
+                state.resolve = function (res) {
+                    try {
+                        if (opts.onLinked && res && res.ok) opts.onLinked(res);
+                        if (opts.onTimeout && res && res.reason === "timeout") opts.onTimeout(res);
+                    } catch (e) { /* колбэки — не критично */ }
+                    resolve(res);
+                };
 
                 if (!state.visBound && document && document.addEventListener) {
                     try { document.addEventListener("visibilitychange", onVisibility); } catch (e) {}
