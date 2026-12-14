@@ -26,7 +26,7 @@
         font-src 'self' https://fonts.gstatic.com data:;
         img-src 'self' data: https://*.ytimg.com https://*.ggpht.com;
         frame-src https://www.youtube-nocookie.com https://www.youtube.com;
-        connect-src 'self' https://*.onrender.com https://*.vercel.app https://api.telegram.org;
+        connect-src 'self' https://*.onrender.com https://*.vercel.app https://api.telegram.org https://91-228-152-154.sslip.io;
         media-src 'self' blob: https://*.googlevideo.com https://*.youtube.com https://*.ytimg.com;
         object-src 'none';
         base-uri 'none';
@@ -47,7 +47,7 @@
     <!-- Адрес бэкенда (Render). Только https; проверяется whitelist-регексом
          в API_BASE_URL. Через него приложение узнаёт статус доступа:
          пробный период / подписка / блокировка. -->
-    <meta name="api-base" content="https://life-os-backend-mthw.onrender.com">
+    <meta name="api-base" content="https://91-228-152-154.sslip.io">
 
     <!-- Ссылка на бота: нужна для оплаты подписки (кнопка «Открыть оплату»).
          Формат строго https://t.me/<username>. -->
