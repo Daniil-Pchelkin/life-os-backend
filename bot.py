@@ -2549,7 +2549,13 @@ async def _keepalive_loop(url: str) -> None:
             await asyncio.sleep(_KEEPALIVE_EVERY)
 
 
-async def main() -> None:
+def build_bot_and_dispatcher():
+    """Создаёт Bot и Dispatcher с роутерами — для polling и для webhook.
+
+    Вынесено из main(), чтобы API мог поднять бота внутри себя и принимать
+    апдейты через POST /tg/webhook/<secret> (free-воркер Render засыпает и
+    бот «выключается», а web-сервис будится запросом Telegram).
+    """
     session = _build_session()
     bot = Bot(token=BOT_TOKEN,
               default=DefaultBotProperties(parse_mode=ParseMode.HTML),
@@ -2560,6 +2566,11 @@ async def main() -> None:
     # при импорте. Свободный текст идёт через сборку on_text, чтобы не
     # перехватывать ответы на вопросы бота.
     dp.include_router(assistant_store.router)
+    return bot, dp
+
+
+async def main() -> None:
+    bot, dp = build_bot_and_dispatcher()
 
     # Идемпотентно создаём app_settings и сидируем env-дефолты. Ошибка БД
     # не мешает боту стартовать: команды, которым нужна база, сами скажут,

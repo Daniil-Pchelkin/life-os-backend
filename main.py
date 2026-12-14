@@ -138,6 +138,64 @@ MODERATOR_IDS = {
 
 MAX_LIMIT = 100
 
+# Публичный адрес API: нужен для webhook-URL бота. Переопределяется env.
+PUBLIC_BASE_URL = os.getenv(
+    "PUBLIC_BASE_URL", "https://life-os-backend-mthw.onrender.com"
+).rstrip("/")
+
+# Состояние webhook-бота (ленивая инициализация при первом апдейте).
+_tg_app: dict = {"bot": None, "dp": None, "secret": ""}
+_tg_log = logging.getLogger("synapse.webhook")
+
+
+def _tg_webhook_secret() -> str:
+    """Секрет пути webhook: env TELEGRAM_WEBHOOK_SECRET или производный от токена."""
+    explicit = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
+    if explicit:
+        return explicit
+    token = os.getenv("BOT_TOKEN", "").strip()
+    if not token:
+        return ""
+    return hmac.new(token.encode(), b"synapse-webhook", "sha256").hexdigest()[:40]
+
+
+async def _tg_feed(dp, bot, update) -> None:
+    """Обрабатывает один апдейт, не роняя HTTP-ответ Telegram."""
+    try:
+        await dp.feed_update(bot, update)
+    except Exception:  # noqa: BLE001 — апдейт уже принят, ошибку только логируем
+        _tg_log.exception("feed_update failed")
+
+
+async def _tg_webhook_boot() -> bool:
+    """Поднимает бота внутри API и ставит webhook. Идемпотентно."""
+    if os.getenv("TELEGRAM_WEBHOOK", "1") == "0":
+        return False
+    if not os.getenv("BOT_TOKEN", "").strip():
+        return False
+    secret = _tg_webhook_secret()
+    if not secret:
+        return False
+    if _tg_app.get("bot") is not None and _tg_app.get("dp") is not None:
+        return True
+    try:
+        from bot import build_bot_and_dispatcher
+
+        bot, dp = build_bot_and_dispatcher()
+        url = PUBLIC_BASE_URL + "/tg/webhook/" + secret
+        await bot.set_webhook(
+            url,
+            allowed_updates=dp.resolve_used_update_types(),
+            drop_pending_updates=False,
+            secret_token=secret[:64],
+        )
+        _tg_app.update({"bot": bot, "dp": dp, "secret": secret})
+        _tg_log.info("telegram webhook установлен: %s", url)
+        return True
+    except Exception:  # noqa: BLE001 — API обязан стартовать даже без сети
+        _tg_log.exception("не удалось поднять webhook-бота")
+        return False
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -155,6 +213,9 @@ async def lifespan(_app: FastAPI):
         # Сверка схемы с schema.sql: добавляет колонки/индексы, которых нет
         # в старой БД (CREATE TABLE IF NOT EXISTS их не добавляет).
         await asyncio.to_thread(migrate_release.ensure_release_schema_safe)
+    # Бот живёт в API: на free-плане воркер засыпает, а web-сервис
+    # просыпается от запроса Telegram. Ошибка сети не мешает старту.
+    asyncio.create_task(_tg_webhook_boot())
     yield
 
 
@@ -200,6 +261,53 @@ app.include_router(sleep_tracker.router)
 app.include_router(speech_voice.router)
 
 from widgets_api import router as widgets_router; app.include_router(widgets_router)
+
+
+# ---------------------------------------------------------------------------
+# Telegram webhook (вместо отдельного воркера polling)
+# ---------------------------------------------------------------------------
+
+@app.post("/tg/webhook/{secret}")
+async def telegram_webhook(
+    secret: str,
+    request: Request,
+    x_telegram_bot_api_secret_token: Optional[str] = Header(
+        default=None, alias="X-Telegram-Bot-Api-Secret-Token"
+    ),
+):
+    """Принимает апдейт от Telegram. Публичный, но защищён секретом пути."""
+    expected = _tg_webhook_secret()
+    if not expected:
+        raise HTTPException(status_code=503, detail="webhook не настроен")
+    if not hmac.compare_digest(secret, expected):
+        raise HTTPException(status_code=403, detail="forbidden")
+    if x_telegram_bot_api_secret_token and not hmac.compare_digest(
+        x_telegram_bot_api_secret_token, expected[:64]
+    ):
+        raise HTTPException(status_code=403, detail="forbidden")
+
+    if _tg_app.get("bot") is None:
+        await _tg_webhook_boot()
+    bot, dp = _tg_app.get("bot"), _tg_app.get("dp")
+    if bot is None or dp is None:
+        raise HTTPException(status_code=503, detail="bot не готов")
+
+    try:
+        payload = await request.json()
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail="bad json")
+
+    from aiogram.types import Update
+
+    try:
+        update = Update.model_validate(payload)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail="bad update")
+
+    # Отвечаем Telegram сразу: обработка идёт в фоне, иначе долгие
+    # команды упираются в таймаут вебхука и апдейт приходит повторно.
+    asyncio.create_task(_tg_feed(dp, bot, update))
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------------------
