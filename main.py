@@ -3537,8 +3537,12 @@ async def device_auth_confirm(
     if telegram_id <= 0:
         raise HTTPException(status_code=422, detail="telegram_id must be a positive integer")
 
+    first_name = str(payload.get("first_name") or payload.get("name") or "").strip()[:64]
+
     try:
-        confirmed = await asyncio.to_thread(device_auth.confirm_code, raw_code, telegram_id)
+        confirmed = await asyncio.to_thread(
+            device_auth.confirm_code, raw_code, telegram_id, first_name
+        )
     except Exception:
         logger.exception("не удалось подтвердить код входа через API")
         raise HTTPException(

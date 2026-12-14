@@ -57,6 +57,7 @@ SQL_CREATE_CODES = """
 CREATE TABLE IF NOT EXISTS app_login_codes (
     code TEXT PRIMARY KEY,
     telegram_id BIGINT NULL,
+    first_name TEXT NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
     consumed_at TIMESTAMP WITH TIME ZONE NULL
@@ -140,6 +141,8 @@ def ensure_schema(cur) -> None:
         return
     cur.execute(SQL_CREATE_CODES)
     cur.execute(SQL_CREATE_TOKENS)
+    # Колонку добавили позже: на существующей базе CREATE TABLE её не создаст.
+    cur.execute("ALTER TABLE app_login_codes ADD COLUMN IF NOT EXISTS first_name TEXT")
     _schema_ready = True
 
 
@@ -168,7 +171,7 @@ def create_code() -> str:
     raise subscriptions.StorageError("cannot create login code")
 
 
-def confirm_code(raw_code: str, telegram_id: int) -> bool:
+def confirm_code(raw_code: str, telegram_id: int, first_name: str = "") -> bool:
     """Подтверждает код от имени пользователя бота.
 
     Условие `telegram_id IS NULL OR telegram_id = %s` делает подтверждение
@@ -184,13 +187,14 @@ def confirm_code(raw_code: str, telegram_id: int) -> bool:
         cur.execute(
             """
             UPDATE app_login_codes
-               SET telegram_id = %s
+               SET telegram_id = %s,
+                   first_name = COALESCE(NULLIF(%s, ''), first_name)
              WHERE code = %s
                AND consumed_at IS NULL
                AND expires_at > NOW()
                AND (telegram_id IS NULL OR telegram_id = %s)
             """,
-            (telegram_id, code, telegram_id),
+            (telegram_id, (first_name or "").strip()[:64], code, telegram_id),
         )
         return cur.rowcount > 0
 
@@ -213,7 +217,7 @@ def poll_code(raw_code: str) -> dict:
         ensure_schema(cur)
         cur.execute(
             """
-            SELECT telegram_id, consumed_at, expires_at,
+            SELECT telegram_id, first_name, consumed_at, expires_at,
                    (expires_at <= NOW()) AS is_expired
               FROM app_login_codes
              WHERE code = %s
@@ -254,7 +258,11 @@ def poll_code(raw_code: str) -> dict:
             """,
             (hash_token(token), telegram_id),
         )
-        return {"status": STATUS_OK, "token": token}
+        return {
+            "status": STATUS_OK,
+            "token": token,
+            "name": (row.get("first_name") or "").strip() if hasattr(row, "get") else "",
+        }
 
 
 def authenticate_token(raw_token: str) -> Optional[tuple[int, str]]:

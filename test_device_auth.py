@@ -87,23 +87,28 @@ class FakeCursor:
         if s.startswith("CREATE TABLE"):
             return
 
+        if s.startswith("ALTER TABLE app_login_codes"):
+            return
+
         if s.startswith("INSERT INTO app_login_codes"):
             code, ttl = params
             assert code not in db.codes, "код должен быть уникальным"
             db.codes[code] = {
                 "telegram_id": None,
+                "first_name": None,
                 "consumed_at": None,
                 "expires_in": ttl,
                 "expired": False,
             }
             return
 
-        if s.startswith("SELECT telegram_id, consumed_at"):
+        if s.startswith("SELECT telegram_id, first_name, consumed_at"):
             row = db.codes.get(params[0])
             if row is not None:
                 self._result = [
                     {
                         "telegram_id": row["telegram_id"],
+                        "first_name": row.get("first_name"),
                         "consumed_at": row["consumed_at"],
                         "expires_at": "later",
                         "is_expired": row["expired"],
@@ -128,7 +133,7 @@ class FakeCursor:
             return
 
         if s.startswith("UPDATE app_login_codes SET telegram_id"):
-            telegram_id, code, same_id = params
+            telegram_id, first_name, code, same_id = params
             row = db.codes.get(code)
             if (
                 row is not None
@@ -138,6 +143,8 @@ class FakeCursor:
                 and same_id == telegram_id
             ):
                 row["telegram_id"] = telegram_id
+                if first_name:
+                    row["first_name"] = first_name
                 self._rowcount = 1
             return
 

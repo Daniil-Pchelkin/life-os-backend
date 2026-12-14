@@ -714,7 +714,7 @@ async def _confirm_app_login(message: types.Message, raw_code: str) -> None:
     confirmed = False
     reason = "none"
     if user is not None and raw_code:
-        confirmed, reason = await _confirm_device_code(raw_code, user.id)
+        confirmed, reason = await _confirm_device_code(raw_code, user.id, display_name(user))
 
     if confirmed:
         if user is not None:
@@ -750,7 +750,7 @@ async def _confirm_app_login(message: types.Message, raw_code: str) -> None:
     )
 
 
-async def _confirm_device_code(raw_code: str, telegram_id: int) -> tuple[bool, str]:
+async def _confirm_device_code(raw_code: str, telegram_id: int, name: str = "") -> tuple[bool, str]:
     """Подтверждает код через API. Возвращает (подтверждён, причина).
 
     Причина нужна в ответе бота: «код устарел» без пояснения не отличить от
@@ -771,7 +771,13 @@ async def _confirm_device_code(raw_code: str, telegram_id: int) -> tuple[bool, s
                 async with httpx.AsyncClient(timeout=40.0) as client:
                     resp = await client.post(
                         f"{API_BASE_URL}/auth/device/confirm",
-                        json={"code": raw_code, "telegram_id": telegram_id},
+                        json={
+                            "code": raw_code,
+                            "telegram_id": telegram_id,
+                            # Имя нужно приложению: в APK нет Telegram initData,
+                            # и без него профиль показывает заглушку «АЛЕКСАНДР».
+                            "first_name": (name or "").strip()[:64],
+                        },
                         headers={"X-Internal-Token": token},
                     )
                 if resp.status_code == 200:
@@ -791,7 +797,9 @@ async def _confirm_device_code(raw_code: str, telegram_id: int) -> tuple[bool, s
             await asyncio.sleep(1.5)
 
     try:
-        ok = await asyncio.to_thread(device_auth.confirm_code, raw_code, telegram_id)
+        ok = await asyncio.to_thread(
+            device_auth.confirm_code, raw_code, telegram_id, name
+        )
         return bool(ok), "db"
     except Exception:
         logger.exception("не удалось подтвердить код входа из приложения")
