@@ -659,6 +659,21 @@ PROMO_EXHAUSTED = "exhausted"
 PROMO_EXPIRED = "expired"
 PROMO_USED_BY_ME = "used_by_me"
 
+#: Колонка promo_codes.lifetime уже проверена в этом процессе.
+_PROMO_LIFETIME_READY = False
+
+
+def _ensure_promo_lifetime_column(cur) -> None:
+    """Добавляет promo_codes.lifetime в старые базы (идемпотентно)."""
+    global _PROMO_LIFETIME_READY
+    if _PROMO_LIFETIME_READY:
+        return
+    cur.execute(
+        "ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS lifetime "
+        "BOOLEAN NOT NULL DEFAULT FALSE"
+    )
+    _PROMO_LIFETIME_READY = True
+
 
 def lookup_promo(code: Optional[str]) -> dict:
     """Возвращает описание промокода и причину, если он не подходит.
@@ -666,15 +681,17 @@ def lookup_promo(code: Optional[str]) -> dict:
     Ключи результата: `status` (PROMO_*), `bonus_days`, `discount_percent`.
     Любая ошибка БД -> `unknown`: сбой не должен выдавать дни доступа.
     """
-    empty = {"status": PROMO_UNKNOWN, "bonus_days": 0, "discount_percent": 0}
+    empty = {"status": PROMO_UNKNOWN, "bonus_days": 0,
+             "discount_percent": 0, "lifetime": False}
     if not code:
         return empty
     try:
         with connection() as conn, cursor(conn) as cur:
+            _ensure_promo_lifetime_column(cur)
             cur.execute(
                 """
                 SELECT bonus_days, discount_percent, max_uses, used_count,
-                       valid_until, is_active
+                       valid_until, is_active, lifetime
                   FROM promo_codes WHERE code = %s
                 """,
                 (code,),
@@ -690,6 +707,7 @@ def lookup_promo(code: Optional[str]) -> dict:
         "status": PROMO_OK,
         "bonus_days": int(row.get("bonus_days") or 0),
         "discount_percent": int(row.get("discount_percent") or 0),
+        "lifetime": bool(row.get("lifetime")),
     }
     if row["is_active"] is False:
         info["status"] = PROMO_INACTIVE
@@ -827,7 +845,7 @@ def _redeem_promo_once(telegram_id: int, username: str, code: str,
                AND is_active
                AND (valid_until IS NULL OR valid_until > %s)
                AND (max_uses IS NULL OR used_count < max_uses)
-            RETURNING bonus_days
+            RETURNING bonus_days, lifetime
             """,
             (code, now),
         )
@@ -835,17 +853,21 @@ def _redeem_promo_once(telegram_id: int, username: str, code: str,
         if not row:
             return {"granted": 0, "status": _rejected_status(cur, code)}
 
-        days = int(row["bonus_days"] or 0)
-        if days <= 0:
-            # Код «только на скидку»: бронь снимаем и дней не даём.
-            cur.execute(
-                "UPDATE promo_codes SET used_count = used_count - 1 WHERE code = %s",
-                (code,),
-            )
-            return {"granted": 0, "status": PROMO_OK}
+        if bool(row.get("lifetime")):
+            _grant_lifetime_subscription(cur, telegram_id)
+            granted = 0
+        else:
+            days = int(row["bonus_days"] or 0)
+            if days <= 0:
+                # Код «только на скидку»: бронь снимаем и дней не даём.
+                cur.execute(
+                    "UPDATE promo_codes SET used_count = used_count - 1 WHERE code = %s",
+                    (code,),
+                )
+                return {"granted": 0, "status": PROMO_OK}
 
-        granted = add_promo_bonus_days(cur, telegram_id, days, cap_days,
-                                       used_already=False)
+            granted = add_promo_bonus_days(cur, telegram_id, days, cap_days,
+                                           used_already=False)
 
     # 3. Отметка о погашении — отдельной транзакцией.
     try:
@@ -863,8 +885,34 @@ def _redeem_promo_once(telegram_id: int, username: str, code: str,
         _undo_promo_grant(telegram_id, code, granted)
         raise PromoRedeemError("redemption mark failed")
 
-    logger.info("promo redeemed days=%s", granted)
-    return {"granted": granted, "status": PROMO_OK}
+    logger.info("promo redeemed days=%s lifetime=%s", granted,
+                bool(row.get("lifetime")))
+    return {"granted": granted, "status": PROMO_OK,
+            "lifetime": bool(row.get("lifetime"))}
+
+
+def _grant_lifetime_subscription(cur, telegram_id: int) -> None:
+    """Ставит подписку на 200 лет вперёд — для промокода «навсегда».
+
+    План `m12` взят лишь ради внешнего ключа на plans (FK), срок — 200 лет.
+    Отдельная колонка `users.lifetime_access` не нужна: проверка доступа
+    уже смотрит на `subscriptions.expires_at`, а 200 лет переживут любое
+    обновление приложения.
+    """
+    cur.execute(
+        """
+        INSERT INTO subscriptions
+            (telegram_id, plan_id, started_at, expires_at, is_active, updated_at)
+        VALUES (%s, 'm12', NOW(), NOW() + INTERVAL '200 years', TRUE, NOW())
+        ON CONFLICT (telegram_id) DO UPDATE
+           SET plan_id = 'm12',
+               expires_at = GREATEST(subscriptions.expires_at,
+                                     NOW() + INTERVAL '200 years'),
+               is_active = TRUE,
+               updated_at = NOW()
+        """,
+        (telegram_id,),
+    )
 
 
 def _undo_promo_grant(telegram_id: int, code: str, granted: int) -> None:

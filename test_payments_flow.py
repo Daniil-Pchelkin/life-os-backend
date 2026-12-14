@@ -193,6 +193,8 @@ class FakeCursor:
                 if promo["max_uses"] is None or promo["used_count"] < promo["max_uses"]:
                     promo["used_count"] += 1
                     self._rowcount = 1
+        elif s.startswith("ALTER TABLE"):
+            pass
         else:
             raise AssertionError(f"FakeCursor: неожиданный запрос: {s[:100]}")
 

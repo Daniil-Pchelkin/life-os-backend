@@ -365,6 +365,7 @@ CREATE TABLE IF NOT EXISTS promo_codes (
     used_count INTEGER NOT NULL DEFAULT 0,
     valid_until TIMESTAMP WITH TIME ZONE,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    lifetime BOOLEAN NOT NULL DEFAULT FALSE,
     CONSTRAINT promo_discount_range CHECK (discount_percent >= 0 AND discount_percent <= 90),
     CONSTRAINT promo_used_non_negative CHECK (used_count >= 0),
     CONSTRAINT promo_bonus_days_range CHECK (bonus_days >= 0 AND bonus_days <= 365)

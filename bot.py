@@ -1280,8 +1280,8 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
     bonus_days = info["bonus_days"]
     pct = info["discount_percent"]
 
-    # Если код даёт дни доступа — начисляем их сразу, здесь же.
-    if bonus_days > 0:
+    # Если код даёт дни доступа или вечный доступ — начисляем сразу.
+    if bonus_days > 0 or info.get("lifetime"):
         try:
             result = subscriptions.redeem_promo(
                 message.from_user.id,
@@ -1312,6 +1312,15 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
             return
         if result["status"] != subscriptions.PROMO_OK:
             await message.answer("Код не подошёл. Может, уже разобрали.")
+            return
+
+        if result.get("lifetime"):
+            await message.answer(
+                f"Код <code>{esc(code, 32)}</code> сработал.\n"
+                "Доступ навсегда: подписка больше не истечёт.",
+                parse_mode=ParseMode.HTML,
+                reply_markup=webapp_kb("[ Открыть приложение ]"),
+            )
             return
 
         granted = result["granted"]
