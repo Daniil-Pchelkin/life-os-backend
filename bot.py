@@ -1272,6 +1272,9 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
             subscriptions.PROMO_INACTIVE: "Этот код уже отключили. Не твоя вина.",
             subscriptions.PROMO_EXHAUSTED: "Код разобрали. Кончился лимит использований.",
             subscriptions.PROMO_EXPIRED: "Срок кода истёк. Бывает.",
+            subscriptions.PROMO_UNAVAILABLE: "База сейчас не отвечает, поэтому код "
+                                            "не проверить. Это не «нет кода» — "
+                                            "повтори через минуту.",
         }
         await message.answer(reasons.get(status, "Код не подошёл. Возьми другой "
                                                 "или спроси у того, кто дал."))
@@ -1283,12 +1286,20 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
     # Если код даёт дни доступа или вечный доступ — начисляем сразу.
     if bonus_days > 0 or info.get("lifetime"):
         try:
-            result = subscriptions.redeem_promo(
-                message.from_user.id,
-                message.from_user.username or "",
-                code,
-                access.PROMO_MAX_GRANT_DAYS,
-            )
+            if info.get("lifetime"):
+                result = subscriptions.redeem_lifetime_promo(
+                    message.from_user.id,
+                    message.from_user.username or "",
+                    code,
+                    access.PROMO_MAX_GRANT_DAYS,
+                )
+            else:
+                result = subscriptions.redeem_promo(
+                    message.from_user.id,
+                    message.from_user.username or "",
+                    code,
+                    access.PROMO_MAX_GRANT_DAYS,
+                )
         except subscriptions.StorageError:
             await message.answer("Сервис прилёг. Попробуй через минуту.")
             return

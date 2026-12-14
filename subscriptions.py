@@ -657,6 +657,7 @@ PROMO_UNKNOWN = "unknown"
 PROMO_INACTIVE = "inactive"
 PROMO_EXHAUSTED = "exhausted"
 PROMO_EXPIRED = "expired"
+PROMO_UNAVAILABLE = "unavailable"
 PROMO_USED_BY_ME = "used_by_me"
 
 #: Колонка promo_codes.lifetime уже проверена в этом процессе.
@@ -667,6 +668,15 @@ def _ensure_promo_lifetime_column(cur) -> None:
     """Добавляет promo_codes.lifetime в старые базы (идемпотентно)."""
     global _PROMO_LIFETIME_READY
     if _PROMO_LIFETIME_READY:
+        return
+    # Сначала спрашиваем каталог: ALTER берёт ACCESS EXCLUSIVE и может
+    # ждать чужую транзакцию десятки секунд на каждом холодном старте.
+    cur.execute(
+        "SELECT 1 FROM information_schema.columns "
+        " WHERE table_name = 'promo_codes' AND column_name = 'lifetime'"
+    )
+    if cur.fetchone():
+        _PROMO_LIFETIME_READY = True
         return
     cur.execute(
         "ALTER TABLE promo_codes ADD COLUMN IF NOT EXISTS lifetime "
@@ -685,21 +695,58 @@ def lookup_promo(code: Optional[str]) -> dict:
              "discount_percent": 0, "lifetime": False}
     if not code:
         return empty
-    try:
-        with connection() as conn, cursor(conn) as cur:
-            _ensure_promo_lifetime_column(cur)
-            cur.execute(
-                """
-                SELECT bonus_days, discount_percent, max_uses, used_count,
-                       valid_until, is_active, lifetime
-                  FROM promo_codes WHERE code = %s
-                """,
-                (code,),
-            )
-            row = cur.fetchone()
-    except Exception:
-        logger.exception("promo lookup failed")
-        return empty
+
+    def _lookup():
+        """Проверка кода на отдельном свежем соединении.
+
+        Пул в боте держит сокеты к Neon подолгу; после простоя Neon рвёт их,
+        и первый же запрос падает с «server closed the connection
+        unexpectedly». Для редкой команды /promo дешевле подключиться заново,
+        чем ловить мёртвый коннект из пула.
+        """
+        from psycopg2.extras import RealDictCursor
+
+        url = _database_url()
+        if not url:
+            raise StorageError("база не настроена")
+        conn = envload.db_connect(url, connect_timeout=12)
+        try:
+            with conn:
+                cur = conn.cursor(cursor_factory=RealDictCursor)
+                try:
+                    _ensure_promo_lifetime_column(cur)
+                    cur.execute(
+                        """
+                        SELECT bonus_days, discount_percent, max_uses, used_count,
+                               valid_until, is_active, lifetime
+                          FROM promo_codes WHERE code = %s
+                        """,
+                        (code,),
+                    )
+                    return cur.fetchone()
+                finally:
+                    cur.close()
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    row = None
+    for attempt in (1, 2):
+        try:
+            row = _lookup()
+            break
+        except Exception:
+            logger.exception("promo lookup failed (attempt %s)", attempt)
+            if attempt == 2:
+                # База недоступна: нельзя врать «такого кода нет» — ошибка
+                # соединения не значит, что кода не существует.
+                return {"status": PROMO_UNAVAILABLE, "bonus_days": 0,
+                        "discount_percent": 0, "lifetime": False}
+    else:
+        return {"status": PROMO_UNAVAILABLE, "bonus_days": 0,
+                "discount_percent": 0, "lifetime": False}
 
     if not row:
         return empty
@@ -799,6 +846,90 @@ def redeem_promo(telegram_id: int, username: str, code: str,
             logger.warning("promo redeem attempt %s failed: %s", attempt + 1, exc)
             _kill_stale_transactions()
     raise PromoRedeemError(str(last_error))
+
+
+def redeem_lifetime_promo(telegram_id: int, username: str, code: str,
+                          cap_days: int) -> dict:
+    """Погашение «вечного» кода без пула: каждый шаг — своё соединение.
+
+    Neon на этой базе рвёт коннект на 4-м запросе в одной транзакции
+    (см. docstring redeem_promo). Вечный код — редкая операция, поэтому
+    жертвуем скоростью (5 коротких подключений) ради надёжности: одно
+    упавшее соединение не уносит с собой всё начисление.
+    """
+    from psycopg2.extras import RealDictCursor
+
+    url = _database_url()
+    if not url:
+        raise StorageError("база не настроена")
+
+    def q(sql, params=(), fetch=None):
+        conn = envload.db_connect(url, connect_timeout=12)
+        try:
+            with conn:
+                cur = conn.cursor(cursor_factory=RealDictCursor)
+                try:
+                    cur.execute(sql, params)
+                    if fetch == "one":
+                        return cur.fetchone()
+                    if fetch == "all":
+                        return cur.fetchall()
+                    return None
+                finally:
+                    cur.close()
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    # 1. Пользователь.
+    try:
+        q("INSERT INTO users (telegram_id, username) VALUES (%s, %s) "
+          "ON CONFLICT (telegram_id) DO NOTHING",
+          (telegram_id, username or ""))
+    except Exception:  # noqa: BLE001
+        logger.warning("promo: ensure_user failed", exc_info=True)
+
+    # 2. Уже брал этот код?
+    row = q("SELECT 1 FROM promo_redemptions WHERE telegram_id = %s AND code = %s",
+            (telegram_id, code), fetch="one")
+    if row:
+        return {"granted": 0, "status": PROMO_USED_BY_ME, "lifetime": True}
+
+    # 3. Резервируем использование (атомарно).
+    reserved = q(
+        """UPDATE promo_codes SET used_count = used_count + 1
+            WHERE code = %s AND is_active AND lifetime
+              AND (max_uses IS NULL OR used_count < max_uses)
+            RETURNING bonus_days, lifetime""",
+        (code,), fetch="one",
+    )
+    if not reserved:
+        info = lookup_promo(code)
+        return {"granted": 0, "status": info.get("status", PROMO_EXHAUSTED),
+                "lifetime": True}
+
+    # 4. Отметка о погашении (если не запишется — доступ всё равно дадим).
+    try:
+        q("INSERT INTO promo_redemptions (telegram_id, code, days_granted) "
+          "VALUES (%s, %s, 0) ON CONFLICT DO NOTHING", (telegram_id, code))
+    except Exception:  # noqa: BLE001
+        logger.warning("promo: redemption mark failed", exc_info=True)
+
+    # 5. Подписка на 200 лет.
+    q("""INSERT INTO subscriptions
+             (telegram_id, plan_id, started_at, expires_at, is_active, updated_at)
+           VALUES (%s, 'm12', NOW(), NOW() + INTERVAL '200 years', TRUE, NOW())
+           ON CONFLICT (telegram_id) DO UPDATE
+              SET plan_id = 'm12',
+                  expires_at = GREATEST(subscriptions.expires_at,
+                                        NOW() + INTERVAL '200 years'),
+                  is_active = TRUE,
+                  updated_at = NOW()""",
+      (telegram_id,))
+
+    return {"granted": 0, "status": PROMO_OK, "lifetime": True}
 
 
 def _already_redeemed(telegram_id: int, code: str) -> bool:
