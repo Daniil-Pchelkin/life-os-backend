@@ -204,19 +204,36 @@ async def lifespan(_app: FastAPI):
     Без DATABASE_URL (например, в юнит-тестах) инициализация пропускается,
     а эндпоинт продолжает работать на env-дефолтах.
     """
-    if database_url():
-        await asyncio.to_thread(app_version.ensure_defaults_safe)
-        await asyncio.to_thread(apk_store.ensure_table_safe)
-        await asyncio.to_thread(health_pulse.ensure_table_safe)
-        await asyncio.to_thread(sleep_tracker.ensure_table_safe)
-        await asyncio.to_thread(speech_voice.ensure_table_safe)
-        # Сверка схемы с schema.sql: добавляет колонки/индексы, которых нет
-        # в старой БД (CREATE TABLE IF NOT EXISTS их не добавляет).
-        await asyncio.to_thread(migrate_release.ensure_release_schema_safe)
+    # Инициализация БД идёт ФОНОМ: если Neon отвечает медленно или
+    # соединение висит, сервер всё равно поднимается и отвечает на /health,
+    # а не зависает на старте (из-за этого ранее деплой на Render не
+    # проходил health-check). Эндпоинты сами создают таблицы лениво.
+    asyncio.create_task(_db_boot())
     # Бот живёт в API: на free-плане воркер засыпает, а web-сервис
     # просыпается от запроса Telegram. Ошибка сети не мешает старту.
     asyncio.create_task(_tg_webhook_boot())
     yield
+
+
+async def _db_boot() -> None:
+    """Фоновая инициализация схемы с таймаутом на каждый шаг."""
+    if not database_url():
+        return
+    steps = (
+        ("app_settings", app_version.ensure_defaults_safe),
+        ("apk_store", apk_store.ensure_table_safe),
+        ("health_pulse", health_pulse.ensure_table_safe),
+        ("sleep_tracker", sleep_tracker.ensure_table_safe),
+        ("speech_voice", speech_voice.ensure_table_safe),
+        ("release_schema", migrate_release.ensure_release_schema_safe),
+    )
+    for name, fn in steps:
+        try:
+            await asyncio.wait_for(asyncio.to_thread(fn), timeout=25)
+        except Exception as exc:  # noqa: BLE001 — старт не должен падать
+            logging.getLogger("axiom.api").warning(
+                "db_boot %s: %s: %s", name, type(exc).__name__, str(exc)[:120]
+            )
 
 
 app = FastAPI(

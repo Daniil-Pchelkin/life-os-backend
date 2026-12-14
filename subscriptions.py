@@ -76,7 +76,7 @@ _POOL_RETRY_COOLDOWN_SEC = 5.0
 #:   * pre-ping — дешёвый SELECT 1 после getconn (ниже в _acquire);
 #:   * recycle — соединение старше 240 секунд пересоздаётся, чтобы не
 #:     дожить до серверного idle timeout (обычно 300 с у Neon).
-_POOL_MINCONN = 5
+_POOL_MINCONN = 1
 _POOL_MAXCONN = 15
 _CONN_MAX_AGE_SEC = 240.0
 
@@ -141,6 +141,7 @@ def _get_pool(url: str):
                     _POOL_MAXCONN,
                     envload.normalize_db_url(url),
                     connect_timeout=10,
+                    options="-c statement_timeout=30000",
                     keepalives=1,
                     keepalives_idle=30,
                     keepalives_interval=10,
