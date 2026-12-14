@@ -1,0 +1,9 @@
+# Авто-HTTPS (Let's Encrypt) для домена из .env (DOMAIN=api.example.com).
+# Caddy сам получит сертификат, когда A-запись домена указывает на IP VPS.
+{$DOMAIN} {
+    encode zstd gzip
+    reverse_proxy api:8000
+    header {
+        -Server
+    }
+}

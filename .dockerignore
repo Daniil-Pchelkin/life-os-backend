@@ -1,0 +1,24 @@
+# Секреты не попадают в образ — передаются через env_file в compose.
+.env
+.env.*
+!.env.example
+*.log
+*.pem
+*.key
+
+.git
+.gitignore
+__pycache__
+*.py[cod]
+.pytest_cache
+.mypy_cache
+.venv
+.qrvenv
+
+# В образе не нужны тесты, проверялки и документация
+tests
+test_*.py
+check_*.py
+diagnose_*.py
+docs
+!deploy/README_VPS.md

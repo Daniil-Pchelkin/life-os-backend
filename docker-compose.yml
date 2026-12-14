@@ -1,0 +1,41 @@
+# Synapse API + Telegram-бот (webhook) + Caddy (авто-HTTPS).
+# Запуск: cd /opt/synapse && docker compose up -d --build
+name: synapse
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: synapse-api:latest
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Бот живёт внутри API через webhook — отдельный worker/polling не нужен.
+      TELEGRAM_WEBHOOK: "1"
+      # Прокси нужен только для доступа к Telegram из РФ; на VPS в Европе — пусто.
+      TELEGRAM_PROXY: ""
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
