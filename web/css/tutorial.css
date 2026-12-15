@@ -1,0 +1,204 @@
+/* ============================================================
+   SYNAPSE // ОБУЧЕНИЕ (v1)
+   Spotlight-тур: затемнение + «дырка» через box-shadow,
+   карточка-подсказка. Стили строго под #synapse-tour.
+   ============================================================ */
+
+#synapse-tour {
+    --st-amber: #e2be7d;
+    --st-amber-bright: #f6e4bd;
+    --st-amber-dim: #8a7450;
+    --st-ash: #8b867c;
+    --st-line: #2b2721;
+    --st-panel: #101013;
+    --st-text: #ece6d9;
+    position: fixed;
+    inset: 0;
+    z-index: 94000;
+    pointer-events: none;
+    font-family: "Rajdhani", "Inter", "Segoe UI", system-ui, sans-serif;
+    color: var(--st-text);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+}
+#synapse-tour * { box-sizing: border-box; }
+
+/* прозрачный блокировщик кликов под «дыркой» */
+.st-block {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: auto;
+    background: transparent;
+    touch-action: none;
+}
+
+/* подсвеченная область: прозрачная внутри, затемнение — через огромную тень */
+.st-spot {
+    position: absolute;
+    z-index: 2;
+    border-radius: 14px;
+    pointer-events: none;
+    box-shadow:
+        0 0 0 1px rgba(226, 190, 125, .55),
+        0 0 0 9999px rgba(4, 4, 6, .82),
+        0 0 28px rgba(226, 190, 125, .22);
+    transition: top .24s ease, left .24s ease, width .24s ease, height .24s ease, opacity .3s ease;
+}
+.st-spot.is-idle { opacity: 0; }
+.st-spot::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 18px;
+    border: 1px solid rgba(226, 190, 125, .45);
+    animation: st-pulse 2.2s ease-out infinite;
+    pointer-events: none;
+}
+@keyframes st-pulse {
+    0%   { transform: scale(.985); opacity: .75; }
+    100% { transform: scale(1.06); opacity: 0; }
+}
+
+/* карточка-подсказка */
+.st-card {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    z-index: 3;
+    width: min(340px, calc(100vw - 24px));
+    padding: 13px 14px 12px;
+    border: 1px solid #3a3427;
+    border-radius: 10px;
+    background: var(--st-panel);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .62), 0 0 0 1px rgba(226, 190, 125, .12), inset 0 1px 0 rgba(255, 255, 255, .03);
+    pointer-events: auto;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity .26s ease, transform .3s cubic-bezier(.2, .7, .2, 1);
+}
+.st-card.is-in { opacity: 1; transform: none; }
+
+.st-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 7px;
+}
+.st-step {
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 8.5px;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    color: var(--st-amber-dim);
+}
+.st-skip {
+    min-height: 28px;
+    padding: 0 8px;
+    margin: -4px -4px -4px 0;
+    border: 0;
+    background: transparent;
+    color: var(--st-ash);
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 8.5px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+.st-skip:hover, .st-skip:focus-visible { color: var(--st-amber-bright); outline: none; }
+
+.st-title {
+    margin: 0 0 5px;
+    font-size: 19px;
+    line-height: 1.12;
+    font-weight: 700;
+    letter-spacing: .035em;
+    text-transform: uppercase;
+    color: var(--st-amber-bright);
+}
+.st-text {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    letter-spacing: .015em;
+    color: #b9b2a5;
+}
+
+.st-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+}
+.st-dots {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+.st-dots i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgba(139, 134, 124, .38);
+    transition: background .25s ease, transform .25s ease;
+}
+.st-dots i.is-on {
+    background: var(--st-amber);
+    transform: scale(1.25);
+    box-shadow: 0 0 8px rgba(226, 190, 125, .55);
+}
+.st-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-left: auto;
+}
+.st-btn {
+    min-height: 38px;
+    padding: 0 14px;
+    border-radius: 7px;
+    border: 1px solid rgba(139, 134, 124, .38);
+    background: transparent;
+    color: #cfc7b8;
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color .2s ease, color .2s ease, background .2s ease, opacity .2s ease;
+}
+.st-btn:hover, .st-btn:focus-visible {
+    border-color: var(--st-amber);
+    color: var(--st-amber-bright);
+    outline: none !important;
+    box-shadow: 0 0 0 2px rgba(226, 190, 125, .32);
+}
+.st-btn:focus { outline: none !important; }
+.st-btn:focus:not(:focus-visible) { box-shadow: none; }
+.st-btn[hidden] { display: none; }
+.st-btn.st-next {
+    border-color: rgba(226, 190, 125, .7);
+    background: rgba(226, 190, 125, .12);
+    color: var(--st-amber-bright);
+}
+.st-btn.st-next:hover, .st-btn.st-next:focus-visible {
+    background: rgba(226, 190, 125, .22);
+}
+
+/* очень узкие экраны: кнопки чуть компактнее */
+@media (max-width: 350px) {
+    .st-card { padding: 12px 12px 10px; }
+    .st-btn { padding: 0 11px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #synapse-tour *,
+    #synapse-tour *::before,
+    #synapse-tour *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}

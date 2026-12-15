@@ -2913,10 +2913,9 @@ async def export_pdf_route(
     """Скачать всю историю в PDF.
 
     Тело — состояние клиента (как в PUT /state). Сервер ничего не хранит:
-    PDF собирается в памяти на каждый запрос. Файл целиком на латинице
-    (русский текст — транслитом), потому что базовые шрифты PDF не умеют
-    кириллицу без встраивания шрифта: зависимость reportlab в проект не
-    добавлена, поэтому генератор написан вручную (см. export_pdf.py).
+    PDF собирается в памяти на каждый запрос. Текст отчёта — на русском:
+    генератор (см. export_pdf.py) собирает его через reportlab и встраивает
+    TTF-шрифты DejaVu Sans с кириллицей из assets/fonts.
     """
     tg_id, _ = identity
     await security.enforce_rate_limit(WRITE_LIMITER, request, key=f"w:{tg_id}")
@@ -2987,7 +2986,7 @@ async def export_info(
         "route": "/export/pdf",
         "max_bytes": PDF_STATE_MAX_BYTES,
         "filename": filename,
-        "note": "PDF собирается на латинице (транслит): базовые шрифты PDF без кириллицы",
+        "note": "PDF собирается на русском языке с встроенными шрифтами DejaVu Sans (кириллица, графики)",
     }
 
 

@@ -36,6 +36,7 @@ logger = logging.getLogger("axiom.sleep_tracker")
 router = APIRouter(prefix="/api/health", tags=["health"])
 
 TABLE = "sleep_sessions"
+ALARM_TABLE = "sleep_alarm_settings"
 MAX_EPOCHS = 300
 MIN_REPORT_MIN = 30
 
@@ -65,6 +66,36 @@ SQL_CREATE_INDEX = (
     "ON sleep_sessions (telegram_id, created_at DESC)"
 )
 
+SQL_CREATE_ALARM_TABLE = """
+CREATE TABLE IF NOT EXISTS sleep_alarm_settings (
+    telegram_id BIGINT PRIMARY KEY,
+    wake_time TEXT NOT NULL,
+    smart BOOLEAN NOT NULL DEFAULT TRUE,
+    window_min INTEGER NOT NULL DEFAULT 15,
+    melody TEXT NOT NULL DEFAULT 'chime',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)
+"""
+
+SQL_ALARM_UPSERT = """
+INSERT INTO sleep_alarm_settings (
+    telegram_id, wake_time, smart, window_min, melody, updated_at
+) VALUES (%s, %s, %s, %s, %s, NOW())
+ON CONFLICT (telegram_id) DO UPDATE SET
+    wake_time = EXCLUDED.wake_time,
+    smart = EXCLUDED.smart,
+    window_min = EXCLUDED.window_min,
+    melody = EXCLUDED.melody,
+    updated_at = NOW()
+RETURNING wake_time, smart, window_min, melody, updated_at
+"""
+
+SQL_ALARM_SELECT = """
+SELECT wake_time, smart, window_min, melody, updated_at
+FROM sleep_alarm_settings
+WHERE telegram_id = %s
+"""
+
 SQL_INSERT = """
 INSERT INTO sleep_sessions (
     telegram_id, started_at, ended_at, duration_min,
@@ -85,6 +116,7 @@ LIMIT 1
 """
 
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+_MELODY_RE = re.compile(r"^[a-z0-9_:.-]{1,64}$")
 
 #: Флаг «таблица уже создана в этом процессе» — чтобы не делать DDL на каждый
 #: запрос. При ошибке БД остаётся False и DDL повторится при следующей записи.
@@ -255,6 +287,37 @@ class SleepSessionCreated(BaseModel):
     id: int
 
 
+class SleepAlarmSettingsIn(BaseModel):
+    """Настройки будильника сна: время подъёма, умный режим, мелодия."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    wake_time: str = Field(min_length=5, max_length=5)
+    smart: bool = True
+    window_min: int = Field(default=15, ge=5, le=30)
+    melody: str = Field(default="chime", min_length=1, max_length=64)
+
+    @field_validator("wake_time")
+    @classmethod
+    def _wake(cls, value: str) -> str:
+        return safe_hhmm(value)
+
+    @field_validator("melody")
+    @classmethod
+    def _melody(cls, value: str) -> str:
+        text = value.strip().lower()
+        if not _MELODY_RE.match(text):
+            raise ValueError("melody must be a short preset id")
+        return text
+
+
+class SleepAlarmSettingsOut(BaseModel):
+    wake_time: str
+    smart: bool
+    window_min: int
+    melody: str
+
+
 # ---------------------------------------------------------------------------
 # Аутентификация (копия паттерна relationships.require_identity)
 # ---------------------------------------------------------------------------
@@ -297,6 +360,7 @@ def ensure_table_safe() -> bool:
         with _connection() as conn, _cursor(conn) as cur:
             cur.execute(SQL_CREATE_TABLE)
             cur.execute(SQL_CREATE_INDEX)
+            cur.execute(SQL_CREATE_ALARM_TABLE)
         _table_ready = True
         return True
     except Exception as exc:  # noqa: BLE001 — старт не должен падать
@@ -345,6 +409,15 @@ def _row_to_session(row: Any) -> Dict[str, Any]:
         "alarm_end": row["alarm_end"],
         "epochs": epochs,
         "created_at": _iso(row["created_at"]),
+    }
+
+
+def _row_to_alarm(row: Any) -> Dict[str, Any]:
+    return {
+        "wake_time": row["wake_time"],
+        "smart": bool(row["smart"]),
+        "window_min": int(row["window_min"]),
+        "melody": row["melody"],
     }
 
 
@@ -418,3 +491,59 @@ async def get_last_sleep_session(request: Request) -> Optional[Dict[str, Any]]:
     if not row:
         return None
     return _row_to_session(row)
+
+
+@router.get("/sleep-alarm")
+async def get_sleep_alarm(request: Request) -> Optional[SleepAlarmSettingsOut]:
+    """Настройки будильника сна пользователя или ``null``."""
+    telegram_id, _ = await require_identity(request)
+    try:
+        _ensure_once()
+        with _connection() as conn, _cursor(conn) as cur:
+            cur.execute(SQL_ALARM_SELECT, (telegram_id,))
+            row = cur.fetchone()
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("sleep_alarm: не удалось прочитать (%s)", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Sleep storage is unavailable",
+        )
+    if not row:
+        return None
+    return SleepAlarmSettingsOut(**_row_to_alarm(row))
+
+
+@router.put("/sleep-alarm")
+async def put_sleep_alarm(
+    payload: SleepAlarmSettingsIn, request: Request
+) -> SleepAlarmSettingsOut:
+    """Сохраняет настройки будильника сна (upsert по пользователю)."""
+    telegram_id, _ = await require_identity(request)
+    rows = (
+        telegram_id,
+        payload.wake_time,
+        bool(payload.smart),
+        int(payload.window_min),
+        payload.melody,
+    )
+    try:
+        _ensure_once()
+        with _connection() as conn, _cursor(conn) as cur:
+            cur.execute(SQL_ALARM_UPSERT, rows)
+            row = cur.fetchone()
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("sleep_alarm: не удалось сохранить (%s)", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Sleep storage is unavailable",
+        )
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Sleep storage is unavailable",
+        )
+    return SleepAlarmSettingsOut(**_row_to_alarm(row))

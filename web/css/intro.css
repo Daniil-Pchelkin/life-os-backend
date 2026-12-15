@@ -1,0 +1,925 @@
+/* ============================================================
+   SYNAPSE // ИНТРО (v1)
+   Полноэкранная кинематографичная история первого запуска.
+   Стили строго под #synapse-intro — на остальное приложение не влияют.
+   ============================================================ */
+
+html.si-lock, body.si-lock { overflow: hidden !important; }
+
+#synapse-intro {
+    --si-bg: #08080a;
+    --si-panel: #111114;
+    --si-amber: #e2be7d;
+    --si-amber-bright: #f6e4bd;
+    --si-amber-dim: #8a7450;
+    --si-ash: #8b867c;
+    --si-ash-dark: #3a3731;
+    --si-line: #28251f;
+    --si-text: #ece6d9;
+    --si-danger: #d96b43;
+    position: fixed;
+    inset: 0;
+    z-index: 95000;
+    overflow: hidden;
+    background: var(--si-bg);
+    color: var(--si-text);
+    font-family: "Rajdhani", "Inter", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    opacity: 0;
+    transition: opacity .45s ease;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+#synapse-intro.is-open { opacity: 1; }
+#synapse-intro * { box-sizing: border-box; }
+
+/* ---------- фон: свечение, сетка, пыль ---------- */
+.si-bg {
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(52% 38% at 50% 30%, rgba(226, 190, 125, .10), transparent 70%),
+        radial-gradient(38% 30% at 14% 84%, rgba(122, 167, 255, .055), transparent 70%),
+        radial-gradient(38% 30% at 88% 78%, rgba(240, 163, 94, .05), transparent 70%),
+        linear-gradient(180deg, #09090c 0%, #08080a 55%, #060607 100%);
+}
+.si-grid {
+    position: absolute;
+    inset: -2px;
+    background-image:
+        linear-gradient(rgba(226, 190, 125, .055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(226, 190, 125, .055) 1px, transparent 1px);
+    background-size: 46px 46px;
+    -webkit-mask-image: radial-gradient(70% 60% at 50% 46%, #000 0%, transparent 78%);
+    mask-image: radial-gradient(70% 60% at 50% 46%, #000 0%, transparent 78%);
+    opacity: 0;
+    transition: opacity 1.6s ease;
+}
+#synapse-intro.is-awake .si-grid { opacity: 1; }
+.si-vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(85% 75% at 50% 46%, transparent 46%, rgba(0, 0, 0, .62) 100%);
+    pointer-events: none;
+}
+.si-dust { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.si-dust span {
+    position: absolute;
+    display: block;
+    border-radius: 50%;
+    background: var(--si-amber);
+    opacity: 0;
+    filter: blur(.3px);
+    animation: si-dust-drift linear infinite;
+    animation-play-state: paused;
+}
+.si-scene.is-on ~ .si-nothing, .si-dust.is-on span { animation-play-state: running; }
+@keyframes si-dust-drift {
+    0%   { transform: translate3d(0, 0, 0) scale(.7); opacity: 0; }
+    12%  { opacity: var(--o, .35); }
+    78%  { opacity: var(--o, .35); }
+    100% { transform: translate3d(var(--dx, 20px), -110vh, 0) scale(1.1); opacity: 0; }
+}
+
+/* ---------- сцены ---------- */
+.si-scenes { position: absolute; inset: 0; }
+.si-scene {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 88px 22px 104px;
+    gap: 14px;
+    opacity: 0;
+    transform: scale(.985);
+    visibility: hidden;
+    transition: opacity .55s ease, transform 1.1s cubic-bezier(.2, .7, .2, 1), visibility 0s linear .55s;
+    pointer-events: none;
+}
+.si-scene.is-on {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    transition: opacity .55s ease, transform 1.1s cubic-bezier(.2, .7, .2, 1), visibility 0s;
+}
+.si-scene.is-past { opacity: 0; transform: scale(1.025); }
+
+/* общие типовые надписи */
+.si-kicker {
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 9.5px;
+    letter-spacing: .26em;
+    text-transform: uppercase;
+    color: var(--si-amber-dim);
+}
+.si-title {
+    margin: 0;
+    font-size: clamp(26px, 8.4vw, 38px);
+    line-height: 1.02;
+    font-weight: 700;
+    letter-spacing: .055em;
+    text-transform: uppercase;
+    text-align: center;
+    color: var(--si-text);
+}
+.si-title .si-amber { color: var(--si-amber-bright); }
+.si-sub {
+    margin: 0;
+    max-width: 300px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    letter-spacing: .04em;
+    text-align: center;
+    color: var(--si-ash);
+}
+.si-mono {
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--si-ash);
+}
+
+/* появление по data-at (класс is-in ставит JS) */
+.si-r {
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity .7s ease, transform .9s cubic-bezier(.2, .7, .2, 1);
+}
+.si-r.is-in { opacity: 1; transform: none; }
+.si-r[data-fx="scale"] { transform: scale(.86); }
+.si-r[data-fx="scale"].is-in { transform: none; }
+.si-r[data-fx="left"] { transform: translateX(-18px); }
+.si-r[data-fx="left"].is-in { transform: none; }
+
+/* ---------- сцена 1: хаос ---------- */
+.si-chaos-title {
+    margin: 0;
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: clamp(22px, 7vw, 30px);
+    letter-spacing: .18em;
+    font-weight: 600;
+    color: #e8ddd0;
+    text-shadow: 0 0 26px rgba(226, 190, 125, .12);
+}
+.si-chaos-title::before {
+    content: "";
+    display: block;
+    height: 1px;
+    margin: 0 auto 12px;
+    width: 44px;
+    background: var(--si-danger);
+    opacity: .8;
+}
+.si-stage {
+    position: relative;
+    width: min(330px, 88vw);
+    height: 320px;
+    flex: 0 0 auto;
+}
+.si-notif {
+    position: absolute;
+    left: 50%;
+    top: 48%;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 12px;
+    border: 1px solid rgba(226, 190, 125, .22);
+    border-left: 2px solid var(--si-danger);
+    border-radius: 4px;
+    background: rgba(17, 17, 20, .92);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, .45);
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 9.5px;
+    letter-spacing: .12em;
+    white-space: nowrap;
+    color: #d9d2c5;
+    transform: translate(calc(-50% + var(--x, 0px)), calc(-50% + var(--y, 0px))) rotate(var(--r, 0deg));
+    animation: si-jitter 3.4s ease-in-out infinite alternate;
+    animation-play-state: paused;
+    opacity: 0;
+    transition: opacity .5s ease;
+}
+.si-notif.is-in { opacity: 1; }
+.si-scene.is-on .si-notif { animation-play-state: running; }
+.si-notif b {
+    display: inline-flex;
+    width: 18px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(217, 107, 67, .16);
+    color: var(--si-danger);
+    font-size: 10px;
+    flex: 0 0 auto;
+}
+@keyframes si-jitter {
+    0%   { margin-top: -2px; margin-left: -1px; }
+    50%  { margin-top: 3px; margin-left: 2px; }
+    100% { margin-top: -1px; margin-left: 1px; }
+}
+.si-chaos-pulse {
+    width: min(260px, 72vw);
+    height: 34px;
+    opacity: .8;
+}
+.si-chaos-pulse path {
+    fill: none;
+    stroke: var(--si-danger);
+    stroke-width: 1.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 4px rgba(217, 107, 67, .45));
+}
+
+/* ---------- сцена 2: туман ---------- */
+.si-fog-blob {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(46px);
+    opacity: .55;
+    pointer-events: none;
+    animation: si-fog-float 9s ease-in-out infinite alternate;
+    animation-play-state: paused;
+}
+.si-scene.is-on .si-fog-blob { animation-play-state: running; }
+.si-fog-a { width: 260px; height: 260px; left: -70px; top: -40px; background: rgba(122, 167, 255, .12); }
+.si-fog-b { width: 240px; height: 240px; right: -80px; bottom: -30px; background: rgba(180, 140, 242, .11); }
+@keyframes si-fog-float {
+    0%   { transform: translate3d(0, 0, 0) scale(1); }
+    100% { transform: translate3d(26px, 18px, 0) scale(1.12); }
+}
+.si-goal-chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 7px;
+    max-width: 320px;
+}
+.si-goal-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px dashed rgba(139, 134, 124, .4);
+    border-radius: 100px;
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: .12em;
+    color: #757066;
+    text-decoration: line-through;
+    text-decoration-color: rgba(217, 107, 67, .85);
+    background: rgba(15, 15, 18, .7);
+}
+.si-battery {
+    width: min(220px, 64vw);
+    height: 26px;
+    border: 1px solid rgba(139, 134, 124, .45);
+    border-radius: 5px;
+    padding: 3px;
+    position: relative;
+}
+.si-battery::after {
+    content: "";
+    position: absolute;
+    right: -6px;
+    top: 7px;
+    width: 4px;
+    height: 10px;
+    border-radius: 0 2px 2px 0;
+    background: rgba(139, 134, 124, .45);
+}
+.si-battery i {
+    display: block;
+    height: 100%;
+    width: 9%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #b04f2f, var(--si-danger));
+    box-shadow: 0 0 14px rgba(217, 107, 67, .35);
+    transition: width 1.2s ease;
+}
+.si-battery-cap {
+    display: flex;
+    justify-content: space-between;
+    width: min(220px, 64vw);
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 8.5px;
+    letter-spacing: .16em;
+    color: var(--si-ash);
+}
+
+/* ---------- сцена 3: пробуждение ---------- */
+.si-awaken-mark {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 4px;
+}
+.si-awaken-mark i {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(226, 190, 125, .55);
+    opacity: 0;
+    transform: scale(.4);
+    transition: opacity .9s ease, transform 1.2s cubic-bezier(.2, .7, .2, 1);
+}
+.si-awaken-mark i:nth-child(2) { inset: 12px; border-color: rgba(226, 190, 125, .32); }
+.si-awaken-mark i:nth-child(3) { inset: 24px; border-color: rgba(226, 190, 125, .2); }
+.si-awaken-mark.is-in i { opacity: 1; transform: none; }
+.si-awaken-core {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--si-amber-bright);
+    box-shadow: 0 0 18px 4px rgba(226, 190, 125, .55), 0 0 60px 14px rgba(226, 190, 125, .18);
+    animation: si-breathe 2.6s ease-in-out infinite;
+}
+@keyframes si-breathe {
+    0%, 100% { transform: scale(.85); opacity: .75; }
+    50% { transform: scale(1.25); opacity: 1; }
+}
+.si-awaken-lines {
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
+}
+.si-awaken-lines span {
+    width: 26px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--si-amber), transparent);
+    opacity: 0;
+    transition: opacity .8s ease;
+}
+.si-awaken-lines.is-in span { opacity: .7; }
+
+/* ---------- сцена 4: сферы ---------- */
+.si-orbit {
+    position: relative;
+    width: min(330px, 88vw);
+    aspect-ratio: 1 / 1;
+    flex: 0 0 auto;
+    max-height: 330px;
+}
+.si-orbit svg.si-links {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+.si-links line {
+    stroke: rgba(226, 190, 125, .16);
+    stroke-width: 1;
+    stroke-dasharray: 3 5;
+    transition: stroke .8s ease, stroke-width .8s ease;
+}
+.si-orbit.is-lit .si-links line { stroke: rgba(226, 190, 125, .34); }
+.si-core {
+    position: absolute;
+    left: 50%;
+    top: 45%;
+    width: 62px;
+    height: 62px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 40%, #2a2318, #0d0d10 74%);
+    border: 1px solid rgba(226, 190, 125, .55);
+    box-shadow: 0 0 26px rgba(226, 190, 125, .16), inset 0 0 18px rgba(226, 190, 125, .12);
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 7.5px;
+    letter-spacing: .18em;
+    color: var(--si-amber-bright);
+    z-index: 2;
+}
+.si-core::before, .si-core::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
+    border-radius: 50%;
+    border: 1px dashed rgba(226, 190, 125, .28);
+    animation: si-spin 22s linear infinite;
+}
+.si-core::after { inset: -20px; border-style: solid; border-color: rgba(226, 190, 125, .1); animation-duration: 36s; animation-direction: reverse; }
+@keyframes si-spin { to { transform: rotate(360deg); } }
+.si-sphere {
+    position: absolute;
+    left: var(--sx);
+    top: var(--sy);
+    width: 76px;
+    height: 76px;
+    transform: translate(-50%, -50%) scale(.9);
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    background: radial-gradient(circle at 50% 36%, rgba(34, 33, 38, .95), rgba(13, 13, 16, .96) 72%);
+    border: 1px solid rgba(139, 134, 124, .28);
+    color: var(--si-ash);
+    transition: transform .8s cubic-bezier(.2, .7, .2, 1), border-color .6s ease, box-shadow .6s ease, color .6s ease, background .6s ease;
+    z-index: 3;
+}
+.si-sphere.is-lit {
+    transform: translate(-50%, -50%) scale(1);
+    border-color: var(--c, var(--si-amber));
+    color: var(--si-text);
+    background: radial-gradient(circle at 50% 36%, rgba(40, 36, 30, .98), rgba(13, 13, 16, .98) 72%);
+    box-shadow: 0 0 26px -4px var(--c, var(--si-amber)), inset 0 0 16px -6px var(--c, var(--si-amber));
+}
+.si-sphere-name {
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 7.5px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--si-ash);
+    transition: color .6s ease;
+}
+.si-sphere.is-lit .si-sphere-name { color: var(--c, var(--si-amber-bright)); }
+.si-sphere-val {
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: .02em;
+    color: var(--si-ash-dark);
+    transition: color .6s ease;
+}
+.si-sphere.is-lit .si-sphere-val { color: var(--si-text); }
+.si-sphere-val small { font-size: 9px; color: var(--si-ash); margin-left: 1px; }
+.si-sphere[data-sphere="mind"] { --sx: 22%; --sy: 17%; --c: #7aa7ff; }
+.si-sphere[data-sphere="body"] { --sx: 78%; --sy: 17%; --c: #7fd19a; }
+.si-sphere[data-sphere="spirit"] { --sx: 12%; --sy: 62%; --c: #b48cf2; }
+.si-sphere[data-sphere="career"] { --sx: 88%; --sy: 62%; --c: #f0a35e; }
+.si-sphere[data-sphere="conn"] { --sx: 50%; --sy: 88%; --c: #ef9aa8; }
+.si-sphere.is-lit::after {
+    content: "";
+    position: absolute;
+    inset: -14px;
+    border-radius: 50%;
+    border: 1px solid var(--c, var(--si-amber));
+    opacity: 0;
+    animation: si-ripple 2.6s ease-out infinite;
+    pointer-events: none;
+}
+@keyframes si-ripple {
+    0% { transform: scale(.8); opacity: .55; }
+    100% { transform: scale(1.35); opacity: 0; }
+}
+
+/* ---------- сцена 5: ритм ---------- */
+.si-rhythm {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    max-width: 320px;
+}
+.si-ring {
+    position: relative;
+    width: 148px;
+    height: 148px;
+}
+.si-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.si-ring circle {
+    fill: none;
+    stroke-width: 3;
+    stroke-linecap: round;
+}
+.si-ring .si-ring-bg { stroke: rgba(139, 134, 124, .18); }
+.si-ring .si-ring-fg {
+    stroke: var(--si-amber);
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    filter: drop-shadow(0 0 5px rgba(226, 190, 125, .5));
+    transition: stroke-dashoffset .25s linear;
+}
+.si-ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+}
+.si-ring-num {
+    font-size: 48px;
+    font-weight: 700;
+    line-height: .9;
+    color: var(--si-amber-bright);
+    letter-spacing: .02em;
+}
+.si-ring-cap {
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 8px;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    color: var(--si-ash);
+}
+.si-curves {
+    width: 100%;
+    display: grid;
+    gap: 8px;
+}
+.si-curve {
+    display: grid;
+    grid-template-columns: 62px 1fr 34px;
+    align-items: center;
+    gap: 8px;
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 8.5px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--si-ash);
+}
+.si-curve b { color: var(--si-amber-bright); font-weight: 600; text-align: right; letter-spacing: .04em; }
+.si-curve svg { width: 100%; height: 30px; overflow: visible; }
+.si-curve path {
+    fill: none;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    transition: stroke-dashoffset .25s linear;
+}
+.si-curve-a path { stroke: #7aa7ff; filter: drop-shadow(0 0 4px rgba(122, 167, 255, .4)); }
+.si-curve-b path { stroke: var(--si-amber); filter: drop-shadow(0 0 4px rgba(226, 190, 125, .4)); }
+.si-days {
+    display: flex;
+    gap: 5px;
+    margin-top: 2px;
+}
+.si-days span {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: rgba(226, 190, 125, .14);
+    border: 1px solid rgba(226, 190, 125, .22);
+    transition: background .35s ease, box-shadow .35s ease;
+}
+.si-days span.is-lit {
+    background: var(--si-amber);
+    box-shadow: 0 0 8px rgba(226, 190, 125, .55);
+}
+
+/* ---------- сцена 6: система ---------- */
+.si-system {
+    width: 100%;
+    max-width: 322px;
+    display: grid;
+    gap: 14px;
+}
+.si-courses { display: grid; gap: 9px; }
+.si-course {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 8.5px;
+    letter-spacing: .15em;
+    text-transform: uppercase;
+    color: var(--si-ash);
+}
+.si-course b { color: var(--si-amber-bright); font-weight: 600; letter-spacing: .04em; }
+.si-course-bar {
+    grid-column: 1 / -1;
+    height: 3px;
+    border-radius: 3px;
+    background: rgba(139, 134, 124, .16);
+    overflow: hidden;
+}
+.si-course-bar i {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 3px;
+    background: linear-gradient(90deg, rgba(226, 190, 125, .45), var(--si-amber));
+    box-shadow: 0 0 8px rgba(226, 190, 125, .35);
+    transition: width .2s linear;
+}
+.si-sys-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: stretch;
+}
+.si-panel-min {
+    border: 1px solid rgba(226, 190, 125, .16);
+    border-radius: 5px;
+    background: rgba(13, 13, 16, .72);
+    padding: 9px 9px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 118px;
+}
+.si-panel-min .si-mono { font-size: 7.5px; letter-spacing: .16em; color: var(--si-amber-dim); }
+.si-graph { flex: 1 1 auto; width: 100%; height: 86px; overflow: visible; }
+.si-graph line {
+    stroke: rgba(226, 190, 125, .3);
+    stroke-width: 1;
+    stroke-dasharray: 20;
+    stroke-dashoffset: 20;
+    transition: stroke-dashoffset 1s ease;
+}
+.si-graph.is-in line { stroke-dashoffset: 0; }
+.si-graph circle {
+    fill: #0d0d10;
+    stroke: rgba(226, 190, 125, .55);
+    stroke-width: 1;
+    opacity: 0;
+    transition: opacity .6s ease;
+}
+.si-graph.is-in circle { opacity: 1; }
+.si-graph circle.si-g-node-hot { fill: var(--si-amber); stroke: var(--si-amber-bright); }
+.si-week {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+    align-content: center;
+}
+.si-week span {
+    aspect-ratio: 1 / 1;
+    border-radius: 3px;
+    border: 1px solid rgba(226, 190, 125, .16);
+    background: rgba(226, 190, 125, .04);
+    transition: background .35s ease, border-color .35s ease;
+}
+.si-week span.is-lit { background: rgba(226, 190, 125, .78); border-color: var(--si-amber-bright); }
+
+/* ---------- сцена 7: финал ---------- */
+.si-final {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+}
+.si-final-mark {
+    position: relative;
+    width: 86px;
+    height: 86px;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.si-final-mark::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 1px solid rgba(226, 190, 125, .55);
+    box-shadow: 0 0 30px rgba(226, 190, 125, .18), inset 0 0 22px rgba(226, 190, 125, .12);
+}
+.si-final-mark::after {
+    content: "";
+    position: absolute;
+    inset: -12px;
+    border-radius: 50%;
+    border: 1px dashed rgba(226, 190, 125, .26);
+    animation: si-spin 26s linear infinite;
+}
+.si-final-mark i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--si-amber-bright);
+    box-shadow: 0 0 16px 4px rgba(226, 190, 125, .6);
+}
+.si-final-word {
+    margin: 0;
+    font-size: clamp(42px, 15vw, 62px);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: .16em;
+    padding-left: .16em;
+    color: var(--si-amber-bright);
+    text-shadow: 0 0 36px rgba(226, 190, 125, .35);
+}
+.si-final-word span {
+    display: inline-block;
+    opacity: 0;
+    transform: translateY(18px);
+    transition: opacity .6s ease, transform .9s cubic-bezier(.2, .7, .2, 1);
+}
+.si-final-word.is-in span { opacity: 1; transform: none; }
+.si-final-slogan {
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 10px;
+    letter-spacing: .34em;
+    text-transform: uppercase;
+    color: var(--si-amber);
+}
+.si-final-sub {
+    margin: 2px 0 0;
+    font-size: 13px;
+    line-height: 1.45;
+    letter-spacing: .04em;
+    color: var(--si-ash);
+    max-width: 270px;
+}
+.si-final-dots {
+    display: flex;
+    gap: 10px;
+    margin-top: 8px;
+}
+.si-final-dots span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    opacity: .25;
+    transition: opacity .7s ease, box-shadow .7s ease;
+}
+.si-final-dots.is-in span { opacity: 1; box-shadow: 0 0 9px currentColor; }
+.si-final-dots span:nth-child(1) { background: #7aa7ff; color: #7aa7ff; }
+.si-final-dots span:nth-child(2) { background: #7fd19a; color: #7fd19a; }
+.si-final-dots span:nth-child(3) { background: #b48cf2; color: #b48cf2; }
+.si-final-dots span:nth-child(4) { background: #f0a35e; color: #f0a35e; }
+.si-final-dots span:nth-child(5) { background: #ef9aa8; color: #ef9aa8; }
+
+/* ---------- статичная версия (prefers-reduced-motion) ---------- */
+.si-static {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 88px 24px 104px;
+    text-align: center;
+}
+#synapse-intro.is-static .si-static { display: flex; }
+#synapse-intro.is-static .si-scenes { display: none; }
+.si-static-spheres {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 300px;
+}
+.si-static-spheres span {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 7px;
+    letter-spacing: .06em;
+    color: currentColor;
+    background: rgba(13, 13, 16, .8);
+}
+.si-static-spheres span:nth-child(1) { color: #7aa7ff; }
+.si-static-spheres span:nth-child(2) { color: #7fd19a; }
+.si-static-spheres span:nth-child(3) { color: #b48cf2; }
+.si-static-spheres span:nth-child(4) { color: #f0a35e; }
+.si-static-spheres span:nth-child(5) { color: #ef9aa8; }
+
+/* ---------- верхняя панель и пропуск ---------- */
+.si-top {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 10px;
+    pointer-events: none;
+}
+.si-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: .24em;
+    color: var(--si-amber-dim);
+    text-transform: uppercase;
+}
+.si-brand::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--si-amber);
+    box-shadow: 0 0 10px rgba(226, 190, 125, .6);
+}
+.si-skip {
+    pointer-events: auto;
+    min-height: 38px;
+    padding: 0 14px;
+    border: 1px solid rgba(139, 134, 124, .38);
+    border-radius: 100px;
+    background: rgba(13, 13, 16, .6);
+    color: #cfc7b8;
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    cursor: pointer;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    transition: border-color .25s ease, color .25s ease, background .25s ease;
+}
+.si-skip:hover, .si-skip:focus-visible {
+    border-color: var(--si-amber);
+    color: var(--si-amber-bright);
+    background: rgba(226, 190, 125, .08);
+    outline: none;
+}
+
+/* ---------- нижняя панель: прогресс и номер сцены ---------- */
+.si-bottom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    padding: 10px 18px calc(16px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+}
+.si-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 8.5px;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--si-ash);
+}
+.si-meta .si-scene-label { color: var(--si-amber-dim); }
+.si-progress {
+    height: 2px;
+    border-radius: 2px;
+    background: rgba(139, 134, 124, .18);
+    overflow: hidden;
+}
+.si-progress i {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 2px;
+    background: linear-gradient(90deg, rgba(226, 190, 125, .45), var(--si-amber-bright));
+    box-shadow: 0 0 8px rgba(226, 190, 125, .5);
+}
+
+/* ---------- кнопки «Показать интро» / «Повторить обучение» в настройках ---------- */
+.synapse-guide-settings {
+    display: grid;
+    gap: 8px;
+    margin: 10px 0 4px;
+    padding: 10px 0 12px;
+    border-top: 1px solid var(--line, #27241f);
+    border-bottom: 1px solid var(--line, #27241f);
+}
+.synapse-guide-title {
+    font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--ash, #7c776e);
+}
+.synapse-guide-btn {
+    width: 100%;
+    min-height: 40px;
+    justify-content: center;
+    text-align: center;
+}
+
+/* ---------- reduced motion: без анимаций ---------- */
+@media (prefers-reduced-motion: reduce) {
+    #synapse-intro *,
+    #synapse-intro *::before,
+    #synapse-intro *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+    .si-r { opacity: 1; transform: none; }
+}

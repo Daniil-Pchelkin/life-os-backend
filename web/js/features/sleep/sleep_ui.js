@@ -1,5 +1,6 @@
 /* ============================================================================
-   SLEEP_UI.JS — карточка «СОН // ТРЕКЕР», ночной режим и утренний отчёт.
+   SLEEP_UI.JS — карточка «СОН // ТРЕКЕР», настройки будильника, ночной режим,
+   экран будильника и утренний отчёт.
    ----------------------------------------------------------------------------
    Монтируется в <div id="hardware-health-slot"> (раздел «Здоровье»).
    Своя разметка — внутри <div id="slp-card">; чужой слот не перезаписываем.
@@ -7,8 +8,18 @@
    Публичный API: window.SleepTrackerUI
      mount()        — вставить карточку, если слот уже есть
      open()         — открыть ночной режим
+     openAlarmSettings() — открыть модалку будильника
      __demo()       — утренний отчёт с синтетической ночью (без микрофона)
+     __ringDemo()   — показать экран будильника с демо-данными
      close()        — закрыть все оверлеи
+
+   Ключи localStorage:
+     synapse_sleep_alarm_cfg_v1 — {wakeTime:"07:00", smart:true, windowMin:15,
+                                   melody:"chime", customName:""}
+     synapse_sleep_alarm_on_v1  — совместимость: "1"/"0" (умный будильник)
+   IndexedDB (своя мелодия):
+     DB synapse_sleep_alarm_v1, store "melodies", запись id="custom"
+     {id, name, mime, size, blob, savedAt}
 
    Демо-режим: ?demo=sleep (или вызов __demo()).
    ============================================================================ */
@@ -19,9 +30,19 @@
     var ROOT_ID = "slp-card";
     var NIGHT_ID = "slp-night";
     var REPORT_ID = "slp-report";
+    var ALARM_SCREEN_ID = "slp-alarm-screen";
+    var ALARM_MODAL_ID = "slp-alarm-modal";
     var XP_LABEL = "СОН";
     var XP_AMOUNT = 30;
     var LS_ALARM_ON = "synapse_sleep_alarm_on_v1";
+    var LS_ALARM_CFG = "synapse_sleep_alarm_cfg_v1";
+    var CUSTOM_DB = "synapse_sleep_alarm_v1";
+    var CUSTOM_STORE = "melodies";
+    var CUSTOM_KEY = "custom";
+    var CUSTOM_MAX_BYTES = 8 * 1024 * 1024;
+    var CUSTOM_EXT_RE = /\.(mp3|ogg|oga|m4a|aac|wav|webm|flac|opus)$/i;
+    var PRESET_IDS = ["chime", "dawn", "pulse"];
+    var PRESET_NAMES = { chime: "КОЛОКОЛЬЧИК", dawn: "РАССВЕТ", pulse: "ПУЛЬС" };
 
     var UI = {
         mounted: false,
@@ -34,6 +55,15 @@
         demoTimer: null,
         retryOnMount: null,
         alarmOn: true,
+        cfg: null,
+        pending: null,
+        custom: null,
+        customMemoryOnly: false,
+        previewKey: "",
+        previewTimer: null,
+        modal: null,
+        ring: null,
+        syncTimer: null,
         demoSpeech: null,
         speechCardItems: [],
         reportSpeechItems: [],
@@ -118,6 +148,13 @@
         return Math.floor(s / 60) + ":" + pad2(s % 60);
     }
 
+    function fmtFileSize(bytes) {
+        var b = Number(bytes) || 0;
+        if (b < 1024) return b + " Б";
+        if (b < 1024 * 1024) return Math.round(b / 1024) + " КБ";
+        return (Math.round((b / (1024 * 1024)) * 10) / 10) + " МБ";
+    }
+
     function clockText(date) {
         return pad2(date.getHours()) + ":" + pad2(date.getMinutes());
     }
@@ -140,6 +177,10 @@
         return "ФРАГМЕНТОВ";
     }
 
+    /* ------------------------------------------------------------------ */
+    /* Настройки будильника (localStorage)                                 */
+    /* ------------------------------------------------------------------ */
+
     function readAlarmOn() {
         try {
             var raw = localStorage.getItem(LS_ALARM_ON);
@@ -153,20 +194,222 @@
         try { localStorage.setItem(LS_ALARM_ON, on ? "1" : "0"); } catch (e) {}
     }
 
-    function readStatsFallback() {
-        try {
-            var engine = engineRef();
-            if (engine && typeof engine.getStats === "function") return engine.getStats();
-            var raw = localStorage.getItem("synapse_sleep_stats_v1");
-            if (!raw) return { sessions: 0, last: null };
-            var s = JSON.parse(raw);
-            return {
-                sessions: Number(s && s.sessions) || 0,
-                last: s && s.last && typeof s.last === "object" ? s.last : null
-            };
-        } catch (e) {
-            return { sessions: 0, last: null };
+    function defaultCfg() {
+        return { wakeTime: "07:00", smart: readAlarmOn(), windowMin: 15, melody: "chime", customName: "" };
+    }
+
+    function normalizeCfg(raw, base) {
+        var cfg = base || defaultCfg();
+        if (!raw || typeof raw !== "object") return cfg;
+        var wake = String(raw.wakeTime || raw.wake_time || "");
+        if (/^([01]\d|2[0-3]):[0-5]\d$/.test(wake)) cfg.wakeTime = wake;
+        if (typeof raw.smart === "boolean") cfg.smart = raw.smart;
+        else if (raw.smart === 0 || raw.smart === 1) cfg.smart = !!raw.smart;
+        var wm = Number(raw.windowMin != null ? raw.windowMin : raw.window_min);
+        if (isFinite(wm) && wm > 0) cfg.windowMin = Math.max(10, Math.min(20, Math.round(wm)));
+        var mel = String(raw.melody || "").toLowerCase();
+        if (PRESET_IDS.indexOf(mel) >= 0 || mel === "custom") cfg.melody = mel;
+        if (raw.customName) cfg.customName = String(raw.customName).slice(0, 120);
+        return cfg;
+    }
+
+    function readCfg() {
+        var raw = null;
+        try { raw = localStorage.getItem(LS_ALARM_CFG); } catch (e) {}
+        if (!raw) {
+            UI.cfg = defaultCfg();
+            return UI.cfg;
         }
+        try {
+            var parsed = JSON.parse(raw);
+            UI.cfg = normalizeCfg(parsed);
+        } catch (e) {
+            UI.cfg = defaultCfg();
+        }
+        return UI.cfg;
+    }
+
+    function cfgSnapshot() {
+        var c = UI.cfg || defaultCfg();
+        return { wakeTime: c.wakeTime, smart: !!c.smart, windowMin: c.windowMin, melody: c.melody, customName: c.customName || "" };
+    }
+
+    function writeCfg(cfg) {
+        UI.cfg = normalizeCfg(cfg);
+        UI.alarmOn = !!UI.cfg.smart;
+        writeAlarmOn(UI.cfg.smart);
+        try { localStorage.setItem(LS_ALARM_CFG, JSON.stringify(UI.cfg)); } catch (e) {}
+        return UI.cfg;
+    }
+
+    function currentMelodySpec() {
+        var cfg = UI.cfg || defaultCfg();
+        if (cfg.melody === "custom" && UI.custom && UI.custom.blob) {
+            return { id: "custom", blob: UI.custom.blob, name: UI.custom.name || cfg.customName || "СВОЯ МЕЛОДИЯ" };
+        }
+        var id = PRESET_IDS.indexOf(cfg.melody) >= 0 ? cfg.melody : "chime";
+        return { id: id, blob: null, name: PRESET_NAMES[id] || "КОЛОКОЛЬЧИК" };
+    }
+
+    function melodyDisplayName(cfg) {
+        var c = cfg || UI.cfg || defaultCfg();
+        if (c.melody === "custom") {
+            var n = (UI.custom && UI.custom.name) || c.customName || "СВОЯ МЕЛОДИЯ";
+            return "СВОЯ: " + String(n).toUpperCase();
+        }
+        return PRESET_NAMES[c.melody] || "КОЛОКОЛЬЧИК";
+    }
+
+    function configToServer(cfg) {
+        return {
+            wake_time: cfg.wakeTime,
+            smart: !!cfg.smart,
+            window_min: Math.max(5, Math.min(30, Math.round(Number(cfg.windowMin) || 15))),
+            melody: cfg.melody === "custom" ? "custom" : (PRESET_IDS.indexOf(cfg.melody) >= 0 ? cfg.melody : "chime")
+        };
+    }
+
+    function serverToConfig(data) {
+        if (!data || typeof data !== "object" || !data.wake_time) return null;
+        var cfg = defaultCfg();
+        cfg = normalizeCfg({
+            wakeTime: data.wake_time,
+            smart: !!data.smart,
+            windowMin: data.window_min,
+            melody: data.melody
+        }, cfg);
+        return cfg;
+    }
+
+    /* Синхронизация с сервером — best effort, офлайн всё работает локально. */
+    function syncServerNow() {
+        if (typeof sb().apiFetch !== "function") return Promise.resolve(false);
+        var body = configToServer(UI.cfg || defaultCfg());
+        try {
+            return Promise.resolve(sb().apiFetch("/api/health/sleep-alarm", { method: "PUT", body: body }))
+                .then(function (res) { return !!(res && res.ok); })
+                .catch(function () { return false; });
+        } catch (e) {
+            return Promise.resolve(false);
+        }
+    }
+
+    function syncServerSoon() {
+        if (UI.syncTimer) clearTimeout(UI.syncTimer);
+        UI.syncTimer = setTimeout(function () {
+            UI.syncTimer = null;
+            syncServerNow();
+        }, 700);
+    }
+
+    function pullServerConfig() {
+        if (typeof sb().apiFetch !== "function") return;
+        var hasLocal = false;
+        try { hasLocal = localStorage.getItem(LS_ALARM_CFG) != null; } catch (e) {}
+        var call = null;
+        try { call = sb().apiFetch("/api/health/sleep-alarm", { method: "GET" }); } catch (e) { call = null; }
+        Promise.resolve(call).then(function (res) {
+            if (!res || !res.ok) return;
+            var remote = serverToConfig(res.data);
+            if (remote) {
+                if (!hasLocal) {
+                    /* Локальных настроек ещё нет — берём серверные. */
+                    writeCfg(remote);
+                    applyCfgToCard();
+                    applyCfgToEngine();
+                }
+            } else if (hasLocal) {
+                syncServerNow();
+            }
+        }).catch(function () {});
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Своя мелодия в IndexedDB                                            */
+    /* ------------------------------------------------------------------ */
+
+    var customDbPromise = null;
+
+    function openCustomDb() {
+        if (customDbPromise) return customDbPromise;
+        customDbPromise = new Promise(function (resolve, reject) {
+            var idb = null;
+            try { idb = window.indexedDB; } catch (e) { idb = null; }
+            if (!idb) { reject(new Error("idb_unavailable")); return; }
+            var req;
+            try { req = idb.open(CUSTOM_DB, 1); } catch (e) { reject(e); return; }
+            req.onupgradeneeded = function () {
+                try {
+                    var db = req.result;
+                    if (!db.objectStoreNames.contains(CUSTOM_STORE)) {
+                        db.createObjectStore(CUSTOM_STORE, { keyPath: "id" });
+                    }
+                } catch (e) {}
+            };
+            req.onsuccess = function () { resolve(req.result); };
+            req.onerror = function () { reject(req.error || new Error("idb_open_failed")); };
+            req.onblocked = function () { reject(new Error("idb_blocked")); };
+        }).catch(function (e) {
+            customDbPromise = null;
+            throw e;
+        });
+        return customDbPromise;
+    }
+
+    function customGet() {
+        return openCustomDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+                var tx;
+                try { tx = db.transaction(CUSTOM_STORE, "readonly"); } catch (e) { reject(e); return; }
+                var req;
+                try { req = tx.objectStore(CUSTOM_STORE).get(CUSTOM_KEY); } catch (e) { reject(e); return; }
+                tx.oncomplete = function () {
+                    var v = req.result;
+                    if (!v || !v.blob) { resolve(null); return; }
+                    resolve({ id: "custom", name: String(v.name || "melody"), mime: String(v.mime || v.blob.type || "audio/mpeg"), size: Number(v.size) || v.blob.size || 0, blob: v.blob, savedAt: v.savedAt || null });
+                };
+                tx.onerror = function () { reject(tx.error || new Error("idb_get_failed")); };
+                tx.onabort = function () { reject(tx.error || new Error("idb_get_aborted")); };
+            });
+        });
+    }
+
+    function customPut(record) {
+        return openCustomDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+                var tx;
+                try { tx = db.transaction(CUSTOM_STORE, "readwrite"); } catch (e) { reject(e); return; }
+                try { tx.objectStore(CUSTOM_STORE).put(record); } catch (e) { reject(e); return; }
+                tx.oncomplete = function () { resolve(true); };
+                tx.onerror = function () { reject(tx.error || new Error("idb_put_failed")); };
+                tx.onabort = function () { reject(tx.error || new Error("idb_put_aborted")); };
+            });
+        });
+    }
+
+    function customDeleteFromDb() {
+        UI.custom = null;
+        return openCustomDb().then(function (db) {
+            return new Promise(function (resolve) {
+                var tx;
+                try { tx = db.transaction(CUSTOM_STORE, "readwrite"); } catch (e) { resolve(); return; }
+                try { tx.objectStore(CUSTOM_STORE).delete(CUSTOM_KEY); } catch (e) {}
+                tx.oncomplete = function () { resolve(); };
+                tx.onerror = function () { resolve(); };
+                tx.onabort = function () { resolve(); };
+            });
+        }).catch(function () {});
+    }
+
+    function loadCustomMelody() {
+        return customGet().then(function (rec) {
+            UI.custom = rec;
+            UI.customMemoryOnly = false;
+            return rec;
+        }).catch(function () {
+            UI.custom = UI.custom || null;
+            return UI.custom;
+        });
     }
 
     /* ------------------------------------------------------------------ */
@@ -187,27 +430,42 @@
             '  <div class="slp-stats-pcts" id="slp-stats-pcts"></div>' +
             '  <div class="slp-stats-hypno" id="slp-stats-hypno"></div>' +
             '</div>' +
-            '<div class="slp-alarm-head">' +
-            '  <label class="slp-switch">' +
-            '    <input id="slp-alarm-on" type="checkbox" checked>' +
-            '    <span class="slp-switch-ui" aria-hidden="true"></span>' +
-            '    <span class="slp-switch-label">УМНЫЙ БУДИЛЬНИК</span>' +
-            '  </label>' +
-            '  <span class="slp-alarm-state" id="slp-alarm-status">ВКЛЮЧЁН</span>' +
-            '</div>' +
-            '<div class="slp-times">' +
-            '  <label class="slp-field"><span>ОКНО БУДИЛЬНИКА · С</span>' +
-            '    <input id="slp-alarm-start" class="slp-input" type="time" value="07:00"></label>' +
-            '  <label class="slp-field"><span>ДО</span>' +
-            '    <input id="slp-alarm-end" class="slp-input" type="time" value="07:20"></label>' +
+            '<div class="slp-alarm-block">' +
+            '  <div class="slp-alarm-head">' +
+            '    <label class="slp-switch">' +
+            '      <input id="slp-alarm-on" type="checkbox" checked>' +
+            '      <span class="slp-switch-ui" aria-hidden="true"></span>' +
+            '      <span class="slp-switch-label">УМНЫЙ БУДИЛЬНИК</span>' +
+            '    </label>' +
+            '    <span class="slp-alarm-state" id="slp-alarm-status">ВКЛЮЧЁН</span>' +
+            '  </div>' +
+            '  <div class="slp-times slp-times--alarm">' +
+            '    <label class="slp-field"><span>ВРЕМЯ ПОДЪЁМА</span>' +
+            '      <input id="slp-wake-time" class="slp-input slp-input--wake" type="time" value="07:00"></label>' +
+            '    <label class="slp-field"><span>ОКНО ДО ПОДЪЁМА</span>' +
+            '      <select id="slp-smart-window" class="slp-input">' +
+            '        <option value="10">10 МИН</option><option value="15" selected>15 МИН</option><option value="20">20 МИН</option>' +
+            '      </select></label>' +
+            '  </div>' +
+            '  <div class="slp-plan" id="slp-sleep-plan">' +
+            '    <div class="slp-plan-label">ЛУЧШЕ ЗАСНУТЬ В</div>' +
+            '    <div class="slp-plan-main"><span id="slp-plan-main">22:15</span><em id="slp-plan-main-sub">6 ЦИКЛОВ · 9 Ч 00 М</em></div>' +
+            '    <div class="slp-plan-alt" id="slp-plan-alt"></div>' +
+            '    <div class="slp-plan-note" id="slp-plan-note"></div>' +
+            '  </div>' +
+            '  <div class="slp-melody-row">' +
+            '    <span class="slp-melody-current" id="slp-melody-current">МЕЛОДИЯ: КОЛОКОЛЬЧИК</span>' +
+            '    <button id="slp-alarm-settings" class="slp-tool" type="button">НАСТРОИТЬ БУДИЛЬНИК</button>' +
+            '    <button id="slp-test-sound" class="slp-tool" type="button">ПРОСЛУШАТЬ</button>' +
+            '  </div>' +
+            '  <div class="slp-alarm-warn" id="slp-alarm-warn">БУДИЛЬНИК РАБОТАЕТ, ПОКА ПРИЛОЖЕНИЕ ОТКРЫТО И ИДЁТ ЗАПИСЬ СНА. СИСТЕМНЫЙ БУДИЛЬНИК НЕ ЗАПУСКАЕТСЯ — НЕ ЗАКРЫВАЙ ПРИЛОЖЕНИЕ НОЧЬЮ.</div>' +
             '</div>' +
             '<button id="slp-start" class="slp-btn" type="button">ЛЕЧЬ СПАТЬ</button>' +
             '<div class="slp-tools">' +
             '  <button id="slp-mic-check" class="slp-tool" type="button">ПРОВЕРИТЬ ДОСТУП К МИКРОФОНУ</button>' +
-            '  <button id="slp-test-sound" class="slp-tool" type="button">ПРОВЕРИТЬ ЗВУК БУДИЛЬНИКА</button>' +
             '</div>' +
             '<div class="slp-mic-diag" id="slp-mic-diag" hidden></div>' +
-            '<div class="slp-note" id="slp-note">ГРОМКОСТЬ И ДВИЖЕНИЕ — НА УСТРОЙСТВЕ. КОРОТКИЕ ФРАГМЕНТЫ РЕЧИ ХРАНЯТСЯ ТОЛЬКО ЛОКАЛЬНО И НА СЕРВЕР НЕ УХОДЯТ.</div>' +
+            '<div class="slp-note" id="slp-note">ГРОМКОСТЬ И ДВИЖЕНИЕ — НА УСТРОЙСТВЕ. КОРОТКИЕ ФРАГМЕНТЫ РЕЧИ ХРАНЯТСЯ ТОЛЬКО ЛОКАЛЬНО И НА СЕРВЕР НЕ УХОДЯТ. РАСПОЗНАВАНИЕ РЕЧИ ОТКЛЮЧЕНО.</div>' +
             '<div class="slp-error" id="slp-error" hidden>' +
             '  <div class="slp-error-text" id="slp-error-text"></div>' +
             '  <button id="slp-retry" class="slp-retry" type="button">ПОВТОРИТЬ</button>' +
@@ -252,40 +510,193 @@
         var soundBtn = root.querySelector("#slp-test-sound");
         if (soundBtn) soundBtn.addEventListener("click", onTestSoundClick);
 
+        var setBtn = root.querySelector("#slp-alarm-settings");
+        if (setBtn) setBtn.addEventListener("click", openAlarmSettings);
+
         var alarmChk = root.querySelector("#slp-alarm-on");
         if (alarmChk) {
-            alarmChk.checked = UI.alarmOn;
             alarmChk.addEventListener("change", function () {
                 UI.alarmOn = !!alarmChk.checked;
-                writeAlarmOn(UI.alarmOn);
-                var engine = engineRef();
-                if (engine && typeof engine.setAlarmEnabled === "function") {
-                    try { engine.setAlarmEnabled(UI.alarmOn); } catch (e) {}
-                }
-                updateCardAlarmStatus();
+                if (!UI.cfg) readCfg();
+                UI.cfg.smart = UI.alarmOn;
+                writeCfg(UI.cfg);
+                applyCfgToEngine();
+                updateCardAlarmStatus(currentEngineState());
+                renderSleepPlan();
+                updateMelodyCurrent();
+                syncServerSoon();
                 haptic(10);
             });
         }
 
+        var wakeInput = root.querySelector("#slp-wake-time");
+        if (wakeInput) wakeInput.addEventListener("change", function () {
+            if (!UI.cfg) readCfg();
+            var v = String(wakeInput.value || "").trim();
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) { wakeInput.value = UI.cfg.wakeTime; return; }
+            UI.cfg.wakeTime = v;
+            writeCfg(UI.cfg);
+            applyCfgToEngine();
+            updateCardAlarmStatus(currentEngineState());
+            renderSleepPlan();
+            syncServerSoon();
+            haptic(8);
+        });
+
+        var winSel = root.querySelector("#slp-smart-window");
+        if (winSel) winSel.addEventListener("change", function () {
+            if (!UI.cfg) readCfg();
+            var w = Number(winSel.value);
+            UI.cfg.windowMin = isFinite(w) ? Math.max(10, Math.min(20, Math.round(w))) : 15;
+            writeCfg(UI.cfg);
+            applyCfgToEngine();
+            updateCardAlarmStatus(currentEngineState());
+            renderSleepPlan();
+            syncServerSoon();
+            haptic(8);
+        });
+
         root.addEventListener("click", function (ev) { onSpeechListClick(ev, root, "card"); });
     }
 
-    function readAlarmWindow() {
-        var a = document.getElementById("slp-alarm-start");
-        var b = document.getElementById("slp-alarm-end");
-        var start = a ? String(a.value || "").trim() : "07:00";
-        var end = b ? String(b.value || "").trim() : "07:20";
-        var re = /^([01]\d|2[0-3]):[0-5]\d$/;
-        if (!re.test(start) || !re.test(end) || start === end) return null;
-        return { start: start, end: end };
+    function currentEngineState() {
+        var engine = engineRef();
+        try {
+            return engine && typeof engine.getState === "function" ? engine.getState() : null;
+        } catch (e) {
+            return null;
+        }
     }
+
+    function applyCfgToCard() {
+        var cfg = UI.cfg || readCfg();
+        var root = document.getElementById(ROOT_ID);
+        if (!root) return;
+        var wake = root.querySelector("#slp-wake-time");
+        if (wake) wake.value = cfg.wakeTime;
+        var win = root.querySelector("#slp-smart-window");
+        if (win) win.value = String(cfg.windowMin);
+        var chk = root.querySelector("#slp-alarm-on");
+        if (chk) chk.checked = !!cfg.smart;
+        renderSleepPlan();
+        updateMelodyCurrent();
+        updateCardAlarmStatus(currentEngineState());
+    }
+
+    function applyCfgToEngine() {
+        var engine = engineRef();
+        if (!engine || typeof engine.setAlarmConfig !== "function") return;
+        try {
+            engine.setAlarmConfig({
+                wakeTime: UI.cfg.wakeTime,
+                smart: !!UI.cfg.smart,
+                windowMin: UI.cfg.windowMin,
+                melody: currentMelodySpec()
+            });
+        } catch (e) {}
+    }
+
+    function updateMelodyCurrent() {
+        var el = document.getElementById("slp-melody-current");
+        if (!el) return;
+        el.textContent = "МЕЛОДИЯ: " + melodyDisplayName(UI.cfg);
+    }
+
+    /* План засыпания: цикл ~90 мин + 15 мин на засыпание. */
+    function computePlan(wakeTime) {
+        var engine = engineRef();
+        if (engine && typeof engine.computeSleepPlan === "function") {
+            try {
+                var plan = engine.computeSleepPlan(wakeTime, [7, 6, 5]);
+                if (plan && plan.length) return plan;
+            } catch (e) {}
+        }
+        var m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(wakeTime || ""));
+        if (!m) return [];
+        var wakeMin = Number(m[1]) * 60 + Number(m[2]);
+        var out = [7, 6, 5].map(function (c) {
+            var sleepMin = c * 90;
+            var total = wakeMin - sleepMin - 15;
+            var norm = ((total % 1440) + 1440) % 1440;
+            return {
+                cycles: c,
+                time: pad2(Math.floor(norm / 60)) + ":" + pad2(norm % 60),
+                sleepMin: sleepMin,
+                recommended: c === 6
+            };
+        });
+        out.sort(function (a, b) {
+            if (a.recommended !== b.recommended) return a.recommended ? -1 : 1;
+            return b.cycles - a.cycles;
+        });
+        return out;
+    }
+
+    function fmtSleepMin(min) {
+        var m = Math.max(0, Math.round(Number(min) || 0));
+        return Math.floor(m / 60) + " Ч " + pad2(m % 60) + " М";
+    }
+
+    function planHtml(cfg) {
+        var plan = computePlan(cfg.wakeTime);
+        if (!plan.length) return { main: "--:--", sub: "", alt: "", note: "" };
+        var main = plan[0];
+        var altHtml = "";
+        for (var i = 1; i < plan.length; i++) {
+            altHtml += '<span class="slp-plan-chip"><b>' + esc(plan[i].time) + '</b> · ' + plan[i].cycles +
+                ' ЦИКЛОВ (' + fmtSleepMin(plan[i].sleepMin) + ')</span>';
+        }
+        var winStart = main.time;
+        var note = "Сон идёт циклами по ~90 минут, засыпание занимает ~15 минут. Основной вариант — " +
+            main.cycles + " циклов: ложись в " + main.time + ", подъём в " + cfg.wakeTime + "." +
+            (cfg.smart
+                ? " Умный будильник в окне с " + hhmmBefore(cfg.wakeTime, cfg.windowMin) + " до " + cfg.wakeTime +
+                  " разбудит в лёгкой или REM-фазе; если фаза не подойдёт — ровно в " + cfg.wakeTime + "."
+                : " Умный режим выключен — будильник прозвучит ровно в " + cfg.wakeTime + ".");
+        return {
+            main: main.time,
+            sub: main.cycles + " ЦИКЛОВ · " + fmtSleepMin(main.sleepMin),
+            alt: altHtml,
+            note: note,
+            winStart: winStart
+        };
+    }
+
+    function hhmmBefore(wake, minutesBefore) {
+        var m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(wake || ""));
+        if (!m) return wake;
+        var total = Number(m[1]) * 60 + Number(m[2]) - (Number(minutesBefore) || 0);
+        total = ((total % 1440) + 1440) % 1440;
+        return pad2(Math.floor(total / 60)) + ":" + pad2(total % 60);
+    }
+
+    function renderSleepPlan() {
+        var cfg = UI.cfg || readCfg();
+        var p = planHtml(cfg);
+        var mainEl = document.getElementById("slp-plan-main");
+        if (mainEl) mainEl.textContent = p.main;
+        var subEl = document.getElementById("slp-plan-main-sub");
+        if (subEl) subEl.textContent = p.sub;
+        var altEl = document.getElementById("slp-plan-alt");
+        if (altEl) altEl.innerHTML = p.alt;
+        var noteEl = document.getElementById("slp-plan-note");
+        if (noteEl) noteEl.textContent = p.note;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Запуск / остановка записи сна                                       */
+    /* ------------------------------------------------------------------ */
 
     function onStartClick() {
         var engine = engineRef();
         if (!engine) { showCardError("ТРЕКЕР НЕ ЗАГРУЗИЛСЯ. ПЕРЕЗАПУСТИ ПРИЛОЖЕНИЕ."); return; }
 
-        var win = readAlarmWindow();
-        if (!win) { showCardError("ПРОВЕРЬ ОКНО БУДИЛЬНИКА: ФОРМАТ ЧЧ:ММ, НАЧАЛО И КОНЕЦ РАЗНЫЕ."); return; }
+        var cfg = UI.cfg || readCfg();
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(cfg.wakeTime || ""))) {
+            showCardError("УКАЖИ ВРЕМЯ ПОДЪЁМА В ФОРМАТЕ ЧЧ:ММ.");
+            return;
+        }
+        if (UI.running) return;
 
         /* Проверка доступа к микрофону — до запуска, чтобы не пугать экраном. */
         var info = (typeof engine.getSupportInfo === "function") ? engine.getSupportInfo() : null;
@@ -308,29 +719,48 @@
         if (btn) { btn.disabled = true; btn.textContent = "ЗАПУСК…"; }
         setBadge("ЗАПУСК", "wait");
 
-        engine.start({
-            alarmWindow: win,
-            alarmEnabled: UI.alarmOn,
-            onTick: function (state) { onTick(state); },
-            onPhase: function (phase, epoch) { onPhase(phase, epoch); },
-            onAlarm: function (payload) { onAlarm(payload); },
-            onVoice: function () { refreshSpeechCard(); },
-            onError: function (err) {
-                try { toast("ТРЕКЕР: " + (err && err.message ? err.message : "ОШИБКА")); } catch (e) {}
-            }
-        }).then(function () {
-            UI.running = true;
-            setBadge(UI.alarmOn ? "ЗАПИСЬ" : "ЗАПИСЬ", "live");
-            openNight();
-            haptic(18);
-            refreshSpeechCard();
-        }).catch(function (err) {
-            UI.running = false;
-            if (btn) { btn.disabled = false; btn.textContent = "ЛЕЧЬ СПАТЬ"; }
-            setBadge("ОШИБКА", "bad");
-            showCardError(friendlyError(err));
-            try { if (engine.stop) engine.stop("start_failed"); } catch (e) {}
-        });
+        var startWith = function () {
+            engine.start({
+                wakeTime: cfg.wakeTime,
+                smart: !!cfg.smart,
+                windowMin: cfg.windowMin,
+                melody: currentMelodySpec(),
+                alarmEnabled: true,
+                onTick: function (state) { onTick(state); },
+                onPhase: function (phase, epoch) { onPhase(phase, epoch); },
+                onAlarm: function (payload) { onAlarm(payload); },
+                onVoice: function () { refreshSpeechCard(); },
+                onError: function (err) {
+                    try { toast("ТРЕКЕР: " + (err && err.message ? err.message : "ОШИБКА")); } catch (e) {}
+                }
+            }).then(function () {
+                UI.running = true;
+                setBadge("ЗАПИСЬ", "live");
+                openNight();
+                haptic(18);
+                refreshSpeechCard();
+            }).catch(function (err) {
+                UI.running = false;
+                if (btn) { btn.disabled = false; btn.textContent = "ЛЕЧЬ СПАТЬ"; }
+                setBadge("ОШИБКА", "bad");
+                showCardError(friendlyError(err));
+                try { if (engine.stop) engine.stop("start_failed"); } catch (e) {}
+            });
+        };
+
+        if (cfg.melody === "custom" && !UI.custom) {
+            loadCustomMelody().then(function (rec) {
+                if (!rec) {
+                    cfg.melody = "chime";
+                    writeCfg(cfg);
+                    applyCfgToCard();
+                    toast("СВОЯ МЕЛОДИЯ НЕ НАЙДЕНА — ВКЛЮЧЕН «КОЛОКОЛЬЧИК»");
+                }
+                startWith();
+            }).catch(function () { startWith(); });
+        } else {
+            startWith();
+        }
     }
 
     function friendlyError(err) {
@@ -345,7 +775,7 @@
         if (code === "mic_unsupported" || code === "audio_unsupported") {
             return "БРАУЗЕР НЕ ПОДДЕРЖИВАЕТ МИКРОФОН ИЛИ WEB AUDIO. ОТКРОЙ В CHROME ИЛИ В ANDROID-ПРИЛОЖЕНИИ.";
         }
-        if (code === "bad_window") return "ПРОВЕРЬ ОКНО БУДИЛЬНИКА: НАЧАЛО И КОНЕЦ В ФОРМАТЕ ЧЧ:ММ.";
+        if (code === "bad_wake_time" || code === "bad_window") return "УКАЖИ ВРЕМЯ ПОДЪЁМА В ФОРМАТЕ ЧЧ:ММ.";
         if (code === "cancelled") return "ЗАПУСК ОТМЕНЁН.";
         return "НЕ УДАЛОСЬ ЗАПУСТИТЬ ТРЕКЕР. " + (msg ? esc(msg) : "ПОПРОБУЙ ЕЩЁ РАЗ.");
     }
@@ -371,7 +801,7 @@
         html += diagLine(!!inf.hasMediaDevices, "Доступ к устройствам (mediaDevices)", inf.hasMediaDevices ? "ЕСТЬ" : "НЕТ");
         html += diagLine(!!inf.hasAudioContext, "Web Audio (измерение громкости)", inf.hasAudioContext ? "ЕСТЬ" : "НЕТ");
         html += diagLine(!!inf.hasMediaRecorder, "Запись фрагментов речи (MediaRecorder)", inf.hasMediaRecorder ? "ЕСТЬ" : "НЕТ");
-        html += diagLine(!!inf.hasSpeechRecognition, "Распознавание речи на устройстве", inf.hasSpeechRecognition ? "ДОСТУПНО" : "НЕДОСТУПНО");
+        html += diagLine(true, "Распознавание речи", "ОТКЛЮЧЕНО (ЗАПИСЬ БЕЗ ТЕКСТА)");
         if (result) {
             var perm = result.permission || "unknown";
             var permLabel = perm === "granted" ? "РАЗРЕШЕНО" : (perm === "denied" ? "ЗАПРЕЩЕНО" : (perm === "prompt" ? "СПРОСИТ" : "НЕИЗВЕСТНО"));
@@ -410,10 +840,14 @@
         var btn = document.getElementById("slp-test-sound");
         var ok = false;
         try {
-            if (engine && typeof engine.playTestTone === "function") ok = engine.playTestTone();
+            if (engine && typeof engine.playPreview === "function") {
+                ok = engine.playPreview(currentMelodySpec(), 4500);
+            } else if (engine && typeof engine.playTestTone === "function") {
+                ok = engine.playTestTone();
+            }
         } catch (e) { ok = false; }
         if (ok) {
-            toast("ЗВУК БУДИЛЬНИКА // ПРОВЕРКА");
+            toast("МЕЛОДИЯ БУДИЛЬНИКА // " + melodyDisplayName(UI.cfg));
             if (btn) {
                 btn.classList.add("slp-tool--active");
                 setTimeout(function () { btn.classList.remove("slp-tool--active"); }, 3400);
@@ -422,6 +856,353 @@
             toast("ЗВУК НЕДОСТУПЕН: БРАУЗЕР НЕ ДАЁТ WEB AUDIO");
         }
         haptic(14);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Модалка настроек будильника и своей мелодии                         */
+    /* ------------------------------------------------------------------ */
+
+    function modalHtml() {
+        return '' +
+            '<div class="slp-modal-card" role="dialog" aria-modal="true" aria-label="Настройки будильника">' +
+            '  <div class="slp-modal-head">' +
+            '    <span class="slp-title">БУДИЛЬНИК <em>//</em> НАСТРОЙКИ</span>' +
+            '    <button class="slp-close" id="slp-amodal-close" type="button">ЗАКРЫТЬ</button>' +
+            '  </div>' +
+            '  <div class="slp-modal-note">БУДИЛЬНИК ВСТРОЕННЫЙ: ОН РАБОТАЕТ, ПОКА ПРИЛОЖЕНИЕ ОТКРЫТО И ИДЁТ ЗАПИСЬ СНА. СИСТЕМНЫЙ БУДИЛЬНИК НЕ ИСПОЛЬЗУЕТСЯ — НЕ ЗАКРЫВАЙ ПРИЛОЖЕНИЕ НОЧЬЮ.</div>' +
+            '  <div class="slp-modal-section">' +
+            '    <div class="slp-modal-label">ВРЕМЯ ПОДЪЁМА</div>' +
+            '    <input id="slp-amodal-wake" class="slp-input slp-input--wake" type="time" value="07:00">' +
+            '    <div class="slp-modal-hint" id="slp-amodal-plan"></div>' +
+            '  </div>' +
+            '  <div class="slp-modal-section">' +
+            '    <label class="slp-switch">' +
+            '      <input id="slp-amodal-smart" type="checkbox" checked>' +
+            '      <span class="slp-switch-ui" aria-hidden="true"></span>' +
+            '      <span class="slp-switch-label">УМНЫЙ БУДИЛЬНИК</span>' +
+            '    </label>' +
+            '    <div class="slp-modal-hint">В окне до времени подъёма будильник ждёт лёгкую или REM-фазу и будит в неё, чтобы встать легче. Если фаза не подойдёт или датчиков нет — прозвучит ровно в заданное время.</div>' +
+            '    <label class="slp-field"><span>ОКНО ДО ПОДЪЁМА</span>' +
+            '      <select id="slp-amodal-window" class="slp-input"><option value="10">10 МИН</option><option value="15">15 МИН</option><option value="20">20 МИН</option></select>' +
+            '    </label>' +
+            '  </div>' +
+            '  <div class="slp-modal-section">' +
+            '    <div class="slp-modal-label">МЕЛОДИЯ БУДИЛЬНИКА</div>' +
+            '    <div class="slp-melodies" id="slp-amodal-melodies"></div>' +
+            '    <div class="slp-custom" id="slp-amodal-custom"></div>' +
+            '    <label class="slp-upload"><span>СВОЙ ФАЙЛ (MP3, OGG, M4A, WAV)</span>' +
+            '      <input id="slp-amodal-file" class="slp-file" type="file" accept="audio/*,.mp3,.ogg,.m4a,.wav,.aac,.flac,.opus"></label>' +
+            '    <div class="slp-modal-msg" id="slp-amodal-msg" hidden></div>' +
+            '  </div>' +
+            '  <div class="slp-modal-actions">' +
+            '    <button id="slp-amodal-save" class="slp-btn" type="button">СОХРАНИТЬ</button>' +
+            '    <button id="slp-amodal-cancel" class="slp-tool" type="button">ОТМЕНА</button>' +
+            '  </div>' +
+            '</div>';
+    }
+
+    function ensureModal() {
+        if (UI.modal && UI.modal.parentNode) return UI.modal;
+        var old = document.getElementById(ALARM_MODAL_ID);
+        if (old && old.parentNode) old.parentNode.removeChild(old);
+        var el = document.createElement("div");
+        el.className = "slp-modal";
+        el.id = ALARM_MODAL_ID;
+        el.hidden = true;
+        el.innerHTML = modalHtml();
+        document.body.appendChild(el);
+        UI.modal = el;
+
+        el.addEventListener("click", function (ev) {
+            if (ev.target === el) { closeAlarmSettings(); return; }
+            var t = ev.target;
+            var btn = null;
+            while (t && t !== el) {
+                if (t.getAttribute && (t.getAttribute("data-melody") != null ||
+                    t.getAttribute("data-melody-play") != null ||
+                    t.getAttribute("data-custom-play") != null ||
+                    t.getAttribute("data-custom-del") != null)) {
+                    btn = t;
+                    break;
+                }
+                t = t.parentNode;
+            }
+            if (!btn) return;
+            if (btn.getAttribute("data-melody-play") != null) {
+                togglePreview("preset:" + btn.getAttribute("data-melody-play"), { id: btn.getAttribute("data-melody-play") });
+                return;
+            }
+            if (btn.getAttribute("data-melody") != null) {
+                if (!UI.pending) UI.pending = cfgSnapshot();
+                UI.pending.melody = btn.getAttribute("data-melody");
+                renderModalMelodies();
+                haptic(8);
+                return;
+            }
+            if (btn.getAttribute("data-custom-play") != null) {
+                if (UI.custom && UI.custom.blob) {
+                    togglePreview("custom", { id: "custom", blob: UI.custom.blob, name: UI.custom.name });
+                } else {
+                    setModalMsg("СВОЙ ФАЙЛ НЕ ЗАГРУЖЕН", "bad");
+                }
+                return;
+            }
+            if (btn.getAttribute("data-custom-del") != null) {
+                deleteCustomMelody();
+            }
+        }, false);
+
+        var closeBtn = el.querySelector("#slp-amodal-close");
+        if (closeBtn) closeBtn.addEventListener("click", closeAlarmSettings);
+        var cancelBtn = el.querySelector("#slp-amodal-cancel");
+        if (cancelBtn) cancelBtn.addEventListener("click", closeAlarmSettings);
+        var saveBtn = el.querySelector("#slp-amodal-save");
+        if (saveBtn) saveBtn.addEventListener("click", saveModal);
+
+        var wakeIn = el.querySelector("#slp-amodal-wake");
+        if (wakeIn) wakeIn.addEventListener("change", function () {
+            if (!UI.pending) UI.pending = cfgSnapshot();
+            if (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(wakeIn.value || ""))) {
+                UI.pending.wakeTime = wakeIn.value;
+            }
+            if (!UI.pending.wakeTime) UI.pending.wakeTime = UI.cfg.wakeTime;
+            updateModalPlan();
+        });
+
+        var smartIn = el.querySelector("#slp-amodal-smart");
+        if (smartIn) smartIn.addEventListener("change", function () {
+            if (!UI.pending) UI.pending = cfgSnapshot();
+            UI.pending.smart = !!smartIn.checked;
+            updateModalPlan();
+        });
+
+        var winIn = el.querySelector("#slp-amodal-window");
+        if (winIn) winIn.addEventListener("change", function () {
+            if (!UI.pending) UI.pending = cfgSnapshot();
+            UI.pending.windowMin = Math.max(10, Math.min(20, Math.round(Number(winIn.value) || 15)));
+        });
+
+        var fileIn = el.querySelector("#slp-amodal-file");
+        if (fileIn) fileIn.addEventListener("change", function () {
+            var file = fileIn.files && fileIn.files[0] ? fileIn.files[0] : null;
+            if (file) onCustomFileChosen(file);
+            try { fileIn.value = ""; } catch (e) {}
+        });
+
+        return el;
+    }
+
+    function setModalMsg(text, tone) {
+        var el = document.getElementById("slp-amodal-msg");
+        if (!el) return;
+        el.hidden = !text;
+        el.textContent = text || "";
+        el.className = "slp-modal-msg" + (tone ? " slp-modal-msg--" + tone : "");
+    }
+
+    function updateModalPlan() {
+        var el = document.getElementById("slp-amodal-plan");
+        if (!el) return;
+        var p = UI.pending || cfgSnapshot();
+        var plan = computePlan(p.wakeTime);
+        if (!plan.length) { el.textContent = ""; return; }
+        el.textContent = "ЛУЧШЕ ЗАСНУТЬ В " + plan[0].time + " (" + plan[0].cycles + " ЦИКЛОВ), ПОДЪЁМ В " + p.wakeTime +
+            (p.smart ? " · ОКНО С " + hhmmBefore(p.wakeTime, p.windowMin) : " · БУДИЛЬНИК ТОЧНО ВО ВРЕМЯ");
+    }
+
+    function renderModalMelodies() {
+        var box = document.getElementById("slp-amodal-melodies");
+        var custom = document.getElementById("slp-amodal-custom");
+        if (!box) return;
+        var p = UI.pending || cfgSnapshot();
+        var html = "";
+        for (var i = 0; i < PRESET_IDS.length; i++) {
+            var id = PRESET_IDS[i];
+            var on = p.melody === id;
+            html += '<div class="slp-melody' + (on ? " on" : "") + '" data-melody="' + id + '" role="button" tabindex="0">' +
+                '<i class="slp-melody-dot" aria-hidden="true"></i>' +
+                '<span class="slp-melody-name">' + esc(PRESET_NAMES[id]) + '</span>' +
+                '<span class="slp-melody-desc">' + esc(melodyDesc(id)) + '</span>' +
+                '<button class="slp-melody-play" type="button" data-melody-play="' + id + '" aria-label="Прослушать">▶</button>' +
+                '</div>';
+        }
+        box.innerHTML = html;
+        if (!custom) return;
+        if (UI.custom && UI.custom.blob) {
+            var onC = p.melody === "custom";
+            custom.innerHTML = '<div class="slp-melody slp-melody--custom' + (onC ? " on" : "") + '" data-melody="custom" role="button" tabindex="0">' +
+                '<i class="slp-melody-dot" aria-hidden="true"></i>' +
+                '<span class="slp-melody-name">СВОЯ: ' + esc(UI.custom.name || "МЕЛОДИЯ") + '</span>' +
+                '<span class="slp-melody-desc">' + esc(fmtFileSize(UI.custom.size)) + (UI.customMemoryOnly ? " · ТОЛЬКО ДО ПЕРЕЗАПУСКА" : " · ХРАНИТСЯ НА УСТРОЙСТВЕ") + '</span>' +
+                '<button class="slp-melody-play" type="button" data-custom-play="1" aria-label="Прослушать">▶</button>' +
+                '<button class="slp-melody-del" type="button" data-custom-del="1" aria-label="Удалить">✕</button>' +
+                '</div>';
+        } else {
+            custom.innerHTML = '<div class="slp-custom-empty">' + (p.melody === "custom" ? "СВОЙ ФАЙЛ НЕ ЗАГРУЖЕН — ВЫБЕРИ ДРУГУЮ МЕЛОДИЮ" : "СВОЙ ФАЙЛ НЕ ЗАГРУЖЕН") + '</div>';
+        }
+    }
+
+    function melodyDesc(id) {
+        if (id === "chime") return "мягкие колокольчики, нарастают";
+        if (id === "dawn") return "плавный тон, медленно просыпается";
+        if (id === "pulse") return "ритмичные сигналы, бодрят";
+        return "";
+    }
+
+    function openAlarmSettings() {
+        ensureCss();
+        if (!UI.cfg) readCfg();
+        UI.pending = cfgSnapshot();
+        var el = ensureModal();
+        if (!el) return;
+        var wakeIn = el.querySelector("#slp-amodal-wake");
+        if (wakeIn) wakeIn.value = UI.pending.wakeTime;
+        var smartIn = el.querySelector("#slp-amodal-smart");
+        if (smartIn) smartIn.checked = !!UI.pending.smart;
+        var winIn = el.querySelector("#slp-amodal-window");
+        if (winIn) winIn.value = String(UI.pending.windowMin);
+        setModalMsg("", "");
+        renderModalMelodies();
+        updateModalPlan();
+        el.hidden = false;
+        UI.previewKey = "";
+        loadCustomMelody().then(function () {
+            if (UI.modal && !UI.modal.hidden) renderModalMelodies();
+        }).catch(function () {});
+        haptic(10);
+    }
+
+    function closeAlarmSettings() {
+        stopPreviewTone();
+        if (UI.modal) UI.modal.hidden = true;
+        UI.pending = null;
+    }
+
+    function saveModal() {
+        var el = UI.modal;
+        if (!el) return;
+        var p = UI.pending || cfgSnapshot();
+        var wakeIn = el.querySelector("#slp-amodal-wake");
+        var wake = wakeIn ? String(wakeIn.value || "").trim() : p.wakeTime;
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(wake)) {
+            setModalMsg("УКАЖИ ВРЕМЯ ПОДЪЁМА В ФОРМАТЕ ЧЧ:ММ", "bad");
+            return;
+        }
+        if (p.melody === "custom" && !(UI.custom && UI.custom.blob)) {
+            setModalMsg("СВОЙ ФАЙЛ НЕ ЗАГРУЖЕН. ЗАГРУЗИ ФАЙЛ ИЛИ ВЫБЕРИ ДРУГУЮ МЕЛОДИЮ.", "bad");
+            return;
+        }
+        p.wakeTime = wake;
+        if (p.melody === "custom" && UI.custom) p.customName = UI.custom.name || "";
+        writeCfg(p);
+        stopPreviewTone();
+        applyCfgToEngine();
+        applyCfgToCard();
+        syncServerSoon();
+        if (UI.modal) UI.modal.hidden = true;
+        UI.pending = null;
+        toast("НАСТРОЙКИ БУДИЛЬНИКА СОХРАНЕНЫ");
+        haptic(14);
+    }
+
+    function stopPreviewTone() {
+        var engine = engineRef();
+        if (engine && typeof engine.stopPreview === "function") {
+            try { engine.stopPreview(); } catch (e) {}
+        }
+        UI.previewKey = "";
+        if (UI.previewTimer) { clearTimeout(UI.previewTimer); UI.previewTimer = null; }
+    }
+
+    function togglePreview(key, spec) {
+        var engine = engineRef();
+        if (!engine || typeof engine.playPreview !== "function") {
+            setModalMsg("ПРОСЛУШИВАНИЕ НЕДОСТУПНО В ЭТОМ БРАУЗЕРЕ", "bad");
+            return;
+        }
+        if (UI.previewKey === key) {
+            stopPreviewTone();
+            return;
+        }
+        stopPreviewTone();
+        var ok = false;
+        try { ok = engine.playPreview(spec, 6000); } catch (e) { ok = false; }
+        if (!ok) {
+            setModalMsg("НЕ УДАЛОСЬ ПРОСЛУШАТЬ — ЗВУК НЕДОСТУПЕН", "bad");
+            return;
+        }
+        UI.previewKey = key;
+        UI.previewTimer = setTimeout(function () {
+            UI.previewTimer = null;
+            UI.previewKey = "";
+        }, 6200);
+    }
+
+    function validateAudioFile(file) {
+        if (!file) return "ФАЙЛ НЕ ВЫБРАН.";
+        var name = String(file.name || "audio");
+        var type = String(file.type || "").toLowerCase();
+        if (!(type.indexOf("audio/") === 0 || CUSTOM_EXT_RE.test(name))) {
+            return "ЭТО НЕ АУДИОФАЙЛ. ВЫБЕРИ MP3, OGG, M4A ИЛИ WAV.";
+        }
+        if (file.size === 0) return "ФАЙЛ ПУСТОЙ.";
+        if (file.size > CUSTOM_MAX_BYTES) return "ФАЙЛ СЛИШКОМ БОЛЬШОЙ: МАКСИМУМ 8 МБ.";
+        return "";
+    }
+
+    function onCustomFileChosen(file) {
+        var bad = validateAudioFile(file);
+        if (bad) {
+            setModalMsg(bad, "bad");
+            return;
+        }
+        var name = String(file.name || "melody").slice(0, 120);
+        var mime = file.type || "audio/mpeg";
+        stopPreviewTone();
+        setModalMsg("СОХРАНЯЮ ФАЙЛ…", "");
+        var blob = file;
+        try {
+            if (typeof file.slice === "function") blob = file.slice(0, file.size, file.type || mime);
+        } catch (e) { blob = file; }
+        var record = { id: CUSTOM_KEY, name: name, mime: mime, size: blob.size || file.size || 0, blob: blob, savedAt: new Date().toISOString() };
+        customPut(record).then(function () {
+            UI.custom = { id: "custom", name: name, mime: mime, size: record.size, blob: blob, savedAt: record.savedAt };
+            UI.customMemoryOnly = false;
+            if (!UI.pending) UI.pending = cfgSnapshot();
+            UI.pending.melody = "custom";
+            UI.pending.customName = name;
+            renderModalMelodies();
+            setModalMsg("ФАЙЛ ЗАГРУЖЕН: " + name + " · " + fmtFileSize(record.size) + " · НАЖМИ ▶ ДЛЯ ПРОСЛУШИВАНИЯ", "ok");
+            haptic(12);
+        }).catch(function () {
+            /* IndexedDB недоступна (приватный режим/старый WebView) — держим
+               файл в памяти до перезапуска, честно предупреждаем. */
+            UI.custom = { id: "custom", name: name, mime: mime, size: record.size, blob: blob, savedAt: record.savedAt };
+            UI.customMemoryOnly = true;
+            if (!UI.pending) UI.pending = cfgSnapshot();
+            UI.pending.melody = "custom";
+            UI.pending.customName = name;
+            renderModalMelodies();
+            setModalMsg("ХРАНИЛИЩЕ НЕДОСТУПНО — МЕЛОДИЯ БУДЕТ РАБОТАТЬ ТОЛЬКО ДО ПЕРЕЗАПУСКА ПРИЛОЖЕНИЯ", "bad");
+        });
+    }
+
+    function deleteCustomMelody() {
+        stopPreviewTone();
+        customDeleteFromDb().then(function () {
+            if (!UI.pending) UI.pending = cfgSnapshot();
+            if (UI.pending.melody === "custom") UI.pending.melody = "chime";
+            UI.pending.customName = "";
+            renderModalMelodies();
+            setModalMsg("СВОЯ МЕЛОДИЯ УДАЛЕНА", "ok");
+            if (UI.cfg && UI.cfg.melody === "custom" && !UI.running) {
+                UI.cfg.melody = "chime";
+                UI.cfg.customName = "";
+                writeCfg(UI.cfg);
+                updateMelodyCurrent();
+            }
+            haptic(10);
+        });
     }
 
     /* ------------------------------------------------------------------ */
@@ -446,7 +1227,7 @@
             '<div class="slp-alarm-line" id="slp-night-alarm">БУДИЛЬНИК: ЖДЁМ ФАЗУ</div>' +
             '<div class="slp-voice-line" id="slp-night-voice">РЕЧЬ ВО СНЕ: 0 ФРАГМЕНТОВ</div>' +
             '<button class="slp-wake" id="slp-wake" type="button">Я ПРОСНУЛСЯ</button>' +
-            '<div class="slp-night-cap">приложение должно оставаться открытым: в фоне система может остановить запись' +
+            '<div class="slp-night-cap">приложение должно оставаться открытым: в фоне система может остановить запись и будильник' +
             '  <b id="slp-night-hint"></b></div>';
 
         document.body.appendChild(el);
@@ -460,7 +1241,7 @@
         var wakeBtn = el.querySelector("#slp-wake");
         if (wakeBtn) wakeBtn.addEventListener("click", onWakeClick);
 
-        var state = UI.engine && UI.engine.getState ? UI.engine.getState() : null;
+        var state = currentEngineState();
         if (state) onTick(state);
         else updateClock();
     }
@@ -487,8 +1268,11 @@
         } else if (note === "wake_lock_released") {
             hint.textContent = "экран может погаснуть — вернись в приложение";
             hint.className = "slp-warn";
+        } else if (note === "mic_lost") {
+            hint.textContent = "микрофон недоступен — фаза только по движению/времени, будильник сработает по времени";
+            hint.className = "slp-warn";
         } else if (state && state.motionStatus === "unavailable") {
-            hint.textContent = "датчик движения недоступен — фаза только по шуму";
+            hint.textContent = "датчик движения недоступен — фаза по шуму, будильник сработает по времени";
             hint.className = "slp-warn";
         } else {
             hint.textContent = "";
@@ -503,90 +1287,170 @@
     }
 
     function alarmFiredText(state) {
-        if (state.alarmReason === "window_end") return "БУДИМ: ОКНО ЗАКОНЧИЛОСЬ";
-        if (state.alarmPhase === "REM" || state.phase === "REM") return "БУДИМ В REM-ФАЗЕ";
-        if (state.alarmPhase === "LIGHT" || state.phase === "LIGHT") return "БУДИМ В ЛЁГКОЙ ФАЗЕ";
-        return "БУДИМ ПО ОКНУ";
+        var wake = (state && state.wakeTime) || (UI.cfg && UI.cfg.wakeTime) || "";
+        if (state && state.alarmReason === "wake_time") return "ВРЕМЯ ПОДЪЁМА " + wake;
+        if (state && state.alarmReason === "phase") {
+            if (state.alarmPhase === "REM" || state.phase === "REM") return "БУДИМ В REM-ФАЗЕ";
+            return "БУДИМ В ЛЁГКОЙ ФАЗЕ";
+        }
+        if (state && state.alarmReason === "window_end") return "ОКНО ЗАКОНЧИЛОСЬ";
+        return "ПОДЪЁМ " + wake;
     }
 
     function alarmStatusText(state) {
-        if (!state) return "БУДИЛЬНИК ВЫКЛЮЧЕН";
+        var cfg = UI.cfg || readCfg();
+        if (!state || !state.running) {
+            return "ВКЛЮЧЁН · " + cfg.wakeTime + (cfg.smart ? " · УМНЫЙ" : " · ТОЧНО ВО ВРЕМЯ");
+        }
         if (!state.alarmEnabled) return "БУДИЛЬНИК ВЫКЛЮЧЕН";
         if (state.alarmRinging) return alarmFiredText(state) + " · ЗВУЧИТ СИГНАЛ";
-        if (state.alarmStatus === "fired") return alarmFiredText(state) + " · НАЖМИ «Я ПРОСНУЛСЯ»";
-        if (state.alarmStatus === "before") {
-            var t = state.alarmStartAt ? clockText(new Date(state.alarmStartAt)) : (state.alarmWindow ? state.alarmWindow.start : "");
-            return "ЖДЁМ ОКНО БУДИЛЬНИКА · " + t;
+        if (state.alarmStatus === "fired") return alarmFiredText(state) + " · НАЖМИ «Я ВСТАЛ»";
+        var wake = state.wakeTime || cfg.wakeTime;
+        if (!state.smart) {
+            if (state.alarmStatus === "before") return "БУДИЛЬНИК · " + wake + " (ТОЧНО ВО ВРЕМЯ)";
+            return "ЖДЁМ " + wake + " · ОСТАЛОСЬ " + (state.alarmMinutesLeft == null ? "—" : state.alarmMinutesLeft) + " МИН";
         }
+        var start = state.alarmStartAt ? clockText(new Date(state.alarmStartAt)) : hhmmBefore(wake, cfg.windowMin);
+        if (state.alarmStatus === "before") return "ЖДЁМ ОКНО " + start + "–" + wake + " · " + wake;
         if (state.alarmStatus === "waiting") {
-            var end = state.alarmEndAt ? clockText(new Date(state.alarmEndAt)) : (state.alarmWindow ? state.alarmWindow.end : "");
             if (state.alarmMinutesLeft === 0) return "ОКНО ЗАКОНЧИЛОСЬ · БУДИМ";
-            return "ЖДЁМ ФАЗУ · ЛЁГКАЯ/REM · ДО " + end;
+            return "ЖДЁМ ЛЁГКУЮ ФАЗУ · ОКНО ДО " + wake + " · " + state.alarmMinutesLeft + " МИН";
         }
-        return "ЖДЁМ ФАЗУ";
+        return "ЖДЁМ " + wake;
     }
 
     function updateCardAlarmStatus(state) {
         var el = document.getElementById("slp-alarm-status");
         if (!el) return;
-        if (state && state.running) {
-            el.textContent = alarmStatusText(state);
-            el.className = "slp-alarm-state" + (state.alarmRinging ? " slp-alarm-state--ring" : "");
-        } else {
-            var win = readAlarmWindow();
-            el.textContent = UI.alarmOn
-                ? ("ВКЛЮЧЁН" + (win ? " · " + win.start + "–" + win.end : ""))
-                : "ВЫКЛЮЧЕН";
-            el.className = "slp-alarm-state" + (UI.alarmOn ? "" : " slp-alarm-state--off");
+        el.textContent = alarmStatusText(state);
+        el.className = "slp-alarm-state" + (state && state.alarmRinging ? " slp-alarm-state--ring" : "");
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Экран будильника                                                    */
+    /* ------------------------------------------------------------------ */
+
+    function showAlarmScreen(payload) {
+        var old = document.getElementById(ALARM_SCREEN_ID);
+        if (old && old.parentNode) old.parentNode.removeChild(old);
+        var cfg = UI.cfg || readCfg();
+        var el = document.createElement("div");
+        el.className = "slp-alarm-screen";
+        el.id = ALARM_SCREEN_ID;
+        el.setAttribute("role", "alertdialog");
+        el.setAttribute("aria-label", "Будильник");
+        var reason = "ДОБРОЕ УТРО";
+        if (payload && payload.reason === "phase") {
+            reason = payload.phase === "REM" ? "ЛЁГКАЯ REM-ФАЗА — САМЫЙ МОМЕНТ ВСТАТЬ" : "ЛЁГКАЯ ФАЗА — САМЫЙ МОМЕНТ ВСТАТЬ";
+        } else if (payload && payload.reason === "wake_time") {
+            reason = "ВРЕМЯ ПОДЪЁМА " + cfg.wakeTime;
+        }
+        el.innerHTML = '' +
+            '<div class="slp-alarm-top"><span class="slp-dot" aria-hidden="true"></span><span>БУДИЛЬНИК // ' + esc(cfg.wakeTime) + '</span></div>' +
+            '<div class="slp-alarm-clock" id="slp-alarm-clock">' + esc(clockText(new Date())) + '</div>' +
+            '<div class="slp-alarm-reason" id="slp-alarm-reason">' + esc(reason) + '</div>' +
+            '<div class="slp-alarm-sub" id="slp-alarm-sub">ЗВУЧИТ МЕЛОДИЯ «' + esc(melodyDisplayName(cfg)) + '» И ВИБРАЦИЯ</div>' +
+            '<button class="slp-alarm-stop" id="slp-alarm-stop" type="button">Я ВСТАЛ</button>' +
+            '<div class="slp-alarm-cap">НАЖМИ, ЧТОБЫ ОСТАНОВИТЬ БУДИЛЬНИК И ЗАВЕРШИТЬ ЗАПИСЬ СНА. ЕСЛИ НЕ НАЖАТЬ — СИГНАЛ СТИХНЕТ ЧЕРЕЗ 2 МИНУТЫ.</div>';
+        document.body.appendChild(el);
+        UI.ring = el;
+        var stopBtn = el.querySelector("#slp-alarm-stop");
+        if (stopBtn) stopBtn.addEventListener("click", onAlarmStopClick);
+        el.style.opacity = "0";
+        requestAnimationFrame(function () {
+            requestAnimationFrame(function () { el.style.opacity = "1"; });
+        });
+        updateAlarmScreen();
+    }
+
+    function closeAlarmScreen() {
+        if (UI.ring && UI.ring.parentNode) UI.ring.parentNode.removeChild(UI.ring);
+        UI.ring = null;
+        var old = document.getElementById(ALARM_SCREEN_ID);
+        if (old && old.parentNode) old.parentNode.removeChild(old);
+    }
+
+    function updateAlarmScreen() {
+        var el = document.getElementById(ALARM_SCREEN_ID);
+        if (!el) return;
+        var clock = el.querySelector("#slp-alarm-clock");
+        if (clock) clock.textContent = clockText(new Date());
+        var state = currentEngineState();
+        var sub = el.querySelector("#slp-alarm-sub");
+        if (sub && state) {
+            sub.textContent = state.alarmRinging
+                ? "ЗВУЧИТ МЕЛОДИЯ «" + melodyDisplayName(UI.cfg) + "» И ВИБРАЦИЯ"
+                : "СИГНАЛ СТИХ — НАЖМИ «Я ВСТАЛ», ЧТОБЫ ЗАВЕРШИТЬ СОН";
+        }
+    }
+
+    function onAlarm(payload) {
+        stopPreviewTone();
+        if (!UI.night || !document.getElementById(NIGHT_ID)) openNight();
+        var night = UI.night;
+        if (night) night.classList.add("slp-night--alarm");
+        var status = document.getElementById("slp-night-status");
+        if (status) status.textContent = "ПОДЪЁМ // БУДИЛЬНИК";
+        var hint = document.getElementById("slp-night-hint");
+        if (hint) {
+            hint.textContent = "будильник звучит — нажми «Я ВСТАЛ»";
+            hint.className = "slp-warn";
+        }
+        showAlarmScreen(payload || {});
+        updateCardAlarmStatus(currentEngineState());
+        haptic([180, 120, 180]);
+        toast(payload && payload.reason === "phase" ? "БУДИЛЬНИК // ЛЁГКАЯ ФАЗА" : "БУДИЛЬНИК // ПОДЪЁМ " + (UI.cfg ? UI.cfg.wakeTime : ""));
+    }
+
+    function onAlarmStopClick() {
+        var engine = engineRef();
+        try {
+            if (engine && typeof engine.dismissAlarm === "function") engine.dismissAlarm();
+        } catch (e) {}
+        closeAlarmScreen();
+        haptic(20);
+        if (UI.running || (engine && engine.getState && engine.getState().running)) {
+            onWakeClick();
         }
     }
 
     function onTick(state) {
+        if (!state) return;
         updateCardAlarmStatus(state);
-        if (!UI.night || !state) return;
-        var clock = document.getElementById("slp-clock");
-        if (clock) clock.textContent = clockText(new Date());
-        var elapsed = document.getElementById("slp-elapsed");
-        if (elapsed) {
-            var min = state.elapsedMin || 0;
-            elapsed.textContent = "В КРОВАТИ " + pad2(Math.floor(min / 60)) + ":" + pad2(min % 60);
+        if (state.running && !UI.running) {
+            /* Запись идёт (например, после восстановления вкладки). */
+            UI.running = true;
+            setBadge("ЗАПИСЬ", "live");
+            var btn = document.getElementById("slp-start");
+            if (btn) { btn.disabled = true; btn.textContent = "ЗАПИСЬ ИДЁТ"; }
         }
-        var phase = document.getElementById("slp-phase");
-        if (phase) phase.textContent = phaseText(state);
-        var alarm = document.getElementById("slp-night-alarm");
-        if (alarm) alarm.textContent = "БУДИЛЬНИК: " + alarmStatusText(state);
-        var voiceLine = document.getElementById("slp-night-voice");
-        if (voiceLine) {
-            if (state.voiceStatus === "unavailable") voiceLine.textContent = "ЗАПИСЬ РЕЧИ НЕДОСТУПНА В ЭТОМ БРАУЗЕРЕ";
-            else if (state.voiceStatus === "failed") voiceLine.textContent = "ЗАПИСЬ РЕЧИ ОШИБЛАСЬ";
-            else voiceLine.textContent = "РЕЧЬ ВО СНЕ: " + (state.voiceCount || 0) + " " + pluralFragments(state.voiceCount || 0) +
-                (state.voiceStatus === "recording" ? " · СЛЫШУ ГОЛОС…" : "");
+        if (UI.night && document.getElementById(NIGHT_ID)) {
+            var clock = document.getElementById("slp-clock");
+            if (clock) clock.textContent = clockText(new Date());
+            var elapsed = document.getElementById("slp-elapsed");
+            if (elapsed) {
+                var min = state.elapsedMin || 0;
+                elapsed.textContent = "В КРОВАТИ " + pad2(Math.floor(min / 60)) + ":" + pad2(min % 60);
+            }
+            var phase = document.getElementById("slp-phase");
+            if (phase) phase.textContent = phaseText(state);
+            var alarm = document.getElementById("slp-night-alarm");
+            if (alarm) alarm.textContent = "БУДИЛЬНИК: " + alarmStatusText(state);
+            var voiceLine = document.getElementById("slp-night-voice");
+            if (voiceLine) {
+                if (state.voiceStatus === "unavailable") voiceLine.textContent = "ЗАПИСЬ РЕЧИ НЕДОСТУПНА В ЭТОМ БРАУЗЕРЕ";
+                else if (state.voiceStatus === "failed") voiceLine.textContent = "ЗАПИСЬ РЕЧИ ПРИОСТАНОВЛЕНА (СБОЙ МИКРОФОНА)";
+                else voiceLine.textContent = "РЕЧЬ ВО СНЕ: " + (state.voiceCount || 0) + " " + pluralFragments(state.voiceCount || 0) +
+                    (state.voiceStatus === "recording" ? " · СЛЫШУ ГОЛОС…" : "");
+            }
+            nightHint(state);
         }
-        nightHint(state);
+        if (UI.ring && document.getElementById(ALARM_SCREEN_ID)) updateAlarmScreen();
     }
 
     function onPhase(phase, epoch) {
         var el = document.getElementById("slp-phase");
         if (el) el.textContent = "ФАЗА: " + (PHASE_LABEL[phase] || phase);
-    }
-
-    function onAlarm(payload) {
-        var night = UI.night;
-        if (night) night.classList.add("slp-night--alarm");
-        var status = document.getElementById("slp-night-status");
-        if (status) status.textContent = "ПОДЪЁМ // БУДИЛЬНИК";
-        var alarm = document.getElementById("slp-night-alarm");
-        if (alarm) {
-            var state = UI.engine && UI.engine.getState ? UI.engine.getState() : null;
-            alarm.textContent = "БУДИЛЬНИК: " + (state ? alarmStatusText(state) : (payload && payload.reason === "window_end" ? "БУДИМ: ОКНО ЗАКОНЧИЛОСЬ" : "БУДИМ В ЛЁГКОЙ/REM ФАЗЕ"));
-        }
-        var hint = document.getElementById("slp-night-hint");
-        if (hint) {
-            hint.textContent = "будильник звучит — нажми «Я ПРОСНУЛСЯ»";
-            hint.className = "slp-warn";
-        }
-        haptic([180, 120, 180]);
-        toast(payload && payload.reason === "window_end" ? "БУДИЛЬНИК // ОКНО ЗАКОНЧИЛОСЬ" : "БУДИЛЬНИК // ЛЁГКАЯ/REM ФАЗА");
     }
 
     function onWakeClick() {
@@ -600,6 +1464,7 @@
         }
         UI.running = false;
         setBadge("ГОТОВ", "");
+        closeAlarmScreen();
         var btn = document.getElementById("slp-start");
         if (btn) { btn.disabled = false; btn.textContent = "ЛЕЧЬ СПАТЬ"; }
         closeNightOnly();
@@ -613,13 +1478,18 @@
 
     function buildFallbackReport() {
         var now = new Date();
+        var cfg = UI.cfg || readCfg();
+        var win = cfg.smart
+            ? { start: hhmmBefore(cfg.wakeTime, cfg.windowMin), end: cfg.wakeTime }
+            : { start: cfg.wakeTime, end: cfg.wakeTime };
         return {
             startedAt: new Date(now.getTime() - 60 * 60000).toISOString(),
             endedAt: now.toISOString(),
             durationMin: 60,
             deepPct: 0, lightPct: 100, remPct: 0, wakePct: 0,
             recoveryScore: null,
-            alarmWindow: readAlarmWindow() || { start: "07:00", end: "07:20" },
+            alarmWindow: win,
+            alarmMeta: { wakeTime: cfg.wakeTime, smart: !!cfg.smart, windowMin: cfg.windowMin, melody: cfg.melody },
             epochs: []
         };
     }
@@ -636,6 +1506,22 @@
             '<span class="slp-stat-bar"><i style="width:' + value + '%;background:' + color + '"></i></span>' +
             '<b class="slp-stat-val">' + value + '%</b>' +
             '</div>';
+    }
+
+    function readStatsFallback() {
+        try {
+            var engine = engineRef();
+            if (engine && typeof engine.getStats === "function") return engine.getStats();
+            var raw = localStorage.getItem("synapse_sleep_stats_v1");
+            if (!raw) return { sessions: 0, last: null };
+            var s = JSON.parse(raw);
+            return {
+                sessions: Number(s && s.sessions) || 0,
+                last: s && s.last && typeof s.last === "object" ? s.last : null
+            };
+        } catch (e) {
+            return { sessions: 0, last: null };
+        }
     }
 
     function renderStats() {
@@ -761,7 +1647,6 @@
         }
         stopPlayer();
         if (!item.blob) {
-            /* Демо-фрагмент без аудио: короткий тестовый тон. */
             var engine = engineRef();
             var ok = false;
             try { if (engine && typeof engine.playTestTone === "function") ok = engine.playTestTone(); } catch (e) {}
@@ -923,7 +1808,6 @@
             out.push('<text x="' + (left + innerW / 2) + '" y="' + (top + 2 * rowH + barH + 4) +
                 '" text-anchor="middle" class="slp-hy-empty">НЕТ ДАННЫХ</text>');
         }
-        /* Время по низу: начало / середина / конец ночи. */
         var startDate = null;
         try { startDate = list.length ? new Date(list[0].ts) : null; } catch (e) {}
         if (startDate && !isNaN(startDate.getTime())) {
@@ -961,6 +1845,20 @@
         });
     }
 
+    function reportAlarmSubtitle(report) {
+        var win = report && report.alarmWindow ? report.alarmWindow : null;
+        var meta = report && report.alarmMeta ? report.alarmMeta : null;
+        var wake = meta && meta.wakeTime ? meta.wakeTime : (win ? win.end : (UI.cfg ? UI.cfg.wakeTime : "07:00"));
+        var smart = meta ? !!meta.smart : !!(win && win.start !== win.end);
+        var label = "ПОДЪЁМ " + wake;
+        if (smart && win && win.start !== win.end) {
+            label += " · УМНЫЙ БУДИЛЬНИК (ОКНО " + win.start + "–" + win.end + ")";
+        } else {
+            label += " · БУДИЛЬНИК ТОЧНО ВО ВРЕМЯ";
+        }
+        return label;
+    }
+
     function showReport(report) {
         closeReportOnly();
         stopPlayer();
@@ -973,7 +1871,6 @@
         var lightMin = Math.round(dur * (Number(report.lightPct) || 0) / 100);
         var remMin = Math.round(dur * (Number(report.remPct) || 0) / 100);
         var wakeMin = Math.round(dur * (Number(report.wakePct) || 0) / 100);
-        var win = report.alarmWindow || { start: "07:00", end: "07:20" };
 
         var el = document.createElement("div");
         el.className = "slp-report";
@@ -984,7 +1881,7 @@
             '    <span class="slp-title">УТРО <em>//</em> ОТЧЁТ О СНЕ</span>' +
             '    <button class="slp-close" id="slp-close" type="button">ЗАКРЫТЬ</button>' +
             '  </div>' +
-            '  <div class="slp-rsub">ОКНО БУДИЛЬНИКА ' + esc(win.start) + '–' + esc(win.end) + ' · ЭВРИСТИКА ПО ШУМУ И ДВИЖЕНИЮ</div>' +
+            '  <div class="slp-rsub">' + esc(reportAlarmSubtitle(report)) + ' · ЭВРИСТИКА ПО ШУМУ И ДВИЖЕНИЮ</div>' +
             '  <div class="slp-rhero">' +
             '    <div class="slp-duration">' +
             '      <div class="slp-dur-label">ДЛИТЕЛЬНОСТЬ</div>' +
@@ -1056,7 +1953,7 @@
                 motionStd: e.motionStd == null ? null : Number(e.motionStd)
             };
         });
-        var win = report.alarmWindow || { start: "07:00", end: "07:20" };
+        var win = report.alarmWindow || { start: "07:00", end: "07:00" };
         var body = {
             started_at: report.startedAt,
             ended_at: report.endedAt,
@@ -1160,10 +2057,12 @@
     function buildDemoReport() {
         var d = demoEpochs();
         var engine = engineRef();
+        var win = { start: "06:45", end: "07:00" };
+        var meta = { wakeTime: "07:00", smart: true, windowMin: 15, melody: "chime" };
         if (engine && typeof engine.reportFromEpochs === "function") {
             return engine.reportFromEpochs(
                 d.epochs, d.start.toISOString(), d.end.toISOString(),
-                { start: "07:00", end: "07:20" }
+                win, meta
             );
         }
         /* Фолбэк, если движок не загрузился. */
@@ -1180,7 +2079,8 @@
             remPct: pct(counts.REM),
             wakePct: pct(counts.WAKE),
             recoveryScore: null,
-            alarmWindow: { start: "07:00", end: "07:20" },
+            alarmWindow: win,
+            alarmMeta: meta,
             epochs: d.epochs
         };
     }
@@ -1224,6 +2124,17 @@
         return report;
     }
 
+    function ringDemo(reason) {
+        ensureCss();
+        var cfg = UI.cfg || readCfg();
+        showAlarmScreen({ reason: reason || "phase", phase: "LIGHT", wakeTime: cfg.wakeTime });
+        var engine = engineRef();
+        if (engine && typeof engine.playPreview === "function") {
+            try { engine.playPreview(currentMelodySpec(), 5000); } catch (e) {}
+        }
+        return true;
+    }
+
     function maybeDemo() {
         var isDemo = false;
         try {
@@ -1242,10 +2153,13 @@
     function mount() {
         ensureCss();
         UI.engine = engineRef();
-        UI.alarmOn = readAlarmOn();
+        readCfg();
+        UI.alarmOn = !!UI.cfg.smart;
 
         if (document.getElementById(ROOT_ID)) {
             UI.mounted = true;
+            applyCfgToCard();
+            renderStats();
             maybeDemo();
             return true;
         }
@@ -1258,9 +2172,18 @@
         root.innerHTML = cardHtml();
         slot.appendChild(root);
         bindCard(root);
+        applyCfgToCard();
         renderStats();
-        updateCardAlarmStatus(null);
         refreshSpeechCard();
+        loadCustomMelody().then(function (rec) {
+            if (!rec && UI.cfg && UI.cfg.melody === "custom" && !UI.running) {
+                UI.cfg.melody = "chime";
+                writeCfg(UI.cfg);
+                applyCfgToCard();
+            } else {
+                updateMelodyCurrent();
+            }
+        }).catch(function () {});
 
         if (UI.engine && UI.engine.isSupported && !UI.engine.isSupported()) {
             var note = document.getElementById("slp-note");
@@ -1272,6 +2195,7 @@
             clearInterval(UI.retryOnMount);
             UI.retryOnMount = null;
         }
+        pullServerConfig();
         maybeDemo();
         return true;
     }
@@ -1309,15 +2233,18 @@
 
     function closeAll() {
         stopPlayer();
+        stopPreviewTone();
         closeNightOnly();
         closeReportOnly();
+        closeAlarmScreen();
+        if (UI.modal) UI.modal.hidden = true;
     }
 
     /* Движок останавливается на pagehide, а страница может вернуться из
        bfcache — карточка не должна врать «ЗАПИСЬ» при остановленном трекере. */
     function onPageshow() {
         try {
-            var state = UI.engine && UI.engine.getState ? UI.engine.getState() : null;
+            var state = currentEngineState();
             if (!state || state.running || !UI.running) return;
             UI.running = false;
             closeAll();
@@ -1331,8 +2258,10 @@
     window.SleepTrackerUI = {
         mount: mount,
         open: openNight,
+        openAlarmSettings: openAlarmSettings,
         close: closeAll,
         __demo: demo,
+        __ringDemo: ringDemo,
         isMounted: function () { return UI.mounted; }
     };
 

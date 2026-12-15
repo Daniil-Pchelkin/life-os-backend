@@ -874,6 +874,43 @@
         }
     }, true);
 
+    /* После инлайн-обработчика (switchView уже переключил вид) сразу
+       переставляем подсветку — без кадра ожидания. */
+    document.addEventListener("click", function (ev) {
+        var t = ev && ev.target;
+        while (t && t.getAttribute) {
+            if (t.classList && t.classList.contains("dock-btn")) {
+                syncActive();
+                return;
+            }
+            if (t.getAttribute("data-nav-view")) {
+                syncActive();
+                return;
+            }
+            t = t.parentNode;
+        }
+    }, false);
+
+    /* Предзагрузка модулей раздела по касанию/наведению на кнопку дока —
+       к моменту клика скрипты уже в кэше и вид открывается мгновенно. */
+    function prefetchFromEvent(ev) {
+        var t = ev && ev.target;
+        while (t && t.getAttribute) {
+            var v = t.getAttribute && t.getAttribute("data-view");
+            if (!v) v = t.getAttribute && t.getAttribute("data-nav-view");
+            if (v) {
+                if (typeof window.__prefetchView === "function") {
+                    try { window.__prefetchView(v); } catch (e) { }
+                }
+                return;
+            }
+            t = t.parentNode;
+        }
+    }
+    document.addEventListener("pointerdown", prefetchFromEvent, { passive: true, capture: true });
+    document.addEventListener("touchstart", prefetchFromEvent, { passive: true, capture: true });
+    document.addEventListener("pointerover", prefetchFromEvent, { passive: true, capture: true });
+
     window.addEventListener("load", function () {
         measureDock();
         syncActive(true);

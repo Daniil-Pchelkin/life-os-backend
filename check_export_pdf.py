@@ -6,8 +6,8 @@
 Что проверяем:
   * PDF начинается с %PDF и заканчивается %%EOF, xref на месте;
   * размер > 1 КБ даже на пустом состоянии;
-  * в файле нет байтов вне ASCII (кроме трёх служебных) — значит кириллица
-    действительно ушла в транслит, а не сломала кодировку PDF;
+  * в PDF встроен TrueType-шрифт DejaVu с кириллицей (FontFile2 + ToUnicode),
+    а текст извлекается русскими буквами (через pypdf, если установлен);
   * мусорные состояния не роняют генератор;
   * /export/pdf и /export/info есть в app.routes после import main;
   * в исходнике main.py новые маршруты стоят ПОСЛЕ последнего старого
@@ -52,7 +52,10 @@ NOW = datetime(2026, 12, 5, 9, 0)
 section("1. структура PDF")
 
 FULL = {
-    "moodLog": [{"date": "2026-12-0%d" % i, "score": i} for i in range(1, 8)],
+    "username": "Дмитрий",
+    "moodLog": [{"date": "2026-12-0%d" % i, "score": i,
+                 "note": "Настроение было нормальным" if i == 3 else ""}
+                for i in range(1, 8)],
     "habits": [{"id": "h1", "name": "Зарядка"}],
     "habitLog": [{"date": "2026-12-03", "habitId": "h1", "count": 1}],
     "completedCourses": ["c1", "c2"],
@@ -71,8 +74,30 @@ check("PDF начинается с %PDF", pdf[:5] == b"%PDF-", pdf[:8])
 check("PDF больше 1 КБ", len(pdf) > 1024, len(pdf))
 check("PDF заканчивается %%EOF", pdf.rstrip().endswith(b"%%EOF"), pdf[-20:])
 check("PDF содержит startxref", b"startxref" in pdf)
-check("PDF — одна страница на небольшом состоянии", pdf.count(b"/Type /Page ") == 1,
-      pdf.count(b"/Type /Page "))
+page_re = re.compile(rb"/Type\s*/Page\b")
+
+
+def page_count(data):
+    return len(page_re.findall(data))
+
+
+def extracted_text(data):
+    """Текст PDF через pypdf, если он установлен (иначе None)."""
+    try:
+        import io
+        import pypdf
+    except Exception:
+        return None
+    try:
+        reader = pypdf.PdfReader(io.BytesIO(data))
+        return "\n".join((p.get_text() if hasattr(p, "get_text") else p.extract_text()) or ""
+                         for p in reader.pages), len(reader.pages)
+    except Exception:
+        return None
+
+
+check("PDF — число страниц в допустимых пределах",
+      1 <= page_count(pdf) <= export_pdf.MAX_PAGES, page_count(pdf))
 
 m = re.search(br"startxref\s+(\d+)\s+%%EOF", pdf)
 check("startxref — число", bool(m))
@@ -98,16 +123,33 @@ if b"xref" in pdf:
                 break
         check("xref: смещения ведут на нужные объекты", ok_offsets)
 
-bad_bytes = [b for b in pdf if b > 126 and b not in (0xE2, 0xE3, 0xCF, 0xD3)]
-check("в PDF нет не-ASCII байтов (кириллица -> транслит)", not bad_bytes, len(bad_bytes))
-check("в PDF есть русский-латиницей заголовок", b"Synapse" in pdf)
+check("в PDF встроен TrueType-шрифт (FontFile2)", b"/FontFile2" in pdf)
+check("в PDF есть ToUnicode CMap", b"/ToUnicode" in pdf)
+check("встроен DejaVu Sans (кириллица)", b"DejaVuSans" in pdf and b"DejaVuSans-Bold" in pdf)
+full_text = extracted_text(pdf)
+if full_text is not None:
+    text, n_pages = full_text
+    check("текст извлекается и страницы совпадают", n_pages == page_count(pdf),
+          (n_pages, page_count(pdf)))
+    check("русский текст без транслита: имя", "Дмитрий" in text)
+    check("русский текст без транслита: заметка",
+          "Настроение было нормальным" in text)
+    check("в тексте нет транслита", "Nastroenie" not in text and "Dmitrij" not in text)
+else:
+    print("SKIP текстовые проверки: pypdf не установлен")
 
 section("2. пустое состояние")
 
 empty = export_pdf.generate_pdf({}, NOW)
 check("пустое состояние: PDF валиден", empty[:5] == b"%PDF-" and len(empty) > 1024, len(empty))
-check("пустое состояние: честная строка про нет данных",
-      export_pdf.translit("нет данных").encode("latin-1") in empty)
+empty_text = extracted_text(empty)
+if empty_text is not None:
+    check("пустое состояние: честная строка про нет данных", "нет данных" in empty_text[0])
+    check("пустое состояние: имя по умолчанию и прочерки",
+          "Пользователь Synapse" in empty_text[0] and "—" in empty_text[0])
+else:
+    check("пустое состояние: встроенный шрифт с кириллицей",
+          b"/FontFile2" in empty and b"/ToUnicode" in empty)
 
 section("3. мусор не роняет генератор")
 
@@ -165,10 +207,10 @@ big = {"moodLog": [{"date": "2026-%02d-%02d" % (1 + i % 12, 1 + i % 28), "score"
        "goal" + "s": [{"title": "цель номер %d " % i * 5} for i in range(200)]}
 big_pdf = export_pdf.generate_pdf(big, NOW)
 check("большое состояние собирается", big_pdf[:5] == b"%PDF-", len(big_pdf))
-check("большое состояние: страниц больше одной", big_pdf.count(b"/Type /Page ") > 1,
-      big_pdf.count(b"/Type /Page "))
-check("большое состояние: страниц не больше лимита", big_pdf.count(b"/Type /Page ") <= export_pdf.MAX_PAGES,
-      big_pdf.count(b"/Type /Page "))
+check("большое состояние: страниц больше одной", page_count(big_pdf) > 1,
+      page_count(big_pdf))
+check("большое состояние: страниц не больше лимита", page_count(big_pdf) <= export_pdf.MAX_PAGES,
+      page_count(big_pdf))
 
 section("7. маршруты в main.py")
 

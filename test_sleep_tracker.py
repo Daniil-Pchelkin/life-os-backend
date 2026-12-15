@@ -236,3 +236,59 @@ def test_router_prefix_and_table():
     assert st.router.prefix == "/api/health"
     assert st.TABLE == "sleep_sessions"
     assert "CREATE TABLE IF NOT EXISTS sleep_sessions" in st.SQL_CREATE_TABLE
+    assert st.ALARM_TABLE == "sleep_alarm_settings"
+    assert "CREATE TABLE IF NOT EXISTS sleep_alarm_settings" in st.SQL_CREATE_ALARM_TABLE
+
+
+# ---------------------------------------------------------------------------
+# Настройки будильника сна
+# ---------------------------------------------------------------------------
+
+def test_alarm_settings_valid_defaults():
+    model = st.SleepAlarmSettingsIn(wake_time="07:00")
+    assert model.wake_time == "07:00"
+    assert model.smart is True
+    assert model.window_min == 15
+    assert model.melody == "chime"
+
+
+def test_alarm_settings_valid_custom():
+    model = st.SleepAlarmSettingsIn(
+        wake_time="06:45", smart=False, window_min=20, melody="custom"
+    )
+    assert model.smart is False
+    assert model.window_min == 20
+    assert model.melody == "custom"
+
+
+@pytest.mark.parametrize("bad", ["7:00", "24:00", "07:60", "", "abc"])
+def test_alarm_settings_rejects_bad_wake_time(bad):
+    with pytest.raises(ValidationError):
+        st.SleepAlarmSettingsIn(wake_time=bad)
+
+
+@pytest.mark.parametrize("bad", [4, 31, 0, -5])
+def test_alarm_settings_rejects_bad_window(bad):
+    with pytest.raises(ValidationError):
+        st.SleepAlarmSettingsIn(wake_time="07:00", window_min=bad)
+
+
+@pytest.mark.parametrize("bad", ["", "My Song!", "../../etc", "a" * 65])
+def test_alarm_settings_rejects_bad_melody(bad):
+    with pytest.raises(ValidationError):
+        st.SleepAlarmSettingsIn(wake_time="07:00", melody=bad)
+
+
+def test_alarm_settings_rejects_extra_field():
+    with pytest.raises(ValidationError):
+        st.SleepAlarmSettingsIn(wake_time="07:00", extra="nope")
+
+
+def test_alarm_melody_normalized():
+    model = st.SleepAlarmSettingsIn(wake_time="07:00", melody="  DAWN ")
+    assert model.melody == "dawn"
+
+
+def test_alarm_upsert_sql_has_conflict_update():
+    assert "ON CONFLICT (telegram_id) DO UPDATE" in st.SQL_ALARM_UPSERT
+    assert "sleep_alarm_settings" in st.SQL_ALARM_SELECT

@@ -340,8 +340,9 @@
         }
         try {
             var shell = document.getElementById("hud-shell");
-            if (shell) window.scrollTo(0, 0);
+            if (shell && window.__u2LastView !== v) window.scrollTo(0, 0);
         } catch (e) { }
+        window.__u2LastView = v;
         if (v) document.title = TITLES[v] ? TITLES[v] + " — SYNAPSE" : document.title;
     }
 
@@ -350,7 +351,7 @@
         var orig = window.switchView;
         var wrapped = function () {
             var r = orig.apply(this, arguments);
-            setTimeout(onSwitch, 0);
+            try { onSwitch(); } catch (e) { setTimeout(onSwitch, 0); }
             return r;
         };
         wrapped.__u2wrapped = true;

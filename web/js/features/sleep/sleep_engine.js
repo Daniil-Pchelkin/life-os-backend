@@ -4,36 +4,47 @@
    Что делает:
      * держит экран включённым (Screen Wake Lock), перезапрашивает лок при
        возврате из фона;
-     * слушает микрофон ради громкости (AudioContext + AnalyserNode, fftSize
-       1024, RMS раз в 2 с). Сырое аудио НЕ отправляется на сервер — только
-       числа громкости по пятиминутным эпохам;
+     * слушает микрофон ради громкости (один AudioContext + AnalyserNode,
+       fftSize 1024, RMS раз в 2 с). Сырое аудио НЕ отправляется на сервер —
+       только числа громкости по пятиминутным эпохам;
      * по VAD (громкость выше адаптивного порога) записывает короткие
        фрагменты речи 8–15 с локально в IndexedDB (SleepVoiceStore) и
        показывает их утром; без разрешения/поддержки просто не пишет;
+       SpeechRecognition НЕ используется (на Android WebView он конфликтует
+       с захватом микрофона и роняет процесс);
      * слушает акселерометр (DeviceMotionEvent, accelerationIncludingGravity),
        считает разброс |a| - 9.81 по эпохе;
      * классифицирует эпохи эвристикой WAKE / LIGHT / DEEP / REM и сглаживает
        переключения (2 эпохи подряд, кроме WAKE);
-     * умный будильник: в окне пробуждения при лёгкой/REM фазе (или когда окно
-       закончилось — в любой фазе) даёт плавный нарастающий сигнал (WebAudio)
-       и вибрацию, пока пользователь не нажмёт «Я проснулся»;
+     * умный будильник: пользователь задаёт ОДНО время подъёма; в окне
+       «время подъёма минус windowMin минут» при лёгкой/REM фазе (или ровно
+       в заданное время, если окно закончилось / фаза не лёгкая / датчиков
+       нет) звучит нарастающая мелодия и вибрация, пока пользователь не
+       нажмёт «Я встал»;
      * по finish() собирает утренний отчёт.
 
    Публичный API: window.SleepTrackerEngine
-     start({alarmWindow, alarmEnabled, onTick, onPhase, onAlarm, onVoice, onError}) -> Promise<void>
+     start({wakeTime, smart, windowMin, melody, alarmEnabled,
+            onTick, onPhase, onAlarm, onVoice, onError}) -> Promise<void>
      stop(reason)
      finish() -> отчёт
+     dismissAlarm()                 — выключить звук/вибрацию будильника
+     setAlarmConfig({wakeTime, smart, windowMin, melody})
+     setAlarmEnabled(enabled)
      isSupported() -> boolean
      getState() -> снимок состояния
      checkMicAccess() -> Promise<{ok, code, message, permission, info}>
      getSupportInfo() -> снимок возможностей браузера/WebView
-     playTestTone() -> boolean
+     playPreview(melody)            — прослушать мелодию (id или {id, blob})
+     stopPreview()
+     playTestTone()
      getStats() -> {sessions, last}
-     PHASES, EPOCH_MS, reportFromEpochs(...)
+     computeSleepPlan(wakeTime, cycles) -> [{cycles, time, sleepMin, recommended}]
+     PHASES, EPOCH_MS, MELODIES, reportFromEpochs(...)
 
    Ключи localStorage:
      synapse_sleep_epochs_v1  — последние 200 эпох (переживают перезагрузку)
-     synapse_sleep_session_v1 — {startedAt, alarmWindow, endedAt?}
+     synapse_sleep_session_v1 — {startedAt, wakeTime, smart, windowMin, endedAt?}
      synapse_sleep_stats_v1   — {sessions, last: сводка последней ночи}
 
    Это не медицинский прибор: фазы — грубая эвристика по шуму и движению.
@@ -49,18 +60,27 @@
     var MAX_EPOCHS = 200;
     var MIN_REPORT_MIN = 30;
     var RESUME_MAX_MS = 12 * 60 * 60 * 1000;
-    var ALARM_RAMP_SEC = 20;
     var ALARM_MAX_RING_MS = 120000;
-    var ALARM_CYCLE_MS = 15000;
+    var ALARM_VIBRATE_MS = 3200;
     var VAD_TICK_MS = 500;
-    var VOICE_MIN_MS = 8000;
+    var VOICE_MIN_MS = 6000;
     var VOICE_MAX_MS = 15000;
     var VOICE_SILENCE_MS = 2400;
     var VOICE_COOLDOWN_MS = 4000;
     var VOICE_MAX_FRAGMENTS = 20;
+    var VOICE_MAX_BYTES = 2.5 * 1024 * 1024;
+    var VOICE_MAX_FAILS = 3;
+    var DEFAULT_SLEEP_LATENCY_MIN = 15;
+    var CYCLE_MIN = 90;
 
     var PHASES = { WAKE: "WAKE", LIGHT: "LIGHT", DEEP: "DEEP", REM: "REM" };
     var HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+    var MELODIES = [
+        { id: "chime", name: "КОЛОКОЛЬЧИК", desc: "мягкие колокольчики, нарастают" },
+        { id: "dawn", name: "РАССВЕТ", desc: "плавный тон, медленно просыпается" },
+        { id: "pulse", name: "ПУЛЬС", desc: "ритмичные сигналы, бодрят" }
+    ];
 
     var st = {
         running: false,
@@ -68,14 +88,16 @@
         cancelStart: false,
         startedAt: 0,
         endedAt: 0,
-        alarmWindow: null,
+        wakeTime: "07:00",
+        smart: true,
+        windowMin: 15,
+        melody: { id: "chime", blob: null, name: "" },
         alarmEnabled: true,
         alarmAbs: null,
         phase: null,
         epochs: [],
         epochStartedAt: 0,
         tickTimer: null,
-        alarmTimer: null,
         alarmFired: false,
         alarmRinging: false,
         alarmReason: null,
@@ -85,6 +107,8 @@
         vibTimer: null,
         alarmStopTimer: null,
         alarmNodes: [],
+        alarmAudio: null,
+        alarmAudioUrl: null,
         micStatus: "idle",
         motionStatus: "unknown",
         wakeLockStatus: "idle",
@@ -102,7 +126,8 @@
         stream: null,
         source: null,
         analyser: null,
-        buf: null
+        buf: null,
+        rawBuf: null
     };
 
     var voice = {
@@ -115,10 +140,15 @@
         cooldownUntil: 0,
         floor: 0.012,
         active: false,
-        speechRec: null,
-        speechText: "",
-        speechInterim: ""
+        finalizing: false,
+        failCount: 0,
+        disabled: false,
+        watchdog: null,
+        chunksBytes: 0,
+        runId: 0
     };
+
+    var preview = { nodes: [], audio: null, url: null, timer: null };
 
     var wakeLock = null;
     var visibilityBound = false;
@@ -172,6 +202,11 @@
         return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
     }
 
+    function hhmmOfMinutes(total) {
+        var m = ((Math.round(total) % 1440) + 1440) % 1440;
+        return pad2(Math.floor(m / 60)) + ":" + pad2(m % 60);
+    }
+
     function parseHHMM(s) {
         var m = HHMM_RE.exec(String(s == null ? "" : s).trim());
         if (!m) return null;
@@ -182,21 +217,69 @@
         if (!win || typeof win !== "object") return null;
         var start = parseHHMM(win.start);
         var end = parseHHMM(win.end);
-        if (start == null || end == null || start === end) return null;
+        if (start == null || end == null) return null;
         return { start: win.start, end: win.end, _start: start, _end: end };
     }
 
     function inWindow(win, minutes) {
         if (!win) return false;
+        if (win._start === win._end) return minutes === win._start;
         if (win._start < win._end) {
             return minutes >= win._start && minutes < win._end;
         }
-        /* Окно через полночь, например 23:50–00:10. */
         return minutes >= win._start || minutes < win._end;
     }
 
-    function minutesOfDay(d) {
-        return d.getHours() * 60 + d.getMinutes();
+    function normalizeMelody(spec) {
+        if (spec && typeof spec === "object") {
+            var blob = spec.blob && typeof spec.blob.size === "number" && spec.blob.size > 0 ? spec.blob : null;
+            var id = String(spec.id || (blob ? "custom" : "chime")).toLowerCase();
+            if (id !== "custom" && !MELODIES.some(function (m) { return m.id === id; })) id = "chime";
+            if (id === "custom" && !blob) id = "chime";
+            return { id: id, blob: blob, name: String(spec.name || "") };
+        }
+        var plain = String(spec || "chime").toLowerCase();
+        if (!MELODIES.some(function (m) { return m.id === plain; })) plain = "chime";
+        return { id: plain, blob: null, name: "" };
+    }
+
+    function normalizeWakeTime(value) {
+        var minutes = parseHHMM(value);
+        if (minutes == null) return null;
+        return hhmmOfMinutes(minutes);
+    }
+
+    function normalizeWindowMin(value, fallback) {
+        var n = Number(value);
+        if (!isFinite(n) || n <= 0) n = fallback == null ? 15 : fallback;
+        return Math.round(clamp(n, 10, 20));
+    }
+
+    /* Рекомендуемое время засыпания: цикл ~90 мин + ~15 мин на засыпание. */
+    function computeSleepPlan(wakeTime, cyclesList) {
+        var wakeMin = parseHHMM(wakeTime);
+        if (wakeMin == null) return [];
+        var cycles = Array.isArray(cyclesList) && cyclesList.length
+            ? cyclesList.slice() : [7, 6, 5];
+        var out = [];
+        for (var i = 0; i < cycles.length; i++) {
+            var c = Number(cycles[i]);
+            if (!isFinite(c) || c < 1) continue;
+            var sleepMin = c * CYCLE_MIN;
+            var bedtimeMin = wakeMin - sleepMin - DEFAULT_SLEEP_LATENCY_MIN;
+            out.push({
+                cycles: c,
+                time: hhmmOfMinutes(bedtimeMin),
+                sleepMin: sleepMin,
+                latencyMin: DEFAULT_SLEEP_LATENCY_MIN,
+                recommended: c === 6
+            });
+        }
+        out.sort(function (a, b) {
+            if (a.recommended !== b.recommended) return a.recommended ? -1 : 1;
+            return b.cycles - a.cycles;
+        });
+        return out;
     }
 
     function normalizeEpoch(raw) {
@@ -236,10 +319,25 @@
         writeLS(LS_EPOCHS, st.epochs.slice(-MAX_EPOCHS));
     }
 
+    function currentAlarmWindow() {
+        if (!st.alarmEnabled) return null;
+        var wake = st.wakeTime || "07:00";
+        if (st.smart && st.windowMin > 0) {
+            var wm = parseHHMM(wake);
+            if (wm != null) {
+                return { start: hhmmOfMinutes(wm - st.windowMin), end: wake };
+            }
+        }
+        return { start: wake, end: wake };
+    }
+
     function saveSession(endedAt) {
         writeLS(LS_SESSION, {
             startedAt: new Date(st.startedAt).toISOString(),
-            alarmWindow: st.alarmWindow ? { start: st.alarmWindow.start, end: st.alarmWindow.end } : null,
+            wakeTime: st.wakeTime,
+            smart: !!st.smart,
+            windowMin: st.windowMin,
+            alarmWindow: currentAlarmWindow(),
             endedAt: endedAt ? new Date(endedAt).toISOString() : null
         });
     }
@@ -256,6 +354,7 @@
             wakePct: report.wakePct,
             recoveryScore: report.recoveryScore,
             alarmWindow: report.alarmWindow || null,
+            alarmMeta: report.alarmMeta || null,
             epochs: Array.isArray(report.epochs) ? report.epochs.slice(-MAX_EPOCHS) : []
         };
     }
@@ -277,12 +376,6 @@
         if (!same) stats.sessions += 1;
         stats.last = summarizeReport(report);
         writeLS(LS_STATS, stats);
-    }
-
-    function currentAlarmWindow() {
-        return st.alarmWindow
-            ? { start: st.alarmWindow.start, end: st.alarmWindow.end }
-            : null;
     }
 
     function notifyTick() {
@@ -312,15 +405,11 @@
     }
 
     /* ------------------------------------------------------------------ */
-    /* Микрофон: только RMS-громкость                                      */
+    /* Микрофон: один поток, один AudioContext                             */
     /* ------------------------------------------------------------------ */
 
     function getAudioCtor() {
         return window.AudioContext || window.webkitAudioContext || null;
-    }
-
-    function getSpeechCtor() {
-        return window.SpeechRecognition || window.webkitSpeechRecognition || null;
     }
 
     function getSupportInfo() {
@@ -337,7 +426,9 @@
             hasMediaDevices: !!(md && typeof md.getUserMedia === "function"),
             hasAudioContext: !!getAudioCtor(),
             hasMediaRecorder: typeof window.MediaRecorder !== "undefined",
-            hasSpeechRecognition: !!getSpeechCtor(),
+            /* Распознавание речи намеренно отключено: SpeechRecognition
+               конфликтует с MediaRecorder за микрофон в Android WebView. */
+            hasSpeechRecognition: false,
             protocol: (typeof location !== "undefined" && location.protocol) || "",
             isAndroidWebView: /Android/i.test(ua) && /;\s*wv\)/i.test(ua),
             userAgent: ua
@@ -398,6 +489,14 @@
             result.message = "Браузер не поддерживает Web Audio — измерить громкость нельзя.";
             return Promise.resolve(result);
         }
+        /* Пока идёт запись сна — микрофон уже наш, не открываем второй поток. */
+        if (st.running && audio.stream) {
+            result.ok = true;
+            result.code = "ok";
+            result.permission = "granted";
+            result.message = "Микрофон уже используется записью сна.";
+            return Promise.resolve(result);
+        }
         var permP = Promise.resolve("unknown");
         try {
             if (navigator.permissions && typeof navigator.permissions.query === "function") {
@@ -431,6 +530,22 @@
         });
     }
 
+    function onMicTrackEnded() {
+        /* Трек закрыт системой (звонок, отзыв разрешения) — не падаем,
+           просто помечаем микрофон недоступным, сон продолжаем. */
+        try {
+            audio.analyser = null;
+            audio.source = null;
+            audio.buf = null;
+            st.micStatus = "failed";
+            st.note = "mic_lost";
+            if (st.running) {
+                stopVoiceVad();
+                notifyTick();
+            }
+        } catch (e) {}
+    }
+
     function initMic() {
         return new Promise(function (resolve, reject) {
             var info = getSupportInfo();
@@ -454,63 +569,102 @@
                     "Браузер не поддерживает Web Audio."));
                 return;
             }
-            md.getUserMedia({
-                audio: {
-                    echoCancellation: false,
-                    noiseSuppression: false,
-                    autoGainControl: false
-                }
-            }).then(function (stream) {
-                audio.stream = stream;
-                try {
-                    audio.ctx = new Ctor();
-                } catch (e) {
-                    stopTracks();
-                    st.micStatus = "failed";
-                    reject(makeError("audio_failed", "Не удалось открыть аудио."));
-                    return;
-                }
-                var ctx = audio.ctx;
-                var resume = (ctx.state === "suspended" && typeof ctx.resume === "function")
-                    ? ctx.resume() : Promise.resolve();
-                resume.then(function () {
-                    audio.source = ctx.createMediaStreamSource(stream);
-                    audio.analyser = ctx.createAnalyser();
-                    audio.analyser.fftSize = 1024;
-                    audio.analyser.smoothingTimeConstant = 0.25;
-                    audio.buf = new Float32Array(audio.analyser.fftSize);
-                    audio.source.connect(audio.analyser);
-                    st.micStatus = "active";
-                    st.note = "";
-                    resolve();
-                }).catch(function () {
-                    stopTracks();
-                    st.micStatus = "failed";
-                    reject(makeError("audio_failed", "Не удалось запустить аудио."));
+            try {
+                md.getUserMedia({
+                    audio: {
+                        echoCancellation: false,
+                        noiseSuppression: false,
+                        autoGainControl: false
+                    }
+                }).then(function (stream) {
+                    if (st.cancelStart) {
+                        try { stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}
+                        reject(makeError("cancelled", "Запуск отменён."));
+                        return;
+                    }
+                    audio.stream = stream;
+                    try {
+                        stream.getTracks().forEach(function (t) {
+                            try { t.addEventListener("ended", onMicTrackEnded); } catch (e) {}
+                        });
+                    } catch (e) {}
+                    try {
+                        audio.ctx = new Ctor();
+                    } catch (e2) {
+                        stopTracks();
+                        st.micStatus = "failed";
+                        reject(makeError("audio_failed", "Не удалось открыть аудио."));
+                        return;
+                    }
+                    var ctx = audio.ctx;
+                    var resume;
+                    try {
+                        resume = (ctx.state === "suspended" && typeof ctx.resume === "function")
+                            ? ctx.resume() : Promise.resolve();
+                    } catch (e3) {
+                        resume = Promise.resolve();
+                    }
+                    Promise.resolve(resume).then(function () {
+                        try {
+                            audio.source = ctx.createMediaStreamSource(stream);
+                            audio.analyser = ctx.createAnalyser();
+                            audio.analyser.fftSize = 1024;
+                            audio.analyser.smoothingTimeConstant = 0.25;
+                            audio.buf = new Float32Array(audio.analyser.fftSize);
+                            audio.rawBuf = new Uint8Array(audio.analyser.fftSize);
+                            audio.source.connect(audio.analyser);
+                        } catch (e4) {
+                            stopTracks();
+                            st.micStatus = "failed";
+                            reject(makeError("audio_failed", "Не удалось запустить аудио."));
+                            return;
+                        }
+                        st.micStatus = "active";
+                        st.note = "";
+                        resolve();
+                    }).catch(function () {
+                        stopTracks();
+                        st.micStatus = "failed";
+                        reject(makeError("audio_failed", "Не удалось запустить аудио."));
+                    });
+                }).catch(function (err) {
+                    var mapped = micErrorFrom(err);
+                    st.micStatus = micStatusForCode(mapped.code);
+                    reject(mapped);
                 });
-            }).catch(function (err) {
-                var mapped = micErrorFrom(err);
-                st.micStatus = micStatusForCode(mapped.code);
-                reject(mapped);
-            });
+            } catch (err) {
+                var mapped2 = micErrorFrom(err);
+                st.micStatus = micStatusForCode(mapped2.code);
+                reject(mapped2);
+            }
         });
     }
 
-    function sampleNoise() {
+    function readRms() {
         var analyser = audio.analyser;
         var buf = audio.buf;
-        if (!analyser || !buf || !noiseAcc) return;
-        try {
-            if (analyser.getFloatTimeDomainData) {
-                analyser.getFloatTimeDomainData(buf);
-            } else {
-                var bytes = new Uint8Array(analyser.fftSize);
-                analyser.getByteTimeDomainData(bytes);
-                for (var j = 0; j < bytes.length; j++) buf[j] = (bytes[j] - 128) / 128;
-            }
+        if (!analyser || !buf) return 0;
+        if (analyser.getFloatTimeDomainData) {
+            analyser.getFloatTimeDomainData(buf);
             var sum = 0;
             for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-            var rms = Math.sqrt(sum / buf.length);
+            return Math.sqrt(sum / buf.length);
+        }
+        if (!audio.rawBuf) audio.rawBuf = new Uint8Array(analyser.fftSize);
+        var bytes = audio.rawBuf;
+        analyser.getByteTimeDomainData(bytes);
+        var sum2 = 0;
+        for (var j = 0; j < bytes.length; j++) {
+            var v = (bytes[j] - 128) / 128;
+            sum2 += v * v;
+        }
+        return Math.sqrt(sum2 / bytes.length);
+    }
+
+    function sampleNoise() {
+        if (!audio.analyser || !audio.buf || !noiseAcc) return;
+        try {
+            var rms = readRms();
             noiseAcc.sum += rms;
             noiseAcc.count++;
             noiseAcc.last = rms;
@@ -523,26 +677,6 @@
     /* ------------------------------------------------------------------ */
     /* VAD и короткие фрагменты речи (локально, в IndexedDB)               */
     /* ------------------------------------------------------------------ */
-
-    function vadRms() {
-        var analyser = audio.analyser;
-        var buf = audio.buf;
-        if (!analyser || !buf) return 0;
-        try {
-            if (analyser.getFloatTimeDomainData) {
-                analyser.getFloatTimeDomainData(buf);
-            } else {
-                var bytes = new Uint8Array(analyser.fftSize);
-                analyser.getByteTimeDomainData(bytes);
-                for (var j = 0; j < bytes.length; j++) buf[j] = (bytes[j] - 128) / 128;
-            }
-            var sum = 0;
-            for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-            return Math.sqrt(sum / buf.length);
-        } catch (e) {
-            return 0;
-        }
-    }
 
     function chooseVoiceMime() {
         try {
@@ -562,11 +696,13 @@
     function saveVoiceFragment(record) {
         var store = window.SleepVoiceStore;
         if (store && typeof store.add === "function") {
-            return Promise.resolve(store.add(record)).then(function () {
-                return true;
-            }).catch(function () {
-                return saveVoiceMemory(record);
-            });
+            try {
+                return Promise.resolve(store.add(record)).then(function () {
+                    return true;
+                }).catch(function () {
+                    return saveVoiceMemory(record);
+                });
+            } catch (e) { /* падаем в память */ }
         }
         return Promise.resolve(saveVoiceMemory(record));
     }
@@ -579,58 +715,34 @@
         return true;
     }
 
-    function startSpeechRecognition() {
-        var Ctor = getSpeechCtor();
-        if (!Ctor) return;
-        voice.speechText = "";
-        voice.speechInterim = "";
-        try {
-            var rec = new Ctor();
-            try { rec.lang = navigator.language || "ru-RU"; } catch (e) {}
-            try { rec.continuous = true; } catch (e) {}
-            try { rec.interimResults = true; } catch (e) {}
-            try { rec.maxAlternatives = 1; } catch (e) {}
-            try { rec.processLocally = true; } catch (e) {}
-            rec.onresult = function (ev) {
-                try {
-                    var finalText = "";
-                    var interim = "";
-                    var start = ev.resultIndex || 0;
-                    for (var i = start; i < ev.results.length; i++) {
-                        var res = ev.results[i];
-                        var chunk = res && res[0] && res[0].transcript ? String(res[0].transcript) : "";
-                        if (!chunk) continue;
-                        if (res.isFinal) finalText += chunk;
-                        else interim += chunk;
-                    }
-                    if (finalText) voice.speechText += finalText;
-                    voice.speechInterim = interim;
-                } catch (e) {}
-            };
-            rec.onerror = function () {};
-            rec.onend = function () {};
-            rec.start();
-            voice.speechRec = rec;
-        } catch (e) {
-            voice.speechRec = null;
+    function markVoiceFailed() {
+        voice.failCount++;
+        st.voiceStatus = "failed";
+        if (voice.failCount >= VOICE_MAX_FAILS) {
+            /* Несколько сбоев подряд — больше не трогаем MediaRecorder в
+               этой сессии: сон и будильник важнее записи речи. */
+            voice.disabled = true;
+            st.note = "voice_disabled";
         }
     }
 
-    function stopSpeechRecognition() {
-        var rec = voice.speechRec;
-        voice.speechRec = null;
-        if (rec) {
-            try { rec.onresult = null; rec.onerror = null; rec.onend = null; } catch (e) {}
-            try { rec.stop(); } catch (e) {}
-        }
-        if (voice.speechInterim) {
-            voice.speechText += voice.speechInterim;
-            voice.speechInterim = "";
-        }
+    function clearVoiceWatchdog() {
+        if (voice.watchdog) { clearTimeout(voice.watchdog); voice.watchdog = null; }
+    }
+
+    function cleanupRecorder(recorder) {
+        if (!recorder) return;
+        try {
+            recorder.ondataavailable = null;
+            recorder.onstop = null;
+            recorder.onerror = null;
+            if (recorder.state !== "inactive") recorder.stop();
+        } catch (e) {}
     }
 
     function startVoiceFragment(atMs) {
         if (voice.active) return;
+        if (voice.disabled) return;
         if (!audio.stream || typeof window.MediaRecorder === "undefined") {
             st.voiceStatus = "unavailable";
             return;
@@ -643,39 +755,66 @@
                 : new window.MediaRecorder(audio.stream);
         } catch (e) {
             try { recorder = new window.MediaRecorder(audio.stream); } catch (e2) {
-                st.voiceStatus = "unavailable";
+                markVoiceFailed();
                 return;
             }
         }
+        var runId = ++voice.runId;
         voice.recorder = recorder;
         voice.chunks = [];
+        voice.chunksBytes = 0;
         voice.startedAt = atMs || nowMs();
         voice.stopAt = 0;
         voice.active = true;
+        voice.finalizing = false;
         try { voice.mime = recorder.mimeType || mime || "audio/webm"; } catch (e) { voice.mime = mime || "audio/webm"; }
         recorder.ondataavailable = function (ev) {
             try {
-                if (ev && ev.data && ev.data.size > 0) voice.chunks.push(ev.data);
+                if (runId !== voice.runId) return;
+                if (ev && ev.data && ev.data.size > 0) {
+                    if (voice.chunksBytes + ev.data.size > VOICE_MAX_BYTES) {
+                        /* Буфер переполнен — обрезаем и останавливаем запись. */
+                        stopVoiceFragment();
+                        return;
+                    }
+                    voice.chunks.push(ev.data);
+                    voice.chunksBytes += ev.data.size;
+                }
             } catch (e) {}
         };
-        recorder.onstop = function () { finalizeVoiceFragment(); };
+        recorder.onstop = function () {
+            try {
+                if (runId !== voice.runId) return;
+                finalizeVoiceFragment();
+            } catch (e) { markVoiceFailed(); }
+        };
         recorder.onerror = function () {
-            voice.active = false;
-            voice.recorder = null;
-            voice.chunks = [];
-            st.voiceStatus = "failed";
+            try {
+                if (runId !== voice.runId) return;
+                cleanupVoiceRuntime();
+                markVoiceFailed();
+                notifyTick();
+            } catch (e) {}
         };
         try {
-            recorder.start();
+            /* timeslice 1000 мс: данные приходят порциями, а не одним
+               огромным Blob в конце — меньше пиков памяти в WebView. */
+            recorder.start(1000);
             st.voiceStatus = "recording";
         } catch (e) {
             voice.active = false;
             voice.recorder = null;
             voice.chunks = [];
-            st.voiceStatus = "failed";
+            voice.chunksBytes = 0;
+            cleanupRecorder(recorder);
+            markVoiceFailed();
             return;
         }
-        startSpeechRecognition();
+        clearVoiceWatchdog();
+        voice.watchdog = setTimeout(function () {
+            voice.watchdog = null;
+            try { if (voice.active) stopVoiceFragment(); } catch (e) {}
+        }, VOICE_MAX_MS + 1500);
     }
 
     function stopVoiceFragment() {
@@ -684,84 +823,103 @@
         voice.active = false;
         voice.stopAt = nowMs();
         voice.cooldownUntil = voice.stopAt + VOICE_COOLDOWN_MS;
-        stopSpeechRecognition();
-        st.voiceStatus = "listening";
+        clearVoiceWatchdog();
+        st.voiceStatus = voice.disabled ? "failed" : "listening";
         try {
-            if (recorder.state !== "inactive") recorder.stop();
-            else finalizeVoiceFragment();
+            if (recorder.state !== "inactive") {
+                recorder.stop();
+            } else {
+                finalizeVoiceFragment();
+            }
         } catch (e) {
-            finalizeVoiceFragment();
+            try { finalizeVoiceFragment(); } catch (e2) { markVoiceFailed(); }
         }
     }
 
     function finalizeVoiceFragment() {
-        var chunks = voice.chunks;
-        voice.chunks = [];
-        voice.recorder = null;
-        var startedAt = voice.startedAt;
-        var endedAt = voice.stopAt || nowMs();
-        var durationMs = Math.max(0, endedAt - startedAt);
-        var mime = voice.mime || "audio/webm";
-        var blob = null;
-        try { blob = new Blob(chunks, { type: mime }); } catch (e) { blob = null; }
-        var text = (voice.speechText || "").trim();
-        voice.speechText = "";
-        voice.speechInterim = "";
-        if (!blob || blob.size < 1500 || durationMs < 2000) return;
-        var record = {
-            createdAt: new Date(startedAt).toISOString(),
-            durationMs: Math.round(durationMs),
-            mime: blob.type || mime,
-            size: blob.size,
-            blob: blob,
-            text: text || null,
-            textSource: text ? "device" : null
-        };
-        saveVoiceFragment(record).then(function () {
-            st.voiceCount += 1;
-            st.voiceLastAt = startedAt;
-            if (typeof st.cb.onVoice === "function") {
-                try { st.cb.onVoice(record); } catch (e) {}
-            }
-            notifyTick();
-        });
+        if (voice.finalizing) return;
+        voice.finalizing = true;
+        try {
+            var chunks = voice.chunks;
+            voice.chunks = [];
+            voice.chunksBytes = 0;
+            voice.recorder = null;
+            var startedAt = voice.startedAt;
+            var endedAt = voice.stopAt || nowMs();
+            var durationMs = clamp(endedAt - startedAt, 0, VOICE_MAX_MS + 2000);
+            var mime = voice.mime || "audio/webm";
+            var blob = null;
+            try { blob = new Blob(chunks, { type: mime }); } catch (e) { blob = null; }
+            /* Длинные chunks больше не нужны — отпускаем ссылки. */
+            chunks.length = 0;
+            if (!blob || blob.size < 1500 || durationMs < 2000) return;
+            var record = {
+                createdAt: new Date(startedAt).toISOString(),
+                durationMs: Math.round(durationMs),
+                mime: blob.type || mime,
+                size: blob.size,
+                blob: blob,
+                text: null,
+                textSource: null
+            };
+            saveVoiceFragment(record).then(function () {
+                try {
+                    st.voiceCount += 1;
+                    st.voiceLastAt = startedAt;
+                    if (typeof st.cb.onVoice === "function") st.cb.onVoice(record);
+                    notifyTick();
+                } catch (e) {}
+            }).catch(function () {});
+        } finally {
+            voice.finalizing = false;
+            voice.active = false;
+        }
     }
 
-    function discardVoiceRuntime() {
-        stopSpeechRecognition();
+    function cleanupVoiceRuntime() {
+        clearVoiceWatchdog();
         var recorder = voice.recorder;
         voice.recorder = null;
         voice.active = false;
         voice.chunks = [];
-        voice.speechText = "";
-        voice.speechInterim = "";
+        voice.chunksBytes = 0;
+        voice.runId++;
         if (recorder) {
-            try { recorder.onstop = null; recorder.ondataavailable = null; recorder.onerror = null; } catch (e) {}
-            try { if (recorder.state !== "inactive") recorder.stop(); } catch (e) {}
+            try {
+                recorder.ondataavailable = null;
+                recorder.onstop = null;
+                recorder.onerror = null;
+                if (recorder.state !== "inactive") recorder.stop();
+            } catch (e) {}
         }
     }
 
     function vadTick() {
         if (!st.running) return;
         if (!audio.analyser) return;
-        var now = nowMs();
-        var rms = vadRms();
-        var threshold = Math.max(0.05, voice.floor * 3.2);
-        if (rms > threshold) {
-            voice.voiceUntil = now;
-        } else if (!voice.active) {
-            voice.floor = Math.max(0.006, voice.floor * 0.97 + rms * 0.03);
-        }
-        if (voice.active) {
-            var elapsed = now - voice.startedAt;
-            if (elapsed >= VOICE_MAX_MS) { stopVoiceFragment(); return; }
-            if (elapsed >= VOICE_MIN_MS && now - voice.voiceUntil >= VOICE_SILENCE_MS) {
-                stopVoiceFragment();
+        try {
+            var now = nowMs();
+            var rms = readRms();
+            var threshold = Math.max(0.05, voice.floor * 3.2);
+            if (rms > threshold) {
+                voice.voiceUntil = now;
+            } else if (!voice.active) {
+                voice.floor = Math.max(0.006, voice.floor * 0.97 + rms * 0.03);
             }
-            return;
-        }
-        if (rms > threshold && now >= voice.cooldownUntil) {
-            startVoiceFragment(now);
+            if (voice.active) {
+                var elapsed = now - voice.startedAt;
+                if (elapsed >= VOICE_MAX_MS) { stopVoiceFragment(); return; }
+                if (elapsed >= VOICE_MIN_MS && now - voice.voiceUntil >= VOICE_SILENCE_MS) {
+                    stopVoiceFragment();
+                }
+                return;
+            }
+            if (voice.disabled) return;
+            if (rms > threshold && now >= voice.cooldownUntil) {
+                startVoiceFragment(now);
+            }
+        } catch (e) {
+            try { stopVoiceFragment(); } catch (e2) {}
         }
     }
 
@@ -771,6 +929,9 @@
         voice.floor = 0.012;
         voice.active = false;
         voice.chunks = [];
+        voice.chunksBytes = 0;
+        voice.failCount = 0;
+        voice.disabled = false;
         if (st.vadTimer) { clearInterval(st.vadTimer); st.vadTimer = null; }
         if (typeof window.MediaRecorder === "undefined") {
             st.voiceStatus = "unavailable";
@@ -782,7 +943,7 @@
 
     function stopVoiceVad() {
         if (st.vadTimer) { clearInterval(st.vadTimer); st.vadTimer = null; }
-        discardVoiceRuntime();
+        cleanupVoiceRuntime();
         st.voiceStatus = "idle";
     }
 
@@ -878,7 +1039,6 @@
                     if (st.running) {
                         st.wakeLockStatus = "released";
                         st.note = "wake_lock_released";
-                        /* Вернулись из фона / система отобрала лок — просим снова. */
                         if (typeof document === "undefined" || document.visibilityState === "visible") {
                             if (wakeRetryTimer) clearTimeout(wakeRetryTimer);
                             wakeRetryTimer = setTimeout(function () {
@@ -910,15 +1070,13 @@
         if (!st.running) return;
         var hidden = (typeof document !== "undefined" && document.visibilityState === "hidden");
         if (hidden) {
-            /* Экран погас / приложение ушло в фон: система всё равно
-               отберёт лок, но отпускаем его сами, чтобы на Android не
-               оставалось «горящее» уведомление. Запись сна продолжаем —
-               микрофон ночью и есть смысл трекера. */
             releaseWakeLock();
             detachMotion();
         } else if (typeof document !== "undefined" && document.visibilityState === "visible") {
             if (!wakeLock) requestWakeLock();
             if (st.running && !motionBound && motionWasActive) attachMotion();
+            /* Тик мог быть заморожен в фоне — проверяем будильник сразу. */
+            try { maybeAlarm(); } catch (e) {}
         }
         notifyTick();
     }
@@ -935,9 +1093,6 @@
         try { document.removeEventListener("visibilitychange", onVisibility); } catch (e) {}
     }
 
-    /* Страница закрывается/уходит из bfcache — гасим железо синхронно,
-       иначе микрофон и wake lock остаются за сессией, которую уже никто
-       не увидит. Возврат на страницу покажет сохранённую сессию. */
     function onPageHide() {
         if (!st.running && !st.starting) return;
         try { stop("pagehide"); } catch (e) {}
@@ -1035,142 +1190,241 @@
     }
 
     /* ------------------------------------------------------------------ */
-    /* Умный будильник                                                     */
+    /* Мелодии и умный будильник                                           */
     /* ------------------------------------------------------------------ */
 
-    /* Абсолютное окно пробуждения для текущей сессии: либо то, внутри
-       которого мы уже находимся, либо ближайшее будущее. Так «окно
-       закончилось» означает именно завершение выбранного окна, а не
-       случайное время суток. */
-    function computeAlarmOccurrence(win, refMs) {
-        if (!win) return null;
+    /* Абсолютное время подъёма: ближайшее wakeTime, начиная с refMs. */
+    function computeAlarmAt(wakeMinutes, refMs) {
         var ref = new Date(refMs || nowMs());
         var base = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), 0, 0, 0, 0).getTime();
-        var durMin = (win._end - win._start + 1440) % 1440;
-        if (durMin <= 0) durMin = 1440;
-        var durMs = durMin * 60000;
-        var s0 = base + win._start * 60000;
-        var day = 86400000;
-        var candidates = [s0 - day, s0, s0 + day];
-        var i;
-        for (i = 0; i < candidates.length; i++) {
-            if (refMs >= candidates[i] && refMs < candidates[i] + durMs) {
-                return { startAt: candidates[i], endAt: candidates[i] + durMs };
-            }
+        for (var d = 0; d <= 1; d++) {
+            var candidate = base + d * 86400000 + wakeMinutes * 60000;
+            if (candidate >= refMs) return candidate;
         }
-        for (i = 0; i < candidates.length; i++) {
-            if (candidates[i] > refMs) {
-                return { startAt: candidates[i], endAt: candidates[i] + durMs };
-            }
-        }
-        return { startAt: s0, endAt: s0 + durMs };
+        return base + 86400000 + wakeMinutes * 60000;
     }
 
     function ensureAlarmCtx() {
         var Ctor = getAudioCtor();
         if (!Ctor) return null;
         try {
-            if (!audio.ctx || audio.ctx.state === "closed") audio.ctx = new Ctor();
-            if (audio.ctx.state === "suspended" && typeof audio.ctx.resume === "function") {
+            /* Для будильника используем отдельный контекст: микрофонный
+               может быть закрыт/заморожен, а сигнал обязан прозвучать. */
+            if (!alarmCtx || alarmCtx.state === "closed") alarmCtx = new Ctor();
+            if (alarmCtx.state === "suspended" && typeof alarmCtx.resume === "function") {
                 try {
-                    var resumed = audio.ctx.resume();
+                    var resumed = alarmCtx.resume();
                     if (resumed && typeof resumed.catch === "function") resumed.catch(function () {});
                 } catch (e) {}
             }
-            return audio.ctx;
+            return alarmCtx;
         } catch (e) {
             return null;
         }
     }
+    var alarmCtx = null;
 
-    function scheduleToneCycle(ctx, cycleSec, peak, rampSec) {
-        var t0 = ctx.currentTime;
+    function tone(ctx, freqStart, freqEnd, when, dur, peak, type, rampUp) {
         var osc = ctx.createOscillator();
         var gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(440, t0);
-        osc.frequency.linearRampToValueAtTime(620, t0 + Math.min(rampSec, cycleSec - 0.5));
-        gain.gain.setValueAtTime(0, t0);
-        gain.gain.linearRampToValueAtTime(peak, t0 + Math.min(rampSec, cycleSec * 0.55));
-        var fadeStart = Math.max(0.1, cycleSec - 1.2);
-        gain.gain.setValueAtTime(peak, t0 + fadeStart);
-        gain.gain.linearRampToValueAtTime(0, t0 + cycleSec - 0.2);
+        osc.type = type || "sine";
+        osc.frequency.setValueAtTime(freqStart, when);
+        if (freqEnd && freqEnd !== freqStart) {
+            try { osc.frequency.linearRampToValueAtTime(freqEnd, when + dur); } catch (e) {}
+        }
+        var up = Math.max(0.02, rampUp || 0.05);
+        gain.gain.setValueAtTime(0.0001, when);
+        gain.gain.linearRampToValueAtTime(peak, when + up);
+        gain.gain.setValueAtTime(peak, Math.max(when + up, when + dur - 0.25));
+        gain.gain.linearRampToValueAtTime(0.0001, when + dur);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(t0);
-        osc.stop(t0 + cycleSec);
+        osc.start(when);
+        osc.stop(when + dur + 0.05);
         return { osc: osc, gain: gain };
     }
 
+    /* Один цикл мелодии-пресета (длится ~4.5–6 с), peak — общая громкость. */
+    function schedulePresetCycle(ctx, id, peak) {
+        var t0 = ctx.currentTime + 0.03;
+        var nodes = [];
+        var i;
+        if (id === "dawn") {
+            nodes.push(tone(ctx, 196, 293.66, t0, 5.6, peak * 0.85, "sine", 2.2));
+            nodes.push(tone(ctx, 293.66, 440, t0 + 0.9, 4.6, peak * 0.5, "sine", 1.8));
+            return nodes;
+        }
+        if (id === "pulse") {
+            var beeps = [0, 0.35, 0.7, 2.2, 2.55, 2.9, 4.4, 4.75, 5.1];
+            for (i = 0; i < beeps.length; i++) {
+                nodes.push(tone(ctx, 880, 880, t0 + beeps[i], 0.16, peak * 0.85, "square", 0.01));
+            }
+            return nodes;
+        }
+        /* chime — колокольчики (по умолчанию). */
+        var seq = [523.25, 659.25, 783.99, 1046.5, 783.99, 659.25];
+        for (i = 0; i < seq.length; i++) {
+            var at = t0 + i * 0.55;
+            nodes.push(tone(ctx, seq[i], seq[i] * 0.998, at, 1.4, peak * (0.55 + 0.07 * i), "sine", 0.02));
+            nodes.push(tone(ctx, seq[i] * 2, seq[i] * 2, at, 0.7, peak * 0.14, "sine", 0.02));
+        }
+        return nodes;
+    }
+
+    function disconnectNodes(nodes) {
+        var list = Array.isArray(nodes) ? nodes : [];
+        for (var i = 0; i < list.length; i++) {
+            try { list[i].osc.stop(0); } catch (e) {}
+            try { list[i].osc.disconnect(); } catch (e) {}
+            try { list[i].gain.disconnect(); } catch (e) {}
+        }
+    }
+
     function stopAlarmSound() {
-        var nodes = st.alarmNodes || [];
+        disconnectNodes(st.alarmNodes);
         st.alarmNodes = [];
-        for (var i = 0; i < nodes.length; i++) {
-            try { nodes[i].osc.stop(0); } catch (e) {}
-            try { nodes[i].osc.disconnect(); } catch (e) {}
-            try { nodes[i].gain.disconnect(); } catch (e) {}
+        if (st.alarmAudio) {
+            try { st.alarmAudio.onerror = null; st.alarmAudio.onended = null; } catch (e) {}
+            try { st.alarmAudio.pause(); st.alarmAudio.currentTime = 0; } catch (e) {}
+            st.alarmAudio = null;
+        }
+        if (st.alarmAudioUrl) {
+            try { URL.revokeObjectURL(st.alarmAudioUrl); } catch (e) {}
+            st.alarmAudioUrl = null;
+        }
+    }
+
+    function startAlarmSound(melody, peak) {
+        var m = normalizeMelody(melody);
+        var usePeak = peak == null ? 0.05 : peak;
+        if (m.id === "custom" && m.blob) {
+            try {
+                var url = URL.createObjectURL(m.blob);
+                var au = new Audio(url);
+                au.loop = true;
+                au.volume = 0.85;
+                st.alarmAudio = au;
+                st.alarmAudioUrl = url;
+                var p = au.play();
+                if (p && typeof p.catch === "function") {
+                    p.catch(function () {
+                        /* Автоплей мог быть заблокирован — падаем на пресет. */
+                        stopAlarmSound();
+                        st.alarmNodes = schedulePresetCycle(ensureAlarmCtx(), "chime", usePeak) || [];
+                    });
+                }
+                return true;
+            } catch (e) {
+                stopAlarmSound();
+            }
+        }
+        var ctx = ensureAlarmCtx();
+        if (!ctx) return false;
+        try {
+            st.alarmNodes = schedulePresetCycle(ctx, m.id, usePeak);
+            return true;
+        } catch (e) {
+            return false;
         }
     }
 
     function startAlarmRing() {
+        stopAlarmRingTimers();
         stopAlarmSound();
-        if (st.ringTimer) { clearInterval(st.ringTimer); st.ringTimer = null; }
-        if (st.vibTimer) { clearInterval(st.vibTimer); st.vibTimer = null; }
-        if (st.alarmStopTimer) { clearTimeout(st.alarmStopTimer); st.alarmStopTimer = null; }
         function cycle() {
             if (!st.alarmRinging) return;
-            var ctx = ensureAlarmCtx();
-            if (!ctx) return;
-            try {
-                var node = scheduleToneCycle(ctx, ALARM_CYCLE_MS / 1000, 0.2, 8);
-                st.alarmNodes.push(node);
-            } catch (e) {}
+            stopAlarmSound();
+            startAlarmSound(st.melody, 0.05);
         }
         function vibrate() {
             if (!st.alarmRinging) return;
             try { if (navigator.vibrate) navigator.vibrate([450, 220, 450, 700]); } catch (e) {}
         }
         cycle();
-        st.ringTimer = setInterval(cycle, ALARM_CYCLE_MS);
+        st.ringTimer = setInterval(cycle, 6000);
         vibrate();
-        st.vibTimer = setInterval(vibrate, 3200);
+        st.vibTimer = setInterval(vibrate, ALARM_VIBRATE_MS);
         st.alarmStopTimer = setTimeout(function () {
             st.alarmStopTimer = null;
             st.alarmRinging = false;
-            if (st.ringTimer) { clearInterval(st.ringTimer); st.ringTimer = null; }
-            if (st.vibTimer) { clearInterval(st.vibTimer); st.vibTimer = null; }
+            stopAlarmRingTimers();
             stopAlarmSound();
             try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
             notifyTick();
         }, ALARM_MAX_RING_MS);
     }
 
-    function stopAlarmRing() {
-        st.alarmRinging = false;
+    function stopAlarmRingTimers() {
         if (st.ringTimer) { clearInterval(st.ringTimer); st.ringTimer = null; }
         if (st.vibTimer) { clearInterval(st.vibTimer); st.vibTimer = null; }
         if (st.alarmStopTimer) { clearTimeout(st.alarmStopTimer); st.alarmStopTimer = null; }
+    }
+
+    function stopAlarmRing() {
+        st.alarmRinging = false;
+        stopAlarmRingTimers();
         stopAlarmSound();
         try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
     }
 
-    function playTestTone() {
+    function dismissAlarm() {
+        stopAlarmRing();
+        notifyTick();
+    }
+
+    /* Прослушивание мелодии в настройках (не будильник). */
+    function stopPreview() {
+        if (preview.timer) { clearInterval(preview.timer); preview.timer = null; }
+        disconnectNodes(preview.nodes);
+        preview.nodes = [];
+        if (preview.audio) {
+            try { preview.audio.onerror = null; preview.audio.pause(); preview.audio.currentTime = 0; } catch (e) {}
+            preview.audio = null;
+        }
+        if (preview.url) {
+            try { URL.revokeObjectURL(preview.url); } catch (e) {}
+            preview.url = null;
+        }
+    }
+
+    function playPreview(melody, durationMs) {
+        stopPreview();
+        var m = normalizeMelody(melody);
+        var dur = clamp(Number(durationMs) || 6000, 1000, 20000);
+        if (m.id === "custom" && m.blob) {
+            try {
+                var url = URL.createObjectURL(m.blob);
+                var au = new Audio(url);
+                au.volume = 0.85;
+                preview.audio = au;
+                preview.url = url;
+                au.onended = function () { stopPreview(); };
+                au.onerror = function () { stopPreview(); };
+                var p = au.play();
+                if (p && typeof p.catch === "function") p.catch(function () { stopPreview(); });
+                preview.timer = setTimeout(function () { stopPreview(); }, dur);
+                return true;
+            } catch (e) {
+                stopPreview();
+                return false;
+            }
+        }
         var ctx = ensureAlarmCtx();
         if (!ctx) return false;
         try {
-            var node = scheduleToneCycle(ctx, 3.4, 0.14, 1.6);
-            st.alarmNodes.push(node);
-            setTimeout(function () {
-                try {
-                    var idx = st.alarmNodes.indexOf(node);
-                    if (idx >= 0) st.alarmNodes.splice(idx, 1);
-                } catch (e) {}
-            }, 4000);
+            preview.nodes = schedulePresetCycle(ctx, m.id, 0.12);
+            preview.timer = setTimeout(function () { stopPreview(); }, Math.max(3500, dur));
+            try { if (navigator.vibrate) navigator.vibrate(120); } catch (e) {}
+            return true;
         } catch (e) {
+            stopPreview();
             return false;
         }
-        try { if (navigator.vibrate) navigator.vibrate(180); } catch (e) {}
-        return true;
+    }
+
+    function playTestTone() {
+        var ok = playPreview({ id: st.melody && st.melody.id ? st.melody : "chime", blob: st.melody && st.melody.blob }, 3400);
+        return ok;
     }
 
     function fireAlarm(reason) {
@@ -1184,7 +1438,9 @@
             phase: st.phase,
             reason: reason,
             at: new Date(st.alarmAt).toISOString(),
-            window: currentAlarmWindow()
+            wakeTime: st.wakeTime,
+            window: currentAlarmWindow(),
+            melody: st.melody && st.melody.id
         };
         if (typeof st.cb.onAlarm === "function") {
             try { st.cb.onAlarm(payload); } catch (e) {}
@@ -1196,11 +1452,18 @@
     function maybeAlarm() {
         if (!st.alarmEnabled || !st.alarmAbs || st.alarmFired) return;
         var now = nowMs();
-        if (now < st.alarmAbs.startAt) return;
-        var inWin = now < st.alarmAbs.endAt;
-        var light = st.phase === PHASES.LIGHT || st.phase === PHASES.REM;
-        if (inWin && !light) return;
-        fireAlarm(inWin ? "phase" : "window_end");
+        var wakeAt = st.alarmAbs.wakeAt;
+        if (now >= wakeAt) {
+            fireAlarm("wake_time");
+            return;
+        }
+        if (!st.smart) return;
+        var winStart = st.alarmAbs.windowStartAt;
+        if (now < winStart) return;
+        /* В окне до времени подъёма будим только в лёгкой/REM фазе. */
+        if (st.phase === PHASES.LIGHT || st.phase === PHASES.REM) {
+            fireAlarm("phase");
+        }
     }
 
     /* ------------------------------------------------------------------ */
@@ -1209,12 +1472,14 @@
 
     function tick() {
         if (!st.running) return;
-        var at = nowMs();
-        sampleNoise();
-        if (at - st.epochStartedAt >= EPOCH_MS) {
-            finalizeEpoch(at);
-        }
-        maybeAlarm();
+        try {
+            var at = nowMs();
+            sampleNoise();
+            if (at - st.epochStartedAt >= EPOCH_MS) {
+                finalizeEpoch(at);
+            }
+            maybeAlarm();
+        } catch (e) { /* тик не должен ронять запись */ }
         notifyTick();
     }
 
@@ -1230,7 +1495,7 @@
         return Math.round(clamp(raw, 0, 100));
     }
 
-    function reportFromEpochs(epochs, startedAt, endedAt, alarmWindow) {
+    function reportFromEpochs(epochs, startedAt, endedAt, alarmWindow, alarmMeta) {
         var list = Array.isArray(epochs) ? epochs : [];
         var end = endedAt ? new Date(endedAt).getTime() : nowMs();
         var start = startedAt ? new Date(startedAt).getTime() : end;
@@ -1270,13 +1535,25 @@
             wakePct: wakePct,
             recoveryScore: score,
             alarmWindow: alarmWindow || null,
+            alarmMeta: alarmMeta || null,
             epochs: list.slice(-MAX_EPOCHS)
+        };
+    }
+
+    function currentAlarmMeta() {
+        return {
+            wakeTime: st.wakeTime,
+            smart: !!st.smart,
+            windowMin: st.windowMin,
+            melody: st.melody && st.melody.id ? st.melody.id : "chime",
+            firedAt: st.alarmAt ? new Date(st.alarmAt).toISOString() : null,
+            reason: st.alarmReason || null
         };
     }
 
     function buildReport() {
         var endedAt = st.endedAt || nowMs();
-        return reportFromEpochs(st.epochs, st.startedAt, endedAt, currentAlarmWindow());
+        return reportFromEpochs(st.epochs, st.startedAt, endedAt, currentAlarmWindow(), currentAlarmMeta());
     }
 
     /* ------------------------------------------------------------------ */
@@ -1285,10 +1562,10 @@
 
     function resetRuntime() {
         if (st.tickTimer) { clearInterval(st.tickTimer); st.tickTimer = null; }
-        if (st.alarmTimer) { clearTimeout(st.alarmTimer); st.alarmTimer = null; }
         if (wakeRetryTimer) { clearTimeout(wakeRetryTimer); wakeRetryTimer = null; }
         stopVoiceVad();
         stopAlarmRing();
+        stopPreview();
         unbindVisibility();
         detachMotion();
         releaseWakeLock();
@@ -1303,14 +1580,18 @@
         try {
             if (audio.stream && audio.stream.getTracks) {
                 audio.stream.getTracks().forEach(function (t) {
+                    try { t.removeEventListener("ended", onMicTrackEnded); } catch (e) {}
                     try { t.stop(); } catch (e) {}
                 });
             }
         } catch (e) {}
+        try { if (audio.source && audio.source.disconnect) audio.source.disconnect(); } catch (e) {}
+        try { if (audio.analyser && audio.analyser.disconnect) audio.analyser.disconnect(); } catch (e) {}
         audio.stream = null;
         audio.source = null;
         audio.analyser = null;
         audio.buf = null;
+        audio.rawBuf = null;
     }
 
     function closeAudio() {
@@ -1323,16 +1604,55 @@
         audio.ctx = null;
     }
 
+    function resolveAlarmConfig(opts) {
+        /* Настройки будильника: одно время подъёма. */
+        var wake = normalizeWakeTime(opts.wakeTime);
+        var smart = null;
+        var windowMin = null;
+        if (wake == null && opts.alarmWindow && typeof opts.alarmWindow === "object") {
+            /* Обратная совместимость со старым «окном»: конец = подъём. */
+            wake = normalizeWakeTime(opts.alarmWindow.end);
+            var s = parseHHMM(opts.alarmWindow.start);
+            var e = parseHHMM(opts.alarmWindow.end);
+            if (s != null && e != null && s !== e) {
+                var dur = ((e - s) % 1440 + 1440) % 1440;
+                smart = true;
+                windowMin = normalizeWindowMin(dur, 15);
+            } else {
+                smart = false;
+            }
+        }
+        if (wake == null) {
+            throw makeError("bad_wake_time", "Время подъёма должно быть в формате ЧЧ:ММ.");
+        }
+        if (opts.smart != null) smart = !!opts.smart;
+        if (smart == null) smart = true;
+        if (opts.windowMin != null) windowMin = normalizeWindowMin(opts.windowMin, 15);
+        if (windowMin == null) windowMin = 15;
+        if (!smart) windowMin = 0;
+        return { wakeTime: wake, smart: smart, windowMin: windowMin };
+    }
+
+    function scheduleAlarmFrom(config, refMs) {
+        if (!st.alarmEnabled) { st.alarmAbs = null; return; }
+        var wakeMin = parseHHMM(config.wakeTime);
+        if (wakeMin == null) { st.alarmAbs = null; return; }
+        var wakeAt = computeAlarmAt(wakeMin, refMs);
+        var preMs = config.smart ? config.windowMin * 60000 : 0;
+        st.alarmAbs = {
+            wakeAt: wakeAt,
+            windowStartAt: wakeAt - preMs,
+            wakeMin: wakeMin
+        };
+    }
+
     async function start(options) {
         var opts = options || {};
         if (st.running) return;
         if (st.starting) return st.starting;
         st.cancelStart = false;
 
-        var win = normalizeWindow(opts.alarmWindow);
-        if (!win) {
-            throw makeError("bad_window", "Окно будильника должно быть в формате ЧЧ:ММ.");
-        }
+        var cfg = resolveAlarmConfig(opts);
 
         st.cb = {
             onTick: opts.onTick,
@@ -1341,7 +1661,10 @@
             onVoice: opts.onVoice,
             onError: opts.onError
         };
-        st.alarmWindow = win;
+        st.wakeTime = cfg.wakeTime;
+        st.smart = cfg.smart;
+        st.windowMin = cfg.windowMin;
+        st.melody = normalizeMelody(opts.melody);
         st.alarmEnabled = opts.alarmEnabled !== false;
         st.alarmFired = false;
         st.alarmRinging = false;
@@ -1367,7 +1690,6 @@
         if (canResume) {
             st.startedAt = Date.parse(saved.startedAt);
             st.epochs = savedEpochs;
-            st.alarmWindow = normalizeWindow(saved.alarmWindow) || win;
         } else {
             st.startedAt = nowMs();
             st.epochs = [];
@@ -1375,9 +1697,7 @@
         }
         st.endedAt = 0;
         st.alarmFired = false;
-        st.alarmAbs = st.alarmEnabled
-            ? computeAlarmOccurrence(st.alarmWindow, st.startedAt)
-            : null;
+        scheduleAlarmFrom(cfg, st.startedAt);
         resetAccumulators(nowMs());
 
         st.starting = (async function () {
@@ -1422,9 +1742,6 @@
         st.cancelStart = true;
         if (!st.running) {
             if (st.starting) {
-                /* getUserMedia ещё висит: рантайм уже выключен, а start()
-                   после возврата разрешения увидит cancelStart и не начнёт
-                   запись. */
                 resetRuntime();
             }
             return st.startedAt ? buildReport() : null;
@@ -1462,18 +1779,41 @@
         st.alarmEnabled = on;
         if (!on) {
             stopAlarmRing();
+            st.alarmAbs = null;
         } else if (st.running) {
             if (!wasFired) {
                 st.alarmFired = false;
                 st.alarmReason = null;
                 st.alarmPhase = null;
                 st.alarmAt = 0;
+                scheduleAlarmFrom({ wakeTime: st.wakeTime, smart: st.smart, windowMin: st.windowMin }, nowMs());
             }
-            st.alarmAbs = computeAlarmOccurrence(st.alarmWindow, st.startedAt || nowMs());
             maybeAlarm();
         }
-        if (!on) st.alarmAbs = null;
         notifyTick();
+    }
+
+    function setAlarmConfig(config) {
+        var cfg = config || {};
+        var wake = normalizeWakeTime(cfg.wakeTime != null ? cfg.wakeTime : st.wakeTime);
+        if (wake == null) return false;
+        st.wakeTime = wake;
+        if (cfg.smart != null) st.smart = !!cfg.smart;
+        if (cfg.windowMin != null) st.windowMin = normalizeWindowMin(cfg.windowMin, 15);
+        if (cfg.melody != null) {
+            st.melody = normalizeMelody(cfg.melody);
+            if (st.alarmRinging) {
+                /* Сменили мелодию во время сигнала — перезапускаем звук. */
+                stopAlarmSound();
+                startAlarmSound(st.melody, 0.05);
+            }
+        }
+        if (st.running && !st.alarmFired) {
+            scheduleAlarmFrom({ wakeTime: st.wakeTime, smart: st.smart, windowMin: st.windowMin }, nowMs());
+        }
+        if (st.running) saveSession(null);
+        notifyTick();
+        return true;
     }
 
     function alarmStateInfo(now) {
@@ -1490,27 +1830,22 @@
         };
         if (!st.alarmEnabled) return info;
         if (st.alarmAbs) {
-            info.alarmStartAt = new Date(st.alarmAbs.startAt).toISOString();
-            info.alarmEndAt = new Date(st.alarmAbs.endAt).toISOString();
+            info.alarmStartAt = new Date(st.alarmAbs.windowStartAt).toISOString();
+            info.alarmEndAt = new Date(st.alarmAbs.wakeAt).toISOString();
         }
         if (st.alarmFired) {
             info.alarmStatus = "fired";
             return info;
         }
         if (!st.alarmAbs) return info;
-        if (now < st.alarmAbs.startAt) {
+        if (now < st.alarmAbs.windowStartAt) {
             info.alarmStatus = "before";
-            info.alarmMinutesToWindow = Math.max(0, Math.ceil((st.alarmAbs.startAt - now) / 60000));
+            info.alarmMinutesToWindow = Math.max(0, Math.ceil((st.alarmAbs.windowStartAt - now) / 60000));
+            info.alarmMinutesLeft = Math.max(0, Math.ceil((st.alarmAbs.wakeAt - now) / 60000));
             return info;
         }
-        if (now < st.alarmAbs.endAt) {
-            info.alarmStatus = "waiting";
-            info.alarmMinutesLeft = Math.max(0, Math.ceil((st.alarmAbs.endAt - now) / 60000));
-            return info;
-        }
-        /* Окно закончилось — maybeAlarm сработает на ближайшем тике. */
         info.alarmStatus = "waiting";
-        info.alarmMinutesLeft = 0;
+        info.alarmMinutesLeft = Math.max(0, Math.ceil((st.alarmAbs.wakeAt - now) / 60000));
         return info;
     }
 
@@ -1522,6 +1857,10 @@
             startedAt: st.startedAt ? new Date(st.startedAt).toISOString() : null,
             endedAt: st.endedAt ? new Date(st.endedAt).toISOString() : null,
             elapsedMin: st.startedAt ? Math.max(0, Math.round((now - st.startedAt) / 60000)) : 0,
+            wakeTime: st.wakeTime,
+            smart: !!st.smart,
+            windowMin: st.windowMin,
+            melody: st.melody && st.melody.id ? st.melody.id : "chime",
             alarmWindow: currentAlarmWindow(),
             phase: st.phase,
             alarmFired: !!st.alarmFired,
@@ -1532,7 +1871,7 @@
             voiceStatus: st.voiceStatus,
             voiceCount: st.voiceCount,
             voiceLastAt: st.voiceLastAt ? new Date(st.voiceLastAt).toISOString() : null,
-            speechRecognition: !!getSpeechCtor(),
+            speechRecognition: false,
             note: st.note,
             noise: noiseAcc ? round(noiseAcc.last, 3) : 0
         };
@@ -1556,19 +1895,28 @@
         start: start,
         stop: stop,
         finish: finish,
+        dismissAlarm: dismissAlarm,
         setAlarmEnabled: setAlarmEnabled,
+        setAlarmConfig: setAlarmConfig,
         isSupported: isSupported,
         getSupportInfo: getSupportInfo,
         checkMicAccess: checkMicAccess,
         playTestTone: playTestTone,
+        playPreview: playPreview,
+        stopPreview: stopPreview,
         getStats: getStats,
         getState: getState,
         PHASES: PHASES,
         EPOCH_MS: EPOCH_MS,
         MAX_EPOCHS: MAX_EPOCHS,
+        MELODIES: MELODIES.slice(),
+        DEFAULT_SLEEP_LATENCY_MIN: DEFAULT_SLEEP_LATENCY_MIN,
+        CYCLE_MIN: CYCLE_MIN,
         parseHHMM: parseHHMM,
         normalizeWindow: normalizeWindow,
         inWindow: inWindow,
+        computeAlarmAt: computeAlarmAt,
+        computeSleepPlan: computeSleepPlan,
         classifyEpoch: classifyEpoch,
         recoveryScore: recoveryScore,
         reportFromEpochs: reportFromEpochs,

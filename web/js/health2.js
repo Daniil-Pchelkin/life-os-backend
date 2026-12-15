@@ -6893,15 +6893,14 @@ var GROUPS = [
                 else h2HideBlock(calSlot);
             }
         } catch (eDiary) { /* слот не обязателен */ }
-        /* Аппаратный слот (пульс/сон) index.html добавляет в раздел сам,
-           без data-h2tab-slot. На «Состоянии» он лишний — прячем, на
-           остальных подвкладках возвращаем как было. */
+        /* Аппаратный слот (пульс/сон/health connect) index.html добавляет в
+           раздел сам, без data-h2tab-slot. Сам слот показываем всегда — в нём
+           живут и карточка пульса, и карточка сна. Карточка сна (#slp-card)
+           видна только на подвкладке «Сон и давление»: это делает CSS по
+           data-h2-subtab на #view-health (см. h2SubtabCss). */
         try {
             var hwSlot = byId("hardware-health-slot");
-            if (hwSlot) {
-                if (v === H2_SUBTAB.STATE) h2HideBlock(hwSlot);
-                else h2ShowBlock(hwSlot);
-            }
+            if (hwSlot) h2ShowBlock(hwSlot);
         } catch (eHw) { /* слот не обязателен */ }
         /* разделы внутри нашей панели (своя разметка .h2-subtab) */
         h2ApplySubtab(DOM.panel || null, v);
@@ -7080,8 +7079,12 @@ var GROUPS = [
             "#view-health > [data-h2tab-slot]{display:none}" +
             "#view-health > [data-h2tab-slot].on{display:block}" +
             "#view-health > [data-h2tab-slot][hidden]{display:none}" +
-            /* аппаратный слот (пульс/сон) на «Состоянии» не нужен */
-            "#view-health[data-h2-subtab=\"STATE\"] > .hw-slot{display:none!important}";
+            /* карточка сна (#slp-card) — только на подвкладке «Сон и давление»;
+               пульс и остальные карточки в том же слоте не трогаем */
+            "#view-health > .hw-slot #slp-card{display:none!important}" +
+            "#view-health[data-h2-subtab=\"SLEEP\"] > .hw-slot #slp-card{display:block!important}" +
+            /* пустой аппаратный слот (только скрытая карточка сна) не оставляет зазор */
+            "#view-health:not([data-h2-subtab=\"SLEEP\"]) > .hw-slot:not(:has(> :not(#slp-card))){margin-top:0!important}";
     }
 
 

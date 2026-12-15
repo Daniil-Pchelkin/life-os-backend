@@ -1600,6 +1600,8 @@
 <link rel="stylesheet" href="css/view_loading.css">
 <link rel="stylesheet" href="css/settings_fullscreen.css">
 <link rel="stylesheet" href="css/fx_plus.css">
+  <link rel="stylesheet" href="css/intro.css">
+  <link rel="stylesheet" href="css/tutorial.css">
 
     <!-- ===== ЗАСТАВКА ЗАГРУЗКИ =====
          Стили заставки живут в <head> и подключаются раньше body: иначе
@@ -8009,16 +8011,41 @@ const COURSE_QUIZ_FIX = {
             requestAnimationFrame(step);
         }
 
+        let __switchRenderToken = 0;
+        function scheduleSwitchRender(name) {
+            /* Первый кадр после клика должен быть лёгким: сначала меняем вид и
+               подсветку вкладки, а тяжёлый renderAll() откладываем на кадр. */
+            const token = ++__switchRenderToken;
+            const run = function () {
+                if (token !== __switchRenderToken) return;
+                if (window.__currentView !== name) return;
+                try { renderAll(); } catch (e) { }
+            };
+            try {
+                if (typeof requestAnimationFrame === "function") {
+                    requestAnimationFrame(function () { setTimeout(run, 0); });
+                } else {
+                    setTimeout(run, 0);
+                }
+            } catch (e) { setTimeout(run, 0); }
+        }
         function switchView(name) {
+            const target = document.getElementById(`view-${name}`);
+            if (!target) return;
             const order = ["home", "courses", "arena", "vocab", "finance", "reports", "energy", "profile", "health", "records", "coach", "books", "graph", "friends", "relationship"];
             const cur = (document.querySelector(".dock-btn.active") || {}).dataset;
             const dir = cur && order.indexOf(name) > order.indexOf(cur.view) ? "right" : "left";
-            playTabSwitch(dir);
-            boostScanBeam();
-            document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
-            document.getElementById(`view-${name}`).classList.add("active");
+            const prevActive = document.querySelector(".view.active");
+            const changed = !prevActive || prevActive !== target;
+            if (changed) {
+                playTabSwitch(dir);
+                boostScanBeam();
+                document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+                target.classList.add("active");
+            }
             document.querySelectorAll(".dock-btn").forEach(b => b.classList.toggle("active", b.dataset.view === name));
-            renderAll();
+            window.__currentView = name;
+            scheduleSwitchRender(name);
             /* Вкладка «КУРСЫ»: прогресс по модулям живёт на сервере — подтягиваем
                его для активного курса и для курса, открытого на экране.
                Сбой сети ничего не ломает: остаются локальные отметки. */
@@ -12495,7 +12522,15 @@ const COURSE_QUIZ_FIX = {
         };
         /* Заранее (в простое) — только то, куда чаще всего заходят с главной:
            коуч, здоровье, цели, книги. Остальное даже не запрашиваем. */
-        const PREFETCH_MODULES = ["coach2", "health2", "calories", "goals", "books"];
+        const PREFETCH_MODULES = (function () {
+            const out = [];
+            Object.keys(VIEW_MODULES).forEach(function (v) {
+                (VIEW_MODULES[v] || []).forEach(function (n) {
+                    if (out.indexOf(n) < 0) out.push(n);
+                });
+            });
+            return out;
+        })();
         window.__MODULES = window.__MODULES || {};
         /* Полоска-предупреждение, если модуль раздела не загрузился:
            раньше часть экрана просто оставалась пустой, и было непонятно,
@@ -12539,14 +12574,44 @@ const COURSE_QUIZ_FIX = {
             if (typeof document === "undefined" || !document.createElement || !document.head) {
                 return Promise.resolve(false);
             }
-            if (document.querySelector && document.querySelector('script[data-app-module="' + name + '"]')) {
-                return __modLoads[name] = Promise.resolve(true);
-            }
-            /* Модуль уже загружен статическим тегом (например, доехавший из кэша):
-               повторно вставлять его нельзя — обработчики получились бы двойные. */
+            /* Модуль уже выполнен (статическим тегом, предыдущей вставкой или
+               repairCoursePlanOnce): повторно вставлять нельзя — обработчики
+               получились бы двойные. Проверяем ДО ожидания load: скрипт мог
+               загрузиться раньше, чем мы на него подписались. */
             if (window.__MODULES && window.__MODULES[name]) {
                 addToRenderList(name);
                 return __modLoads[name] = Promise.resolve(true);
+            }
+            const existingScript = document.querySelector && document.querySelector('script[data-app-module="' + name + '"]');
+            if (existingScript) {
+                /* Скрипт уже вставлен и ещё грузится: ждём его load. Плюс
+                   опрос-страховка: если load уже прошёл до подписки, модуль
+                   всё равно отметится в window.__MODULES, и цепочка поедет
+                   дальше (иначе CORE_READY зависает и модули не грузятся). */
+                __modLoads[name] = new Promise((resolve) => {
+                    let done = false;
+                    let tries = 0;
+                    const finish = (ok) => {
+                        if (done) return;
+                        done = true;
+                        clearInterval(timer);
+                        if (ok) addToRenderList(name);
+                        resolve(ok);
+                    };
+                    existingScript.addEventListener("load", () => finish(true), { once: true });
+                    existingScript.addEventListener("error", () => {
+                        try { if (typeof showModuleBanner === "function") showModuleBanner(name); } catch (e) { }
+                        finish(false);
+                    }, { once: true });
+                    const timer = setInterval(() => {
+                        if (window.__MODULES && window.__MODULES[name]) {
+                            finish(true);
+                        } else if (++tries > 150) {
+                            finish(!!(window.__MODULES && window.__MODULES[name]));
+                        }
+                    }, 100);
+                });
+                return __modLoads[name];
             }
             __modLoads[name] = new Promise((resolve) => {
                 const s = document.createElement("script");
@@ -12555,10 +12620,6 @@ const COURSE_QUIZ_FIX = {
                 s.dataset.appModule = name;
                 s.onload = () => {
                     addToRenderList(name);
-                    /* ?????? ??? ?????????? ???? ?????? ??????, ??? ????????
-                       ??? ?????? (????????, health2 ???? CaloriesModule).
-                       ???? ????? ?????????? ????? ???????? ??? ???????????. */
-                    try { if (typeof window.renderAll === "function") window.renderAll(); } catch (e) { }
                     resolve(true);
                 };
                 s.onerror = () => {
@@ -12582,6 +12643,13 @@ const COURSE_QUIZ_FIX = {
         /* Промис ядра — на него смотрит заставка (#splash), чтобы сняться
            только после загрузки CORE_MODULES, а не сразу после разметки. */
         window.__CORE_READY = loadModulesSequential(CORE_MODULES);
+        /* После ядра — один общий рендер, вместо renderAll() на каждый
+           загруженный модуль (это и была «долгая загрузка»). */
+        window.__CORE_READY.then(function () {
+            setTimeout(function () {
+                try { if (typeof window.renderAll === "function") window.renderAll(); } catch (e) { }
+            }, 0);
+        });
 
         /* Первый вход в раздел подгружает его модули. Перехватываем сам
            switchView — его зовут и inline-кнопки, и nav.js, и модули, так что
@@ -12600,6 +12668,7 @@ const COURSE_QUIZ_FIX = {
             let loader = null;
             let sub = null;
             let token = 0;
+            let showTimer = 0;
             function ensureLoader() {
                 if (loader) return loader;
                 loader = document.createElement("div");
@@ -12623,25 +12692,45 @@ const COURSE_QUIZ_FIX = {
                 loader.setAttribute("aria-hidden", "false");
             }
             function hideLoader() {
+                if (showTimer) { clearTimeout(showTimer); showTimer = 0; }
                 if (!loader) return;
                 loader.classList.remove("is-on");
                 loader.setAttribute("aria-hidden", "true");
             }
             window.switchView = function (name) {
+                /* 1) Вид и подсветка вкладки переключаются СИНХРОННО, ещё до
+                   загрузки модулей — клик всегда отзывается мгновенно. */
+                let result;
+                try { result = orig.apply(this, arguments); } catch (e) { }
+                /* 2) Показ лёгкого индикатора — только если модули реально
+                   тормозят (>=280мс). Раньше чёрный оверлей показывался сразу
+                   и мог залипнуть из-за гонки токенов. */
+                hideLoader();
                 let need = [];
                 try { need = (VIEW_MODULES && VIEW_MODULES[name]) || []; } catch (e) { }
-                if (!need.length) return orig.apply(this, arguments);
+                if (!need.length) return result;
                 const list = window.__APP_MODULES_LIST || [];
                 const missing = need.filter(function (n) { return list.indexOf(n) < 0; });
-                if (!missing.length) return orig.apply(this, arguments);
+                if (!missing.length) return result;
                 const my = ++token;
-                const started = Date.now();
-                showLoader(name);
-                const apply = () => {
+                showTimer = setTimeout(function () {
                     if (my !== token) return;
-                    try { orig.apply(this, arguments); } catch (e) { }
-                    const wait = Math.max(0, 420 - (Date.now() - started));
-                    setTimeout(function () { if (my === token) hideLoader(); }, wait);
+                    showTimer = 0;
+                    showLoader(name);
+                }, 280);
+                const finish = () => {
+                    if (my !== token) return;
+                    hideLoader();
+                    /* 3) Перерисовываем через публичный window.switchView —
+                       так отрабатывают обёртки, установленные уже после
+                       старта (relationship.js, ui_base.js, nav.js). Иначе
+                       «Отношения» оставались с пустым #view-relationship. */
+                    if (window.__currentView === name && typeof window.switchView === "function") {
+                        const prev = window.__SWITCH_REFRESH;
+                        window.__SWITCH_REFRESH = true;
+                        try { window.switchView(name); } catch (e) { }
+                        window.__SWITCH_REFRESH = prev;
+                    }
                 };
                 let p;
                 try {
@@ -12649,7 +12738,19 @@ const COURSE_QUIZ_FIX = {
                         ? window.ensureModules(need)
                         : Promise.resolve();
                 } catch (e) { p = Promise.resolve(); }
-                Promise.race([p, new Promise(function (r) { setTimeout(r, 9000); })]).then(apply, apply);
+                Promise.race([p, new Promise(function (r) { setTimeout(r, 9000); })]).then(finish, finish);
+                return result;
+            };
+            window.__SWITCH_REFRESH = false;
+            /* Предзагрузка раздела без переключения — по касанию дока. */
+            window.__prefetchView = function (name) {
+                if (!name || name === "__more") return;
+                var need = (VIEW_MODULES && VIEW_MODULES[name]) || [];
+                if (!need.length) return;
+                var list = window.__APP_MODULES_LIST || [];
+                var missing = need.filter(function (n) { return list.indexOf(n) < 0; });
+                if (!missing.length) return;
+                try { loadModulesSequential(missing); } catch (e) { }
             };
         })();
 
@@ -12881,6 +12982,8 @@ const COURSE_QUIZ_FIX = {
     <script src="js/features/motion/motion.js" defer></script>
     <script src="js/features/ritual/evening_ritual.js" defer></script>
     <script src="js/features/motion/ripple.js" defer></script>
+    <script src="js/features/intro/intro.js" defer></script>
+    <script src="js/features/tutorial/tutorial.js" defer></script>
     <script>
     /* Слоты для аппаратных функций (пульс, сон, голос). Пересоздаются
        после каждого рендера раздела, чтобы модули всегда могли смонтироваться. */

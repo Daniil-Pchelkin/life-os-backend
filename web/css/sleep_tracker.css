@@ -1,4 +1,4 @@
-/* ============================================================================
+﻿/* ============================================================================
    SLEEP_TRACKER.CSS — «СОН // ТРЕКЕР»
    Префикс: .slp- / #slp-
    Тёмный минимализм на токенах css/tokens.css (амбер-акцент).
@@ -1048,3 +1048,542 @@
         transition: none !important;
     }
 }
+
+/* ==========================================================================
+   АЛАРМ: план засыпания, мелодии, модалка настроек, экран будильника
+   ========================================================================== */
+
+.slp-alarm-block {
+    margin-top: 14px;
+    padding: 12px;
+    border: 1px solid var(--line, #2c2924);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .015);
+}
+
+.slp-alarm-head { margin-top: 0; }
+
+.slp-times--alarm { margin-top: 10px; }
+
+.slp-input--wake {
+    font-size: 20px;
+    min-height: 50px;
+    letter-spacing: .08em;
+}
+
+.slp-select, select.slp-input {
+    cursor: pointer;
+    text-transform: uppercase;
+    font-size: 12px;
+}
+
+.slp-plan {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid rgba(226, 190, 125, .18);
+    border-radius: 10px;
+    background: rgba(226, 190, 125, .045);
+}
+
+.slp-plan-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    letter-spacing: .16em;
+    color: var(--ash, #7c776e);
+}
+
+.slp-plan-main {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.slp-plan-main > span {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 34px;
+    line-height: 1.05;
+    font-weight: 700;
+    letter-spacing: .04em;
+    color: var(--amber-bright, #f5dfb0);
+}
+
+.slp-plan-main > em {
+    font-style: normal;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: .1em;
+    color: var(--amber, #E5B454);
+}
+
+.slp-plan-alt {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.slp-plan-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border: 1px solid var(--line, #2c2924);
+    border-radius: 999px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    letter-spacing: .06em;
+    color: var(--ash, #7c776e);
+    white-space: nowrap;
+}
+
+.slp-plan-chip b {
+    color: var(--amber-bright, #f5dfb0);
+    font-weight: 700;
+}
+
+.slp-plan-note {
+    margin-top: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    line-height: 1.55;
+    color: var(--ash, #7c776e);
+}
+
+.slp-melody-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.slp-melody-current {
+    flex: 1 1 100%;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: .08em;
+    color: var(--amber, #E5B454);
+    word-break: break-word;
+}
+
+.slp-melody-row .slp-tool { flex: 1 1 0; min-height: 38px; }
+
+.slp-alarm-warn {
+    margin-top: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    line-height: 1.55;
+    letter-spacing: .04em;
+    color: var(--sp-pair, #F4A28C);
+    opacity: .85;
+}
+
+.slp-mic-diag {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line, #2c2924);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .02);
+}
+
+.slp-diag-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: .04em;
+    color: var(--ash, #7c776e);
+}
+
+.slp-diag-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: 0 0 6px;
+}
+
+.slp-diag-row--ok .slp-diag-dot { background: #8fce9a; }
+.slp-diag-row--bad .slp-diag-dot { background: var(--sp-pair, #F4A28C); }
+.slp-diag-label { flex: 1 1 auto; }
+.slp-diag-val { color: var(--amber-bright, #f5dfb0); font-weight: 700; text-align: right; }
+
+.slp-diag-result {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line, #2c2924);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    line-height: 1.5;
+    color: var(--ash, #7c776e);
+}
+
+.slp-diag-result--ok { color: #8fce9a; }
+.slp-diag-result--bad { color: var(--sp-pair, #F4A28C); }
+
+/* ---------------- Модалка настроек будильника ---------------- */
+
+.slp-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 99998;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 16px 12px 24px;
+    background: rgba(4, 4, 6, .82);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.slp-modal[hidden] { display: none; }
+
+.slp-modal-card {
+    width: 100%;
+    max-width: 460px;
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    padding: 16px 14px 14px;
+    border: 1px solid var(--line-bright, #464035);
+    border-radius: 16px;
+    background: var(--bg, #0b0b0d);
+    box-shadow: 0 18px 60px rgba(0, 0, 0, .65);
+    animation: slpModalUp .22s ease both;
+}
+
+@keyframes slpModalUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.slp-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.slp-modal-note {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border: 1px solid rgba(244, 162, 140, .22);
+    border-radius: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    line-height: 1.55;
+    color: var(--sp-pair, #F4A28C);
+    background: rgba(244, 162, 140, .05);
+}
+
+.slp-modal-section {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--line, #2c2924);
+}
+
+.slp-modal-label {
+    margin-bottom: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    color: var(--ash, #7c776e);
+}
+
+.slp-modal-hint {
+    margin-top: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    line-height: 1.55;
+    color: var(--ash, #7c776e);
+}
+
+.slp-modal-section .slp-switch { margin-top: 0; }
+.slp-modal-section .slp-field { margin-top: 10px; }
+.slp-modal-section .slp-input { margin-top: 2px; }
+
+.slp-melodies {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.slp-melody {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--line, #2c2924);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .015);
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease;
+}
+
+.slp-melody.on {
+    border-color: rgba(226, 190, 125, .6);
+    background: rgba(226, 190, 125, .08);
+}
+
+.slp-melody-dot {
+    width: 9px;
+    height: 9px;
+    flex: 0 0 9px;
+    border: 1px solid var(--amber-dim, #7d6945);
+    border-radius: 50%;
+    background: transparent;
+}
+
+.slp-melody.on .slp-melody-dot {
+    background: var(--amber, #E5B454);
+    box-shadow: 0 0 8px rgba(229, 180, 84, .6);
+}
+
+.slp-melody-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    color: var(--amber-bright, #f5dfb0);
+    word-break: break-word;
+}
+
+.slp-melody-desc {
+    flex: 1 1 40%;
+    min-width: 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    line-height: 1.4;
+    color: var(--ash, #7c776e);
+    text-align: right;
+}
+
+.slp-melody-play,
+.slp-melody-del {
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--line-bright, #464035);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .03);
+    color: var(--amber-bright, #f5dfb0);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.slp-melody-del { color: var(--sp-pair, #F4A28C); }
+.slp-melody-play:active,
+.slp-melody-del:active { background: rgba(226, 190, 125, .16); }
+
+.slp-custom { margin-top: 8px; }
+
+.slp-custom-empty {
+    padding: 8px 10px;
+    border: 1px dashed var(--line, #2c2924);
+    border-radius: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    letter-spacing: .06em;
+    color: var(--ash, #7c776e);
+}
+
+.slp-upload {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    letter-spacing: .08em;
+    color: var(--ash, #7c776e);
+}
+
+.slp-file {
+    width: 100%;
+    padding: 8px;
+    border: 1px dashed var(--line-bright, #464035);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .02);
+    color: var(--amber-bright, #f5dfb0);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    cursor: pointer;
+}
+
+.slp-file::file-selector-button {
+    margin-right: 10px;
+    padding: 6px 10px;
+    border: 1px solid rgba(226, 190, 125, .45);
+    border-radius: 8px;
+    background: rgba(226, 190, 125, .12);
+    color: var(--amber-bright, #f5dfb0);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: .06em;
+    cursor: pointer;
+}
+
+.slp-modal-msg {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line, #2c2924);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    line-height: 1.5;
+    color: var(--ash, #7c776e);
+    word-break: break-word;
+}
+
+.slp-modal-msg--ok { border-color: rgba(143, 206, 154, .35); color: #8fce9a; }
+.slp-modal-msg--bad { border-color: rgba(244, 162, 140, .4); color: var(--sp-pair, #F4A28C); }
+.slp-modal-msg[hidden] { display: none; }
+
+.slp-modal-actions {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    align-items: center;
+    margin-top: 16px;
+}
+
+.slp-modal-actions .slp-btn { margin-top: 0; }
+.slp-modal-actions .slp-tool { min-height: 50px; }
+
+.slp-close {
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 6px 10px;
+    border: 1px solid var(--line-bright, #464035);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ash, #7c776e);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: .08em;
+    cursor: pointer;
+}
+
+/* ---------------- Экран будильника ---------------- */
+
+.slp-alarm-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 28px 20px;
+    text-align: center;
+    background:
+        radial-gradient(120% 70% at 50% 18%, rgba(229, 180, 84, .16), transparent 60%),
+        #07070a;
+    color: var(--amber-bright, #f5dfb0);
+    transition: opacity .25s ease;
+    overflow-y: auto;
+}
+
+.slp-alarm-top {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: .18em;
+    color: var(--amber, #E5B454);
+}
+
+.slp-alarm-top .slp-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--sp-pair, #F4A28C);
+    animation: slp-pulse 1.1s ease-in-out infinite;
+}
+
+.slp-alarm-clock {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: clamp(64px, 22vw, 120px);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: .02em;
+    color: #fff4dc;
+    text-shadow: 0 0 34px rgba(229, 180, 84, .38);
+}
+
+.slp-alarm-reason {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    color: var(--amber, #E5B454);
+    max-width: 340px;
+}
+
+.slp-alarm-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    line-height: 1.6;
+    letter-spacing: .08em;
+    color: var(--ash, #7c776e);
+    max-width: 340px;
+}
+
+.slp-alarm-stop {
+    width: 100%;
+    max-width: 320px;
+    min-height: 64px;
+    margin-top: 10px;
+    border: 1px solid rgba(229, 180, 84, .7);
+    border-radius: 16px;
+    background: linear-gradient(180deg, rgba(229, 180, 84, .28), rgba(229, 180, 84, .1));
+    color: #fff4dc;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: .16em;
+    cursor: pointer;
+    animation: slpAlarmPulse 1.6s ease-in-out infinite;
+}
+
+.slp-alarm-stop:active { transform: scale(.98); background: rgba(229, 180, 84, .34); }
+
+.slp-alarm-cap {
+    margin-top: 8px;
+    max-width: 320px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8px;
+    line-height: 1.6;
+    letter-spacing: .05em;
+    color: var(--ash, #7c776e);
+    opacity: .8;
+}
+
+.slp-night-cap .slp-warn,
+.slp-warn { color: var(--sp-pair, #F4A28C) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    .slp-alarm-top .slp-dot,
+    .slp-alarm-stop,
+    .slp-modal-card {
+        animation: none !important;
+    }
+    .slp-alarm-screen,
+    .slp-melody {
+        transition: none !important;
+    }
+}
+
+@keyframes slpAlarmPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(229, 180, 84, .28); }
+    50% { box-shadow: 0 0 0 12px rgba(229, 180, 84, 0); }
+}
+
