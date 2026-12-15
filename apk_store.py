@@ -130,6 +130,17 @@ def save_apk(data: bytes, version: str, filename: str) -> None:
         cur.execute(
             SQL_UPSERT_APK, (safe_version, name, len(raw), raw)
         )
+        # Новая сборка делает Telegram-кеш file_id бота устаревшим:
+        # сбрасываем его, чтобы следующий запрос APK скачал свежий файл.
+        cur.execute(
+            "CREATE TABLE IF NOT EXISTS app_settings ("
+            "key TEXT PRIMARY KEY, value TEXT NOT NULL, "
+            "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+        )
+        cur.execute(
+            "DELETE FROM app_settings WHERE key IN "
+            "('apk_file_id', 'apk_file_version')"
+        )
 
 
 def _fetch_apk(select_sql: str) -> Optional[dict]:

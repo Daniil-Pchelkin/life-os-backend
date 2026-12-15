@@ -26,6 +26,7 @@ import app_version  # noqa: E402
 
 
 APP_ENV_VARS = (
+    "PUBLIC_BASE_URL",
     "APP_LATEST_VERSION",
     "APP_MIN_SUPPORTED_VERSION",
     "APP_RELEASE_NOTES",
