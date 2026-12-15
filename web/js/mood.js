@@ -1404,7 +1404,7 @@
             if (existing) {
                 // панель уже стоит, но могла оказаться вне нужного раздела
                 if (existing.parentNode !== section) {
-                    try { section.insertBefore(existing, section.firstChild); } catch (e) {}
+                    try { section.appendChild(existing); } catch (e) {}
                 }
                 buildInto(existing);
                 return true;
@@ -1413,12 +1413,10 @@
             panel.id = "mood-panel";
             panel.className = "mood-panel-host";
             buildInto(panel);
-            if (typeof section.insertBefore === "function") {
-                section.insertBefore(panel, section.firstChild);
-            } else {
-                // упрощённый DOM (тестовые шимы) — просто добавляем в конец
-                section.appendChild(panel);
-            }
+            // Панель настроения — в КОНЕЦ раздела: плитки-кнопки (Данные /
+            // Сон и давление / Состояние / История) всегда остаются наверху,
+            // а текст опросника и аналитика не утягивают их вниз.
+            section.appendChild(panel);
             return true;
         } catch (e) {
             return false;

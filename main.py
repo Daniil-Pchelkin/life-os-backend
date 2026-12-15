@@ -39,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 import access
 import ai
+import analytics
 import app_version
 import apk_store
 import arena
@@ -231,6 +232,7 @@ async def _db_boot() -> None:
     steps = (
         ("app_settings", app_version.ensure_defaults_safe),
         ("apk_store", apk_store.ensure_table_safe),
+        ("analytics", analytics.ensure_table_safe),
         ("health_pulse", health_pulse.ensure_table_safe),
         ("sleep_tracker", sleep_tracker.ensure_table_safe),
         ("speech_voice", speech_voice.ensure_table_safe),
@@ -285,6 +287,9 @@ app.include_router(social.router)
 app.include_router(health_pulse.router)
 app.include_router(sleep_tracker.router)
 app.include_router(speech_voice.router)
+
+# Продуктовая аналитика: приём событий и сводка для админов.
+app.include_router(analytics.router)
 
 from widgets_api import router as widgets_router; app.include_router(widgets_router)
 

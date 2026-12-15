@@ -1,0 +1,284 @@
+/* =====================================================================
+   Аналитика (админ-панель в настройках)
+   Секция #analytics-settings-section добавляется js/features/analytics/analytics.js
+   только если GET /api/analytics/summary доступен текущему пользователю.
+   Оформление — в стиле приложения: тёмные панели, амбер, моно-подписи.
+   ===================================================================== */
+
+#modal-settings .modal-box > #analytics-settings-section.an-panel,
+#analytics-settings-section.an-panel {
+    margin: 10px 0 !important;
+    padding: 14px !important;
+    border: 1px solid rgba(232, 226, 213, 0.07) !important;
+    border-radius: 16px;
+    background:
+        radial-gradient(120% 80% at 50% 0%, rgba(226, 190, 125, 0.07) 0%, rgba(0, 0, 0, 0) 62%),
+        rgba(232, 226, 213, 0.035);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    color: var(--text, #e8e2d5);
+}
+
+.an-panel *,
+.an-panel *::before,
+.an-panel *::after { box-sizing: border-box; }
+
+/* Шапка секции */
+#modal-settings .an-panel .an-head,
+.an-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+
+#modal-settings .an-panel .an-title,
+.an-title {
+    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif !important;
+    font-size: 12px !important;
+    letter-spacing: 0.14em !important;
+    color: var(--amber, #e2be7d) !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+}
+
+.an-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.an-select,
+.an-btn {
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    color: var(--amber-bright, #f5dfb0);
+    background: rgba(8, 8, 10, 0.72);
+    border: 1px solid rgba(226, 190, 125, 0.28);
+    border-radius: 999px;
+    padding: 6px 10px;
+    line-height: 1.2;
+    outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+}
+
+.an-select:focus,
+.an-btn:focus-visible {
+    border-color: var(--amber, #e2be7d);
+    box-shadow: 0 0 0 3px rgba(226, 190, 125, 0.12);
+}
+
+.an-btn {
+    text-transform: uppercase;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.an-btn:hover {
+    background: rgba(226, 190, 125, 0.14);
+    border-color: rgba(226, 190, 125, 0.55);
+}
+
+.an-btn:active { transform: translateY(1px); }
+
+/* Мета-строка */
+#modal-settings .an-panel .an-meta,
+.an-meta {
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    color: var(--ash, #7c776e);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    line-height: 1.5;
+}
+
+/* KPI-сетка */
+.an-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.an-kpi {
+    padding: 10px 8px;
+    border: 1px solid rgba(232, 226, 213, 0.07);
+    border-radius: 12px;
+    background: rgba(8, 8, 10, 0.55);
+    text-align: left;
+    min-width: 0;
+}
+
+.an-kpi-label {
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 8px;
+    letter-spacing: 0.09em;
+    color: var(--ash, #7c776e);
+    margin-bottom: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.an-kpi-value {
+    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--amber-bright, #f5dfb0);
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Блоки */
+.an-block {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(232, 226, 213, 0.06);
+}
+
+#modal-settings .an-panel .an-label,
+.an-label {
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    color: var(--amber-dim, #7d6945);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+}
+
+.an-empty {
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 10px;
+    color: var(--ash, #7c776e);
+    padding: 4px 0;
+}
+
+/* Топ экранов */
+.an-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+}
+
+.an-row-name {
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 10px;
+    color: var(--text, #e8e2d5);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.an-row-bar,
+.an-funnel-bar {
+    display: block;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(232, 226, 213, 0.08);
+    overflow: hidden;
+}
+
+.an-row-bar > i,
+.an-funnel-bar > i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--amber-dim, #7d6945), var(--amber, #e2be7d));
+    min-width: 2px;
+}
+
+.an-row-val {
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 10px;
+    color: var(--amber-bright, #f5dfb0);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* Воронка */
+.an-funnel-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+}
+
+.an-funnel-name {
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: 0.05em;
+    color: var(--text, #e8e2d5);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.an-funnel-val {
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 10px;
+    color: var(--amber-bright, #f5dfb0);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+    min-width: 34px;
+}
+
+.an-funnel-pct {
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 9px;
+    color: var(--ash, #7c776e);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+    min-width: 42px;
+}
+
+/* Retention */
+.an-ret {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.an-ret-card {
+    padding: 10px 12px;
+    border: 1px solid rgba(232, 226, 213, 0.07);
+    border-radius: 12px;
+    background: rgba(8, 8, 10, 0.55);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.an-ret-label {
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: 0.10em;
+    color: var(--ash, #7c776e);
+}
+
+.an-ret-val {
+    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--amber-bright, #f5dfb0);
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 360px) {
+    .an-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .an-funnel-row { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) auto auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .an-btn { transition: none; }
+}

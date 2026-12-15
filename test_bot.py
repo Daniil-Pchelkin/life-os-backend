@@ -46,9 +46,9 @@ class TestPlanCatalog(unittest.TestCase):
             self.assertLessEqual(p.price_kop, p.base_kop, "скидка не отрицательная")
 
     def test_expected_discount_values(self):
-        self.assertEqual(payments.PLANS["m1"].discount_percent, 25)
-        self.assertEqual(payments.PLANS["m2"].discount_percent, 30)
-        self.assertEqual(payments.PLANS["m6"].discount_percent, 46)
+        self.assertEqual(payments.PLANS["m1"].discount_percent, 17)
+        self.assertEqual(payments.PLANS["m2"].discount_percent, 25)
+        self.assertEqual(payments.PLANS["m6"].discount_percent, 50)
         self.assertEqual(payments.PLANS["m12"].discount_percent, 58)
 
     def test_get_plan_rejects_unknown(self):
@@ -88,9 +88,9 @@ class TestPricingSafety(unittest.TestCase):
         self.assertEqual(payments.price_with_discount(plan, 0), plan.price_kop)
 
     def test_discount_applies_approximately(self):
-        plan = payments.PLANS["m6"]  # 649 ₽
+        plan = payments.PLANS["m6"]  # 890 ₽
         price = payments.price_with_discount(plan, 20)
-        self.assertEqual(price, int(round(64900 * 0.8)))
+        self.assertEqual(price, int(round(plan.price_kop * 0.8)))
 
 
 class TestPromoNormalisation(unittest.TestCase):

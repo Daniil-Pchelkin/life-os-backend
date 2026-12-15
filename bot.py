@@ -61,6 +61,7 @@ import envload
 import about
 import access
 import ai
+import analytics
 import app_version
 import apk_store
 import assistant_store
@@ -340,9 +341,9 @@ INTENTS = [
         "price",
         r"(цена|стоимость|сколько\s+стоит|тариф|подписк|price|cost|купить|оплат)",
         [
-            "От 149 ₽ за месяц. Год 999 ₽, это 83 ₽ в месяц, дешевле кофе "
-            "в центре. Платишь по СБП, карта не нужна. Все тарифы: /plans.",
-            "149 ₽ за месяц, 649 ₽ за полгода, 999 ₽ за год. Никакого "
+            "От 249 ₽ за месяц. Год 1 490 ₽, это 124 ₽ в месяц. "
+            "Платишь по СБП, карта не нужна. Все тарифы: /plans.",
+            "249 ₽ за месяц, 890 ₽ за полгода, 1 490 ₽ за год. Никакого "
             "автосписания: заплатил, пользуешься. Само ничего не спишется. /plans.",
         ],
     ),
@@ -902,6 +903,13 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
 
 @router.message(Command("help"))
 async def cmd_help(message: types.Message) -> None:
+    admin_block = ""
+    if _is_admin(message.from_user):
+        admin_block = (
+            "\n<b>Админу</b>\n"
+            "/analytics: сводка по продукту, можно с числом дней (/analytics 14)\n"
+            "/diag: что с окружением воркера\n"
+        )
     await message.answer(
         "<b>Что я умею</b>\n\n"
         "<b>Приложение</b>\n"
@@ -923,7 +931,9 @@ async def cmd_help(message: types.Message) -> None:
         "/invite: позвать друга\n"
         "/id: твой Telegram ID\n"
         "/stop: отключить рассылку\n"
-        "/help: этот список\n\n"
+        "/help: этот список\n"
+        + admin_block
+        + "\n"
         "Команды можно не запоминать: пиши словами, я пойму.\n"
         "Голосовое тоже пойму, если в нём есть расшифровка. Скажи факт, а я покажу, "
         "что собираюсь записать.",
@@ -1050,6 +1060,65 @@ async def cmd_diag(message: types.Message) -> None:
         lines.append("БД: DATABASE_URL не задан")
 
     await message.answer("\n".join(lines), parse_mode=ParseMode.HTML)
+
+
+@router.message(Command("analytics"))
+async def cmd_analytics(
+    message: types.Message, command: CommandObject
+) -> None:
+    """Админ: сводка по продукту за N дней (1..90, по умолчанию 7).
+
+    Формат: ``/analytics [дней]``. Сводку собирает analytics.summary_text —
+    тот же расчёт, что у GET /api/analytics/summary. Только для ADMIN_ID
+    и MODERATOR_IDS (тот же список, что у /diag).
+    """
+    if not _is_admin(message.from_user):
+        return
+
+    raw = (command.args or "").strip()
+    if raw:
+        try:
+            days = int(raw.split()[0])
+        except (TypeError, ValueError):
+            await message.answer(
+                "Дней нужно числом от 1 до 90. Например: "
+                "<code>/analytics 14</code>",
+                parse_mode=ParseMode.HTML,
+            )
+            return
+        if days < 1 or days > analytics.MAX_DAYS:
+            await message.answer(
+                "Дней можно от 1 до 90. Например: "
+                "<code>/analytics 14</code>",
+                parse_mode=ParseMode.HTML,
+            )
+            return
+    else:
+        days = analytics.DEFAULT_DAYS
+
+    if not subscriptions.has_database():
+        await message.answer(
+            "База не подключена: DATABASE_URL не задан. Сводку не собрать."
+        )
+        return
+
+    try:
+        text = await asyncio.wait_for(
+            asyncio.to_thread(analytics.summary_text, days), timeout=40.0
+        )
+    except asyncio.TimeoutError:
+        await message.answer(
+            "База отвечает слишком долго (40 секунд). Попробуй ещё раз позже."
+        )
+        return
+    except Exception:  # noqa: BLE001 — бот не должен падать из-за сводки
+        logger.exception("analytics: не удалось собрать сводку")
+        await message.answer(
+            "Не смог собрать сводку: база не ответила. Попробуй ещё раз позже."
+        )
+        return
+
+    await message.answer(text, parse_mode=ParseMode.HTML)
 
 
 @router.message(Command("set_version"))

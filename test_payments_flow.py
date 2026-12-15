@@ -257,7 +257,7 @@ class TestSbpOrders(Setup):
 
     def test_create_rejects_unknown_plan(self):
         with self.assertRaises(ValueError):
-            subscriptions.create_sbp_order(5, "t", "m99", 64900)
+            subscriptions.create_sbp_order(5, "t", "m99", 89000)
 
     def test_create_rejects_bad_amount(self):
         for bad in (0, -10, 1):
@@ -265,24 +265,24 @@ class TestSbpOrders(Setup):
                 subscriptions.create_sbp_order(5, "t", "m1", bad)
 
     def test_attach_payment(self):
-        token = self._create(plan="m1", amount=14900)
+        token = self._create(plan="m1", amount=24900)
         subscriptions.attach_sbp_payment(token, "pay_123", "https://qr.nspk.ru/abc")
         row = self.db["sbp_orders"][token]
         self.assertEqual(row["payment_id"], "pay_123")
         self.assertEqual(row["qr_text"], "https://qr.nspk.ru/abc")
 
     def test_payment_activates_subscription(self):
-        token = self._create(plan="m1", amount=14900)
-        result = subscriptions.mark_sbp_order_paid(token, "pay_1", 14900)
+        token = self._create(plan="m1", amount=24900)
+        result = subscriptions.mark_sbp_order_paid(token, "pay_1", 24900)
         self.assertEqual(result["status"], "paid")
         self.assertEqual(self.db["sbp_orders"][token]["status"], "paid")
         self.assertIn(5, self.db["subscriptions"])
 
     def test_duplicate_payment_is_idempotent(self):
         """Главный тест денег: повторное событие не даёт второй срок."""
-        token = self._create(plan="m1", amount=14900)
-        first = subscriptions.mark_sbp_order_paid(token, "pay_1", 14900)
-        second = subscriptions.mark_sbp_order_paid(token, "pay_1", 14900)
+        token = self._create(plan="m1", amount=24900)
+        first = subscriptions.mark_sbp_order_paid(token, "pay_1", 24900)
+        second = subscriptions.mark_sbp_order_paid(token, "pay_1", 24900)
         self.assertEqual(first["status"], "paid")
         self.assertEqual(second["status"], "already")
         sub = self.db["subscriptions"][5]
@@ -290,44 +290,44 @@ class TestSbpOrders(Setup):
                          "срок не должен увеличиться дважды")
 
     def test_amount_mismatch_is_not_granted(self):
-        token = self._create(plan="m6", amount=64900)
+        token = self._create(plan="m6", amount=89000)
         result = subscriptions.mark_sbp_order_paid(token, "pay_1", 9900)
         self.assertEqual(result["status"], "amount_mismatch")
         self.assertNotIn(5, self.db["subscriptions"])
 
     def test_foreign_payment_id_refused(self):
-        token = self._create(plan="m1", amount=14900)
+        token = self._create(plan="m1", amount=24900)
         subscriptions.attach_sbp_payment(token, "pay_A")
-        result = subscriptions.mark_sbp_order_paid(token, "pay_B", 14900)
+        result = subscriptions.mark_sbp_order_paid(token, "pay_B", 24900)
         self.assertEqual(result["status"], "wrong_payment")
         self.assertNotIn(5, self.db["subscriptions"])
 
     def test_unknown_token(self):
         self.assertEqual(
-            subscriptions.mark_sbp_order_paid("a" * 32, "pay", 14900)["status"],
+            subscriptions.mark_sbp_order_paid("a" * 32, "pay", 24900)["status"],
             "not_found")
 
     def test_extension_stacks(self):
         """Две покупки подряд суммируют срок."""
-        p1 = self._create(plan="m1", amount=14900)
-        e1 = subscriptions.mark_sbp_order_paid(p1, "p1", 14900)["expires_at"]
-        p2 = self._create(plan="m2", amount=29900)
-        e2 = subscriptions.mark_sbp_order_paid(p2, "p2", 29900)["expires_at"]
+        p1 = self._create(plan="m1", amount=24900)
+        e1 = subscriptions.mark_sbp_order_paid(p1, "p1", 24900)["expires_at"]
+        p2 = self._create(plan="m2", amount=44900)
+        e2 = subscriptions.mark_sbp_order_paid(p2, "p2", 44900)["expires_at"]
         self.assertGreater(e2, e1)
         self.assertAlmostEqual((e2 - e1).days, 60, delta=1)
 
     def test_cancel_order(self):
-        token = self._create(plan="m1", amount=14900)
+        token = self._create(plan="m1", amount=24900)
         subscriptions.close_sbp_order(token, subscriptions.ORDER_CANCELED)
         self.assertEqual(self.db["sbp_orders"][token]["status"], "canceled")
         self.assertNotIn(5, self.db["subscriptions"])
         # Отмена — не запрет: если человек всё же заплатил, деньги не
         # должны пропасть, поэтому подтверждённая оплата начисляется.
-        result = subscriptions.mark_sbp_order_paid(token, "p", 14900)
+        result = subscriptions.mark_sbp_order_paid(token, "p", 24900)
         self.assertEqual(result["status"], "paid")
 
     def test_get_order(self):
-        token = self._create(plan="m1", amount=14900)
+        token = self._create(plan="m1", amount=24900)
         row = subscriptions.get_sbp_order(token)
         self.assertIsNotNone(row)
         self.assertEqual(row["status"], "pending")
@@ -344,7 +344,7 @@ class TestRefreshOrder(Setup):
 
     def _status(self, **kw):
         base = {"status": "pending", "paid": False, "canceled": False,
-                "amount_kop": 14900, "raw": {"id": "pay_1"}}
+                "amount_kop": 24900, "raw": {"id": "pay_1"}}
         base.update(kw)
         return base
 

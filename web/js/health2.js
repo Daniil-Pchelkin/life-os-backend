@@ -7081,10 +7081,17 @@ var GROUPS = [
             "#view-health > [data-h2tab-slot][hidden]{display:none}" +
             /* карточка сна (#slp-card) — только на подвкладке «Сон и давление»;
                пульс и остальные карточки в том же слоте не трогаем */
+            /* Карточки аппаратного слота показываются только на СВОЕЙ вкладке:
+               пульс и Health Connect — «Данные», трекер сна — «Сон и давление». */
             "#view-health > .hw-slot #slp-card{display:none!important}" +
             "#view-health[data-h2-subtab=\"SLEEP\"] > .hw-slot #slp-card{display:block!important}" +
-            /* пустой аппаратный слот (только скрытая карточка сна) не оставляет зазор */
-            "#view-health:not([data-h2-subtab=\"SLEEP\"]) > .hw-slot:not(:has(> :not(#slp-card))){margin-top:0!important}";
+            "#view-health > .hw-slot #ppg-card{display:none!important}" +
+            "#view-health[data-h2-subtab=\"DATA\"] > .hw-slot #ppg-card{display:block!important}" +
+            "#view-health > .hw-slot #hc-card{display:none!important}" +
+            "#view-health[data-h2-subtab=\"DATA\"] > .hw-slot #hc-card{display:block!important}" +
+            /* «Состояние» и «История» аппаратный слот не показывают вовсе */
+            "#view-health[data-h2-subtab=\"STATE\"] > .hw-slot," +
+            "#view-health[data-h2-subtab=\"HISTORY\"] > .hw-slot{display:none!important}";
     }
 
 

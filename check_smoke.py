@@ -115,8 +115,8 @@ globalThis.fetch = async (url) => {
   }
   if (body.includes('/plans')) {
     return json({ status: 'success', currency: 'RUB', payment: 'sbp', plans: [
-      { plan_id: 'm1', title: '1 месяц', price_kop: 14900, price: '149 ₽',
-        base_kop: 19900, discount_percent: 25, monthly: true, featured: false },
+      { plan_id: 'm1', title: '1 месяц', price_kop: 24900, price: '249 ₽',
+        base_kop: 29900, discount_percent: 17, monthly: true, featured: false },
     ]});
   }
   return { ok: false, status: 404, json: async () => ({}) };

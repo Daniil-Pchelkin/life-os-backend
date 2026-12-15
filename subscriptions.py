@@ -480,6 +480,20 @@ def mark_sbp_order_paid(token: str, payment_id: str, amount_kop: int,
         "sbp order paid token=%s plan=%s until=%s",
         token, plan_id, new_expiry.date(),
     )
+    # Событие воронки: оплата подтверждена (сюда доходим только при первом
+    # переходе заказа в paid — повторный вебхук вернёт "already" выше).
+    # Аналитика не должна ломать выдачу подписки: отдельное соединение,
+    # ошибки только логируем.
+    try:
+        import analytics
+
+        with connection() as a_conn:
+            analytics.record_event(
+                a_conn, telegram_id, "payment_paid",
+                {"plan": plan_id, "amount_kop": int(amount_kop)},
+            )
+    except Exception:  # noqa: BLE001 — аналитика не критична для оплаты
+        logger.warning("analytics: payment_paid не записан", exc_info=True)
     return {
         "status": "paid",
         "telegram_id": telegram_id,

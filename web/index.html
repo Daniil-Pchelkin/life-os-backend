@@ -1602,6 +1602,7 @@
 <link rel="stylesheet" href="css/fx_plus.css">
   <link rel="stylesheet" href="css/intro.css">
   <link rel="stylesheet" href="css/tutorial.css">
+  <link rel="stylesheet" href="css/analytics.css">
 
     <!-- ===== ЗАСТАВКА ЗАГРУЗКИ =====
          Стили заставки живут в <head> и подключаются раньше body: иначе
@@ -10683,6 +10684,7 @@ const COURSE_QUIZ_FIX = {
            «Адрес сервера пуст», хотя адрес был задан. */
         window.apiFetch = apiFetch;
         window.API_BASE_URL = API_BASE_URL;
+        window.authHeaders = authHeaders;
 
         /* ===== КОНТРОЛЬ ДОСТУПА =====
            После трёх дней пробного периода приложение закрывается, пока нет
@@ -12984,6 +12986,7 @@ const COURSE_QUIZ_FIX = {
     <script src="js/features/motion/ripple.js" defer></script>
     <script src="js/features/intro/intro.js" defer></script>
     <script src="js/features/tutorial/tutorial.js" defer></script>
+    <script src="js/features/analytics/analytics.js" defer></script>
     <script>
     /* Слоты для аппаратных функций (пульс, сон, голос). Пересоздаются
        после каждого рендера раздела, чтобы модули всегда могли смонтироваться. */
