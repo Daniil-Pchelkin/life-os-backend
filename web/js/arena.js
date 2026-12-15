@@ -623,8 +623,8 @@
     }
 
     function headHtml() {
-        var s = stats();
-        var played = s.wins + s.losses + s.draws;
+        /* Карточки рейтинга/винрейта перенесены в хаб «Отчёты»:
+           здесь остаётся только сам раздел дебатов. */
         return '' +
             '<div class="ar2-head">' +
                 '<div class="ar2-head-main">' +
@@ -632,18 +632,6 @@
                     '<h2 class="ar2-title">ДЕБАТЫ</h2>' +
                     '<p class="ar2-sub">Тема, категория, живой разговор. Итог каждый выбирает сам — расхождение решают люди.</p>' +
                 '</div>' +
-                '<div class="ar2-rating">' +
-                    '<div class="ar2-rating-v">' + esc(Math.round(s.rating)) + '</div>' +
-                    '<div class="ar2-rating-k">' + esc(s.rank) + '</div>' +
-                    '<div class="ar2-rating-line"><span>' + esc(s.wins) + 'П</span><span>' +
-                        esc(s.losses) + 'Пр</span><span>' + esc(s.draws) + 'Н</span></div>' +
-                '</div>' +
-            '</div>' +
-            '<div class="ar2-metrics">' +
-                '<div class="ar2-metric"><b>' + esc(s.winrate) + '%</b><span>ВИНРЕЙТ</span></div>' +
-                '<div class="ar2-metric"><b>' + esc(played) + '</b><span>ДУЭЛЕЙ</span></div>' +
-                '<div class="ar2-metric"><b>' + esc(s.wins) + '</b><span>ПОБЕД</span></div>' +
-                '<div class="ar2-metric"><b>' + esc(s.draws) + '</b><span>НИЧЬИХ</span></div>' +
             '</div>';
     }
 
@@ -1040,7 +1028,6 @@
     }
 
     function ratingHtml() {
-        var s = stats();
         var rows = arr(UI.leaderboard);
         var body = "";
         if (UI.leaderboardErr) {
@@ -1066,14 +1053,7 @@
             }
             body += "</div>";
         }
-        return '<div class="ar2-rating-hero">' +
-                '<div><div class="ar2-eyebrow">ТВОЙ РЕЙТИНГ</div><div class="big">' + esc(Math.round(s.rating)) + '</div>' +
-                    '<div class="sub">' + esc(s.rank) + " · " + esc(s.winrate) + "% винрейт</div></div>" +
-                '<div class="ar2-rating-side"><div><b>' + esc(s.wins + s.losses + s.draws) + '</b><span>ДУЭЛЕЙ</span></div>' +
-                    '<div><b>' + esc(s.wins) + '</b><span>ПОБЕД</span></div>' +
-                    '<div><b>' + esc(s.draws) + '</b><span>НИЧЬИХ</span></div></div>' +
-            "</div>" +
-            '<div class="ar2-label plain">ТОП СЕЗОНА<button type="button" data-act="lb-refresh" class="ar2-link">ОБНОВИТЬ</button></div>' +
+        return '<div class="ar2-label plain">ТОП СЕЗОНА<button type="button" data-act="lb-refresh" class="ar2-link">ОБНОВИТЬ</button></div>' +
             body;
     }
 

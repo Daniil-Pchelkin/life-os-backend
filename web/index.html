@@ -26,7 +26,7 @@
         font-src 'self' https://fonts.gstatic.com data:;
         img-src 'self' data: https://*.ytimg.com https://*.ggpht.com;
         frame-src https://www.youtube-nocookie.com https://www.youtube.com;
-        connect-src 'self' https://*.onrender.com https://*.vercel.app https://api.telegram.org https://91-228-152-154.sslip.io;
+        connect-src 'self' https://*.onrender.com https://*.vercel.app https://api.telegram.org https://91-228-152-154.sslip.io https://ipwho.is https://api.open-meteo.com https://ipapi.co;
         media-src 'self' blob: https://*.googlevideo.com https://*.youtube.com https://*.ytimg.com;
         object-src 'none';
         base-uri 'none';
@@ -1603,6 +1603,9 @@
   <link rel="stylesheet" href="css/intro.css">
   <link rel="stylesheet" href="css/tutorial.css">
   <link rel="stylesheet" href="css/analytics.css">
+  <link rel="stylesheet" href="css/planner.css">
+  <link rel="stylesheet" href="css/weather.css">
+  <link rel="stylesheet" href="css/reports.css">
 
     <!-- ===== ЗАСТАВКА ЗАГРУЗКИ =====
          Стили заставки живут в <head> и подключаются раньше body: иначе
@@ -2152,14 +2155,6 @@
 
             <div class="t-panel">
                 <div class="micro-row">
-                    <span>СТАТИСТИКА // ИНДЕКС СИЛЫ</span>
-                    <span id="rec-level">УР. 1</span>
-                </div>
-                <div id="records-stats"></div>
-            </div>
-
-            <div class="t-panel">
-                <div class="micro-row">
                     <span>ИСТОРИЯ РЕКОРДОВ</span>
                     <span id="rec-hist-count">0 ЗАПИСЕЙ</span>
                 </div>
@@ -2288,6 +2283,7 @@
 
 
     <script src="js/native/telegram_link.js"></script>
+    <script src="js/native/background.js"></script>
     <script>
         const PILLARS = [
             { id: "mind", code: "CL-1", short: "РАЗУМ", ru: "Разум и Интеллект", archetype: "СТРАТЕГ РАЗУМА", nx: 52, ny: 92, tx: 162, ty: 82 },
@@ -9622,35 +9618,6 @@ const COURSE_QUIZ_FIX = {
                     </div>`).join("");
             }
 
-            // статистика
-            const si = strengthIndex();
-            const lvl = Math.floor(si.pct / 20) + 1;
-            const lvlEl = document.getElementById("rec-level");
-            if (lvlEl) lvlEl.innerText = "УР. " + lvl;
-            const stats = document.getElementById("records-stats");
-            if (stats) {
-                const byRank = [0, 0, 0, 0, 0];
-                RECORD_DEFS.forEach(d => { const r = recordRank(d, recs[d.id]); if (r >= 0) byRank[r]++; });
-                stats.innerHTML = `
-                    <div class="bmi-row" style="margin-bottom:8px;">
-                        <div>
-                            <div class="bmi-val">${si.pct}<span style="font-size:14px; color:var(--ash);">%</span></div>
-                            <div class="bmi-cat" style="color:var(--amber);">ОБЩИЙ ИНДЕКС СИЛЫ</div>
-                        </div>
-                        <div style="text-align:right; font-size:9px; color:var(--ash); line-height:1.7;">
-                            <div>РЕКОРДОВ: <b style="color:var(--amber)">${filled}/${RECORD_DEFS.length}</b></div>
-                            <div>СУММА БАЛЛОВ: <b style="color:var(--amber)">${si.sum}/${si.max}</b></div>
-                        </div>
-                    </div>
-                    <div class="xp-track"><div class="xp-fill" style="width:${si.pct}%;"></div></div>
-                    <div style="margin-top:10px;">
-                        ${RANK_META.map((m, i) => `<div class="stat-row">
-                            <span style="color:${m.color};">■ ${m.label}</span>
-                            <span style="color:var(--amber-bright); font-weight:700;">${byRank[i]}</span>
-                        </div>`).join("")}
-                    </div>`;
-            }
-
             // история
             const hist = state.recordHistory || [];
             const histEl = document.getElementById("record-history");
@@ -12987,6 +12954,9 @@ const COURSE_QUIZ_FIX = {
     <script src="js/features/intro/intro.js" defer></script>
     <script src="js/features/tutorial/tutorial.js" defer></script>
     <script src="js/features/analytics/analytics.js" defer></script>
+    <script src="js/features/planner/schedule.js" defer></script>
+    <script src="js/features/planner/intake.js" defer></script>
+    <script src="js/features/weather/weather.js" defer></script>
     <script>
     /* Слоты для аппаратных функций (пульс, сон, голос). Пересоздаются
        после каждого рендера раздела, чтобы модули всегда могли смонтироваться. */

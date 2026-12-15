@@ -3746,7 +3746,6 @@ var GROUPS = [
         lastRender: "",
         htab: "DATA",
         hist: { kind: "all", from: "", to: "" },
-        bpForm: { sys: "", dia: "", pulse: "" },
         /* Лист «Изменить»: постоянной формы на экране больше нет. */
         profOpen: false,
         profDraft: {},
@@ -4077,29 +4076,6 @@ var GROUPS = [
             (unit ? ' data-unit="' + esc(unit) + '"' : "") + '></label>';
     }
 
-    function dataNumHtml(label, val, sub, id) {
-        return '<div class="h2-hd-num" data-hd="' + esc(id) + '"><div class="v">' + esc(val) + '</div><div class="k">' + esc(label) +
-            '</div><div class="s">' + esc(sub) + '</div></div>';
-    }
-
-    function bmiWord(v) {
-        var n = num(v, 0);
-        if (!n) return "";
-        if (n < 16) return "выраженный дефицит";
-        if (n < 18.5) return "дефицит веса";
-        if (n < 25) return "норма";
-        if (n < 30) return "избыточный вес";
-        if (n < 35) return "ожирение I";
-        if (n < 40) return "ожирение II";
-        return "ожирение III";
-    }
-
-    function sumCellHtml(label, val, unit, sub, id) {
-        return '<div class="h2-sum-c" data-hd="' + esc(id) + '"><div class="v">' + esc(val) +
-            (unit ? '<span class="u">' + esc(unit) + '</span>' : "") +
-            '</div><div class="k">' + esc(label) + '</div><div class="s">' + esc(sub) + '</div></div>';
-    }
-
     function miniValHtml(val, unit) {
         return '<div class="v">' + esc(val) + (unit ? '<span class="u">' + esc(unit) + '</span>' : "") + '</div>';
     }
@@ -4129,7 +4105,6 @@ var GROUPS = [
         hh.push('<button type="button" class="h2-btn h2-btn-main" data-act="hsave">СОХРАНИТЬ</button>');
         hh.push('<button type="button" class="h2-btn h2-btn-ghost" data-act="hclose">ОТМЕНА</button>');
         hh.push('</div>');
-        hh.push('<div class="h2-note">ИМТ и норма ЖЁЛ пересчитаются автоматически.</div>');
         hh.push('</div></div>');
         return hh.join("");
     }
@@ -4145,36 +4120,19 @@ var GROUPS = [
         var age = dr.age != null && dr.age !== "" ? dr.age : (p.age || (h && h.age != null ? String(h.age) : ""));
         var temp = dr.temp != null && dr.temp !== "" ? dr.temp : p.temp;
         var sex = p.sex || (h && (h.sex === "m" || h.sex === "f") ? h.sex : "");
-        var bmi = "";
-        var wN = num(weight, 0), htN = num(height, 0);
-        if (wN > 0 && htN > 0) {
-            var v = wN / ((htN / 100) * (htN / 100));
-            if (isFinite(v) && v > 0 && v < 200) bmi = String(Math.round(v * 10) / 10);
-        }
         var steps = p.steps;
         /* вода считается из общего источника с калориями (см. waterGlasses) */
         var water = waterGlasses(root, p.water);
-        var calVals = caloriesVals();
-        var kcalTxt = calVals.kcal !== null && calVals.kcal !== undefined ? String(Math.round(calVals.kcal)) : "—";
-        var kcalSub = calVals.norm ? "из " + Math.round(calVals.norm) + " ккал" : "норма не задана";
-        var sl = sleepList(), lastSleep = sl.length ? sl[0] : null;
-        var bps = arrOf(root ? root.bpLog : null), lastBp = bps.length ? bps[0] : null;
-        var sexTxt = sex === "m" ? "муж." : sex === "f" ? "жен." : "пол не указан";
 
-        /* 1. Сводка тела. Один спокойный блок: четыре числа и одна
-              кнопка «Изменить», которая открывает лист. */
+        /* 1. Профиль тела — только строка «Изменить»: цифры и ИМТ
+              переехали в «Отчёты», лист правки остаётся здесь. */
         hh.push('<div class="h2-card h2-hero h2-body">');
         hh.push('<div class="h2-sum-top"><span class="h2-sum-cap">профиль тела</span>' +
             '<button type="button" class="h2-sum-edit" data-act="hopen">Изменить</button></div>');
-        hh.push('<div class="h2-sum h2-sum-lite">');
-        hh.push(sumCellHtml("ВЕС", weight || "—", weight ? "кг" : "", weight ? "сегодня" : "не указан", "weight"));
-        hh.push(sumCellHtml("РОСТ", height || "—", height ? "см" : "", height ? "сегодня" : "не указан", "height"));
-        hh.push(sumCellHtml("ИМТ", bmi || "—", "", bmi ? bmiWord(bmi) : "нужны вес и рост", "bmi"));
-        hh.push(sumCellHtml("ВОЗРАСТ", age || "—", age ? "лет" : "", sexTxt, "age"));
-        hh.push('</div>');
         hh.push('</div>');
 
-        /* 2. Быстрые метрики одной полосой: вода, шаги, сон, давление. */
+        /* 2. Быстрые действия: вода и шаги. Сон/давление — на своей вкладке,
+              их статистика — в «Отчётах». */
         hh.push('<div class="h2-card h2-quickcard">');
         hh.push('<div class="h2-quick">');
         hh.push('<div class="h2-qm" data-hd="water">');
@@ -4190,25 +4148,13 @@ var GROUPS = [
             esc(steps ? String(steps) : "") + '" placeholder="0" aria-label="Шаги сегодня"></div>');
         hh.push('<div class="s">цель 8000</div>');
         hh.push('</div>');
-        hh.push('<button type="button" class="h2-qm h2-qm-tap" data-hd="sleep" data-act="htab" data-tab="SLEEP">');
-        hh.push('<div class="k">Сон</div>');
-        hh.push('<div class="v">' + esc(lastSleep ? String(Math.round(num(lastSleep.hours, 0) * 10) / 10).replace(".", ",") : "—") +
-            '<span class="u">ч</span></div>');
-        hh.push('<div class="s">' + (lastSleep ? "прошлая ночь" : "нет записей") + '</div>');
-        hh.push('</button>');
-        hh.push('<button type="button" class="h2-qm h2-qm-tap" data-hd="bp" data-act="htab" data-tab="SLEEP">');
-        hh.push('<div class="k">Давление</div>');
-        hh.push('<div class="v">' + esc(lastBp ? num(lastBp.sys, 0) + "/" + num(lastBp.dia, 0) : "—") + '</div>');
-        hh.push('<div class="s">' + (lastBp ? esc(bpCat(lastBp.sys, lastBp.dia)) : "нет записей") + '</div>');
-        hh.push('</button>');
         hh.push('</div>');
         hh.push('</div>');
 
-        /* 3. Дневник питания одной строкой: цифры и ссылка. Полный дневник
-              разворачивается ниже, в своём слоте, и не грузит вкладку. */
+        /* 3. Дневник питания одной строкой: без сводки калорий (она в
+              «Отчётах»). Полный дневник разворачивается ниже. */
         hh.push('<button type="button" class="h2-card h2-dirow" data-act="hdiary" aria-expanded="' + (UI.diaryOpen ? "true" : "false") + '">');
-        hh.push('<span class="h2-diary-main"><span class="h2-diary-t">Дневник питания</span>' +
-            '<span class="h2-diary-s">' + esc(kcalTxt) + ' ккал · ' + esc(kcalSub) + '</span></span>');
+        hh.push('<span class="h2-diary-main"><span class="h2-diary-t">Дневник питания</span></span>');
         hh.push('<span class="h2-diary-go">' + (UI.diaryOpen ? "Свернуть" : "Открыть") + ' →</span>');
         hh.push('</button>');
 
@@ -4217,142 +4163,11 @@ var GROUPS = [
         return hh.join("");
     }
 
-    function sleepHoursView(hs) {
-        if (hs.length) {
-            var sum = 0;
-            for (var i = 0; i < hs.length; i++) sum += num(hs[i], 0);
-            return String(Math.round(sum / hs.length * 10) / 10).replace(".", ",");
-        }
-        var sl = sleepList();
-        if (!sl.length) return "—";
-        return String(Math.round(num(sl[0].hours, 0) * 10) / 10).replace(".", ",");
-    }
-
-    function sleepList() {
-        var root = objOf(readRoot());
-        var sl = arrOf(root ? root.sleepLog : null).filter(function (x) { return x && num(x.hours, 0) > 0; });
-        return sl.slice(0, 60);
-    }
-
-    function bpCat(sys, dia) {
-        var s2 = num(sys, 0), d2 = num(dia, 0);
-        if (!s2 || !d2) return "";
-        if (s2 >= 180 || d2 >= 110) return "очень высокое";
-        if (s2 >= 140 || d2 >= 90) return "высокое";
-        if (s2 >= 130 || d2 >= 85) return "повышенное";
-        if (s2 < 90 || d2 < 60) return "низкое";
-        return "норма";
-    }
-
-    function bpPulseCat(p) {
-        var n = num(p, 0);
-        if (!n) return "";
-        if (n > 120) return "очень частый пульс";
-        if (n > 100) return "частый пульс";
-        if (n < 50) return "редкий пульс";
-        return "пульс в норме";
-    }
-
-    function sleepBpSvg(pref) {
-        var root = objOf(readRoot());
-        var sl = sleepList();
-        var pts = [];
-        var i, v;
-        for (i = sl.length - 1, v = 0; i >= 0 && v < 7; i--, v++) {
-            var hv = num(sl[i].hours, 0);
-            if (hv > 0) pts.push(hv);
-        }
-        var w = 300, hgt = 70, x, y, d = [], maxV = 12, minV = 4;
-        for (i = 0; i < pts.length; i++) {
-            x = pts.length > 1 ? 10 + (w - 20) * i / (pts.length - 1) : w / 2;
-            var pv = Math.max(minV, Math.min(maxV, pts[i]));
-            y = hgt - 8 - (pv - minV) / (maxV - minV) * (hgt - 16);
-            d.push((i ? "L" : "M") + Math.round(x) + " " + Math.round(y));
-        }
-        var bars = [];
-        for (i = 0; i < pts.length; i++) {
-            x = pts.length > 1 ? 10 + (w - 20) * i / (pts.length - 1) : w / 2;
-            var hh2 = Math.max(4, Math.min(1, pts[i] / 12) * 44);
-            bars.push('<rect class="' + esc(pref) + '-bar" x="' + Math.round(x - 9) + '" y="' + Math.round(hgt - 6 - hh2) +
-                '" width="18" height="' + Math.round(hh2) + '" rx="3" fill="currentColor" opacity="0.18"/>');
-        }
-        var svg = '<svg class="h2-hchart" viewBox="0 0 ' + w + ' ' + hgt + '" preserveAspectRatio="none" aria-hidden="true">' +
-            '<line x1="0" y1="' + (hgt - 6) + '" x2="' + w + '" y2="' + (hgt - 6) + '" stroke="currentColor" stroke-opacity="0.25" stroke-width="1"/>' +
-            bars.join("") +
-            (pts.length > 1 ? '<path class="' + esc(pref) + '-line" d="' + d.join(" ") + '" fill="none" stroke="var(--amber)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' : "") +
-            '</svg>';
-        return svg;
-    }
-
+    /* Подвкладка «Сон и давление»: статистика, графики и справки уехали
+       в «Отчёты». Ввод сна/давления и трекер сна — живые слоты index.html
+       и карточка #slp-card (js/features/sleep/sleep_ui.js). */
     function sleepTabHtml(st) {
-        var root = objOf(readRoot());
-        var hh = [], i;
-        var sl = sleepList();
-        var bp = arrOf(root ? root.bpLog : null);
-        var hours = [];
-        for (i = 0; i < sl.length && i < 7; i++) hours.push(num(sl[i].hours, 0));
-        var avgSleep = sleepHoursView(hours);
-        var qSum = 0, qN = 0;
-        for (i = 0; i < sl.length && i < 7; i++) { if (sl[i].quality != null) { qSum += num(sl[i].quality, 0); qN++; } }
-        var avgQ = qN ? String(Math.round(qSum / qN * 10) / 10).replace(".", ",") : "—";
-        var lastBp = bp.length ? bp[0] : null;
-        var lastPulse = lastBp && lastBp.pulse != null ? String(lastBp.pulse) : "—";
-
-        hh.push('<div class="h2-card">');
-        hh.push('<div class="h2-head"><span class="h2-title">СОН И ДАВЛЕНИЕ</span><span class="h2-sub">"ПОСЛЕДНИЕ 7 ЗАПИСЕЙ"</span></div>');
-        hh.push('<div class="h2-hstats">');
-        hh.push(dataNumHtml("СОН", avgSleep + " ч", "среднее за неделю", "sleep"));
-        hh.push(dataNumHtml("КАЧЕСТВО", avgQ + " / 5", "по ощущениям", "sleepq"));
-        hh.push(dataNumHtml("ДАВЛЕНИЕ", lastBp ? num(lastBp.sys, 0) + "/" + num(lastBp.dia, 0) : "—", lastBp ? bpCat(lastBp.sys, lastBp.dia) : "нет записей", "bp"));
-        hh.push(dataNumHtml("ПУЛЬС", lastPulse, lastBp ? bpPulseCat(lastBp.pulse) : "нет записей", "pulse"));
-        hh.push('</div>');
-        hh.push('</div>');
-
-        hh.push('<div class="h2-card">');
-        hh.push('<div class="h2-head"><span class="h2-title">ГРАФИК СНА</span><span class="h2-sub">' +
-            (sl.length ? "ЗАПИСЕЙ: " + sl.length : "ПОКА ПУСТО") + '</span></div>');
-        if (!sl.length) {
-            hh.push('<div class="h2-empty">Пока нет записей о сне. Добавь сон на экране «ТЕЛО» — и график появится здесь.</div>');
-        } else {
-            hh.push(sleepBpSvg("h2-sleep"));
-            hh.push('<div class="h2-micro" style="margin-top:6px;">ПОСЛЕДНИЕ ЗАПИСИ</div>');
-            for (i = 0; i < sl.length && i < 7; i++) {
-                hh.push('<div class="h2-kbrep-row"><span class="n">' + esc(fmtDay(sl[i].date)) + '</span><span class="c">' +
-                    esc(String(sl[i].hours).replace(".", ",")) + ' ч · качество ' + esc(String(sl[i].quality == null ? "—" : sl[i].quality)) + '</span></div>');
-            }
-        }
-        hh.push('</div>');
-
-        hh.push('<div class="h2-card">');
-        hh.push('<div class="h2-head"><span class="h2-title">ДАВЛЕНИЕ И ПУЛЬС</span><span class="h2-sub">' +
-            (bp.length ? "ЗАПИСЕЙ: " + bp.length : "ПОКА ПУСТО") + '</span></div>');
-        hh.push('<div class="h2-grid3">');
-        hh.push('<label class="h2-fld"><span>СИСТ.</span><input class="h2-input" type="number" inputmode="numeric" data-bpin="sys" value="' +
-            esc(UI.bpForm.sys) + '" placeholder="120"></label>');
-        hh.push('<label class="h2-fld"><span>ДИАСТ.</span><input class="h2-input" type="number" inputmode="numeric" data-bpin="dia" value="' +
-            esc(UI.bpForm.dia) + '" placeholder="80"></label>');
-        hh.push('<label class="h2-fld"><span>ПУЛЬС</span><input class="h2-input" type="number" inputmode="numeric" data-bpin="pulse" value="' +
-            esc(UI.bpForm.pulse) + '" placeholder="70"></label>');
-        hh.push('</div>');
-        hh.push('<div class="h2-row" style="margin-top:8px;"><button type="button" class="h2-btn h2-btn-main g" data-act="bpsave">ЗАПИСАТЬ ДАВЛЕНИЕ</button></div>');
-        if (bp.length) {
-            hh.push(sleepBpSvg("h2-bp"));
-            for (i = 0; i < bp.length && i < 10; i++) {
-                hh.push('<div class="h2-kbrep-row"><span class="n">' + esc(String(bp[i].date || "") + " " + String(bp[i].time || "")) + '</span>' +
-                    '<span class="c">' + esc(num(bp[i].sys, 0) + "/" + num(bp[i].dia, 0)) + ' · пульс ' + esc(num(bp[i].pulse, 0)) +
-                    ' · ' + esc(bpCat(bp[i].sys, bp[i].dia)) + '</span></div>');
-            }
-        }
-        hh.push('</div>');
-
-        hh.push('<div class="h2-card">');
-        hh.push('<div class="h2-head"><span class="h2-title">ЧТО ЭТО ЗНАЧИТ</span><span class="h2-sub">ОРИЕНТИРЫ</span></div>');
-        hh.push('<div class="h2-kbg-l"><b>Давление:</b> норма до 130/85, высокое — от 140/90, низкое — ниже 90/60. Мерьте сидя, после 5 минут покоя.</div>');
-        hh.push('<div class="h2-kbg-l"><b>Пульс:</b> в покое 60–80, до 100 — норма. Выше 100 — частый пульс.</div>');
-        hh.push('<div class="h2-kbg-l"><b>Сон:</b> 7–9 часов и всё подряд без перезагрузки. Пару ночей по 5 часов стоит обсудить с врачом.</div>');
-        hh.push('<div class="h2-kbdoctor"><b>К ВРАЧУ:</b> если давление выше 140/90 три дня подряд или пульс выше 100 в покое.</div>');
-        hh.push('</div>');
-        return hh.join("");
+        return "";
     }
 
     function histMonthKey(date) {
@@ -6474,10 +6289,6 @@ var GROUPS = [
                 render();
                 return;
             }
-            if (act === "bpsave") {
-                saveBp();
-                return;
-            }
             if (act === "kb-group") {
                 var g = attr(t, "data-group");
                 KB_UI.group = /^[a-z_]{0,20}$/.test(g) ? g : "";
@@ -6642,27 +6453,6 @@ var GROUPS = [
         render();
     }
 
-    function saveBp() {
-        var sys = num(UI.bpForm.sys, 0), dia = num(UI.bpForm.dia, 0), pulse = num(UI.bpForm.pulse, 0);
-        if (!sys || !dia || !pulse) { toast("ЗАПОЛНИ СИСТОЛИЧЕСКОЕ, ДИАСТОЛИЧЕСКОЕ И ПУЛЬС"); return; }
-        if (sys <= dia) { toast("ВЕРХНЕЕ ДАВЛЕНИЕ ДОЛЖНО БЫТЬ ВЫШЕ НИЖНЕГО"); return; }
-        if (sys < 60 || sys > 260 || dia < 40 || dia > 160 || pulse < 35 || pulse > 220) { toast("ЗНАЧЕНИЯ ВЫШЛИ ЗА ДОПУСТИМЫЙ ДИАПАЗОН"); return; }
-        var root = objOf(readRoot());
-        if (!root) return;
-        var now = new Date();
-        var dateStr = now.getFullYear() + "-" + String(now.getMonth() + 1).replace(/^(\d)$/, "0$1") + "-" + String(now.getDate()).replace(/^(\d)$/, "0$1");
-        var timeStr = String(now.getHours()).replace(/^(\d)$/, "0$1") + ":" + String(now.getMinutes()).replace(/^(\d)$/, "0$1");
-        if (!Array.isArray(root.bpLog)) root.bpLog = [];
-        root.bpLog.unshift({ ts: now.toISOString(), date: dateStr, time: timeStr, sys: Math.round(sys), dia: Math.round(dia), pulse: Math.round(pulse) });
-        if (root.bpLog.length > 200) root.bpLog.length = 200;
-        UI.bpForm = { sys: "", dia: "", pulse: "" };
-        try { if (typeof window.saveState === "function") window.saveState(); } catch (e) {}
-        click(560);
-        toast("ДАВЛЕНИЕ ЗАПИСАНО");
-        DOM.lastHtml = "";
-        render();
-    }
-
     function onPanelInput(ev) {
         var el = ev && (ev.target || ev.srcElement);
         if (!el || !el.getAttribute) return;
@@ -6711,8 +6501,6 @@ var GROUPS = [
             }
             return;
         }
-        var bIn = el.getAttribute("data-bpin");
-        if (bIn) { UI.bpForm[bIn] = txt(v, 6); return; }
         var key = el.getAttribute("data-inp");
         if (key !== "memo" && key !== "search" && key !== "temp" && key !== "date") return;
         if (key === "search") { UI.search = txt(v, 60); renderListOnly(); return; }
@@ -7091,7 +6879,13 @@ var GROUPS = [
             "#view-health[data-h2-subtab=\"DATA\"] > .hw-slot #hc-card{display:block!important}" +
             /* «Состояние» и «История» аппаратный слот не показывают вовсе */
             "#view-health[data-h2-subtab=\"STATE\"] > .hw-slot," +
-            "#view-health[data-h2-subtab=\"HISTORY\"] > .hw-slot{display:none!important}";
+            "#view-health[data-h2-subtab=\"HISTORY\"] > .hw-slot{display:none!important}" +
+            /* Статистика сна/давления из index.html переехала в «Отчёты»:
+               индекс, средние, график и счётчики скрываем, списки последних
+               записей и формы ввода оставляем. */
+            "#view-health #sleep-score,#view-health #sleep-readout," +
+            "#view-health #bp-count,#view-health #bp-dashboard," +
+            "#view-health .bp-chart-wrap{display:none!important}";
     }
 
 

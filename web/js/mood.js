@@ -779,6 +779,9 @@
         '}',
         '.mood-save-inline:hover { color: var(--amber); border-color: var(--amber); }',
 
+        '.mood-last { font-size: 12px; color: var(--ash); line-height: 1.5; overflow-wrap: anywhere; }',
+        '.mood-last b { color: var(--amber); font-family: "JetBrains Mono", monospace; font-size: 16px; }',
+
         // --- SVG график ---
         '.mood-chart-wrap { position: relative; margin-top: 4px; }',
         '.mood-svg { display: block; width: 100%; height: auto; overflow: visible; }',
@@ -1049,19 +1052,21 @@
                     'data-action="del-today">УДАЛИТЬ ЗАПИСЬ ЗА СЕГОДНЯ</button>' +
             '</div>' +
         '</div>' +
-        '<div class="mood-card">' +
-            '<div class="mood-head"><span>ДИНАМИКА // ПОСЛЕДНИЕ 30 ЗАПИСЕЙ</span><span id="mood-chart-meta">нет</span></div>' +
-            '<div class="mood-chart-wrap" id="mood-chart-wrap"></div>' +
-            '<div class="mood-legend">' +
-                '<span><i style="background:var(--amber)"></i>ОКОЛО СРЕДНЕГО</span>' +
-                '<span><i style="background:#8fd6b4"></i>ВЫШЕ НА 2+</span>' +
-                '<span><i style="background:var(--danger)"></i>НИЖЕ НА 2+</span>' +
-                '<span style="color:var(--amber)">- - - СРЕДНЕЕ ЗА ПЕРИОД</span>' +
-            '</div>' +
-        '</div>' +
-        '<div class="mood-card" id="mood-stats-card"></div>' +
-        '<div class="mood-card" id="mood-analysis-card"></div>' +
-        '<div class="mood-card" id="mood-history-card"></div>';
+        '<div class="mood-card" id="mood-last-card"></div>';
+    }
+
+    /* В разделе остаётся только ввод и компактная последняя отметка:
+       графики, статистика и разбор перенесены в хаб «Отчёты». */
+    function buildLastHtml(log) {
+        if (!log.length) {
+            return '<div class="mood-head"><span>ПОСЛЕДНЯЯ ОТМЕТКА</span><span>ПУСТО</span></div>' +
+                '<div class="mood-note">Сделай первую отметку — она появится здесь. Динамика и статистика — в разделе «Отчёты».</div>';
+        }
+        var e = log[log.length - 1];
+        return '<div class="mood-head"><span>ПОСЛЕДНЯЯ ОТМЕТКА</span><span>' + esc(fmtHuman(e.date)) + '</span></div>' +
+            '<div class="mood-last"><b>' + esc(e.score) + '/10</b>' +
+            (e.note ? '<span> · ' + esc(e.note) + '</span>' : '') + '</div>' +
+            '<div class="mood-note">График и статистика — в разделе «Отчёты».</div>';
     }
 
     // ================================================================
@@ -1286,26 +1291,8 @@
         var today = dateToKey(new Date());
         var log = sortedLog();
 
-        var chart = buildChartSvg(log, { uid: "moodg" });
-
-        var chartWrap = document.getElementById("mood-chart-wrap");
-        if (chartWrap) {
-            chartWrap.innerHTML = chart.html;
-            var meta = document.getElementById("mood-chart-meta");
-            if (meta) {
-                meta.textContent = chart.empty
-                    ? (chart.n ? "1 ЗАПИСЬ" : "ПУСТО")
-                    : (chart.n + " " + pluralRu(chart.n, "ТОЧКА", "ТОЧКИ", "ТОЧЕК") +
-                       " · СРЕД. " + fmt1(chart.avg));
-            }
-            animateChart(chartWrap);
-        }
-        var st1 = document.getElementById("mood-stats-card");
-        if (st1) st1.innerHTML = buildStatsHtml(log, today);
-        var an1 = document.getElementById("mood-analysis-card");
-        if (an1) an1.innerHTML = buildAnalysisHtml(log, today);
-        var hi1 = document.getElementById("mood-history-card");
-        if (hi1) hi1.innerHTML = buildHistoryHtml(log);
+        var lastCard = document.getElementById("mood-last-card");
+        if (lastCard) lastCard.innerHTML = buildLastHtml(log);
 
         // состояние формы
         var keyEl = document.getElementById("mood-today-key");

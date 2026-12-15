@@ -1632,7 +1632,7 @@
        ================================================================= */
 
     var UI = {
-        tab: "summary",       // summary | ops | calc
+        tab: "ops",           // ops | calc (статистика — в «Отчётах»)
         calc: "runway",       // какой калькулятор открыт
         kind: "expense",      // Что записываем
         cat: "food",
@@ -1657,7 +1657,7 @@
        открывал «ОПЕРАЦИИ», обновлял экран — и снова оказывался в «ОБЗОРЕ».
        Теперь выбранная вкладка лежит в state.modules.finance.uiTab и
        восстанавливается при рендере. Ключи — латиницей (правило проекта). */
-    var TABS = ["summary", "ops", "calc"];
+    var TABS = ["ops", "calc"];
 
     function tabValid(v) {
         return typeof v === "string" && TABS.indexOf(v) >= 0 ? v : null;
@@ -1699,7 +1699,7 @@
         } catch (e) { r = null; }
         var v = tabValid(r ? r.uiTab : null);
         if (v) UI.tab = v;
-        else UI.tab = tabValid(UI.tab) || "summary";
+        else UI.tab = tabValid(UI.tab) || "ops";
     }
 
     var DOM = { panel: null, bound: null, listeners: false, stamp: 0 };
@@ -1882,8 +1882,8 @@
     }
 
     function tabsHtml() {
-        var t = [["summary", "ОБЗОР"], ["ops", "ОПЕРАЦИИ"], ["calc", "КАЛЬКУЛЯТОРЫ"]], out = "";
-        if (tabValid(UI.tab) === null) UI.tab = "summary";
+        var t = [["ops", "ОПЕРАЦИИ"], ["calc", "КАЛЬКУЛЯТОРЫ"]], out = "";
+        if (tabValid(UI.tab) === null) UI.tab = "ops";
         out += '<div class="fin-tabs" role="tablist" aria-label="Разделы финансов">';
         for (var i = 0; i < t.length; i++) {
             var on = UI.tab === t[i][0];
@@ -2507,9 +2507,8 @@
             '<div class="fin-head-s">деньги: баланс, траты, цели и расчёты</div></div>';
         out += '<div class="fin-priv"><b>\u25CF</b><span>Всё хранится только здесь</span></div>';
         out += tabsHtml();
-        if (UI.tab === "summary") out += summaryHtml(d, ov);
-        else if (UI.tab === "ops") out += opsHtml(d, ov);
-        else out += calcHtml();
+        if (UI.tab === "calc") out += calcHtml();
+        else out += opsHtml(d, ov);
         out += '</div>';
         return out;
     }
@@ -2650,7 +2649,7 @@
         switch (act) {
             case "tab":
                 rememberForm();
-                UI.tab = tabValid(attrOf(t, "data-fin-tab")) || "summary";
+        UI.tab = tabValid(attrOf(t, "data-fin-tab")) || "ops";
                 saveTab();
                 click(520); break;
 

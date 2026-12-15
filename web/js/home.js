@@ -1638,9 +1638,31 @@
         return bits.join(' · ');
     }
 
+    /* Компактная строка рабочего графика под строкой состояния.
+       Пусто, если график выключен или модуль не подключён. */
+    function workStatus() {
+        try {
+            var S = window.SynapseSchedule;
+            if (!S || typeof S.enabled !== "function" || !S.enabled()) return "";
+            var txt = typeof S.summary === "function" ? String(S.summary() || "") : "";
+            if (!txt) return "";
+            return '<div class="hm-work">' + esc(txt) + '</div>';
+        } catch (e) { return ""; }
+    }
+
+    /* Сколько действий показывать: в рабочий день меньше, чтобы не перегружать. */
+    function dayActionsLimit() {
+        try {
+            var S = window.SynapseSchedule;
+            if (S && typeof S.isWorkingDay === "function" && S.isWorkingDay(new Date())) return 2;
+        } catch (e) { /* без графика — как раньше */ }
+        return 3;
+    }
+
     /* Три главных действия дня. Каждое: {title, hint, action, label}. */
     function dayActions(s) {
         var out = [];
+        var maxActions = dayActionsLimit();
         var push = function (title, hint, action, label) {
             out.push({ title: title, hint: hint, action: action, label: label });
         };
@@ -1653,8 +1675,8 @@
         }
 
         /* 2. Целевое действие: просроченная цель, затем цель дня/месяца. */
-        if (out.length < 3) {
-            for (var i = 0; i < s.goalsOpen.length && out.length < 3; i++) {
+        if (out.length < maxActions) {
+            for (var i = 0; i < s.goalsOpen.length && out.length < maxActions; i++) {
                 var g = s.goalsOpen[i];
                 if (g.due && g.due.length >= 7 && g.due < s.today) {
                     push(g.title, "срок вышел. Поставь новый или сделай первый шаг", 'switchView("goals")', "ЦЕЛИ");
@@ -1662,7 +1684,7 @@
                 }
             }
         }
-        if (out.length < 3) {
+        if (out.length < maxActions) {
             var dayGoal = null, monthGoal = null;
             for (var j = 0; j < s.goalsOpen.length; j++) {
                 if (!dayGoal && s.goalsOpen[j].horizon === "day") dayGoal = s.goalsOpen[j];
@@ -1674,7 +1696,7 @@
         }
 
         /* 3. Курс: продолжить начатый или начать следующий. */
-        if (out.length < 3) {
+        if (out.length < maxActions) {
             var c = s.courses[0] || s.nextCourse;
             if (c) {
                 push("Продолжить: " + c.title,
@@ -1684,36 +1706,36 @@
         }
 
         /* 4. Привычки, если ещё не отмечены. */
-        if (out.length < 3 && s.habits.length && s.habitsDone < s.habits.length) {
+        if (out.length < maxActions && s.habits.length && s.habitsDone < s.habits.length) {
             push("Отметить привычки", "отмечено " + s.habitsDone + " из " + s.habits.length,
                 'switchView("habits")', "ПРИВЫЧКИ");
         }
 
         /* 5. Настроение. */
-        if (out.length < 3 && s.moodToday === null) {
+        if (out.length < maxActions && s.moodToday === null) {
             push("Отметить настроение", "одна цифра в день, статистика оживёт",
                 'switchView("health")', "НАСТРОЕНИЕ");
         }
 
         /* 6. Дневник. */
-        if (out.length < 3 && !s.diaryToday) {
+        if (out.length < maxActions && !s.diaryToday) {
             push("Записать день в дневник", "2–3 строки: что было, что помогло",
                 'switchView("diary")', "ДНЕВНИК");
         }
 
         /* 7. Сон, если за последние сутки нет записи. */
-        if (out.length < 3 && s.sleepLast === null) {
+        if (out.length < maxActions && s.sleepLast === null) {
             push("Записать сон", "сколько часов спал. Отсюда считаются показатели тела",
                 'switchView("health")', "СОН");
         }
 
         /* 8. Ещё нет привычек — начать с одной. */
-        if (out.length < 3 && s.habits.length === 0) {
+        if (out.length < maxActions && s.habits.length === 0) {
             push("Создать первую привычку", "одно повторяющееся действие каждый день",
                 'switchView("habits")', "ПРИВЫЧКИ");
         }
 
-        return out.slice(0, 3);
+        return out.slice(0, maxActions);
     }
 
     function actionsHtml(s) {
@@ -1941,8 +1963,14 @@
 
             + '<div class="hm-status">' + statusLine(s) + '</div>'
 
+            + '<div class="hm-sec" data-hm-weather="1">'
+            + secHead("ПОГОДА")
+            + '<div id="weather-mount"></div>'
+            + '</div>'
+
             + '<div class="hm-sec">'
             + secHead("СЕГОДНЯ", '<span>закрыто ' + s.goalsDone + '</span>')
+            + workStatus()
             + actionsHtml(s)
             + '</div>'
 
@@ -2378,6 +2406,10 @@
             /* Карточка заморозки — там же, после .u2-focus. */
             try { mountFreeze(s); } catch (eF) { /* тихо */ }
             try { skeleton(false); } catch (e3) { /* тихо */ }
+            /* Погода на главной: модуль сам решает, показать виджет или тихо скрыть. */
+            try {
+                if (window.SynapseWeather && typeof window.SynapseWeather.mount === "function") window.SynapseWeather.mount();
+            } catch (eWx) { /* тихо */ }
         }
         return ok;
     }

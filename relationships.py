@@ -72,6 +72,26 @@ IMPULSE_COOLDOWN_SEC = 15 * 60
 XP_PER_PARTNER = 40
 PAIR_XP_PER_TASK = XP_PER_PARTNER * 2  # +80
 
+#: XP пары на один уровень. Единый источник истины для бэкенда и UI:
+#: уровень = 1 + XP // PAIR_XP_PER_LEVEL, прогресс = XP % PAIR_XP_PER_LEVEL.
+PAIR_XP_PER_LEVEL = 300
+
+#: Награды в копилку пары. Начисляются в той же транзакции, что и действие,
+#: и один раз на источник (повтор действия XP не дублирует).
+PAIR_XP_REWARDS: Dict[str, int] = {
+    "pair_connected": 10,
+    "invite_created": 2,
+    "note_created": 10,
+    "note_drawn": 5,
+    "impulse": 2,
+    "mood": 1,
+    "task_done": PAIR_XP_PER_TASK,
+    "question_asked": 3,
+    "question_answered": 5,
+    "care": 2,
+    "date_added": 2,
+}
+
 #: Допустимые настроения (совпадают с контентом фронтенда).
 MOODS = (
     "miss",
@@ -183,6 +203,16 @@ CREATE TABLE IF NOT EXISTS warm_notes (
 CREATE INDEX IF NOT EXISTS warm_notes_pair_idx ON warm_notes (pair_id, created_at DESC);
 ALTER TABLE warm_notes ADD COLUMN IF NOT EXISTS drawn_at TIMESTAMP WITH TIME ZONE NULL;
 ALTER TABLE warm_notes ADD COLUMN IF NOT EXISTS drawn_by BIGINT NULL;
+CREATE TABLE IF NOT EXISTS pair_xp_events (
+    id SERIAL PRIMARY KEY,
+    pair_id INTEGER NOT NULL REFERENCES pairs(id) ON DELETE CASCADE,
+    action VARCHAR(32) NOT NULL,
+    source_id VARCHAR(64) NOT NULL,
+    amount INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT pair_xp_events_uniq UNIQUE (pair_id, action, source_id)
+);
+CREATE INDEX IF NOT EXISTS pair_xp_events_pair_idx ON pair_xp_events (pair_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS pair_impulses (
     id SERIAL PRIMARY KEY,
     pair_id INTEGER NOT NULL REFERENCES pairs(id) ON DELETE CASCADE,
@@ -394,6 +424,10 @@ def is_evening_unlocked(
 def is_note_unlocked(note: Dict[str, Any], now: Optional[dt.datetime] = None) -> bool:
     """Записка доступна, если она не вечерняя, уже открыта или уже вечер."""
     if not note.get("unlock_evening"):
+        return True
+    # Вытащенная записка (в т.ч. вечерняя после 20:00 без unlocked_at)
+    # остаётся открытой навсегда: её текст уже прочитан.
+    if note.get("drawn_at"):
         return True
     if note.get("unlocked_at"):
         return True
@@ -1185,17 +1219,81 @@ def _partner_available_notes(
     ]
 
 
+def pair_level_info(xp: Any) -> Dict[str, int]:
+    """Единая формула уровня пары.
+
+    Уровень 1 стартует с 0 XP; каждые PAIR_XP_PER_LEVEL (300) дают следующий.
+    ``xp_to_next`` — сколько XP осталось до следующего уровня.
+    """
+    value = max(0, int(xp or 0))
+    into = value % PAIR_XP_PER_LEVEL
+    return {
+        "pair_xp": value,
+        "pair_level": value // PAIR_XP_PER_LEVEL + 1,
+        "xp_into_level": into,
+        "xp_to_next": PAIR_XP_PER_LEVEL - into,
+        "xp_per_level": PAIR_XP_PER_LEVEL,
+    }
+
+
+def _xp_fields(xp: Any) -> Dict[str, int]:
+    """Поля XP/уровня для ответа API (совместимы с прежним pair_xp)."""
+    return pair_level_info(xp)
+
+
+def _award_pair_xp(
+    cur,
+    pair_id: int,
+    action: str,
+    source_id: Any,
+    amount: Optional[int] = None,
+) -> Optional[int]:
+    """Атомарно начисляет XP паре один раз на (pair, action, source).
+
+    Событие и обновление ``pairs.pair_xp`` идут в одной транзакции курсора.
+    Возвращает новое значение pair_xp, либо ``None``, если награда уже была
+    выдана (повтор действия) или действие неизвестно.
+    """
+    reward = int(PAIR_XP_REWARDS.get(action, 0) if amount is None else amount)
+    if reward <= 0:
+        return None
+    cur.execute(
+        """
+        INSERT INTO pair_xp_events (pair_id, action, source_id, amount)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT (pair_id, action, source_id) DO NOTHING
+        RETURNING id
+        """,
+        (pair_id, action, str(source_id), reward),
+    )
+    inserted = cur.fetchone()
+    if inserted is None:
+        return None
+    cur.execute(
+        "UPDATE pairs SET pair_xp = pair_xp + %s WHERE id = %s RETURNING pair_xp",
+        (reward, pair_id),
+    )
+    row = cur.fetchone()
+    return int((row or {}).get("pair_xp") or 0)
+
+
 def _note_payload(note: Dict[str, Any], viewer_id: int, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     unlocked = is_note_unlocked(note, now)
     visible = unlocked or note.get("author_id") == viewer_id
     created = note.get("created_at")
+    drawn = note.get("drawn_at")
     return {
         "id": note["id"],
         "text": note["text"] if visible else "",
         "author": note.get("author_id"),
+        "author_name": note.get("author_name"),
         "created_at": created.isoformat() if hasattr(created, "isoformat") else created,
         "unlock_evening": bool(note.get("unlock_evening")),
         "unlocked": bool(unlocked),
+        "drawn": bool(drawn),
+        "drawn_at": drawn.isoformat() if hasattr(drawn, "isoformat") else drawn,
+        "drawn_by": note.get("drawn_by"),
+        "drawn_by_name": note.get("drawn_by_name"),
     }
 
 
@@ -1456,7 +1554,7 @@ def _pair_payload(cur, pair: Dict[str, Any], viewer_id: int) -> Dict[str, Any]:
     today = (cur.fetchone() or {}).get("total") or 0
     return {
         "id": pair["id"],
-        "pair_xp": pair.get("pair_xp", 0),
+        **_xp_fields(pair.get("pair_xp", 0)),
         "pair_streak": pair.get("pair_streak", 0),
         "together_days": compute_together_days(pair.get("relationship_start_date")),
         "relationship_start_date": (
@@ -1568,23 +1666,40 @@ def relationship_state(identity: Tuple[int, str] = Depends(require_identity)) ->
                 "pair": None,
                 "next_date": None,
                 "notes": {"total": 0, "available": 0, "secret_pending": 0},
+                "drawn_notes": [],
+                "xp_rewards": dict(PAIR_XP_REWARDS),
                 "cares": {"today": 0, "my_today": 0, "partner_today": 0, "total": 0},
                 "notifications_on": True,
+                **_xp_fields(0),
             }
 
         _safe_refresh_avatar(cur, _partner_id(pair, telegram_id))
         pair_payload = _pair_payload(cur, pair, telegram_id)
         cur.execute(
-            "SELECT * FROM warm_notes WHERE pair_id = %s ORDER BY created_at DESC",
+            """
+            SELECT n.*, au.name AS author_name, du.name AS drawn_by_name
+            FROM warm_notes n
+            LEFT JOIN users au ON au.telegram_id = n.author_id
+            LEFT JOIN users du ON du.telegram_id = n.drawn_by
+            WHERE n.pair_id = %s
+            ORDER BY n.created_at DESC
+            """,
             (pair["id"],),
         )
         notes = cur.fetchall()
         now = _now()
+        drawn_notes = [
+            _note_payload(row, telegram_id, now)
+            for row in notes
+            if row.get("drawn_at")
+        ]
         return {
             "self": self_user,
             "pair": pair_payload,
             "next_date": next_anniversary(pair.get("relationship_start_date")),
             "notes": _notes_summary(notes, now, telegram_id),
+            "drawn_notes": drawn_notes,
+            "xp_rewards": dict(PAIR_XP_REWARDS),
             "cares": pair_payload.get("cares")
             or {"today": 0, "my_today": 0, "partner_today": 0, "total": 0},
             "notifications_on": bool(pair.get("notifications_on", True)),
@@ -1602,15 +1717,20 @@ def create_invite(identity: Tuple[int, str] = Depends(require_identity)) -> Dict
         pending = _pending_pair(cur, telegram_id)
         if pending is not None and pending.get("invite_code"):
             code = pending["invite_code"]
+            pair_id = pending.get("id")
         else:
             if pending is not None:
                 # Старая заготовка без кода (теоретически) — удаляем.
                 cur.execute("DELETE FROM pairs WHERE id = %s", (pending["id"],))
             code = _unique_code(cur)
             cur.execute(
-                "INSERT INTO pairs (user1_id, invite_code) VALUES (%s, %s)",
+                "INSERT INTO pairs (user1_id, invite_code) VALUES (%s, %s) RETURNING id",
                 (telegram_id, code),
             )
+            inserted = cur.fetchone() or {}
+            pair_id = inserted.get("id")
+        if pair_id is not None:
+            _award_pair_xp(cur, int(pair_id), "invite_created", code)
     return {"code": code, "deep_link": _deep_link(code)}
 
 
@@ -1680,6 +1800,10 @@ async def accept_pair(
             (telegram_id, pair["id"]),
         )
         pair = cur.fetchone()
+        award = _award_pair_xp(cur, pair["id"], "pair_connected", pair["id"])
+        if award is not None:
+            pair = dict(pair)
+            pair["pair_xp"] = award
         partner_payload = _pair_payload(cur, pair, telegram_id)
         accepter_name = (username or "").strip() or "Партнёр"
 
@@ -1766,11 +1890,19 @@ async def set_mood(
         if pair is None:
             raise HTTPException(status_code=404, detail="Pair not found")
         column = "user1_mood" if pair["user1_id"] == telegram_id else "user2_mood"
+        old_mood = pair.get(column)
         cur.execute(
             f"UPDATE pairs SET {column} = %s WHERE id = %s RETURNING *",
             (body.mood, pair["id"]),
         )
         pair = cur.fetchone()
+        new_xp = None
+        if old_mood != body.mood:
+            # +1 XP один раз в день: смена настроения — тёплый жест, но не фарм.
+            new_xp = _award_pair_xp(
+                cur, pair["id"], "mood", dt.date.today().isoformat()
+            )
+        pair_xp = new_xp if new_xp is not None else int(pair.get("pair_xp") or 0)
         actor = (username or "Партнёр").strip()
         label = _mood_label(body.mood)
         partner_id = _partner_id(pair, telegram_id)
@@ -1781,7 +1913,12 @@ async def set_mood(
             partner_id,
             f"🌤 <b>{html.escape(actor)}</b>: {html.escape(label)}",
         )
-    return {"ok": True, "mood": body.mood, "moods": _moods_for(pair, telegram_id)}
+    return {
+        "ok": True,
+        "mood": body.mood,
+        "moods": _moods_for(pair, telegram_id),
+        **_xp_fields(pair_xp),
+    }
 
 
 @router.post("/impulse")
@@ -1809,9 +1946,13 @@ async def send_impulse(identity: Tuple[int, str] = Depends(require_identity)) ->
                 headers={"Retry-After": str(remaining)},
             )
         cur.execute(
-            "INSERT INTO pair_impulses (pair_id, from_id) VALUES (%s, %s)",
+            "INSERT INTO pair_impulses (pair_id, from_id) VALUES (%s, %s) RETURNING id",
             (pair["id"], telegram_id),
         )
+        impulse_row = cur.fetchone() or {}
+        source_id = impulse_row.get("id") or _now().isoformat()
+        new_xp = _award_pair_xp(cur, pair["id"], "impulse", source_id)
+        pair_xp = new_xp if new_xp is not None else int(pair.get("pair_xp") or 0)
         cur.execute(
             """
             SELECT COUNT(*) AS total FROM pair_impulses
@@ -1833,6 +1974,7 @@ async def send_impulse(identity: Tuple[int, str] = Depends(require_identity)) ->
         "ok": True,
         "impulse_today": impulse_today,
         "cooldown_sec": IMPULSE_COOLDOWN_SEC,
+        **_xp_fields(pair_xp),
     }
 
 
@@ -1852,6 +1994,8 @@ def list_notes(
     запросом. Вынутые из банки не показываем: их уже читали, и счётчик
     «в банке» должен совпадать со списком.
     ``unlocked=1`` дополнительно оставляет только доступные сейчас.
+    Вытащенные записки возвращаются отдельным списком ``drawn_notes``
+    (история банки) с полным текстом, автором, датой и пометкой открытия.
     """
     telegram_id, _username = identity
     with _cursor() as cur:
@@ -1859,17 +2003,31 @@ def list_notes(
         if pair is None:
             raise HTTPException(status_code=404, detail="Pair not found")
         cur.execute(
-            """SELECT * FROM warm_notes
-               WHERE pair_id = %s AND author_id = %s AND drawn_at IS NULL
-               ORDER BY created_at DESC""",
+            """SELECT n.*, au.name AS author_name, du.name AS drawn_by_name
+               FROM warm_notes n
+               LEFT JOIN users au ON au.telegram_id = n.author_id
+               LEFT JOIN users du ON du.telegram_id = n.drawn_by
+               WHERE n.pair_id = %s AND n.author_id = %s AND n.drawn_at IS NULL
+               ORDER BY n.created_at DESC""",
             (pair["id"], telegram_id),
         )
         rows = cur.fetchall()
+        cur.execute(
+            """SELECT n.*, au.name AS author_name, du.name AS drawn_by_name
+               FROM warm_notes n
+               LEFT JOIN users au ON au.telegram_id = n.author_id
+               LEFT JOIN users du ON du.telegram_id = n.drawn_by
+               WHERE n.pair_id = %s AND n.drawn_at IS NOT NULL
+               ORDER BY n.drawn_at DESC, n.id DESC""",
+            (pair["id"],),
+        )
+        drawn_rows = cur.fetchall()
     now = _now()
     notes = [_note_payload(row, telegram_id, now) for row in rows]
     if unlocked:
         notes = [note for note in notes if note["unlocked"]]
-    return {"notes": notes}
+    drawn_notes = [_note_payload(row, telegram_id, now) for row in drawn_rows]
+    return {"notes": notes, "drawn_notes": drawn_notes}
 
 
 @router.post("/notes")
@@ -1890,6 +2048,8 @@ async def create_note(
             (pair["id"], telegram_id, body.text, bool(body.unlock_evening)),
         )
         note = cur.fetchone()
+        new_xp = _award_pair_xp(cur, pair["id"], "note_created", note["id"])
+        pair_xp = new_xp if new_xp is not None else int(pair.get("pair_xp") or 0)
         cur.execute(
             "SELECT * FROM warm_notes WHERE pair_id = %s ORDER BY created_at DESC",
             (pair["id"],),
@@ -1908,6 +2068,7 @@ async def create_note(
     return {
         "note": _note_payload(note, telegram_id),
         "notes": _notes_summary(rows, _now(), telegram_id),
+        **_xp_fields(pair_xp),
     }
 
 
@@ -1926,9 +2087,11 @@ def draw_note(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str
         if pair is None:
             raise HTTPException(status_code=404, detail="Pair not found")
         cur.execute(
-            """SELECT * FROM warm_notes
-               WHERE pair_id = %s AND author_id <> %s AND drawn_at IS NULL
-               ORDER BY created_at DESC""",
+            """SELECT n.*, au.name AS author_name
+               FROM warm_notes n
+               LEFT JOIN users au ON au.telegram_id = n.author_id
+               WHERE n.pair_id = %s AND n.author_id <> %s AND n.drawn_at IS NULL
+               ORDER BY n.created_at DESC""",
             (pair["id"], telegram_id),
         )
         rows = cur.fetchall()
@@ -1944,7 +2107,11 @@ def draw_note(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str
         drawn = cur.fetchone()
         if drawn is None:
             raise HTTPException(status_code=409, detail="Note already drawn")
+        drawn = dict(drawn)
+        drawn["author_name"] = note.get("author_name")
         note = drawn
+        new_xp = _award_pair_xp(cur, pair["id"], "note_drawn", note["id"])
+        pair_xp = new_xp if new_xp is not None else int(pair.get("pair_xp") or 0)
         cur.execute(
             "SELECT * FROM warm_notes WHERE pair_id = %s ORDER BY created_at DESC",
             (pair["id"],),
@@ -1953,6 +2120,7 @@ def draw_note(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str
     return {
         "note": _note_payload(note, telegram_id, now),
         "notes": _notes_summary(rows, now, telegram_id),
+        **_xp_fields(pair_xp),
     }
 
 
@@ -2092,15 +2260,15 @@ async def confirm_task(
             (task["id"],),
         )
         task = cur.fetchone()
-        cur.execute(
-            "UPDATE pairs SET pair_xp = pair_xp + %s WHERE id = %s RETURNING pair_xp",
-            (PAIR_XP_PER_TASK, pair["id"]),
+        new_xp = _award_pair_xp(
+            cur, pair["id"], "task_done", task["id"], amount=PAIR_XP_PER_TASK
         )
-        pair_xp = int((cur.fetchone() or {}).get("pair_xp") or 0)
-        cur.execute(
-            "UPDATE users SET total_xp = total_xp + %s WHERE telegram_id = ANY(%s)",
-            (XP_PER_PARTNER, [pair["user1_id"], pair["user2_id"]]),
-        )
+        pair_xp = new_xp if new_xp is not None else int(pair.get("pair_xp") or 0)
+        if new_xp is not None:
+            cur.execute(
+                "UPDATE users SET total_xp = total_xp + %s WHERE telegram_id = ANY(%s)",
+                (XP_PER_PARTNER, [pair["user1_id"], pair["user2_id"]]),
+            )
         notifications_on = bool(pair.get("notifications_on", True))
         actor = (username or "Партнёр").strip()
 
@@ -2109,7 +2277,7 @@ async def confirm_task(
             partner_id,
             f"🤝 <b>{html.escape(actor)}</b> подтвердил(а) задание. +{XP_PER_PARTNER} XP каждому, +{PAIR_XP_PER_TASK} в копилку пары.",
         )
-    return {"task": _task_payload(task), "pair_xp": pair_xp}
+    return {"task": _task_payload(task), "pair_xp": pair_xp, **_xp_fields(pair_xp)}
 
 
 @router.post("/tasks/custom")
@@ -2272,6 +2440,12 @@ async def ask_question(
             raise HTTPException(status_code=404, detail="Question not found")
         target_id = _partner_id(pair, telegram_id)
         row, created = _ask_question_card(cur, pair, question, telegram_id, target_id)
+        new_xp = (
+            _award_pair_xp(cur, pair["id"], "question_asked", row["id"])
+            if created
+            else None
+        )
+        pair_xp = new_xp if new_xp is not None else int(pair.get("pair_xp") or 0)
         card = _question_card_payload(row, telegram_id)
         notifications_on = bool(pair.get("notifications_on", True))
         actor = (username or "Партнёр").strip()
@@ -2289,6 +2463,7 @@ async def ask_question(
             "category": question.get("category") or "deep",
         },
         "idempotent": not created,
+        **_xp_fields(pair_xp),
     }
 
 
@@ -2312,7 +2487,11 @@ async def answer_question(
         if int(card.get("target_id") or 0) != telegram_id:
             raise HTTPException(status_code=403, detail="Only the asked partner can answer")
         if card.get("status") == "answered":
-            return {"card": _question_card_payload(card, telegram_id), "idempotent": True}
+            return {
+                "card": _question_card_payload(card, telegram_id),
+                "idempotent": True,
+                **_xp_fields(pair.get("pair_xp", 0)),
+            }
         cur.execute(
             """
             UPDATE pair_question_cards
@@ -2323,6 +2502,8 @@ async def answer_question(
             (body.answer, card["id"]),
         )
         card = cur.fetchone()
+        new_xp = _award_pair_xp(cur, pair["id"], "question_answered", card["id"])
+        pair_xp = new_xp if new_xp is not None else int(pair.get("pair_xp") or 0)
         author_id = int(card.get("author_id") or 0)
         notifications_on = bool(pair.get("notifications_on", True))
         actor = (username or "Партнёр").strip()
@@ -2332,7 +2513,11 @@ async def answer_question(
             author_id,
             f"💌 <b>{html.escape(actor)}</b> ответил(а) на твой вопрос «{html.escape(question_text)}».",
         )
-    return {"card": _question_card_payload(card, telegram_id), "idempotent": False}
+    return {
+        "card": _question_card_payload(card, telegram_id),
+        "idempotent": False,
+        **_xp_fields(pair_xp),
+    }
 
 
 @router.post("/questions/custom")
@@ -2365,9 +2550,13 @@ async def create_custom_question(
         question = _custom_question_payload(question_row)
         card = None
         target_id = _partner_id(pair, telegram_id)
+        new_xp = None
         if body.ask_partner:
-            row, _created = _ask_question_card(cur, pair, question, telegram_id, target_id)
+            row, created = _ask_question_card(cur, pair, question, telegram_id, target_id)
             card = _question_card_payload(row, telegram_id)
+            if created:
+                new_xp = _award_pair_xp(cur, pair["id"], "question_asked", row["id"])
+        pair_xp = new_xp if new_xp is not None else int(pair.get("pair_xp") or 0)
         notifications_on = bool(pair.get("notifications_on", True))
         actor = (username or "Партнёр").strip()
     if body.ask_partner and notifications_on:
@@ -2375,7 +2564,7 @@ async def create_custom_question(
             target_id,
             f"💬 <b>{html.escape(actor)}</b> задал(а) тебе свой вопрос: «{html.escape(body.text)}». Ответь в Synapse.",
         )
-    return {"question": question, "card": card}
+    return {"question": question, "card": card, **_xp_fields(pair_xp)}
 
 
 # ---------------------------------------------------------------------------
@@ -2413,6 +2602,13 @@ async def send_care(
             (pair["id"], telegram_id, care["id"]),
         )
         cur.fetchone()
+        new_xp = _award_pair_xp(
+            cur,
+            pair["id"],
+            "care",
+            f"{care['id']}:{dt.date.today().isoformat()}",
+        )
+        pair_xp = new_xp if new_xp is not None else int(pair.get("pair_xp") or 0)
         stats = _care_stats(cur, pair["id"], telegram_id)
         target_id = _partner_id(pair, telegram_id)
         notifications_on = bool(pair.get("notifications_on", True))
@@ -2422,7 +2618,7 @@ async def send_care(
             target_id,
             f"{care.get('emoji', '💛')} <b>{html.escape(actor)}</b> дарит тебе «{html.escape(care.get('title', ''))}»: {html.escape(care.get('desc', ''))}",
         )
-    return {"care": care, "stats": stats, "ok": True}
+    return {"care": care, "stats": stats, "ok": True, **_xp_fields(pair_xp)}
 
 
 # ---------------------------------------------------------------------------
@@ -2480,8 +2676,14 @@ def add_date(
             (pair["id"], body.title, day, body.repeat_yearly, telegram_id),
         )
         row = cur.fetchone()
+        new_xp = _award_pair_xp(cur, pair["id"], "date_added", row["id"])
+        pair_xp = new_xp if new_xp is not None else int(pair.get("pair_xp") or 0)
         dates = _fetch_dates(cur, pair["id"])
-    return {"date": _date_payload(row, dt.date.today()), "dates": dates}
+    return {
+        "date": _date_payload(row, dt.date.today()),
+        "dates": dates,
+        **_xp_fields(pair_xp),
+    }
 
 
 @router.post("/dates/delete")

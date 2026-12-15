@@ -123,6 +123,67 @@
         return sb().SleepTrackerEngine || null;
     }
 
+    /* ------------------------------------------------------------------ */
+    /* Android-мост фонового режима (в веб-превью его нет — всё опционально) */
+    /* ------------------------------------------------------------------ */
+
+    function bgBridge() {
+        try { return (typeof window !== "undefined" && window.SynapseBackground) || null; } catch (e) { return null; }
+    }
+
+    function bgStartSleepForeground() {
+        try {
+            var b = bgBridge();
+            if (b && typeof b.startSleepForeground === "function") b.startSleepForeground();
+        } catch (e) {}
+    }
+
+    function bgStopSleepForeground() {
+        try {
+            var b = bgBridge();
+            if (b && typeof b.stopSleepForeground === "function") b.stopSleepForeground();
+        } catch (e) {}
+    }
+
+    function bgCancelAlarm() {
+        try {
+            var b = bgBridge();
+            if (b && typeof b.cancelAlarm === "function") b.cancelAlarm();
+        } catch (e) {}
+    }
+
+    /* Ближайшее время подъёма: сегодня, если ещё не прошло, иначе завтра. */
+    function nextAlarmTs(cfg) {
+        var m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String((cfg || {}).wakeTime || ""));
+        if (!m) return 0;
+        var now = new Date();
+        var t = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(m[1]), Number(m[2]), 0, 0);
+        if (t.getTime() <= now.getTime()) t.setDate(t.getDate() + 1);
+        return t.getTime();
+    }
+
+    /* Системный будильник: только во время записи сна и при включённом
+       умном будильнике. Иначе — снимаем ранее запланированный. */
+    function bgScheduleAlarm() {
+        try {
+            var b = bgBridge();
+            if (!b) return;
+            var cfg = UI.cfg || defaultCfg();
+            if (!UI.running || !cfg.smart) {
+                if (typeof b.cancelAlarm === "function") b.cancelAlarm();
+                return;
+            }
+            if (typeof b.scheduleAlarm !== "function") return;
+            var ts = nextAlarmTs(cfg);
+            if (!ts) return;
+            b.scheduleAlarm(ts, {
+                label: "Подъём",
+                windowMin: Number(cfg.windowMin) || 15,
+                melody: cfg.melody === "custom" ? (UI.custom && UI.custom.name) || "custom" : cfg.melody
+            });
+        } catch (e) {}
+    }
+
     function ensureCss() {
         try {
             if (document.querySelector('link[data-sleep-css="1"]')) return;
@@ -157,15 +218,6 @@
 
     function clockText(date) {
         return pad2(date.getHours()) + ":" + pad2(date.getMinutes());
-    }
-
-    function pluralSessions(n) {
-        var v = Math.abs(Number(n) || 0) % 100;
-        var d = v % 10;
-        if (v > 10 && v < 20) return "СЕССИЙ";
-        if (d === 1) return "СЕССИЯ";
-        if (d >= 2 && d <= 4) return "СЕССИИ";
-        return "СЕССИЙ";
     }
 
     function pluralFragments(n) {
@@ -422,14 +474,6 @@
             '  <span class="slp-title">СОН <em>//</em> ТРЕКЕР</span>' +
             '  <span class="slp-badge" id="slp-state">ГОТОВ</span>' +
             '</div>' +
-            '<div class="slp-sub">телефон на тумбочке. экран тускло горит, приложение открыто</div>' +
-            '<div class="slp-stats" id="slp-stats">' +
-            '  <div class="slp-stats-head"><span>ПОСЛЕДНЯЯ НОЧЬ</span><span id="slp-stats-count">0 СЕССИЙ</span></div>' +
-            '  <div class="slp-stats-dur" id="slp-stats-dur">0 Ч 00 М</div>' +
-            '  <div class="slp-stats-sub" id="slp-stats-sub">ПОКА НЕТ ЗАПИСЕЙ</div>' +
-            '  <div class="slp-stats-pcts" id="slp-stats-pcts"></div>' +
-            '  <div class="slp-stats-hypno" id="slp-stats-hypno"></div>' +
-            '</div>' +
             '<div class="slp-alarm-block">' +
             '  <div class="slp-alarm-head">' +
             '    <label class="slp-switch">' +
@@ -451,21 +495,14 @@
             '    <div class="slp-plan-label">ЛУЧШЕ ЗАСНУТЬ В</div>' +
             '    <div class="slp-plan-main"><span id="slp-plan-main">22:15</span><em id="slp-plan-main-sub">6 ЦИКЛОВ · 9 Ч 00 М</em></div>' +
             '    <div class="slp-plan-alt" id="slp-plan-alt"></div>' +
-            '    <div class="slp-plan-note" id="slp-plan-note"></div>' +
             '  </div>' +
             '  <div class="slp-melody-row">' +
             '    <span class="slp-melody-current" id="slp-melody-current">МЕЛОДИЯ: КОЛОКОЛЬЧИК</span>' +
             '    <button id="slp-alarm-settings" class="slp-tool" type="button">НАСТРОИТЬ БУДИЛЬНИК</button>' +
             '    <button id="slp-test-sound" class="slp-tool" type="button">ПРОСЛУШАТЬ</button>' +
             '  </div>' +
-            '  <div class="slp-alarm-warn" id="slp-alarm-warn">БУДИЛЬНИК РАБОТАЕТ, ПОКА ПРИЛОЖЕНИЕ ОТКРЫТО И ИДЁТ ЗАПИСЬ СНА. СИСТЕМНЫЙ БУДИЛЬНИК НЕ ЗАПУСКАЕТСЯ — НЕ ЗАКРЫВАЙ ПРИЛОЖЕНИЕ НОЧЬЮ.</div>' +
             '</div>' +
             '<button id="slp-start" class="slp-btn" type="button">ЛЕЧЬ СПАТЬ</button>' +
-            '<div class="slp-tools">' +
-            '  <button id="slp-mic-check" class="slp-tool" type="button">ПРОВЕРИТЬ ДОСТУП К МИКРОФОНУ</button>' +
-            '</div>' +
-            '<div class="slp-mic-diag" id="slp-mic-diag" hidden></div>' +
-            '<div class="slp-note" id="slp-note">ГРОМКОСТЬ И ДВИЖЕНИЕ — НА УСТРОЙСТВЕ. КОРОТКИЕ ФРАГМЕНТЫ РЕЧИ ХРАНЯТСЯ ТОЛЬКО ЛОКАЛЬНО И НА СЕРВЕР НЕ УХОДЯТ. РАСПОЗНАВАНИЕ РЕЧИ ОТКЛЮЧЕНО.</div>' +
             '<div class="slp-error" id="slp-error" hidden>' +
             '  <div class="slp-error-text" id="slp-error-text"></div>' +
             '  <button id="slp-retry" class="slp-retry" type="button">ПОВТОРИТЬ</button>' +
@@ -504,9 +541,6 @@
         if (startBtn) startBtn.addEventListener("click", onStartClick);
         if (retryBtn) retryBtn.addEventListener("click", onStartClick);
 
-        var micBtn = root.querySelector("#slp-mic-check");
-        if (micBtn) micBtn.addEventListener("click", onMicCheckClick);
-
         var soundBtn = root.querySelector("#slp-test-sound");
         if (soundBtn) soundBtn.addEventListener("click", onTestSoundClick);
 
@@ -525,6 +559,7 @@
                 renderSleepPlan();
                 updateMelodyCurrent();
                 syncServerSoon();
+                bgScheduleAlarm();
                 haptic(10);
             });
         }
@@ -540,6 +575,7 @@
             updateCardAlarmStatus(currentEngineState());
             renderSleepPlan();
             syncServerSoon();
+            bgScheduleAlarm();
             haptic(8);
         });
 
@@ -553,6 +589,7 @@
             updateCardAlarmStatus(currentEngineState());
             renderSleepPlan();
             syncServerSoon();
+            bgScheduleAlarm();
             haptic(8);
         });
 
@@ -639,26 +676,17 @@
 
     function planHtml(cfg) {
         var plan = computePlan(cfg.wakeTime);
-        if (!plan.length) return { main: "--:--", sub: "", alt: "", note: "" };
+        if (!plan.length) return { main: "--:--", sub: "", alt: "" };
         var main = plan[0];
         var altHtml = "";
         for (var i = 1; i < plan.length; i++) {
             altHtml += '<span class="slp-plan-chip"><b>' + esc(plan[i].time) + '</b> · ' + plan[i].cycles +
                 ' ЦИКЛОВ (' + fmtSleepMin(plan[i].sleepMin) + ')</span>';
         }
-        var winStart = main.time;
-        var note = "Сон идёт циклами по ~90 минут, засыпание занимает ~15 минут. Основной вариант — " +
-            main.cycles + " циклов: ложись в " + main.time + ", подъём в " + cfg.wakeTime + "." +
-            (cfg.smart
-                ? " Умный будильник в окне с " + hhmmBefore(cfg.wakeTime, cfg.windowMin) + " до " + cfg.wakeTime +
-                  " разбудит в лёгкой или REM-фазе; если фаза не подойдёт — ровно в " + cfg.wakeTime + "."
-                : " Умный режим выключен — будильник прозвучит ровно в " + cfg.wakeTime + ".");
         return {
             main: main.time,
             sub: main.cycles + " ЦИКЛОВ · " + fmtSleepMin(main.sleepMin),
-            alt: altHtml,
-            note: note,
-            winStart: winStart
+            alt: altHtml
         };
     }
 
@@ -679,8 +707,6 @@
         if (subEl) subEl.textContent = p.sub;
         var altEl = document.getElementById("slp-plan-alt");
         if (altEl) altEl.innerHTML = p.alt;
-        var noteEl = document.getElementById("slp-plan-note");
-        if (noteEl) noteEl.textContent = p.note;
     }
 
     /* ------------------------------------------------------------------ */
@@ -706,7 +732,7 @@
                 return;
             }
             if (!info.hasMediaDevices || !info.hasAudioContext) {
-                showCardError("НЕТ ДОСТУПА К МИКРОФОНУ ИЛИ WEB AUDIO. НАЖМИ «ПРОВЕРИТЬ ДОСТУП К МИКРОФОНУ» — ПОКАЖУ, ЧЕГО НЕ ХВАТАЕТ.");
+                showCardError("НЕТ ДОСТУПА К МИКРОФОНУ ИЛИ WEB AUDIO. ПРОВЕРЬ РАЗРЕШЕНИЯ В БРАУЗЕРЕ.");
                 return;
             }
         } else if (!engine.isSupported()) {
@@ -720,6 +746,8 @@
         setBadge("ЗАПУСК", "wait");
 
         var startWith = function () {
+            /* Поднимаем foreground-сервис до старта записи (Android). */
+            bgStartSleepForeground();
             engine.start({
                 wakeTime: cfg.wakeTime,
                 smart: !!cfg.smart,
@@ -737,10 +765,13 @@
                 UI.running = true;
                 setBadge("ЗАПИСЬ", "live");
                 openNight();
+                bgScheduleAlarm();
                 haptic(18);
                 refreshSpeechCard();
             }).catch(function (err) {
                 UI.running = false;
+                bgStopSleepForeground();
+                bgCancelAlarm();
                 if (btn) { btn.disabled = false; btn.textContent = "ЛЕЧЬ СПАТЬ"; }
                 setBadge("ОШИБКА", "bad");
                 showCardError(friendlyError(err));
@@ -767,7 +798,7 @@
         var code = err && err.code ? err.code : "";
         var msg = err && err.message ? String(err.message) : "";
         if (code === "mic_denied") {
-            return "МИКРОФОН ЗАПРЕЩЁН. РАЗРЕШИ «МИКРОФОН» В НАСТРОЙКАХ ПРИЛОЖЕНИЯ/БРАУЗЕРА И НАЖМИ «ПРОВЕРИТЬ ДОСТУП К МИКРОФОНУ».";
+            return "МИКРОФОН ЗАПРЕЩЁН. РАЗРЕШИ «МИКРОФОН» В НАСТРОЙКАХ ПРИЛОЖЕНИЯ/БРАУЗЕРА И ПОВТОРИ.";
         }
         if (code === "mic_missing") return "МИКРОФОН НЕ НАЙДЕН НА УСТРОЙСТВЕ. ПРОВЕРЬ, ЧТО ОН ПОДКЛЮЧЁН.";
         if (code === "mic_busy") return "МИКРОФОН ЗАНЯТ ДРУГИМ ПРИЛОЖЕНИЕМ. ЗАКРОЙ ЕГО И ПОВТОРИ.";
@@ -781,59 +812,8 @@
     }
 
     /* ------------------------------------------------------------------ */
-    /* Проверка микрофона и звука                                          */
+    /* Проверка звука                                                      */
     /* ------------------------------------------------------------------ */
-
-    function diagLine(ok, label, value) {
-        return '<div class="slp-diag-row ' + (ok ? "slp-diag-row--ok" : "slp-diag-row--bad") + '">' +
-            '<i class="slp-diag-dot" aria-hidden="true"></i>' +
-            '<span class="slp-diag-label">' + esc(label) + '</span>' +
-            '<b class="slp-diag-val">' + esc(value) + '</b>' +
-            '</div>';
-    }
-
-    function renderMicDiag(info, result) {
-        var box = document.getElementById("slp-mic-diag");
-        if (!box) return;
-        var inf = info || {};
-        var html = '';
-        html += diagLine(!!inf.secure, "Защищённый контекст (HTTPS)", inf.secure ? "ДА" : "НЕТ");
-        html += diagLine(!!inf.hasMediaDevices, "Доступ к устройствам (mediaDevices)", inf.hasMediaDevices ? "ЕСТЬ" : "НЕТ");
-        html += diagLine(!!inf.hasAudioContext, "Web Audio (измерение громкости)", inf.hasAudioContext ? "ЕСТЬ" : "НЕТ");
-        html += diagLine(!!inf.hasMediaRecorder, "Запись фрагментов речи (MediaRecorder)", inf.hasMediaRecorder ? "ЕСТЬ" : "НЕТ");
-        html += diagLine(true, "Распознавание речи", "ОТКЛЮЧЕНО (ЗАПИСЬ БЕЗ ТЕКСТА)");
-        if (result) {
-            var perm = result.permission || "unknown";
-            var permLabel = perm === "granted" ? "РАЗРЕШЕНО" : (perm === "denied" ? "ЗАПРЕЩЕНО" : (perm === "prompt" ? "СПРОСИТ" : "НЕИЗВЕСТНО"));
-            html += diagLine(perm === "granted", "Разрешение микрофона", permLabel);
-            html += '<div class="slp-diag-result ' + (result.ok ? "slp-diag-result--ok" : "slp-diag-result--bad") + '">' +
-                esc(result.message || "") + '</div>';
-        }
-        box.innerHTML = html;
-        box.hidden = false;
-    }
-
-    function onMicCheckClick() {
-        var engine = engineRef();
-        var btn = document.getElementById("slp-mic-check");
-        if (!engine) { showCardError("ТРЕКЕР НЕ ЗАГРУЗИЛСЯ. ПЕРЕЗАПУСТИ ПРИЛОЖЕНИЕ."); return; }
-        if (typeof engine.checkMicAccess !== "function") {
-            showCardError("ЭТА ВЕРСИЯ ТРЕКЕРА НЕ УМЕЕТ ПРОВЕРЯТЬ МИКРОФОН. ОБНОВИ ПРИЛОЖЕНИЕ.");
-            return;
-        }
-        var info = (typeof engine.getSupportInfo === "function") ? engine.getSupportInfo() : {};
-        if (btn) { btn.disabled = true; btn.textContent = "ПРОВЕРЯЮ…"; }
-        renderMicDiag(info, null);
-        engine.checkMicAccess().then(function (res) {
-            renderMicDiag(res && res.info ? res.info : info, res);
-            if (res && res.ok) toast("МИКРОФОН ДОСТУПЕН");
-            else toast("МИКРОФОН: " + ((res && res.code) || "ОШИБКА"));
-        }).catch(function () {
-            renderMicDiag(info, { ok: false, message: "НЕ УДАЛОСЬ ПРОВЕРИТЬ МИКРОФОН.", permission: "unknown" });
-        }).then(function () {
-            if (btn) { btn.disabled = false; btn.textContent = "ПРОВЕРИТЬ ДОСТУП К МИКРОФОНУ"; }
-        });
-    }
 
     function onTestSoundClick() {
         var engine = engineRef();
@@ -869,7 +849,6 @@
             '    <span class="slp-title">БУДИЛЬНИК <em>//</em> НАСТРОЙКИ</span>' +
             '    <button class="slp-close" id="slp-amodal-close" type="button">ЗАКРЫТЬ</button>' +
             '  </div>' +
-            '  <div class="slp-modal-note">БУДИЛЬНИК ВСТРОЕННЫЙ: ОН РАБОТАЕТ, ПОКА ПРИЛОЖЕНИЕ ОТКРЫТО И ИДЁТ ЗАПИСЬ СНА. СИСТЕМНЫЙ БУДИЛЬНИК НЕ ИСПОЛЬЗУЕТСЯ — НЕ ЗАКРЫВАЙ ПРИЛОЖЕНИЕ НОЧЬЮ.</div>' +
             '  <div class="slp-modal-section">' +
             '    <div class="slp-modal-label">ВРЕМЯ ПОДЪЁМА</div>' +
             '    <input id="slp-amodal-wake" class="slp-input slp-input--wake" type="time" value="07:00">' +
@@ -881,7 +860,6 @@
             '      <span class="slp-switch-ui" aria-hidden="true"></span>' +
             '      <span class="slp-switch-label">УМНЫЙ БУДИЛЬНИК</span>' +
             '    </label>' +
-            '    <div class="slp-modal-hint">В окне до времени подъёма будильник ждёт лёгкую или REM-фазу и будит в неё, чтобы встать легче. Если фаза не подойдёт или датчиков нет — прозвучит ровно в заданное время.</div>' +
             '    <label class="slp-field"><span>ОКНО ДО ПОДЪЁМА</span>' +
             '      <select id="slp-amodal-window" class="slp-input"><option value="10">10 МИН</option><option value="15">15 МИН</option><option value="20">20 МИН</option></select>' +
             '    </label>' +
@@ -1099,6 +1077,7 @@
         applyCfgToEngine();
         applyCfgToCard();
         syncServerSoon();
+        bgScheduleAlarm();
         if (UI.modal) UI.modal.hidden = true;
         UI.pending = null;
         toast("НАСТРОЙКИ БУДИЛЬНИКА СОХРАНЕНЫ");
@@ -1226,9 +1205,7 @@
             '<div class="slp-phase" id="slp-phase">ФАЗА: ОПРЕДЕЛЯЮ…</div>' +
             '<div class="slp-alarm-line" id="slp-night-alarm">БУДИЛЬНИК: ЖДЁМ ФАЗУ</div>' +
             '<div class="slp-voice-line" id="slp-night-voice">РЕЧЬ ВО СНЕ: 0 ФРАГМЕНТОВ</div>' +
-            '<button class="slp-wake" id="slp-wake" type="button">Я ПРОСНУЛСЯ</button>' +
-            '<div class="slp-night-cap">приложение должно оставаться открытым: в фоне система может остановить запись и будильник' +
-            '  <b id="slp-night-hint"></b></div>';
+            '<button class="slp-wake" id="slp-wake" type="button">Я ПРОСНУЛСЯ</button>';
 
         document.body.appendChild(el);
         UI.night = el;
@@ -1256,28 +1233,6 @@
     function updateClock() {
         var c = document.getElementById("slp-clock");
         if (c) c.textContent = clockText(new Date());
-    }
-
-    function nightHint(state) {
-        var hint = document.getElementById("slp-night-hint");
-        if (!hint) return;
-        var note = state && state.note ? state.note : "";
-        if (note === "wake_lock_unsupported" || note === "wake_lock_failed") {
-            hint.textContent = "экран может погаснуть, оставь приложение открытым";
-            hint.className = "slp-warn";
-        } else if (note === "wake_lock_released") {
-            hint.textContent = "экран может погаснуть — вернись в приложение";
-            hint.className = "slp-warn";
-        } else if (note === "mic_lost") {
-            hint.textContent = "микрофон недоступен — фаза только по движению/времени, будильник сработает по времени";
-            hint.className = "slp-warn";
-        } else if (state && state.motionStatus === "unavailable") {
-            hint.textContent = "датчик движения недоступен — фаза по шуму, будильник сработает по времени";
-            hint.className = "slp-warn";
-        } else {
-            hint.textContent = "";
-            hint.className = "";
-        }
     }
 
     function phaseText(state) {
@@ -1391,11 +1346,6 @@
         if (night) night.classList.add("slp-night--alarm");
         var status = document.getElementById("slp-night-status");
         if (status) status.textContent = "ПОДЪЁМ // БУДИЛЬНИК";
-        var hint = document.getElementById("slp-night-hint");
-        if (hint) {
-            hint.textContent = "будильник звучит — нажми «Я ВСТАЛ»";
-            hint.className = "slp-warn";
-        }
         showAlarmScreen(payload || {});
         updateCardAlarmStatus(currentEngineState());
         haptic([180, 120, 180]);
@@ -1423,6 +1373,7 @@
             setBadge("ЗАПИСЬ", "live");
             var btn = document.getElementById("slp-start");
             if (btn) { btn.disabled = true; btn.textContent = "ЗАПИСЬ ИДЁТ"; }
+            bgScheduleAlarm();
         }
         if (UI.night && document.getElementById(NIGHT_ID)) {
             var clock = document.getElementById("slp-clock");
@@ -1443,7 +1394,6 @@
                 else voiceLine.textContent = "РЕЧЬ ВО СНЕ: " + (state.voiceCount || 0) + " " + pluralFragments(state.voiceCount || 0) +
                     (state.voiceStatus === "recording" ? " · СЛЫШУ ГОЛОС…" : "");
             }
-            nightHint(state);
         }
         if (UI.ring && document.getElementById(ALARM_SCREEN_ID)) updateAlarmScreen();
     }
@@ -1463,6 +1413,8 @@
             showCardError("НЕ УДАЛОСЬ ЗАКРЫТЬ СЕССИЮ. ДАННЫЕ СОХРАНЕНЫ ЛОКАЛЬНО.");
         }
         UI.running = false;
+        bgStopSleepForeground();
+        bgCancelAlarm();
         setBadge("ГОТОВ", "");
         closeAlarmScreen();
         var btn = document.getElementById("slp-start");
@@ -1472,7 +1424,6 @@
         if (!report || !report.durationMin) {
             report = buildFallbackReport();
         }
-        renderStats();
         showReport(report);
     }
 
@@ -1492,70 +1443,6 @@
             alarmMeta: { wakeTime: cfg.wakeTime, smart: !!cfg.smart, windowMin: cfg.windowMin, melody: cfg.melody },
             epochs: []
         };
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* Статистика в карточке (всегда заполнена, нули до первой ночи)       */
-    /* ------------------------------------------------------------------ */
-
-    function statPhaseRow(label, pct, color) {
-        var value = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
-        return '<div class="slp-stat-row">' +
-            '<i class="slp-swatch" style="background:' + color + '"></i>' +
-            '<span class="slp-stat-name">' + label + '</span>' +
-            '<span class="slp-stat-bar"><i style="width:' + value + '%;background:' + color + '"></i></span>' +
-            '<b class="slp-stat-val">' + value + '%</b>' +
-            '</div>';
-    }
-
-    function readStatsFallback() {
-        try {
-            var engine = engineRef();
-            if (engine && typeof engine.getStats === "function") return engine.getStats();
-            var raw = localStorage.getItem("synapse_sleep_stats_v1");
-            if (!raw) return { sessions: 0, last: null };
-            var s = JSON.parse(raw);
-            return {
-                sessions: Number(s && s.sessions) || 0,
-                last: s && s.last && typeof s.last === "object" ? s.last : null
-            };
-        } catch (e) {
-            return { sessions: 0, last: null };
-        }
-    }
-
-    function renderStats() {
-        var stats = readStatsFallback();
-        var last = stats.last;
-        var sessions = Number(stats.sessions) || 0;
-        var dur = last ? Math.max(0, Number(last.durationMin) || 0) : 0;
-
-        var durEl = document.getElementById("slp-stats-dur");
-        if (durEl) durEl.textContent = fmtDuration(dur);
-        var cntEl = document.getElementById("slp-stats-count");
-        if (cntEl) cntEl.textContent = sessions + " " + pluralSessions(sessions);
-        var subEl = document.getElementById("slp-stats-sub");
-        if (subEl) {
-            if (last && last.startedAt) {
-                var d = new Date(last.startedAt);
-                var dateTxt = isNaN(d.getTime()) ? "" : (pad2(d.getDate()) + "." + pad2(d.getMonth() + 1) + " НОЧЬ");
-                subEl.textContent = dateTxt
-                    ? "ЭВРИСТИКА ПО ШУМУ И ДВИЖЕНИЮ · " + dateTxt
-                    : "ЭВРИСТИКА ПО ШУМУ И ДВИЖЕНИЮ";
-            } else {
-                subEl.textContent = "ПОКА НЕТ ЗАПИСЕЙ — ПОЯВЯТСЯ ПОСЛЕ ПЕРВОЙ НОЧИ";
-            }
-        }
-        var pcts = document.getElementById("slp-stats-pcts");
-        if (pcts) {
-            pcts.innerHTML =
-                statPhaseRow("ГЛУБОКИЙ", last ? last.deepPct : 0, PHASE_COLOR.DEEP) +
-                statPhaseRow("ЛЁГКИЙ", last ? last.lightPct : 0, PHASE_COLOR.LIGHT) +
-                statPhaseRow("REM", last ? last.remPct : 0, PHASE_COLOR.REM) +
-                statPhaseRow("БОДРСТВОВАНИЕ", last ? last.wakePct : 0, PHASE_COLOR.WAKE);
-        }
-        var hypno = document.getElementById("slp-stats-hypno");
-        if (hypno) hypno.innerHTML = hypnogramSvg(last && Array.isArray(last.epochs) ? last.epochs : []);
     }
 
     /* ------------------------------------------------------------------ */
@@ -1904,11 +1791,10 @@
             '  </div>' +
             '  <div class="slp-speech" id="slp-speech">' +
             '    <div class="slp-hypno-head"><span>РЕЧЬ ВО СНЕ</span><span id="slp-speech-count">0 ФРАГМЕНТОВ</span></div>' +
-            '    <div class="slp-sp-note">КОРОТКИЕ ФРАГМЕНТЫ, ЗАПИСАННЫЕ ПО ГРОМКОСТИ. ХРАНЯТСЯ ТОЛЬКО НА ЭТОМ УСТРОЙСТВЕ.</div>' +
             '    <div class="slp-speech-list" id="slp-speech-list"></div>' +
             '  </div>' +
             '  <button class="slp-save" id="slp-save" type="button">СОХРАНИТЬ</button>' +
-            '  <div class="slp-save-note" id="slp-save-note">ШУМ И ДВИЖЕНИЕ. НЕ МЕДИЦИНСКИЙ ДИАГНОЗ. АУДИО НА СЕРВЕР НЕ ОТПРАВЛЯЕТСЯ.</div>' +
+            '  <div class="slp-save-note" id="slp-save-note"></div>' +
             '</div>';
 
         document.body.appendChild(el);
@@ -2117,7 +2003,6 @@
         var report = buildDemoReport();
         report.speech = buildDemoSpeech(report);
         UI.demoSpeech = report.speech;
-        renderStats();
         refreshSpeechCard();
         showReport(report);
         try { document.title = "sleep-demo"; } catch (e) {}
@@ -2159,7 +2044,6 @@
         if (document.getElementById(ROOT_ID)) {
             UI.mounted = true;
             applyCfgToCard();
-            renderStats();
             maybeDemo();
             return true;
         }
@@ -2173,7 +2057,6 @@
         slot.appendChild(root);
         bindCard(root);
         applyCfgToCard();
-        renderStats();
         refreshSpeechCard();
         loadCustomMelody().then(function (rec) {
             if (!rec && UI.cfg && UI.cfg.melody === "custom" && !UI.running) {
@@ -2186,8 +2069,7 @@
         }).catch(function () {});
 
         if (UI.engine && UI.engine.isSupported && !UI.engine.isSupported()) {
-            var note = document.getElementById("slp-note");
-            if (note) note.textContent = "МИКРОФОН НЕДОСТУПЕН В ЭТОМ БРАУЗЕРЕ. НАЖМИ «ПРОВЕРИТЬ ДОСТУП К МИКРОФОНУ» — ПОКАЖУ ПРИЧИНУ.";
+            showCardError("МИКРОФОН НЕДОСТУПЕН В ЭТОМ БРАУЗЕРЕ. ПРОВЕРЬ РАЗРЕШЕНИЯ.");
         }
 
         UI.mounted = true;
@@ -2247,11 +2129,12 @@
             var state = currentEngineState();
             if (!state || state.running || !UI.running) return;
             UI.running = false;
+            bgStopSleepForeground();
+            bgCancelAlarm();
             closeAll();
             var btn = document.getElementById("slp-start");
             if (btn) { btn.disabled = false; btn.textContent = "ЛЕЧЬ СПАТЬ"; }
             setBadge("ГОТОВ", "");
-            renderStats();
         } catch (e) {}
     }
 

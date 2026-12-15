@@ -1,0 +1,94 @@
+/* =====================================================================
+   weather.css — виджет погоды на главной (#weather-mount) + мини-совет.
+   Рисует js/features/weather/weather.js. Тёмная панель, амбер-акценты,
+   моно-подписи — в стиле приложения.
+   ===================================================================== */
+
+#view-home .hm-sec[data-hm-weather] { margin-top: 10px; }
+
+#weather-mount { min-height: 0; }
+
+.wx-card {
+    position: relative;
+    padding: 12px 12px 10px;
+    border: 1px solid rgba(232, 226, 213, 0.08);
+    border-radius: 14px;
+    background:
+        radial-gradient(130% 90% at 0% 0%, rgba(226, 190, 125, 0.1) 0%, rgba(0, 0, 0, 0) 58%),
+        linear-gradient(180deg, rgba(22, 22, 27, 0.72), rgba(10, 10, 12, 0.72));
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+    overflow: hidden;
+    color: var(--text, #e8e2d5);
+    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+}
+.wx-card *, .wx-card *::before, .wx-card *::after { box-sizing: border-box; }
+
+.wx-top { display: flex; align-items: center; gap: 11px; }
+.wx-ico {
+    flex: 0 0 auto; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+    color: var(--amber, #e2be7d);
+    background: rgba(226, 190, 125, 0.09);
+    border: 1px solid rgba(226, 190, 125, 0.2);
+    border-radius: 12px;
+}
+.wx-svg { width: 28px; height: 28px; display: block; }
+.wx-card[data-wx-cat="rain"] .wx-ico,
+.wx-card[data-wx-cat="drizzle"] .wx-ico,
+.wx-card[data-wx-cat="storm"] .wx-ico,
+.wx-card[data-wx-cat="snow"] .wx-ico,
+.wx-card[data-wx-cat="fog"] .wx-ico { color: #a9c4e0; background: rgba(169, 196, 224, 0.08); border-color: rgba(169, 196, 224, 0.2); }
+
+.wx-main { min-width: 0; flex: 1; }
+.wx-city {
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: rgba(232, 226, 213, 0.6);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    margin-bottom: 2px;
+}
+.wx-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.wx-temp {
+    font-family: 'Rajdhani', 'Segoe UI', sans-serif;
+    font-size: 26px; font-weight: 700; line-height: 1; letter-spacing: 0.01em;
+    color: var(--amber-bright, #f5dfb0);
+}
+.wx-desc {
+    font-size: 12px; font-weight: 600; color: rgba(232, 226, 213, 0.85);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wx-meta {
+    margin-top: 3px;
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 9px; line-height: 1.4; letter-spacing: 0.02em;
+    color: rgba(232, 226, 213, 0.5);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.wx-advice {
+    display: flex; align-items: flex-start; gap: 8px;
+    margin-top: 10px; padding-top: 8px;
+    border-top: 1px dashed rgba(226, 190, 125, 0.24);
+}
+.wx-advice-k {
+    flex: 0 0 auto; padding: 2px 6px; border-radius: 6px;
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 8px; letter-spacing: 0.12em; font-weight: 700;
+    color: #14110b; background: var(--amber, #e2be7d);
+    line-height: 1.5;
+}
+.wx-advice-t {
+    min-width: 0; font-size: 11px; line-height: 1.4; color: rgba(232, 226, 213, 0.8);
+}
+
+.wx-loading, .wx-unavail {
+    padding: 2px 2px;
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 9px; letter-spacing: 0.04em;
+    color: rgba(232, 226, 213, 0.38);
+}
+
+@media (max-width: 380px) {
+    .wx-temp { font-size: 23px; }
+    .wx-ico { width: 40px; height: 40px; }
+    .wx-svg { width: 25px; height: 25px; }
+}

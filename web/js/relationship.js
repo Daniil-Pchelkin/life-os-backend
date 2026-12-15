@@ -27,6 +27,21 @@
 
     var LS_KEY = "so939_relationship_v1";
     var LEVEL_XP = 300;          /* XP пары на один уровень */
+    /* Резервные значения на случай старого бэкенда без xp_rewards.
+       Основной источник наград — /relationships/state (xp_rewards). */
+    var XP_REWARDS_FALLBACK = {
+        pair_connected: 10,
+        invite_created: 2,
+        note_created: 10,
+        note_drawn: 5,
+        impulse: 2,
+        mood: 1,
+        task_done: 80,
+        question_asked: 3,
+        question_answered: 5,
+        care: 2,
+        date_added: 2
+    };
     var IMPULSE_COOLDOWN = 900;  /* 15 минут — как в контракте */
     var STALE_MS = 120000;       /* состояние старше 2 минут перечитываем */
 
@@ -333,6 +348,7 @@
     function freshLocal() {
         return {
             notes: [],
+            drawnNotes: [],
             mood: null,
             impulses: 0,
             impulseDay: "",
@@ -355,6 +371,7 @@
             var o = JSON.parse(raw);
             if (!o || typeof o !== "object") return base;
             base.notes = Array.isArray(o.notes) ? o.notes.slice(0, 200) : [];
+            base.drawnNotes = Array.isArray(o.drawnNotes) ? o.drawnNotes.slice(0, 200) : [];
             base.mood = o.mood || null;
             base.impulses = num(o.impulses, 0);
             base.impulseDay = String(o.impulseDay || "");
@@ -389,6 +406,7 @@
         busyTask: {},
         server: null,
         notes: [],
+        drawnNotes: [],
         notesSource: "local",
         tasks: [],
         categories: [],
@@ -420,6 +438,7 @@
         coolUntil: 0,
         drawing: false,
         lastDrawId: null,
+        lastDraw: null,
         local: readLocal()
     };
 
@@ -484,9 +503,81 @@
         return p ? num(p.pair_xp, 0) : 0;
     }
 
+    /* Уровень и прогресс: считает бэкенд, JS только отображает.
+       Старые ответы без pair_level/xp_* считаем по той же формуле. */
+    function xpInfo() {
+        var p = currentPair();
+        if (!p) {
+            return { paired: false, xp: 0, per: LEVEL_XP, lvl: 1, into: 0, toNext: LEVEL_XP, pct: 0 };
+        }
+        var xp = Math.max(0, num(p.pair_xp, 0));
+        var per = num(p.xp_per_level, LEVEL_XP);
+        if (!(per > 0)) per = LEVEL_XP;
+        var lvl = p.pair_level != null ? Math.max(1, num(p.pair_level, 1)) : (Math.floor(xp / per) + 1);
+        var into = p.xp_into_level != null
+            ? clamp(num(p.xp_into_level, xp % per), 0, per)
+            : (xp % per);
+        var toNext = p.xp_to_next != null ? Math.max(0, num(p.xp_to_next, per - into)) : (per - into);
+        return {
+            paired: true,
+            xp: xp,
+            per: per,
+            lvl: lvl,
+            into: into,
+            toNext: toNext,
+            pct: per ? Math.round(into / per * 100) : 0
+        };
+    }
+
     function pairLevel() {
-        var xp = pairXp();
-        return Math.max(1, Math.floor(xp / LEVEL_XP) + 1);
+        return xpInfo().lvl;
+    }
+
+    function xpRewards() {
+        var out = {};
+        var k;
+        for (k in XP_REWARDS_FALLBACK) {
+            if (Object.prototype.hasOwnProperty.call(XP_REWARDS_FALLBACK, k)) out[k] = XP_REWARDS_FALLBACK[k];
+        }
+        var srv = (S.server && S.server.xp_rewards) || {};
+        for (k in srv) {
+            if (Object.prototype.hasOwnProperty.call(srv, k) && isFinite(Number(srv[k]))) {
+                out[k] = Number(srv[k]);
+            }
+        }
+        return out;
+    }
+
+    /* Применяет XP/уровень из ответа любого действия к паре в state
+       и сразу перерисовывает шапку — прогресс виден без перезагрузки. */
+    function applyPairXp(d) {
+        if (!d || !S.server || !S.server.pair) return;
+        var p = S.server.pair;
+        if (d.pair_xp != null) p.pair_xp = Math.max(0, num(d.pair_xp, num(p.pair_xp, 0)));
+        if (d.pair_level != null) p.pair_level = Math.max(1, num(d.pair_level, 1));
+        if (d.xp_into_level != null) p.xp_into_level = num(d.xp_into_level, 0);
+        if (d.xp_to_next != null) p.xp_to_next = num(d.xp_to_next, 0);
+        if (d.xp_per_level != null) p.xp_per_level = num(d.xp_per_level, LEVEL_XP);
+        if (d.pair_xp != null && d.pair_level == null) {
+            var per = num(p.xp_per_level, LEVEL_XP);
+            if (!(per > 0)) per = LEVEL_XP;
+            p.pair_level = Math.floor(p.pair_xp / per) + 1;
+            p.xp_into_level = p.pair_xp % per;
+            p.xp_to_next = per - p.xp_into_level;
+            p.xp_per_level = per;
+        }
+        renderHead();
+    }
+
+    function addDrawnNote(note) {
+        if (!note) return;
+        var id = note.id != null ? String(note.id) : "";
+        var list = S.drawnNotes || [];
+        S.drawnNotes = list.filter(function (n) {
+            return !id || String((n && n.id) != null ? n.id : "") !== id;
+        });
+        S.drawnNotes.unshift(note);
+        if (S.drawnNotes.length > 200) S.drawnNotes.length = 200;
     }
 
     function togetherDays() {
@@ -566,6 +657,8 @@
             pair: d.pair || null,
             next_date: d.next_date || null,
             notes: (d.notes && typeof d.notes === "object") ? d.notes : {},
+            drawn_notes: Array.isArray(d.drawn_notes) ? d.drawn_notes : [],
+            xp_rewards: (d.xp_rewards && typeof d.xp_rewards === "object") ? d.xp_rewards : {},
             notifications_on: d.notifications_on !== false
         };
     }
@@ -600,6 +693,7 @@
             S.offline = true;
             S.server = null;
             S.notes = S.local.notes.slice();
+            S.drawnNotes = (S.local.drawnNotes || []).slice();
             S.notesSource = "local";
             S.questions = contentQuestions();
             S.qCategories = questionCategories();
@@ -616,15 +710,19 @@
     function loadNotes() {
         if (!isPaired() || S.offline) {
             S.notes = S.local.notes.slice();
+            S.drawnNotes = (S.local.drawnNotes || []).slice();
             S.notesSource = "local";
             return Promise.resolve();
         }
         return api("/relationships/notes?unlocked=1").then(function (r) {
             if (r.ok && r.data && Array.isArray(r.data.notes)) {
                 S.notes = r.data.notes;
+                S.drawnNotes = Array.isArray(r.data.drawn_notes) ? r.data.drawn_notes : [];
+                if (S.server) S.server.drawn_notes = S.drawnNotes;
                 S.notesSource = "server";
             } else {
                 S.notes = S.local.notes.slice();
+                S.drawnNotes = (S.local.drawnNotes || []).slice();
                 S.notesSource = "local";
             }
         });
@@ -1095,6 +1193,7 @@
                 if (p) p.impulse_today = num(r.data.impulse_today, num(p.impulse_today, 0) + 1);
                 var cd = num(r.data.cooldown_sec, IMPULSE_COOLDOWN);
                 if (cd > 0) S.coolUntil = Date.now() + cd * 1000;
+                applyPairXp(r.data);
                 haptic("success");
                 toast("ТЕПЛО УЛЕТЕЛО ПАРТНЁРУ");
             } else if (r.status === 429) {
@@ -1133,6 +1232,7 @@
         }
         api("/relationships/mood", { method: "POST", body: { mood: id } }).then(function (r) {
             if (r.ok) {
+                applyPairXp(r.data);
                 toast("СТАТУС: " + moodLabel(id).toUpperCase());
             } else if (r.status !== 429) {
                 toast(errText(r, "СТАТУС НЕ УЛЕТЕЛ"));
@@ -1200,6 +1300,7 @@
                     }
                     S.draftNote = "";
                     S.evening = false;
+                    applyPairXp(r.data);
                     noteAdded(note, { drop: true });
                 } else {
                     toast(errText(r, "ЗАПИСКА НЕ СОХРАНИЛАСЬ"));
@@ -1237,21 +1338,39 @@
                 S.drawing = false;
                 if (r.ok && r.data && r.data.note) {
                     var drawn = r.data.note;
+                    drawn.drawn = true;
+                    if (!drawn.drawn_at) drawn.drawn_at = new Date().toISOString();
+                    if (drawn.drawn_by == null) drawn.drawn_by = myId() || "self";
+                    if (!drawn.drawn_by_name) drawn.drawn_by_name = myName();
                     if (r.data.notes && typeof r.data.notes === "object") {
                         S.server.notes = r.data.notes;
                     }
-                    /* Вынутая записка ушла из банки: убираем её из списка
-                       и перерисовываем счётчик и светлячки. */
-                    for (var i = 0; i < S.notes.length; i++) {
-                        if (String(S.notes[i].id) === String(drawn.id)) { S.notes.splice(i, 1); break; }
-                    }
+                    /* Вынутая записка ушла из банки, но остаётся в истории:
+                       держим её текст в S.drawnNotes и локальном кэше. */
+                    S.notes = S.notes.filter(function (n) { return String(n && n.id) !== String(drawn.id); });
+                    addDrawnNote(drawn);
+                    S.lastDraw = drawn;
+                    applyPairXp(r.data);
                     showDraw(drawn);
                     renderJar();
+                    renderHead();
                     haptic("success");
+                    toast("ЗАПИСКА ОТКРЫТА // +" + num(xpRewards().note_drawn, 5) + " XP ПАРЕ");
                 } else if (r.status === 404) {
                     showDrawEmpty("ДОСТАТЬ МОЖНО ТОЛЬКО ЗАПИСКУ ПАРТНЁРА — СВОИ ЛЕЖАТ ДЛЯ НЕГО");
                     if (S.server && S.server.notes && !num(S.server.notes.available, 0)) {
                         toast("СЕЙЧАС НЕЧЕГО ДОСТАВАТЬ");
+                    }
+                } else if (r.status === 0) {
+                    /* Сервер недоступен — пробуем локальную копилку, чтобы
+                       вытащенная записка не потерялась вместе с текстом. */
+                    var localDrawn = drawLocalNote();
+                    if (localDrawn) {
+                        renderAll();
+                        haptic("success");
+                        toast("СИНХРОНИЗАЦИЯ НЕДОСТУПНА — ЗАПИСКА ОТКРЫТА ЛОКАЛЬНО");
+                    } else {
+                        toast(errText(r, "НЕ УДАЛОСЬ ДОСТАТЬ ЗАПИСКУ"));
                     }
                 } else {
                     toast(errText(r, "НЕ УДАЛОСЬ ДОСТАТЬ ЗАПИСКУ"));
@@ -1259,10 +1378,57 @@
             });
             return;
         }
-        /* Свои записки не вытягиваем: в соло-режиме партнёрских нет. */
         S.drawing = false;
-        showDrawEmpty("СВОИ ЗАПИСКИ НЕ ДОСТАЁМ — ДОСТАТЬ МОЖНО ТОЛЬКО ЗАПИСКУ ПАРТНЁРА");
-        toast("ЗАПИСКИ ПАРТНЁРА ПОЯВЯТСЯ, КОГДА ВЫ СВЯЖЕТЕСЬ");
+        var localOnly = drawLocalNote();
+        if (localOnly) {
+            renderAll();
+            haptic("success");
+            toast("ЗАПИСКА ОТКРЫТА // ЛОКАЛЬНАЯ КОПИЛКА");
+        } else {
+            showDrawEmpty(isPaired()
+                ? "ДОСТАТЬ МОЖНО ТОЛЬКО ЗАПИСКУ ПАРТНЁРА — СВОИ ЛЕЖАТ ДЛЯ НЕГО"
+                : "ПОКА НЕЧЕГО ДОСТАВАТЬ — ПОЛОЖИ ПЕРВУЮ ЗАПИСКУ");
+            toast(isPaired()
+                ? "ЗАПИСКИ ПАРТНЁРА ПОЯВЯТСЯ, КОГДА СИНХРОНИЗАЦИЯ ВЕРНЁТСЯ"
+                : "ПОЛОЖИ ЗАПИСКУ В БАНКУ — ЕЁ МОЖНО БУДЕТ ДОСТАТЬ");
+        }
+    }
+
+    /* Локальное «достать»: сервер недоступен или соло-режим. Записка
+       помечается drawn_at и переносится в local.drawnNotes, а не теряется. */
+    function drawLocalNote() {
+        var local = S.local || {};
+        if (!Array.isArray(local.notes)) local.notes = [];
+        if (!Array.isArray(local.drawnNotes)) local.drawnNotes = [];
+        var solo = !isPaired();
+        var pool = [];
+        for (var i = 0; i < local.notes.length; i++) {
+            var note = local.notes[i] || {};
+            if (note.drawn) continue;
+            if (!solo && isMine(note.author)) continue;
+            if (note.unlock_evening && !note.unlocked) continue;
+            pool.push(note);
+        }
+        if (!pool.length) return null;
+        var picked = pool[Math.floor(Math.random() * pool.length)];
+        picked.drawn = true;
+        picked.drawn_at = new Date().toISOString();
+        picked.drawn_by = myId() || "self";
+        picked.drawn_by_name = myName();
+        local.notes = local.notes.filter(function (n) { return n !== picked; });
+        local.drawnNotes = local.drawnNotes.filter(function (n) {
+            return String((n && n.id) != null ? n.id : "") !== String(picked.id);
+        });
+        local.drawnNotes.unshift(picked);
+        if (local.drawnNotes.length > 200) local.drawnNotes.length = 200;
+        writeLocal();
+        S.notes = local.notes.slice();
+        S.drawnNotes = local.drawnNotes.slice();
+        S.notesSource = "local";
+        S.lastDraw = picked;
+        S.lastDrawId = picked.id != null ? String(picked.id) : null;
+        showDraw(picked);
+        return picked;
     }
 
     function showDrawEmpty(msg) {
@@ -1347,12 +1513,10 @@
             if (r.ok && r.data && r.data.task) {
                 var status = r.data.task.status ? String(r.data.task.status) : "";
                 if (status) setTaskStatus(id, status);
-                if (action === "confirm" && r.data.pair_xp != null && S.server && S.server.pair) {
-                    S.server.pair.pair_xp = num(r.data.pair_xp, pairXp() + 80);
-                }
+                applyPairXp(r.data);
                 if (action === "confirm") taskCelebrate(id);
                 haptic("success");
-                toast(action === "confirm" ? "ПОДТВЕРЖДЕНО // +40 XP"
+                toast(action === "confirm" ? "ПОДТВЕРЖДЕНО // +80 XP ПАРЕ"
                     : action === "complete" ? "ОТПРАВЛЕНО ПАРТНЁРУ НА ПОДТВЕРЖДЕНИЕ"
                     : "ЗАДАНИЕ ВЫБРАНО");
             } else if (r.status === 0) {
@@ -1378,7 +1542,7 @@
         } else if (action === "confirm") {
             setTaskStatus(id, "done");
             taskCelebrate(id);
-            toast("ПОДТВЕРЖДЕНО // +40 XP");
+            toast("ПОДТВЕРЖДЕНО // +80 XP ПАРЕ");
         } else {
             toast("НЕИЗВЕСТНОЕ ДЕЙСТВИЕ");
         }
@@ -1478,6 +1642,9 @@
                 S.server.next_date = null;
             }
             S.notes = S.local.notes.slice();
+            S.drawnNotes = (S.local.drawnNotes || []).slice();
+            S.lastDraw = null;
+            S.lastDrawId = null;
             S.notesSource = "local";
             S.tasks = offlineCatalog().concat(S.local.custom || []);
             toast("ПАРА ОТВЯЗАНА — ТЫ В СОЛО");
@@ -1712,10 +1879,21 @@
         var el = $("rel-head");
         if (!el) return;
         var pair = currentPair();
-        var xp = pairXp();
-        var lvl = pairLevel();
-        var into = xp % LEVEL_XP;
-        var pct = Math.round(into / LEVEL_XP * 100);
+        var info = xpInfo();
+        var xp = info.xp;
+        var lvl = info.lvl;
+        var into = info.into;
+        var per = info.per;
+        var pct = info.pct;
+        var toNext = info.toNext;
+        var rw = xpRewards();
+        var legend = "XP РАСТЁТ ВМЕСТЕ: ЗАПИСКА +" + rw.note_created +
+            " · ВЫТАЩИТЬ +" + rw.note_drawn +
+            " · ТЕПЛО +" + rw.impulse +
+            " · НАСТРОЕНИЕ +" + rw.mood +
+            " · ЗАДАНИЕ +" + rw.task_done +
+            " · ВОПРОС +" + rw.question_answered +
+            " · МИЛОСТЬ +" + rw.care;
         var days = togetherDays();
         var streak = pair ? num(pair.pair_streak, 0) : 0;
         var nd = nextDateInfo();
@@ -1768,11 +1946,14 @@
                 '<div class="rel-levelrow">' +
                     '<div class="rel-level"><b>' + (pair ? lvl : "—") + '</b><span>УР. ПАРЫ</span></div>' +
                     '<div class="rel-xpwrap">' +
-                        '<div class="rel-xp-top"><span>XP ПАРЫ</span><span>' + xp + ' / ' + (LEVEL_XP * lvl) + '</span></div>' +
+                        '<div class="rel-xp-top"><span>XP ПАРЫ</span><span>' + xp + ' XP</span></div>' +
                         '<div class="rel-xpbar"><i style="width:' + (pair ? pct : 0) + '%"></i></div>' +
-                        '<div class="rel-xp-sub">' + (pair ? 'ДО СЛЕДУЮЩЕГО УРОВНЯ: ' + (LEVEL_XP - into) + ' XP' : 'XP КОПИТСЯ С ПЕРВОГО ОБЩЕГО ЗАДАНИЯ') + '</div>' +
+                        '<div class="rel-xp-sub">' + (pair
+                            ? 'УРОВЕНЬ ' + lvl + ' · ' + into + ' / ' + per + ' XP · ДО СЛЕДУЮЩЕГО ' + toNext + ' XP'
+                            : 'XP РАСТЁТ, КОГДА ВЫ ВМЕСТЕ') + '</div>' +
                     '</div>' +
                 '</div>' +
+                '<div class="rel-xp-legend">' + esc(legend) + '</div>' +
                 '<div class="rel-pills">' +
                     '<span class="rel-pill"><b>' + (pair ? streak : "—") + '</b> СТРИК ' + streakText + '</span>' +
                     annPill +
@@ -1971,9 +2152,14 @@
         /* Соло, офлайн и локальный список считаем по тому, что реально видно:
            так свежедобавленная записка сразу попадает в счётчик. */
         if (!isPaired() || S.offline || S.notesSource === "local") {
-            total = S.notes.length;
-            /* Вытянуть можно только чужую записку — своих в соло-режиме нет. */
-            available = 0;
+            total = S.notes.filter(function (n) { return n && !n.drawn; }).length;
+            /* В паре вытянуть можно только чужую; в соло-режиме партнёра нет,
+               поэтому доступны собственные записи из локальной копилки. */
+            available = S.notes.filter(function (n) {
+                if (!n || n.drawn) return false;
+                if (n.unlock_evening && !n.unlocked) return false;
+                return isPaired() ? !isMine(n.author) : true;
+            }).length;
             pending = S.notes.filter(function (n) { return n.unlock_evening && !n.unlocked; }).length;
         }
         return { total: total, available: available, pending: pending };
@@ -2060,6 +2246,27 @@
         }
         if (!rows) rows = '<div class="rel-empty">Пока пусто. Первая записка — самая тёплая.</div>';
 
+        var drawnList = (S.drawnNotes || []).slice();
+        var drawnRows = "";
+        for (var di = 0; di < drawnList.length; di++) {
+            var dn = drawnList[di] || {};
+            var dWhen = fmtWhen(dn.drawn_at);
+            drawnRows += '<div class="rel-note rel-drawn-note" data-drawn="' +
+                    esc(String(dn.id != null ? dn.id : "")) + '">' +
+                '<div class="rel-note-top"><span>' + esc(noteAuthor(dn)) + ' · ' +
+                    esc(fmtWhen(dn.created_at)) + '</span><span>' +
+                    (dWhen ? 'ОТКРЫТА ' + esc(dWhen) : 'ОТКРЫТА') + '</span></div>' +
+                '<div class="rel-note-text">' + esc(dn.text) + '</div>' +
+                (dn.drawn_by_name ? '<div class="rel-note-tag">ОТКРЫЛ(А): ' + esc(dn.drawn_by_name) + '</div>' : '') +
+            '</div>';
+        }
+        var drawnBlock = drawnRows
+            ? '<div class="rel-drawn-block">' +
+                '<div class="rel-today-sub"><span>ВЫТАЩЕННЫЕ ЗАПИСКИ</span><span>' + drawnList.length + '</span></div>' +
+                '<div class="rel-drawn-list">' + drawnRows + '</div>' +
+            '</div>'
+            : '';
+
         var capsule = counts.pending
             ? '<div class="rel-capsule">' +
                 '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V8a3 3 0 0 0-6 0v2z"/></svg>' +
@@ -2085,16 +2292,20 @@
                     '<button type="button" class="t-btn" data-act="draw-note">ДОСТАТЬ ТЁПЛУЮ ЗАПИСКУ</button>' +
                 '</div>' +
                 '<div class="rel-draw" id="rel-draw-slot"><span class="rel-draw-empty">ЗДЕСЬ ПОЯВИТСЯ ЗАПИСКА</span></div>' +
+                drawnBlock +
                 '<div class="rel-note-list">' + rows + '</div>' +
                 '<div class="rel-dim rel-note-small">' +
                     'Доступно сейчас: ' + counts.available + '. ' +
                     (S.notesSource === 'local' ? 'Список хранится на устройстве.' : '') +
                 '</div>' +
             '</section>';
-        if (S.lastDrawId) {
-            for (var j = 0; j < S.notes.length; j++) {
-                if (String(S.notes[j].id) === String(S.lastDrawId)) {
-                    showDraw(S.notes[j]);
+        if (S.lastDraw) {
+            showDraw(S.lastDraw);
+        } else if (S.lastDrawId) {
+            var pool = (S.drawnNotes || []).concat(S.notes || []);
+            for (var j = 0; j < pool.length; j++) {
+                if (String((pool[j] && pool[j].id) != null ? pool[j].id : "") === String(S.lastDrawId)) {
+                    showDraw(pool[j]);
                     break;
                 }
             }
@@ -2117,7 +2328,7 @@
             return '<button type="button" class="t-btn t-btn-amber rel-task-btn" data-act="task" data-task="' + esc(id) + '" data-step="confirm">ПОДТВЕРДИТЬ</button>';
         }
         if (status === "done") {
-            return '<span class="rel-task-done">ГОТОВО // +40 XP</span>';
+            return '<span class="rel-task-done">ГОТОВО // +80 XP ПАРЕ</span>';
         }
         return '';
     }
@@ -2172,7 +2383,7 @@
         el.innerHTML =
             '<section class="t-panel rel-panel rel-tasks-panel' + (tasksCollapsed() ? ' is-collapsed' : '') + '">' +
                 '<div class="micro-row"><span>СОВМЕСТНЫЕ ЗАДАНИЯ</span>' +
-                    '<span class="rel-tasks-head"><span>' + doneCount + ' ГОТОВО // +40 XP</span>' +
+                    '<span class="rel-tasks-head"><span>' + doneCount + ' ГОТОВО // +80 XP ПАРЕ</span>' +
                     '<button type="button" class="rel-collapse" data-act="toggle-tasks" ' +
                         'aria-expanded="' + (tasksCollapsed() ? 'false' : 'true') + '" ' +
                         'aria-label="' + (tasksCollapsed() ? 'Развернуть задания' : 'Свернуть задания') + '">' +
@@ -2189,7 +2400,7 @@
                     (S.customForPartner ? ' checked' : '') + '><span>ЭТО ЗАДАНИЕ — ПАРТНЁРУ</span></label>' +
                 '<button type="button" class="t-btn rel-wide" data-act="custom-task">ДОБАВИТЬ СВОЁ ЗАДАНИЕ</button>' +
                 '<div class="rel-dim rel-note-small">' +
-                    (isPaired() ? 'Партнёр подтвердит выполнение — и вы получите по +40 XP.' : 'В соло-режиме задание засчитается сразу.') +
+                    (isPaired() ? 'Партнёр подтвердит выполнение — вы получите по +40 XP, а пара +80 XP.' : 'В соло-режиме задание засчитается сразу.') +
                 '</div>' +
                 '</div>' +
             '</section>';
@@ -2535,6 +2746,7 @@
             delete S.careBusy[id];
             if (r.ok && r.data) {
                 if (r.data.stats) S.careStats = r.data.stats;
+                applyPairXp(r.data);
                 haptic("success");
                 toast((care.emoji || "♡") + " " + title.toUpperCase() + " — ПАРТНЁРУ");
                 burstSparks(px, py, 14);
@@ -2561,6 +2773,7 @@
         haptic("soft");
         api("/relationships/questions/ask", { method: "POST", body: { question_id: String(questionId) } }).then(function (r) {
             if (r.ok && r.data) {
+                applyPairXp(r.data);
                 haptic("success");
                 toast(r.data.idempotent ? "ВОПРОС УЖЕ ЖДЁТ ОТВЕТА" : "ВОПРОС УЛЕТЕЛ ПАРТНЁРУ");
                 burstSparks(window.innerWidth / 2, window.innerHeight * 0.35, 12);
@@ -2584,6 +2797,7 @@
         api("/relationships/questions/answer", { method: "POST", body: body }).then(function (r) {
             if (r.ok && r.data) {
                 delete S.answerDrafts[String(cardId)];
+                applyPairXp(r.data);
                 haptic("success");
                 toast("ОТВЕТ ОТПРАВЛЕН");
                 burstSparks(window.innerWidth / 2, window.innerHeight * 0.4, 14);
@@ -2630,6 +2844,7 @@
         }).then(function (r) {
             if (r.ok && r.data) {
                 S.qAskText = "";
+                applyPairXp(r.data);
                 haptic("success");
                 toast(askPartner ? "ВОПРОС ЗАДАН ПАРТНЁРУ" : "ВОПРОС ДОБАВЛЕН В КОЛОДУ");
                 if (askPartner) burstSparks(window.innerWidth / 2, window.innerHeight * 0.35, 12);
@@ -2675,6 +2890,7 @@
                     S.dates = r.data.dates;
                     S.datesSource = "server";
                 }
+                applyPairXp(r.data);
                 S.dateTitle = "";
                 S.dateValue = "";
                 S.dateRepeat = false;

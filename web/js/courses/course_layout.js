@@ -374,7 +374,9 @@
         var items = list || [];
         var s = state || {};
         var isAll = !s.courseFilter || s.courseFilter === "all";
-        var html = summaryHtml(items, s, helpers);
+        /* Общая сводка «курсов / пройдено / в процессе» перенесена
+           в хаб «Отчёты»: на карточках курсов остаётся компактный прогресс. */
+        var html = "";
         var i = 0;
 
         if (!items.length) {

@@ -197,8 +197,7 @@
         { id: "situations", label: "Ситуации", num: SITS.length },
         { id: "twisters", label: "Скороговорки", num: TWISTERS.length },
         { id: "diction", label: "Дикция", num: EXES.length },
-        { id: "texts", label: "Тексты", num: TEXTS.length },
-        { id: "progress", label: "Прогресс", num: 0 }
+        { id: "texts", label: "Тексты", num: TEXTS.length }
     ];
 
     var UI = {
@@ -909,7 +908,6 @@
         if (UI.tab === "twisters") return renderTwisters();
         if (UI.tab === "diction") return renderDiction();
         if (UI.tab === "texts") return renderTexts();
-        if (UI.tab === "progress") return renderProgress();
         return renderWords();
     }
 

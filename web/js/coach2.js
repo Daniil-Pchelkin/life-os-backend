@@ -1074,9 +1074,349 @@
         A.med = medEligibility(A, o.oldPlan || null);
         const plan = assemble(A, nm, hr);
         attachCourseTasks(plan, nm);
+        /* Мини-тест целей и рабочий график: задачи под цели и свободные окна. */
+        applyIntake(plan, nm);
         const enriched = enrichByHistory(plan, A, { date: o.date });
+        applyDayPolicy(enriched, nm);
         enriched.medSig = medSignature();
         return enriched;
+    }
+
+    /* ================= МИНИ-ТЕСТ ЦЕЛЕЙ (state.coachIntake) ================= */
+    /* Ответы мини-теста хранит js/features/planner/intake.js:
+       state.coachIntake = { focus:[ids], level, minutesPerDay, timeOfDay,
+       completedAt, version }. Здесь они превращаются в задачи плана дня. */
+
+    const INTAKE_LEVEL_RU = { novice: "новичок", middle: "средний", pro: "продвинутый" };
+    /* Направления совпадают с id в intake.js: speech, english, health, money,
+       relations, focus, career. */
+    const INTAKE_AREAS = {
+        speech: {
+            ru: "Речь и голос", kind: "mind",
+            levels: {
+                novice: { title: "Речь: разминка голоса 5 минут", detail: "Проговори скороговорку медленно, затем в обычном темпе. Запиши 20 секунд и послушай себя со стороны.", goal: "голос разогрет" },
+                middle: { title: "Речь: дикция и темп", detail: "Прочитай абзац вслух, выделяя паузами смысл. Потом перескажи его своими словами за 60 секунд.", goal: "пересказ записан" },
+                pro: { title: "Речь: убедительный мини-спич", detail: "Запиши 60–90 секунд на знакомую тему: структура «тезис — пример — вывод», без слов-паразитов.", goal: "спич записан" }
+            }
+        },
+        english: {
+            ru: "Английский", kind: "mind",
+            levels: {
+                novice: { title: "Английский: 10 слов вслух", detail: "Выучи 10 новых слов и произнеси каждое 3 раза вслух. Одно слово используй в короткой фразе.", goal: "слова повторены" },
+                middle: { title: "Английский: аудирование", detail: "Послушай короткий фрагмент и выпиши 3 фразы, которые понял(а). Повтори их вслух.", goal: "3 фразы выписаны" },
+                pro: { title: "Английский: разговор без пауз", detail: "Говори по-английски 2 минуты на любую тему без остановок. Запиши и отметь 2 ошибки, которые услышал(а).", goal: "2 минуты речи" }
+            }
+        },
+        health: {
+            ru: "Здоровье и сон", kind: "body",
+            levels: {
+                novice: { title: "Здоровье: вода и разминка", detail: "Выпей стакан воды и сделай 5 минут лёгкой разминки. Тело проснётся, голова станет яснее.", goal: "вода и разминка" },
+                middle: { title: "Здоровье: 20 минут движения", detail: "Пройди или позанимайся 20 минут без телефона. Вечером ложись спать на 15 минут раньше.", goal: "движение записано" },
+                pro: { title: "Здоровье: тренировка по плану", detail: "Сделай полноценную тренировку или 30 минут быстрой ходьбы. После — белок и стакан воды.", goal: "тренировка сделана" }
+            }
+        },
+        money: {
+            ru: "Деньги и финансы", kind: "career",
+            levels: {
+                novice: { title: "Деньги: учёт трат за день", detail: "Запиши все траты за сегодня одной строкой. Без осуждения — просто чтобы видеть картину.", goal: "траты записаны" },
+                middle: { title: "Деньги: проверить подписки", detail: "Просмотри подписки и отмени одну, которой не пользовался(ась) больше месяца. Эти деньги останутся у тебя.", goal: "лишнее отменено" },
+                pro: { title: "Деньги: шаг к накоплению", detail: "Переведи небольшую сумму в накопления или составь план трат на неделю с конкретными цифрами.", goal: "план накоплений" }
+            }
+        },
+        relations: {
+            ru: "Отношения", kind: "connections",
+            levels: {
+                novice: { title: "Отношения: тёплое сообщение", detail: "Напиши близкому человеку что-то тёплое без повода. Одно короткое сообщение может поднять настроение вам обоим.", goal: "сообщение отправлено" },
+                middle: { title: "Отношения: разговор без экрана", detail: "Проведи 15 минут с близким человеком без телефонов: спроси, как прошёл его день, и слушай.", goal: "время вместе" },
+                pro: { title: "Отношения: план на неделю", detail: "Договорись с близким человеком о совместном деле на этой неделе и запиши дату.", goal: "план согласован" }
+            }
+        },
+        focus: {
+            ru: "Фокус и дисциплина", kind: "inner_state",
+            levels: {
+                novice: { title: "Фокус: один вопрос без телефона", detail: "Убери телефон на 10 минут и займись одним делом. Даже короткий фокус — уже победа.", goal: "фокус-сессия" },
+                middle: { title: "Фокус: 25 минут глубокой работы", detail: "Одна задача, таймер на 25 минут, телефон в другой комнате. После — 5 минут отдыха.", goal: "помодоро завершён" },
+                pro: { title: "Фокус: 45 минут без отвлечений", detail: "Выбери самую важную задачу и работай 45 минут в тишине. Всё остальное — после.", goal: "глубокая работа" }
+            }
+        },
+        career: {
+            ru: "Карьера и учёба", kind: "career",
+            levels: {
+                novice: { title: "Карьера: один конкретный шаг", detail: "Выбери маленький шаг к цели и сделай его сейчас: одно письмо, один раздел, один вопрос.", goal: "первый шаг сделан" },
+                middle: { title: "Карьера: блок по цели", detail: "Потрать 30 минут на навык или проект: продвинь один понятный кусок работы.", goal: "блок по цели" },
+                pro: { title: "Карьера: рывок в проекте", detail: "Сделай самый важный кусок проекта: 45–60 минут без переключений, затем зафиксируй результат.", goal: "результат зафиксирован" }
+            }
+        }
+    };
+
+    function intakeObj() {
+        const s = st();
+        const c = obj(s.coachIntake);
+        const focus = [];
+        const raw = list(c.focus);
+        for (let i = 0; i < raw.length && focus.length < 3; i++) {
+            const id = String(raw[i] || "");
+            if (INTAKE_AREAS[id] && focus.indexOf(id) < 0) focus.push(id);
+        }
+        const level = (c.level === "novice" || c.level === "middle" || c.level === "pro") ? c.level : "";
+        const minutes = num(c.minutesPerDay, 5, 90) != null ? num(c.minutesPerDay) : 30;
+        const tod = (c.timeOfDay === "morning" || c.timeOfDay === "day" || c.timeOfDay === "evening") ? c.timeOfDay : "evening";
+        const completedAt = typeof c.completedAt === "string" ? c.completedAt : "";
+        return { done: !!(completedAt && focus.length), focus: focus, level: level, minutesPerDay: minutes, timeOfDay: tod, completedAt: completedAt };
+    }
+
+    function intakeSig() {
+        const c = intakeObj();
+        return c.done ? JSON.stringify([c.focus, c.level, c.minutesPerDay, c.timeOfDay]) : "none";
+    }
+
+    function intakeAreaRu(id) {
+        return INTAKE_AREAS[id] ? INTAKE_AREAS[id].ru : String(id || "");
+    }
+
+    function intakeFocusText(focus) {
+        const arr = list(focus);
+        const out = [];
+        for (let i = 0; i < arr.length; i++) {
+            const r = intakeAreaRu(arr[i]);
+            if (r && out.indexOf(r) < 0) out.push(r);
+        }
+        return out.join(" · ");
+    }
+
+    /* Задачи под выбранные цели: равномерно делим minutesPerDay между
+       направлениями, длительность кратна 5 минутам, не больше 45 на задачу.
+       Время старта — предпочтительное время суток (позже не сейчас). */
+    function applyIntake(plan, nm) {
+        const c = intakeObj();
+        if (!c.done) return;
+        const blocks = list(plan.blocks);
+        const n = c.focus.length;
+        if (!n) return;
+        const per = clamp(Math.floor((c.minutesPerDay / n) / 5) * 5 || 5, 5, 45);
+        const lvlKey = c.level || "novice";
+        const pref = c.timeOfDay === "morning" ? 9 * 60 : (c.timeOfDay === "day" ? 14 * 60 : 19 * 60);
+        let cursor = Math.max(num(nm, 0) + 10, pref);
+        for (let i = 0; i < n; i++) {
+            const id = c.focus[i];
+            const a = INTAKE_AREAS[id];
+            if (!a) continue;
+            const tpl = a.levels[lvlKey] || a.levels.novice;
+            if (cursor + per > 24 * 60 - 1) break;
+            blocks.push({
+                time: hhmm(cursor), min: cursor, duration: per, kind: a.kind,
+                title: tpl.title, detail: tpl.detail,
+                why: "цель из мини-теста: «" + a.ru + "», уровень: " + (INTAKE_LEVEL_RU[lvlKey] || "новичок") + ", " + per + " мин на задачу",
+                goal: tpl.goal,
+                xp: lvlKey === "pro" ? 20 : (lvlKey === "middle" ? 15 : 10),
+                intake: true, intakeArea: id
+            });
+            cursor += per + 10;
+        }
+        plan.intake = { focus: c.focus.slice(), level: lvlKey, minutesPerDay: c.minutesPerDay, timeOfDay: c.timeOfDay, perTask: per };
+    }
+
+    /* ================= РАБОЧИЙ ГРАФИК (state.schedule) ================= */
+    /* Основной источник — window.SynapseSchedule (js/features/planner/schedule.js).
+       Здесь — безопасный запасной расчёт по state.schedule, если модуль не подключён. */
+
+    function schedParseMin(v, def) {
+        const m = /^(\d{1,2}):(\d{2})$/.exec(String(v == null ? "" : v).trim());
+        if (!m) return def;
+        const h = Number(m[1]), mi = Number(m[2]);
+        if (!(h >= 0 && h <= 23 && mi >= 0 && mi <= 59)) return def;
+        return h * 60 + mi;
+    }
+
+    function schedCfg() {
+        const S = gv("SynapseSchedule", null);
+        if (S && typeof S.get === "function") {
+            try { const c = S.get(); if (c && typeof c === "object") return c; } catch (e) { /* запасной расчёт */ }
+        }
+        const raw = obj(st().schedule);
+        const days = list(raw.workDays).map(d => Number(d)).filter(d => isFinite(d) && d >= 0 && d <= 6);
+        return {
+            enabled: !!raw.enabled,
+            workDays: days.length ? days : [1, 2, 3, 4, 5],
+            start: typeof raw.start === "string" ? raw.start : "09:00",
+            end: typeof raw.end === "string" ? raw.end : "18:00",
+            commuteMin: num(raw.commuteMin, 0, 120) != null ? num(raw.commuteMin) : 30,
+            shift: (raw.shift === "flex" || raw.shift === "free") ? raw.shift : "fixed"
+        };
+    }
+
+    function schedSig() {
+        const c = schedCfg();
+        return JSON.stringify([!!c.enabled, list(c.workDays).join(","), c.start, c.end, c.commuteMin, c.shift, new Date().getDay()]);
+    }
+
+    function localFreeHours(c, workDay, shift) {
+        if (!workDay || shift === "free") return [{ from: 360, to: 1439 }];
+        const sm = schedParseMin(c.start, 540), em = schedParseMin(c.end, 1080);
+        const cm = num(c.commuteMin, 0, 120) || 0;
+        const out = [];
+        if (sm - cm > 360) out.push({ from: 360, to: sm - cm });
+        if (em + cm < 1439) out.push({ from: em + cm, to: 1439 });
+        if (!out.length) out.push({ from: 0, to: 1439 });
+        return out;
+    }
+
+    function localScheduleSummary(c, workDay, shift, nm) {
+        if (!workDay) return "Сегодня выходной, можно дать себе больше";
+        if (shift === "free") return "Сегодня рабочий день со свободным графиком, время выбираешь сам";
+        const sm = schedParseMin(c.start, 540), em = schedParseMin(c.end, 1080);
+        const cm = num(c.commuteMin, 0, 120) || 0;
+        let t = "Сегодня работа " + hhmm(sm) + "–" + hhmm(em);
+        if (cm > 0) t += " · дорога " + cm + " мин";
+        if (nm >= em) t += " · рабочий день позади, время для плана";
+        else if (nm >= sm) t += " · задачи после " + hhmm(Math.min(1439, em + cm));
+        else t += " · задачи до " + hhmm(Math.max(0, sm - cm)) + " или после " + hhmm(Math.min(1439, em + cm));
+        return t;
+    }
+
+    /* Сводка по графику на сегодня: рабочий ли день, сколько задач оставить,
+       свободные окна и строка-пояснение. */
+    function schedInfo(nm) {
+        const c = schedCfg();
+        if (!c.enabled) return { enabled: false };
+        const now = new Date();
+        const day = now.getDay();
+        const workDay = list(c.workDays).indexOf(day) >= 0;
+        const shift = (c.shift === "flex" || c.shift === "free") ? c.shift : "fixed";
+        let windows = null;
+        const S = gv("SynapseSchedule", null);
+        if (S && typeof S.freeHours === "function") { try { windows = S.freeHours(now); } catch (e) { windows = null; } }
+        if (!windows || !windows.length) windows = localFreeHours(c, workDay, shift);
+        const out = [];
+        for (let i = 0; i < windows.length; i++) {
+            const w = windows[i] || {};
+            let from = num(w.from, 0, 1439), to = num(w.to, 0, 1439);
+            if (from == null || to == null) continue;
+            if (from < num(nm, 0) + 10) from = num(nm, 0) + 10;
+            if (to > num(nm, 0) + 5 && to - from >= 5) out.push({ from: from, to: to });
+        }
+        out.sort((a, b) => a.from - b.from);
+        let note = "";
+        if (S && typeof S.summary === "function") { try { note = String(S.summary() || ""); } catch (e) { note = ""; } }
+        if (!note) note = localScheduleSummary(c, workDay, shift, num(nm, 0));
+        return { enabled: true, workDay: workDay, shift: shift, maxActive: workDay ? 3 : 5, windows: out, note: note };
+    }
+
+    /* Политика дня по графику: в рабочий день оставляем не больше 3 задач
+       (короткие, до/после работы), в выходной — до 5. Задачи расставляем в
+       свободные окна, длинные в рабочий день укорачиваем до 30 минут. */
+    function applyDayPolicy(plan, nm) {
+        plan.intakeSig = intakeSig();
+        plan.schedSig = schedSig();
+        const info = schedInfo(nm);
+        if (!info.enabled) { plan.workNote = ""; plan.schedule = null; return plan; }
+        plan.workNote = info.note || "Рабочий график учтён";
+        const blocks = list(plan.blocks);
+        const active = blocks.filter(b => !b.passed);
+        /* приоритет: задачи мини-теста, затем остальные по времени */
+        active.sort((a, b) => {
+            if (!!a.intake !== !!b.intake) return a.intake ? -1 : 1;
+            return (num(a.min, 0) || 0) - (num(b.min, 0) || 0);
+        });
+        const keep = active.slice(0, info.maxActive);
+        const dropped = active.length - keep.length;
+        const passedBlocks = blocks.filter(b => b.passed);
+        const work = passedBlocks.concat(keep).sort((a, b) => (num(a.min, 0) || 0) - (num(b.min, 0) || 0));
+        const windows = info.windows.slice();
+        const cursor = windows.map(w => w.from);
+        const placed = [];
+        for (let i = 0; i < work.length; i++) {
+            const b = work[i];
+            if (b.passed) { placed.push(b); continue; }
+            let dur = num(b.duration, 5, 120);
+            if (dur == null) dur = 15;
+            dur = clamp(Math.round(dur), 5, 120);
+            if (info.workDay && dur > 30) dur = 30;
+            const pref = num(b.min, 0, 1439) != null ? num(b.min) : num(nm, 0) + 10;
+            let ok = false;
+            for (let w = 0; w < windows.length; w++) {
+                const win = windows[w];
+                let startAt = cursor[w];
+                if (pref > win.from && pref < win.to) startAt = Math.max(startAt, pref);
+                if (startAt + dur <= win.to) {
+                    b.min = startAt; b.time = hhmm(startAt); b.duration = dur;
+                    cursor[w] = startAt + dur + 5;
+                    ok = true;
+                    break;
+                }
+            }
+            if (ok) placed.push(b);
+        }
+        placed.sort((a, b) => (num(a.min, 0) || 0) - (num(b.min, 0) || 0));
+        markPassed(placed, nm);
+        placed.forEach((b, i) => { b.next = placed[i + 1] ? placed[i + 1].time : ""; });
+        plan.blocks = placed;
+        plan.schedule = { enabled: true, workDay: info.workDay, shift: info.shift, maxActive: info.maxActive, dropped: dropped, windows: info.windows };
+        plan.window = placed.length
+            ? { from: placed[0].time, to: placed[placed.length - 1].time }
+            : { from: "нет", to: "нет" };
+        plan.forecast = {
+            xpNow: placed.filter(b => !b.passed && !b.missed).reduce((a, b) => a + (num(b.xp, 0) || 0), 0),
+            xpAll: placed.reduce((a, b) => a + (num(b.xp, 0) || 0), 0),
+            passed: placed.filter(b => b.passed).length,
+            count: placed.length
+        };
+        return plan;
+    }
+
+    /* Карточка «План под цели: … · Изменить» над вкладками коуча. */
+    function c2IntakeCardHtml() {
+        const CI = gv("CoachIntake", null);
+        const c = intakeObj();
+        const openJs = "__c2_intake_open()";
+        if (c.done) {
+            let labels = "";
+            if (CI && typeof CI.focusLabel === "function") { try { labels = CI.focusLabel(c.focus); } catch (e) { labels = ""; } }
+            if (!labels) labels = intakeFocusText(c.focus);
+            return '<div class="c2-intake c2-intake-ok">'
+                + '<div class="c2-intake-l">'
+                + '<div class="c2-intake-k">ПЛАН ПОД ЦЕЛИ</div>'
+                + '<div class="c2-intake-v">' + esc(labels) + ' · ' + esc(c.minutesPerDay + " мин в день") + '</div>'
+                + '</div>'
+                + '<button type="button" class="c2-intake-btn" onclick="' + openJs + '">ИЗМЕНИТЬ</button>'
+                + '</div>';
+        }
+        return '<div class="c2-intake c2-intake-empty">'
+            + '<div class="c2-intake-l">'
+            + '<div class="c2-intake-k">ПЛАН ПОД ТЕБЯ</div>'
+            + '<div class="c2-intake-v">Пройди мини-тест, чтобы собрать план под тебя</div>'
+            + '</div>'
+            + '<button type="button" class="c2-intake-btn c2-intake-btn-a" onclick="' + openJs + '">ПРОЙТИ ТЕСТ</button>'
+            + '</div>';
+    }
+
+    function c2WorkNoteHtml(plan) {
+        const note = plan && plan.workNote ? String(plan.workNote) : "";
+        if (!note) return "";
+        return '<div class="c2-worknote"><span class="c2-worknote-k">ГРАФИК</span><span class="c2-worknote-t">' + esc(note) + '</span></div>';
+    }
+
+    function c2IntakeOpen() {
+        const CI = gv("CoachIntake", null);
+        if (CI && typeof CI.open === "function") CI.open();
+        else toast("Мини-тест недоступен: обнови страницу");
+    }
+    try { window.__c2_intake_open = c2IntakeOpen; } catch (e) { /* тихо */ }
+
+    /* Первый вход в раздел «Коуч» без пройденного теста — сами показываем
+       мини-тест поверх вкладки (один раз за загрузку страницы). */
+    let intakeAutoShown = false;
+    function maybeAutoIntake() {
+        if (intakeAutoShown) return;
+        if (intakeObj().done) return;
+        const sec = document.getElementById("view-coach");
+        if (!sec || !(sec.classList && sec.classList.contains("active"))) return;
+        const host = document.getElementById("coach2-panel");
+        if (!host || !host.firstChild) return;
+        intakeAutoShown = true;
+        setTimeout(function () {
+            try { if (!intakeObj().done) c2IntakeOpen(); } catch (e) { /* тихо */ }
+        }, 550);
     }
 
     /* ---------- ИСТОРИЯ: переносы, разнообразие, итог вчера ---------- */
@@ -2602,6 +2942,9 @@
         /* новые данные (замер, вода, вес) снимают кэш: намерение «плана на
            весь день» важнее, но напоминание не должно переживать свежую запись */
         if (c.plan.medSig && c.plan.medSig !== medSignature()) return null;
+        /* ответы мини-теста и рабочий график меняют состав плана — снимаем кэш */
+        if (c.plan.intakeSig !== intakeSig()) return null;
+        if (c.plan.schedSig !== schedSig()) return null;
         return c;
     }
 
@@ -2609,7 +2952,13 @@
         const s = st();
         const cached = planCache();
         if (!force && cached) return cached.plan;
-        const oldPlan = cached ? cached.plan : null;
+        /* Даже если кэш снят из-за теста/графика, старый план нужен, чтобы
+           перенести отметки «сделано» на пересобранные блоки. */
+        let oldPlan = cached ? cached.plan : null;
+        if (!oldPlan) {
+            const raw = obj(s.coachPlanCache);
+            if (raw.date === today() && raw.plan && typeof raw.plan === "object") oldPlan = raw.plan;
+        }
         const plan = buildDayPlan({ oldPlan: oldPlan });
         /* Пересборка не должна обнулять отметки: переносим их по смыслу
            блока, а не по позиции в массиве. */
@@ -3661,6 +4010,9 @@
                     </div>
                 </div>
 
+                ${c2IntakeCardHtml()}
+                ${c2WorkNoteHtml(plan)}
+
                 ${c2TabsHtml(paneOn)}
 
                 <div class="c2-body">
@@ -3729,6 +4081,8 @@
         if (typeof window.__coach2_startAnim === "function") {
             try { window.__coach2_startAnim(host); } catch (e) { /* анимация не критична */ }
         }
+
+        try { maybeAutoIntake(); } catch (eIntake) { /* тихо */ }
     }
 
     /* ---------------- СТИЛИ ---------------- */

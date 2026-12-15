@@ -1,4 +1,4 @@
-﻿/* ============================================================================
+/* ============================================================================
    SLEEP_TRACKER.CSS — «СОН // ТРЕКЕР»
    Префикс: .slp- / #slp-
    Тёмный минимализм на токенах css/tokens.css (амбер-акцент).
@@ -71,111 +71,6 @@
 .slp-badge--live { color: var(--amber, #e2be7d); border-color: rgba(226, 190, 125, .55); }
 .slp-badge--wait { color: var(--amber, #e2be7d); border-color: rgba(226, 190, 125, .45); }
 .slp-badge--bad  { color: var(--danger, #d96b43); border-color: rgba(217, 107, 67, .7); background: rgba(217, 107, 67, .07); }
-
-.slp-sub {
-    margin-top: 7px;
-    font-family: 'Segoe UI', sans-serif;
-    font-size: 12px;
-    line-height: 1.45;
-    color: var(--ash, #7c776e);
-}
-
-/* ----------------------------------------------------------------------------
-   СТАТИСТИКА (всегда заполнена; до первой ночи — нули)
-   ---------------------------------------------------------------------------- */
-
-.slp-stats {
-    margin-top: 14px;
-    padding: 12px 14px 12px;
-    border: 1px solid var(--line, #27241f);
-    border-radius: 14px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, .018), transparent 70%), var(--bg-panel-2, #151519);
-}
-
-.slp-stats-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 8px;
-    letter-spacing: .13em;
-    color: var(--ash, #7c776e);
-    text-transform: uppercase;
-}
-
-.slp-stats-dur {
-    margin-top: 6px;
-    font-family: 'JetBrains Mono', 'Segoe UI', monospace;
-    font-size: 28px;
-    font-weight: 600;
-    letter-spacing: .02em;
-    color: var(--amber-bright, #f5dfb0);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.1;
-}
-
-.slp-stats-sub {
-    margin-top: 4px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 8px;
-    line-height: 1.5;
-    letter-spacing: .08em;
-    color: var(--ash, #7c776e);
-    text-transform: uppercase;
-}
-
-.slp-stats-pcts { margin-top: 10px; }
-
-.slp-stat-row {
-    display: grid;
-    grid-template-columns: 8px 1fr 64px 38px;
-    align-items: center;
-    gap: 8px;
-    min-height: 24px;
-}
-
-.slp-stat-row + .slp-stat-row { border-top: 1px solid rgba(255, 255, 255, .035); }
-
-.slp-stat-name {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 8.5px;
-    letter-spacing: .08em;
-    color: #a09990;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.slp-stat-bar {
-    display: block;
-    height: 4px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, .06);
-    overflow: hidden;
-}
-
-.slp-stat-bar > i {
-    display: block;
-    height: 100%;
-    border-radius: 999px;
-    transition: width .6s cubic-bezier(.2, .7, .2, 1);
-}
-
-.slp-stat-val {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 10px;
-    color: var(--amber-bright, #f5dfb0);
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-}
-
-.slp-stats-hypno {
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, .04);
-    opacity: .92;
-}
 
 .slp-hy-empty {
     fill: var(--ash-dark, #3a3731);
@@ -338,15 +233,6 @@
 .slp-btn:active { background: rgba(226, 190, 125, .2); transform: scale(.992); }
 .slp-btn:disabled { opacity: .55; cursor: default; }
 
-/* Инструменты проверки */
-
-.slp-tools {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-top: 10px;
-}
-
 .slp-tool {
     min-height: 38px;
     padding: 6px 8px;
@@ -367,73 +253,6 @@
 .slp-tool:active { background: rgba(226, 190, 125, .08); }
 .slp-tool:disabled { opacity: .5; cursor: default; }
 .slp-tool--active { border-color: rgba(226, 190, 125, .7); color: var(--amber, #e2be7d); background: rgba(226, 190, 125, .08); }
-
-.slp-mic-diag {
-    margin-top: 10px;
-    padding: 10px 12px;
-    border: 1px solid var(--line, #27241f);
-    border-radius: 12px;
-    background: var(--bg, #0b0b0d);
-    animation: slp-fade .25s ease both;
-}
-
-.slp-diag-row {
-    display: grid;
-    grid-template-columns: 8px 1fr auto;
-    align-items: center;
-    gap: 8px;
-    min-height: 22px;
-}
-
-.slp-diag-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    display: block;
-    background: var(--ash-dark, #3a3731);
-}
-
-.slp-diag-row--ok .slp-diag-dot { background: var(--amber, #e2be7d); }
-.slp-diag-row--bad .slp-diag-dot { background: var(--danger, #d96b43); }
-
-.slp-diag-label {
-    font-family: 'Segoe UI', sans-serif;
-    font-size: 11px;
-    color: #a09990;
-}
-
-.slp-diag-val {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 8px;
-    letter-spacing: .08em;
-    color: var(--ash, #7c776e);
-    text-transform: uppercase;
-}
-
-.slp-diag-row--ok .slp-diag-val { color: var(--amber, #e2be7d); }
-.slp-diag-row--bad .slp-diag-val { color: var(--danger, #d96b43); }
-
-.slp-diag-result {
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, .05);
-    font-family: 'Segoe UI', sans-serif;
-    font-size: 11px;
-    line-height: 1.45;
-}
-
-.slp-diag-result--ok { color: var(--amber, #e2be7d); }
-.slp-diag-result--bad { color: var(--danger, #d96b43); }
-
-.slp-note {
-    margin-top: 10px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 8.5px;
-    line-height: 1.5;
-    letter-spacing: .08em;
-    color: #5f5a52;
-    text-transform: uppercase;
-}
 
 .slp-error {
     margin-top: 12px;
@@ -489,16 +308,6 @@
     font-size: 8px;
     letter-spacing: .12em;
     color: var(--ash, #7c776e);
-    text-transform: uppercase;
-}
-
-.slp-sp-note {
-    margin-top: 5px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 7.5px;
-    line-height: 1.5;
-    letter-spacing: .06em;
-    color: #5f5a52;
     text-transform: uppercase;
 }
 
@@ -716,29 +525,6 @@
 }
 
 .slp-wake:active { background: rgba(226, 190, 125, .1); }
-
-.slp-night-cap {
-    position: absolute;
-    bottom: calc(22px + env(safe-area-inset-bottom, 0px));
-    left: 24px;
-    right: 24px;
-    text-align: center;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 8.5px;
-    line-height: 1.6;
-    letter-spacing: .1em;
-    color: #5f5546;
-    text-transform: uppercase;
-}
-
-.slp-night-cap b {
-    display: block;
-    font-weight: 400;
-    color: var(--amber-dim, #7d6945);
-    opacity: .8;
-}
-
-.slp-warn { color: var(--amber, #e2be7d) !important; }
 
 .slp-night--alarm .slp-clock { color: var(--amber-bright, #f5dfb0); opacity: .55; }
 .slp-night--alarm .slp-dot { background: var(--sp-pair, #f08a7a); animation-duration: 1.6s; }
@@ -1024,8 +810,6 @@
     .slp-clock { font-size: 58px; }
     .slp-dur-value { font-size: 19px; }
     .slp-ring-wrap { flex-basis: 96px; }
-    .slp-stat-row { grid-template-columns: 8px 1fr 48px 34px; }
-    .slp-tools { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1042,7 +826,6 @@
     .slp-input,
     .slp-btn,
     .slp-save,
-    .slp-stat-bar > i,
     .slp-switch-ui,
     .slp-switch-ui::after {
         transition: none !important;
@@ -1143,14 +926,6 @@
     font-weight: 700;
 }
 
-.slp-plan-note {
-    margin-top: 8px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9px;
-    line-height: 1.55;
-    color: var(--ash, #7c776e);
-}
-
 .slp-melody-row {
     display: flex;
     flex-wrap: wrap;
@@ -1169,60 +944,6 @@
 }
 
 .slp-melody-row .slp-tool { flex: 1 1 0; min-height: 38px; }
-
-.slp-alarm-warn {
-    margin-top: 8px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 8px;
-    line-height: 1.55;
-    letter-spacing: .04em;
-    color: var(--sp-pair, #F4A28C);
-    opacity: .85;
-}
-
-.slp-mic-diag {
-    margin-top: 10px;
-    padding: 10px 12px;
-    border: 1px solid var(--line, #2c2924);
-    border-radius: 10px;
-    background: rgba(255, 255, 255, .02);
-}
-
-.slp-diag-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 0;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9px;
-    letter-spacing: .04em;
-    color: var(--ash, #7c776e);
-}
-
-.slp-diag-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    flex: 0 0 6px;
-}
-
-.slp-diag-row--ok .slp-diag-dot { background: #8fce9a; }
-.slp-diag-row--bad .slp-diag-dot { background: var(--sp-pair, #F4A28C); }
-.slp-diag-label { flex: 1 1 auto; }
-.slp-diag-val { color: var(--amber-bright, #f5dfb0); font-weight: 700; text-align: right; }
-
-.slp-diag-result {
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px dashed var(--line, #2c2924);
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9px;
-    line-height: 1.5;
-    color: var(--ash, #7c776e);
-}
-
-.slp-diag-result--ok { color: #8fce9a; }
-.slp-diag-result--bad { color: var(--sp-pair, #F4A28C); }
 
 /* ---------------- Модалка настроек будильника ---------------- */
 
@@ -1264,18 +985,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-}
-
-.slp-modal-note {
-    margin-top: 10px;
-    padding: 8px 10px;
-    border: 1px solid rgba(244, 162, 140, .22);
-    border-radius: 8px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 8.5px;
-    line-height: 1.55;
-    color: var(--sp-pair, #F4A28C);
-    background: rgba(244, 162, 140, .05);
 }
 
 .slp-modal-section {
@@ -1567,9 +1276,6 @@
     opacity: .8;
 }
 
-.slp-night-cap .slp-warn,
-.slp-warn { color: var(--sp-pair, #F4A28C) !important; }
-
 @media (prefers-reduced-motion: reduce) {
     .slp-alarm-top .slp-dot,
     .slp-alarm-stop,
@@ -1586,4 +1292,3 @@
     0%, 100% { box-shadow: 0 0 0 0 rgba(229, 180, 84, .28); }
     50% { box-shadow: 0 0 0 12px rgba(229, 180, 84, 0); }
 }
-

@@ -279,9 +279,10 @@ def test_ddl_is_idempotent_and_has_all_tables():
         "pair_question_cards",
         "pair_cares",
         "pair_dates",
+        "pair_xp_events",
     ):
         assert f"CREATE TABLE IF NOT EXISTS {table}" in ddl
-    assert ddl.count("CREATE TABLE IF NOT EXISTS") == 8
+    assert ddl.count("CREATE TABLE IF NOT EXISTS") == 9
     assert "CREATE UNIQUE INDEX IF NOT EXISTS" in ddl
     assert "pair_xp >= 0" in ddl
     assert "status IN ('new', 'picked', 'pending_confirm', 'done')" in ddl
@@ -741,3 +742,379 @@ def test_questions_endpoint_has_v2_shape(monkeypatch):
     assert len(body["categories"]) == 14
     assert body["custom"] == []
     assert body["cards"] == {"inbox": [], "outgoing": [], "answered": []}
+
+
+# ---------------------------------------------------------------------------
+# Банка: вытащенная записка сохраняется, XP пары и уровень
+# ---------------------------------------------------------------------------
+
+class _ScriptedCursor:
+    """Курсор с очередями fetchone/fetchall и логом запросов."""
+
+    def __init__(self, ones=None, alls=None):
+        self.ones = list(ones or [])
+        self.alls = list(alls or [])
+        self.queries = []
+
+    def execute(self, query, params=None):
+        self.queries.append((query, params))
+        return None
+
+    def fetchone(self):
+        return self.ones.pop(0) if self.ones else None
+
+    def fetchall(self):
+        return self.alls.pop(0) if self.alls else []
+
+
+def _drawn_note_row():
+    fixed = dt.datetime(2026, 12, 16, 12, 0, tzinfo=dt.timezone.utc)
+    return {
+        "id": 11,
+        "pair_id": 1,
+        "author_id": 2002,
+        "author_name": "Саша",
+        "text": "Помню, как ты смеялась",
+        "unlock_evening": False,
+        "created_at": dt.datetime(2026, 12, 10, 9, 0, tzinfo=dt.timezone.utc),
+        "drawn_at": fixed,
+        "drawn_by": 1001,
+        "drawn_by_name": "Ты",
+    }
+
+
+def _note_row():
+    return {
+        "id": 11,
+        "pair_id": 1,
+        "author_id": 2002,
+        "author_name": "Саша",
+        "text": "Помню, как ты смеялась",
+        "unlock_evening": False,
+        "created_at": dt.datetime(2026, 12, 10, 9, 0, tzinfo=dt.timezone.utc),
+        "drawn_at": None,
+        "drawn_by": None,
+    }
+
+
+def test_pair_level_info_formula_and_progress():
+    assert relationships.pair_level_info(0) == {
+        "pair_xp": 0,
+        "pair_level": 1,
+        "xp_into_level": 0,
+        "xp_to_next": 300,
+        "xp_per_level": 300,
+    }
+    assert relationships.pair_level_info(120) == {
+        "pair_xp": 120,
+        "pair_level": 1,
+        "xp_into_level": 120,
+        "xp_to_next": 180,
+        "xp_per_level": 300,
+    }
+    assert relationships.pair_level_info(300)["pair_level"] == 2
+    assert relationships.pair_level_info(300)["xp_into_level"] == 0
+    assert relationships.pair_level_info(620) == {
+        "pair_xp": 620,
+        "pair_level": 3,
+        "xp_into_level": 20,
+        "xp_to_next": 280,
+        "xp_per_level": 300,
+    }
+    assert relationships.PAIR_XP_REWARDS["note_created"] == 10
+    assert relationships.PAIR_XP_REWARDS["note_drawn"] == 5
+    assert relationships.PAIR_XP_REWARDS["impulse"] == 2
+    assert relationships.PAIR_XP_REWARDS["mood"] == 1
+    assert relationships.PAIR_XP_REWARDS["task_done"] == relationships.PAIR_XP_PER_TASK
+    assert relationships.PAIR_XP_REWARDS["question_answered"] == 5
+
+
+def test_award_pair_xp_is_atomic_and_idempotent():
+    cur = _ScriptedCursor(ones=[{"id": 1}, {"pair_xp": 15}])
+    assert relationships._award_pair_xp(cur, 1, "note_drawn", 42) == 15
+    first_query, first_params = cur.queries[0]
+    assert "INSERT INTO pair_xp_events" in first_query
+    assert "ON CONFLICT (pair_id, action, source_id) DO NOTHING" in first_query
+    assert first_params == (1, "note_drawn", "42", 5)
+    assert "UPDATE pairs SET pair_xp" in cur.queries[1][0]
+
+    # Повтор того же события: INSERT ... ON CONFLICT DO NOTHING не вернул id.
+    repeat = _ScriptedCursor(ones=[None])
+    assert relationships._award_pair_xp(repeat, 1, "note_drawn", 42) is None
+    assert len(repeat.queries) == 1
+
+
+def test_note_payload_keeps_drawn_note_text_and_author():
+    fixed = dt.datetime(2026, 12, 16, 12, 0, tzinfo=dt.timezone.utc)
+    secret_drawn = {
+        "id": 12,
+        "author_id": 2002,
+        "author_name": "Саша",
+        "text": "Откроюсь только тебе",
+        "unlock_evening": True,
+        "unlocked_at": None,
+        "created_at": dt.datetime(2026, 12, 10, 9, 0, tzinfo=dt.timezone.utc),
+        "drawn_at": fixed,
+        "drawn_by": 1001,
+        "drawn_by_name": "Ты",
+    }
+    assert relationships.is_note_unlocked(secret_drawn, fixed) is True
+    payload = relationships._note_payload(secret_drawn, viewer_id=1001, now=fixed)
+    assert payload["text"] == "Откроюсь только тебе"
+    assert payload["author_name"] == "Саша"
+    assert payload["author"] == 2002
+    assert payload["created_at"].startswith("2026-12-10T09:00")
+    assert payload["drawn"] is True
+    assert payload["drawn_at"].startswith("2026-12-16T12:00")
+    assert payload["drawn_by"] == 1001
+    assert payload["drawn_by_name"] == "Ты"
+    assert payload["unlocked"] is True
+
+
+def test_draw_note_returns_text_saves_drawn_and_awards_xp(monkeypatch):
+    fixed = dt.datetime(2026, 12, 16, 12, 0, tzinfo=dt.timezone.utc)
+    monkeypatch.setattr(relationships, "_now", lambda: fixed)
+    note = _note_row()
+
+    class DrawCursor(_ScriptedCursor):
+        def fetchall(self):
+            # Первый fetchall — выборка доступных записок партнёра,
+            # второй — все записки пары для счётчиков банки.
+            if not self.alls:
+                self.alls.append(
+                    [dict(note, drawn_at=fixed, drawn_by=1001, drawn_by_name="Ты")]
+                )
+            return super().fetchall()
+
+    cursor = DrawCursor(
+        ones=[
+            dict(note, drawn_at=fixed, drawn_by=1001),
+            {"id": 1},
+            {"pair_xp": 15},
+        ],
+        alls=[[note]],
+    )
+    client = _client_with_pair(
+        monkeypatch,
+        lambda: cursor,
+        uid=1001,
+        pair={"id": 1, "user1_id": 1001, "user2_id": 2002, "notifications_on": False},
+    )
+    response = client.post("/relationships/notes/draw")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["note"]["text"] == "Помню, как ты смеялась"
+    assert body["note"]["author_name"] == "Саша"
+    assert body["note"]["author"] == 2002
+    assert body["note"]["created_at"].startswith("2026-12-10T09:00")
+    assert body["note"]["drawn"] is True
+    assert body["note"]["drawn_at"].startswith("2026-12-16T12:00")
+    assert body["note"]["drawn_by"] == 1001
+    assert body["pair_xp"] == 15
+    assert body["pair_level"] == 1
+    assert body["xp_into_level"] == 15
+    assert body["xp_to_next"] == 285
+    assert body["notes"] == {"total": 0, "available": 0, "secret_pending": 0}
+    update_query, update_params = next(
+        (q, p) for q, p in cursor.queries if "UPDATE warm_notes SET drawn_at" in q
+    )
+    assert "drawn_by" in update_query
+    assert update_params == (fixed, 1001, 11)
+    assert any("INSERT INTO pair_xp_events" in q for q, _ in cursor.queries)
+
+
+def test_list_notes_returns_drawn_history_with_text(monkeypatch):
+    client = _client_with_pair(
+        monkeypatch,
+        lambda: _ScriptedCursor(alls=[[], [_drawn_note_row()]]),
+        uid=1001,
+        pair={"id": 1, "user1_id": 1001, "user2_id": 2002, "notifications_on": False},
+    )
+    response = client.get("/relationships/notes")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["notes"] == []
+    assert len(body["drawn_notes"]) == 1
+    drawn = body["drawn_notes"][0]
+    assert drawn["text"] == "Помню, как ты смеялась"
+    assert drawn["author_name"] == "Саша"
+    assert drawn["created_at"].startswith("2026-12-10T09:00")
+    assert drawn["drawn"] is True
+    assert drawn["drawn_at"].startswith("2026-12-16T12:00")
+
+    # Повторный вызов после перезагрузки/синхронизации не теряет историю.
+    response2 = client.get("/relationships/notes")
+    assert response2.status_code == 200
+    assert response2.json()["drawn_notes"][0]["text"] == "Помню, как ты смеялась"
+
+
+def test_state_returns_drawn_notes_and_level_progress(monkeypatch):
+    pair = {
+        "id": 1,
+        "user1_id": 1001,
+        "user2_id": 2002,
+        "pair_xp": 320,
+        "notifications_on": False,
+        "relationship_start_date": None,
+    }
+    monkeypatch.setattr(relationships, "_ensure_user", lambda *a, **k: None)
+    monkeypatch.setattr(relationships, "_safe_refresh_avatar", lambda *a, **k: None)
+    monkeypatch.setattr(
+        relationships,
+        "_public_user",
+        lambda cur, tid, username=None: {
+            "telegram_id": tid,
+            "name": username or "tester",
+            "username": username or "tester",
+            "avatar_url": None,
+        },
+    )
+    monkeypatch.setattr(
+        relationships,
+        "_pair_payload",
+        lambda cur, p, viewer: {
+            "id": p["id"],
+            **relationships.pair_level_info(p["pair_xp"]),
+            "cares": {"today": 0, "my_today": 0, "partner_today": 0, "total": 0},
+        },
+    )
+    client = _client_with_pair(
+        monkeypatch,
+        lambda: _ScriptedCursor(alls=[[_drawn_note_row()]]),
+        uid=1001,
+        pair=pair,
+    )
+    response = client.get("/relationships/state")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["drawn_notes"][0]["text"] == "Помню, как ты смеялась"
+    assert body["drawn_notes"][0]["drawn"] is True
+    assert body["pair"]["pair_xp"] == 320
+    assert body["pair"]["pair_level"] == 2
+    assert body["pair"]["xp_into_level"] == 20
+    assert body["pair"]["xp_to_next"] == 280
+    assert body["xp_rewards"]["note_created"] == 10
+
+
+def test_create_note_awards_xp(monkeypatch):
+    note = _note_row()
+
+    class CreateCursor(_ScriptedCursor):
+        def execute(self, query, params=None):
+            super().execute(query, params)
+            if query.strip().startswith("INSERT INTO warm_notes"):
+                self.ones.insert(0, dict(note))
+
+    cursor = CreateCursor(
+        ones=[{"id": 1}, {"pair_xp": 10}],
+        alls=[[note]],
+    )
+    client = _client_with_pair(
+        monkeypatch,
+        lambda: cursor,
+        uid=2002,
+        pair={"id": 1, "user1_id": 1001, "user2_id": 2002, "notifications_on": False},
+    )
+    response = client.post(
+        "/relationships/notes", json={"text": "Помню, как ты смеялась"}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["note"]["text"] == "Помню, как ты смеялась"
+    assert body["pair_xp"] == 10
+    assert body["xp_into_level"] == 10
+    assert any("INSERT INTO pair_xp_events" in q for q, _ in cursor.queries)
+
+
+def test_impulse_awards_xp(monkeypatch):
+    pair = {"id": 1, "user1_id": 1001, "user2_id": 2002, "notifications_on": False}
+    cursor = _ScriptedCursor(
+        ones=[
+            pair,
+            None,              # нет прошлых импульсов — кулдаун свободен
+            {"id": 9},         # вставленный импульс
+            {"id": 1},         # событие XP
+            {"pair_xp": 2},    # обновлённая пара
+            {"total": 1},      # импульсов сегодня
+        ]
+    )
+    client = _client_with_pair(monkeypatch, lambda: cursor, uid=1001, pair=pair)
+    response = client.post("/relationships/impulse")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pair_xp"] == 2
+    assert body["xp_into_level"] == 2
+    assert body["impulse_today"] == 1
+    insert_query, insert_params = next(
+        (q, p) for q, p in cursor.queries if "INSERT INTO pair_xp_events" in q
+    )
+    assert insert_params[1] == "impulse"
+    assert insert_params[3] == 2
+
+
+def test_mood_awards_xp_once_per_day(monkeypatch):
+    pair = {"id": 1, "user1_id": 1001, "user2_id": 2002, "notifications_on": False}
+    changed = dict(pair, user1_mood="hug")
+    cursor = _ScriptedCursor(ones=[changed, {"id": 1}, {"pair_xp": 1}])
+    client = _client_with_pair(monkeypatch, lambda: cursor, uid=1001, pair=pair)
+    response = client.post("/relationships/mood", json={"mood": "hug"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mood"] == "hug"
+    assert body["pair_xp"] == 1
+    insert_query, insert_params = next(
+        (q, p) for q, p in cursor.queries if "INSERT INTO pair_xp_events" in q
+    )
+    assert insert_params[1] == "mood"
+    assert insert_params[3] == 1
+
+    # Та же настройка повторно — награда не начисляется, XP не растёт.
+    same = dict(pair, user1_mood="hug")
+    repeat = _ScriptedCursor(ones=[same])
+    client2 = _client_with_pair(monkeypatch, lambda: repeat, uid=1001, pair=same)
+    response2 = client2.post("/relationships/mood", json={"mood": "hug"})
+    assert response2.status_code == 200
+    assert not any("INSERT INTO pair_xp_events" in q for q, _ in repeat.queries)
+
+
+def test_task_confirm_awards_xp_and_grows_level(monkeypatch):
+    pair = {
+        "id": 1,
+        "user1_id": 1001,
+        "user2_id": 2002,
+        "notifications_on": False,
+        "pair_xp": 300,
+    }
+    pending = {
+        "id": 5,
+        "task_id": "t01",
+        "title": "Обняться",
+        "category": "cute",
+        "kind": "cute",
+        "status": "pending_confirm",
+        "initiator_id": 1001,
+        "completed_by": 1001,
+        "created_at": dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc),
+    }
+    done = dict(pending, status="done", done_at=dt.datetime(2026, 12, 16, tzinfo=dt.timezone.utc))
+    cursor = _ScriptedCursor(
+        ones=[
+            pending,
+            done,
+            {"id": 1},
+            {"pair_xp": 380},
+        ]
+    )
+    client = _client_with_pair(monkeypatch, lambda: cursor, uid=2002, pair=pair)
+    response = client.post("/relationships/tasks/confirm", json={"task_id": "t01"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["task"]["status"] == "done"
+    assert body["pair_xp"] == 380
+    assert body["pair_level"] == 2
+    assert body["xp_into_level"] == 80
+    assert body["xp_to_next"] == 220
+    insert_query, insert_params = next(
+        (q, p) for q, p in cursor.queries if "INSERT INTO pair_xp_events" in q
+    )
+    assert insert_params == (1, "task_done", "5", 80)

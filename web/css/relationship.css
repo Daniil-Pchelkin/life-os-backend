@@ -399,6 +399,16 @@
     font-variant-numeric: tabular-nums;
 }
 
+#view-relationship .rel-xp-legend {
+    margin: -4px 0 12px;
+    font-family: var(--rel-mono);
+    font-size: 8.5px;
+    line-height: 1.6;
+    letter-spacing: .06em;
+    color: var(--rel-dim);
+    text-transform: uppercase;
+}
+
 /* пилюли фактов */
 #view-relationship .rel-pills {
     display: flex;
@@ -1191,6 +1201,16 @@
     color: var(--rel-gold);
     text-transform: uppercase;
 }
+
+#view-relationship .rel-drawn-block { margin-top: 14px; }
+#view-relationship .rel-drawn-list { display: grid; gap: 8px; margin-top: 8px; }
+
+#view-relationship .rel-drawn-note {
+    border-color: rgba(244, 162, 140, .22);
+    background: rgba(244, 162, 140, .035);
+}
+
+#view-relationship .rel-drawn-note .rel-note-top { color: #d8b999; }
 
 /* -------------------------------------------------------------------- задачи */
 
