@@ -68,6 +68,12 @@
         { id: "care", title: "Внимание и действие" }
     ];
 
+    /* V2-контент: статусы, милости, категории и вопросы. Сгенерирован из
+       life-os-backend/relationships.py (EXTRA_MOODS / CARES /
+       QUESTION_CATEGORIES / EXTRA_QUESTIONS), чтобы соло-режим и веб-превью
+       видели то же, что сервер. */
+    var V2 = {"moods":[{"id":"calm","emoji":"😌","label":"Спокойно и тихо","hint":"Хороший вечер, чтобы просто побыть рядом без спешки.","partner_hint":"Спокойно и хорошо. Побудь рядом, не торопи и не грузи планами."},{"id":"sad","emoji":"🥺","label":"Мне грустно","hint":"Скажи, нужна ли поддержка или просто тишина рядом.","partner_hint":"Грустно. Не решай за него/неё — спроси, чем помочь."},{"id":"anxious","emoji":"😟","label":"Тревожно","hint":"Подыши и напиши одним предложением, что тревожит.","partner_hint":"Тревожно. Говори спокойно и без советов, просто будь рядом."},{"id":"tired","emoji":"😴","label":"Устал(а)","hint":"Сегодня можно меньше. Скажи, что снять с себя.","partner_hint":"Устал(а). Возьми на себя одно дело и дай отдохнуть."},{"id":"playful","emoji":"😜","label":"Хочется веселья","hint":"Предложи что-то смешное или спонтанное.","partner_hint":"Хочет веселья. Поддержи шалость — лучший момент для глупостей."},{"id":"romantic","emoji":"💞","label":"Хочется романтики","hint":"Придумай маленький романтический момент на сегодня.","partner_hint":"Хочется романтики. Свечи, музыка или объятия — сделай что-то одно."},{"id":"sick","emoji":"🤒","label":"Приболел(а)","hint":"Скажи, что нужно: лекарства, еда, тишина.","partner_hint":"Приболел(а). Забота конкретная: чай, таблетки, тишина."},{"id":"proud","emoji":"🌟","label":"Горжусь тобой","hint":"Скажи, за что именно ты гордишься партнёром.","partner_hint":"Он(а) гордится тобой. Ответь взаимным тёплым словом."},{"id":"grateful","emoji":"🙏","label":"Благодарен(на)","hint":"Назови одну вещь, за которую ты благодарен(на) сегодня.","partner_hint":"Благодарен(на). Скажи спасибо в ответ — за что-то конкретное."}],"cares":[{"id":"hug","emoji":"🤗","title":"Обнимашки","desc":"20 секунд объятий без телефона"},{"id":"breakfast","emoji":"🍳","title":"Завтрак в постель","desc":"Простой завтрак с кофе — без спешки"},{"id":"massage","emoji":"💆","title":"Массаж","desc":"10 минут плеч или спины"},{"id":"compliment","emoji":"🌹","title":"Комплимент","desc":"Конкретное тёплое слово вслух или в чат"},{"id":"walk","emoji":"🚶","title":"Прогулка","desc":"15 минут вместе, телефоны в кармане"},{"id":"date","emoji":"🍷","title":"Свидание","desc":"Организуй маленькое свидание на этой неделе"},{"id":"help","emoji":"🧹","title":"Помощь с делами","desc":"Сделай одно дело партнёра без напоминания"},{"id":"nearby","emoji":"🫶","title":"Просто рядом","desc":"Посидите вместе без дел и экранов"},{"id":"coffee","emoji":"☕","title":"Кофе или чай","desc":"Принеси любимый напиток без просьбы"},{"id":"note","emoji":"✉️","title":"Записка","desc":"Тёплая записка в кармане или на зеркале"},{"id":"snack","emoji":"🍫","title":"Вкусняшка","desc":"Любимая шоколадка или фрукт без повода"},{"id":"call","emoji":"📞","title":"Позвонить","desc":"Позвони просто услышать голос"},{"id":"cook","emoji":"🍲","title":"Ужин вдвоём","desc":"Приготовь любимое блюдо"},{"id":"praise","emoji":"💫","title":"Спасибо","desc":"Поблагодари за то, что обычно незаметно"},{"id":"movie","emoji":"🎬","title":"Фильм без телефонов","desc":"Один фильм или серия — только вы двое"},{"id":"surprise","emoji":"🎁","title":"Сюрприз","desc":"Маленький неожиданный подарок или жест"},{"id":"plan","emoji":"🗺️","title":"План на выходные","desc":"Придумай, куда сходить вдвоём"},{"id":"rest","emoji":"🌙","title":"Дать отдохнуть","desc":"Возьми на себя дела, чтобы партнёр выспался"}],"categories":[{"id":"deep","title":"Глубокий разговор"},{"id":"closeness","title":"Близость"},{"id":"future","title":"Будущее"},{"id":"money","title":"Деньги"},{"id":"tenderness","title":"Нежность"},{"id":"conflicts","title":"Конфликты"},{"id":"childhood","title":"Детство"},{"id":"values","title":"Ценности"},{"id":"travel","title":"Путешествия"},{"id":"everyday","title":"Повседневность"},{"id":"hobbies","title":"Увлечения"},{"id":"gratitude","title":"Благодарность"},{"id":"dreams","title":"Мечты"},{"id":"boundaries","title":"Границы"}],"questions":[{"id":"q35","category":"closeness","text":"Когда ты чувствуешь меня ближе всего — в каком моменте, слове или прикосновении?"},{"id":"q36","category":"closeness","text":"Что делает близость с тобой безопаснее?"},{"id":"q37","category":"closeness","text":"Что ты хочешь, чтобы я знал(а) о твоих потребностях в близости?"},{"id":"q38","category":"closeness","text":"Когда ты в последний раз почувствовал(а), что мы — одна команда?"},{"id":"q39","category":"closeness","text":"Что для тебя значит «быть по-настоящему увиденным» мной?"},{"id":"q40","category":"future","text":"Где ты видишь нас через год — и что для этого нужно уже сейчас?"},{"id":"q41","category":"future","text":"Что ты хочешь, чтобы мы попробовали вместе в ближайшие полгода?"},{"id":"q42","category":"future","text":"Какие планы ты боишься строить и почему?"},{"id":"q43","category":"future","text":"Что должно измениться в нашей жизни, чтобы ты чувствовал(а) себя ещё счастливее?"},{"id":"q44","category":"future","text":"Какой наш общий шаг ты ждёшь от меня?"},{"id":"q45","category":"money","text":"Что для тебя значит «разумно тратить деньги»?"},{"id":"q46","category":"money","text":"Как ты хочешь делить общие расходы — сейчас и в будущем?"},{"id":"q47","category":"money","text":"Какая финансовая цель у тебя есть, о которой я не знаю?"},{"id":"q48","category":"money","text":"Что ты чувствуешь, когда я трачу деньги иначе, чем ты?"},{"id":"q49","category":"money","text":"Как мы можем говорить о деньгах без стыда и упрёков?"},{"id":"q50","category":"tenderness","text":"Какие прикосновения тебе нравятся больше всего?"},{"id":"q51","category":"tenderness","text":"Что для тебя — «нежность»? Приведи конкретный пример."},{"id":"q52","category":"tenderness","text":"Когда тебе хочется, чтобы я был(а) более ласковым(ой)?"},{"id":"q53","category":"tenderness","text":"Что из романтического ты давно не получал(а), но хотел(а) бы?"},{"id":"q54","category":"tenderness","text":"Как ты хочешь, чтобы я проявлял(а) интерес к тебе, когда мы устали?"},{"id":"q55","category":"conflicts","text":"Как ты понимаешь, что нам пора остановиться в споре?"},{"id":"q56","category":"conflicts","text":"Что помогает тебе остыть после ссоры?"},{"id":"q57","category":"conflicts","text":"Какая фраза в ссоре ранит тебя сильнее всего?"},{"id":"q58","category":"conflicts","text":"Что для тебя значит «помириться по-настоящему»?"},{"id":"q59","category":"conflicts","text":"В каком споре последнего времени тебе было важно, чтобы я просто выслушал(а)?"},{"id":"q60","category":"childhood","text":"Какое воспоминание из детства ты считаешь самым тёплым?"},{"id":"q61","category":"childhood","text":"Чему тебя научили родители в отношениях — хорошему и не очень?"},{"id":"q62","category":"childhood","text":"Что ты делал(а) ребёнком, когда тебе было грустно?"},{"id":"q63","category":"childhood","text":"Какой семейный праздник ты хотел(а) бы повторить для нас?"},{"id":"q64","category":"childhood","text":"Кем ты мечтал(а) стать в детстве и что из той мечты осталось?"},{"id":"q65","category":"values","text":"Какие три вещи для тебя неприкосновенны?"},{"id":"q66","category":"values","text":"Какая ценность у тебя выросла за последние годы?"},{"id":"q67","category":"values","text":"За что ты готов(а) отстоять свою позицию, даже если это неудобно?"},{"id":"q68","category":"values","text":"Что для тебя важнее в людях: честность или доброта? Почему?"},{"id":"q69","category":"values","text":"Какой поступок человека сразу говорит тебе: «это мой человек»?"},{"id":"q70","category":"travel","text":"Какое место ты хочешь показать мне в первую очередь?"},{"id":"q71","category":"travel","text":"Какой отдых тебе нужен, чтобы реально восстановиться?"},{"id":"q72","category":"travel","text":"Если бы у нас был один спонтанный отпуск завтра — куда?"},{"id":"q73","category":"travel","text":"Что для тебя важнее в путешествии: план или свобода?"},{"id":"q74","category":"travel","text":"Какое путешествие изменило тебя?"},{"id":"q75","category":"everyday","text":"Какой твой идеальный обычный вечер без особых событий?"},{"id":"q76","category":"everyday","text":"Что в домашних делах тебя раздражает и что успокаивает?"},{"id":"q77","category":"everyday","text":"Какой маленький ритуал мог бы сделать твои будни лучше?"},{"id":"q78","category":"everyday","text":"Что ты делаешь, когда устал(а), но не хочешь это говорить?"},{"id":"q79","category":"everyday","text":"Какой мой бытовой поступок ты замечаешь и ценишь, даже если не говоришь?"},{"id":"q80","category":"hobbies","text":"Какое хобби ты хотел(а) бы попробовать вместе?"},{"id":"q81","category":"hobbies","text":"Какое увлечение у тебя есть, о котором я знаю мало?"},{"id":"q82","category":"hobbies","text":"Что из моих увлечений тебе интересно понять получше?"},{"id":"q83","category":"hobbies","text":"Что ты любишь делать в одиночестве такого, что не хочешь делить?"},{"id":"q84","category":"hobbies","text":"Какие два увлечения могли бы стать нашими общими?"},{"id":"q85","category":"gratitude","text":"За что ты чаще всего благодарен(на) мне?"},{"id":"q86","category":"gratitude","text":"Кому ещё в своей жизни ты хочешь сказать спасибо?"},{"id":"q87","category":"gratitude","text":"Какой маленький поступок человека стоит для тебя больше слов?"},{"id":"q88","category":"gratitude","text":"Что хорошего случилось с тобой за эту неделю?"},{"id":"q89","category":"gratitude","text":"Кого ты давно не благодарил(а), но хочешь?"},{"id":"q90","category":"dreams","text":"Какая мечта у тебя есть, о которой ты редко говоришь?"},{"id":"q91","category":"dreams","text":"Что бы ты сделал(а), если бы точно не мог(ла) провалиться?"},{"id":"q92","category":"dreams","text":"Какая наша общая мечта кажется тебе самой реальной?"},{"id":"q93","category":"dreams","text":"Какой сон ты видишь чаще: про будущее или про прошлое?"},{"id":"q94","category":"dreams","text":"Чему ты хочешь научиться в этом году?"},{"id":"q95","category":"boundaries","text":"Какое личное пространство тебе необходимо, чтобы чувствовать себя хорошо?"},{"id":"q96","category":"boundaries","text":"Как ты хочешь, чтобы я спрашивал(а), если сомневаюсь в твоих границах?"},{"id":"q97","category":"boundaries","text":"Что для тебя — пересечение границы даже в шутку?"},{"id":"q98","category":"boundaries","text":"Какую просьбу тебе трудно отказать, даже когда хочется?"},{"id":"q99","category":"boundaries","text":"О каких своих границах ты хочешь, чтобы я знал(а) с самого начала?"}]};
+
     var STATUS_LABEL = {
         new: "СВОБОДНО",
         picked: "В РАБОТЕ",
@@ -203,8 +209,30 @@
     }
 
     function moods() {
-        var list = contentList("moods");
-        return list.length ? list : MOODS_FALLBACK;
+        var base = contentList("moods");
+        if (!base.length) base = MOODS_FALLBACK;
+        return mergeCatalog(base, V2.moods || []);
+    }
+
+    function mergeCatalog(base, extra) {
+        var out = [];
+        var seen = {};
+        var i, item, id;
+        for (i = 0; i < base.length; i++) {
+            item = base[i] || {};
+            id = String(item.id || "");
+            if (!id || seen[id]) continue;
+            seen[id] = true;
+            out.push(item);
+        }
+        for (i = 0; i < extra.length; i++) {
+            item = extra[i] || {};
+            id = String(item.id || "");
+            if (!id || seen[id]) continue;
+            seen[id] = true;
+            out.push(item);
+        }
+        return out;
     }
 
     function moodById(id) {
@@ -222,14 +250,30 @@
 
     function categories() {
         var list = contentList("categories");
-        if (list.length) return list;
-        return CATS_FALLBACK;
+        if (!list.length) list = CATS_FALLBACK;
+        return list;
     }
 
     function catTitle(id) {
         var list = categories();
         for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return String(list[i].title || id);
         return String(id || "ЗАДАНИЕ");
+    }
+
+    function cares() {
+        var list = contentList("cares");
+        return mergeCatalog(list.length ? list : (V2.cares || []), V2.cares || []);
+    }
+
+    function careById(id) {
+        var list = cares();
+        for (var i = 0; i < list.length; i++) if (list[i] && String(list[i].id) === String(id)) return list[i];
+        return null;
+    }
+
+    function questionCategories() {
+        var base = [{ id: "deep", title: "Глубокие" }];
+        return mergeCatalog(base, V2.categories || []);
     }
 
     /* Каталог заданий, когда сервер недоступен: «жесты» — милые и быстрые,
@@ -268,7 +312,18 @@
         for (var i = 0; i < q.length; i++) {
             var item = q[i] || {};
             var text = String(item.text || item.title || "");
-            if (text) out.push({ id: String(item.id || ("q" + i)), text: text });
+            if (text) out.push({ id: String(item.id || ("q" + i)), text: text, category: String(item.category || "deep") });
+        }
+        var extra = V2.questions || [];
+        var seen = {};
+        for (var k = 0; k < out.length; k++) seen[out[k].id] = true;
+        for (var j = 0; j < extra.length; j++) {
+            var ex = extra[j] || {};
+            var tid = String(ex.id || "");
+            if (tid && ex.text && !seen[tid]) {
+                seen[tid] = true;
+                out.push({ id: tid, text: String(ex.text), category: String(ex.category || "deep") });
+            }
         }
         return out;
     }
@@ -284,7 +339,11 @@
             deck: 0,
             tasks: {},
             start: "",
-            custom: []
+            custom: [],
+            cares: 0,
+            careDay: "",
+            dates: [],
+            customQuestions: []
         };
     }
 
@@ -303,6 +362,10 @@
             base.tasks = (o.tasks && typeof o.tasks === "object") ? o.tasks : {};
             base.start = String(o.start || "");
             base.custom = Array.isArray(o.custom) ? o.custom.slice(0, 60) : [];
+            base.cares = num(o.cares, 0);
+            base.careDay = String(o.careDay || "");
+            base.dates = Array.isArray(o.dates) ? o.dates.slice(0, 30) : [];
+            base.customQuestions = Array.isArray(o.customQuestions) ? o.customQuestions.slice(0, 60) : [];
             return base;
         } catch (e) {
             return base;
@@ -331,6 +394,15 @@
         categories: [],
         taskFilter: "all",
         questions: [],
+        qCategories: [],
+        qCatFilter: "all",
+        customQuestions: [],
+        cards: { inbox: [], outgoing: [], answered: [] },
+        answerDrafts: {},
+        qAskText: "",
+        qAskCat: "closeness",
+        careStats: null,
+        careBusy: {},
         qIdx: 0,
         savedQuestions: {},
         draftNote: "",
@@ -339,6 +411,11 @@
         invite: null,
         customTitle: "",
         customForPartner: false,
+        dateTitle: "",
+        dateValue: "",
+        dateRepeat: false,
+        dates: [],
+        datesSource: "local",
         confirmUnlink: false,
         coolUntil: 0,
         drawing: false,
@@ -512,7 +589,7 @@
                 S.offline = true;
                 S.authFail = (r.status === 401 || r.status === 403);
             }
-            return Promise.all([loadNotes(), loadTaskCatalog(), loadQuestions()]);
+            return Promise.all([loadNotes(), loadTaskCatalog(), loadQuestions(), loadCares(), loadDates()]);
         }).then(function () {
             S.loading = false;
             S.loadedOnce = true;
@@ -525,6 +602,11 @@
             S.notes = S.local.notes.slice();
             S.notesSource = "local";
             S.questions = contentQuestions();
+            S.qCategories = questionCategories();
+            S.customQuestions = (S.local.customQuestions || []).slice();
+            S.cards = { inbox: [], outgoing: [], answered: [] };
+            S.careStats = null;
+            S.dates = (S.local.dates || []).slice();
             S.tasks = offlineCatalog().concat(S.local.custom || []);
             S.categories = categories();
             renderAll();
@@ -573,18 +655,75 @@
     function loadQuestions() {
         if (S.offline || !isPaired()) {
             S.questions = contentQuestions();
+            S.qCategories = questionCategories();
+            S.customQuestions = (S.local.customQuestions || []).slice();
+            S.cards = { inbox: [], outgoing: [], answered: [] };
             S.qIdx = clamp(S.local.deck, 0, Math.max(0, S.questions.length - 1));
             return Promise.resolve();
         }
         return api("/relationships/questions").then(function (r) {
             if (r.ok && r.data && Array.isArray(r.data.questions) && r.data.questions.length) {
                 S.questions = r.data.questions.map(function (q, i) {
-                    return { id: String((q && q.id) || ("q" + i)), text: String((q && q.text) || "") };
+                    return {
+                        id: String((q && q.id) || ("q" + i)),
+                        text: String((q && q.text) || ""),
+                        category: String((q && q.category) || "deep")
+                    };
                 }).filter(function (q) { return q.text; });
+                S.qCategories = Array.isArray(r.data.categories) && r.data.categories.length
+                    ? r.data.categories : questionCategories();
+                S.customQuestions = Array.isArray(r.data.custom) ? r.data.custom : [];
+                S.cards = normalizeCards(r.data.cards);
             } else {
                 S.questions = contentQuestions();
+                S.qCategories = questionCategories();
+                S.customQuestions = (S.local.customQuestions || []).slice();
+                S.cards = { inbox: [], outgoing: [], answered: [] };
             }
             S.qIdx = clamp(S.local.deck, 0, Math.max(0, S.questions.length - 1));
+        });
+    }
+
+    function normalizeCards(c) {
+        var src = (c && typeof c === "object") ? c : {};
+        return {
+            inbox: Array.isArray(src.inbox) ? src.inbox : [],
+            outgoing: Array.isArray(src.outgoing) ? src.outgoing : [],
+            answered: Array.isArray(src.answered) ? src.answered : []
+        };
+    }
+
+    /* Сервер отдаёт статистику милостей; в соло-режиме считаем локально. */
+    function loadCares() {
+        if (S.offline || !isPaired()) {
+            S.careStats = {
+                today: (S.local.careDay === dayKey()) ? num(S.local.cares, 0) : 0,
+                my_today: (S.local.careDay === dayKey()) ? num(S.local.cares, 0) : 0,
+                partner_today: 0,
+                total: num(S.local.cares, 0)
+            };
+            return Promise.resolve();
+        }
+        return api("/relationships/cares").then(function (r) {
+            if (r.ok && r.data && r.data.stats) S.careStats = r.data.stats;
+            else S.careStats = { today: 0, my_today: 0, partner_today: 0, total: 0 };
+        });
+    }
+
+    function loadDates() {
+        if (S.offline || !isPaired()) {
+            S.dates = (S.local.dates || []).slice();
+            S.datesSource = "local";
+            return Promise.resolve();
+        }
+        return api("/relationships/dates").then(function (r) {
+            if (r.ok && r.data && Array.isArray(r.data.dates)) {
+                S.dates = r.data.dates;
+                S.datesSource = "server";
+            } else {
+                S.dates = (S.local.dates || []).slice();
+                S.datesSource = "local";
+            }
         });
     }
 
@@ -673,7 +812,7 @@
         var n = count || 12;
         for (var i = 0; i < n; i++) {
             var s = document.createElement("span");
-            s.className = "rel-spark";
+            s.className = "rel-burst";
             s.style.left = sx + "px";
             s.style.top = sy + "px";
             var spread = (Math.random() - .5) * 120;
@@ -947,7 +1086,7 @@
             writeLocal();
             toast(isPaired() ? "СИНХРОНИЗАЦИЯ НЕДОСТУПНА — ТЕПЛО В КОПИЛКЕ"
                 : "ПОКА БЕЗ ПАРЫ — ТЕПЛО В КОПИЛКЕ");
-            renderWarm();
+            renderToday();
             return;
         }
         api("/relationships/impulse", { method: "POST" }).then(function (r) {
@@ -971,7 +1110,7 @@
                 writeLocal();
                 toast(errText(r, "ТЕПЛО ОСТАЛОСЬ В КОПИЛКЕ"));
             }
-            renderWarm();
+            renderToday();
         });
     }
 
@@ -984,8 +1123,10 @@
         }
         S.local.mood = id;
         writeLocal();
-        renderMood();
+        renderToday();
         renderPair();
+        burstSparks(window.innerWidth / 2, window.innerHeight * 0.38, 12);
+        haptic("soft");
         if (!isPaired() || S.offline) {
             toast("НАСТРОЕНИЕ СОХРАНЕНО ЛОКАЛЬНО");
             return;
@@ -1345,7 +1486,7 @@
     }
 
     function saveQuestion() {
-        var q = S.questions[S.qIdx];
+        var q = deckList()[S.qIdx];
         if (!q || !q.text) return;
         var text = q.text;
         var uid = "rel-q-" + String(q.id || Date.now());
@@ -1390,9 +1531,10 @@
     }
 
     function nextQuestion(dir) {
-        if (!S.questions.length) return;
+        var all = deckList();
+        if (!all.length) return;
         var step = dir < 0 ? -1 : 1;
-        var len = S.questions.length;
+        var len = all.length;
         var card = $("rel-deck-card");
         var advance = function () {
             S.qIdx = (S.qIdx + step + len) % len;
@@ -1427,11 +1569,12 @@
                 '<div class="rel-status" id="rel-status"></div>' +
                 '<div id="rel-head"></div>' +
                 '<div id="rel-pair"></div>' +
-                '<div id="rel-warm"></div>' +
-                '<div id="rel-mood"></div>' +
+                '<div id="rel-today"></div>' +
+                '<div id="rel-deck"></div>' +
                 '<div id="rel-jar"></div>' +
                 '<div id="rel-tasks"></div>' +
-                '<div id="rel-deck"></div>' +
+                '<div id="rel-dates"></div>' +
+                '<div id="rel-story"></div>' +
                 '<div class="rel-waves" id="rel-waves" aria-hidden="true"></div>' +
             '</div>';
     }
@@ -1441,11 +1584,12 @@
         renderStatus();
         renderHead();
         renderPair();
-        renderWarm();
-        renderMood();
+        renderToday();
+        renderDeck();
         renderJar();
         renderTasks();
-        renderDeck();
+        renderDates();
+        renderStory();
         bindDeckDrag();
         bindOrb();
         celebrate();
@@ -1505,19 +1649,63 @@
         return !!(window.AvatarKit && typeof window.AvatarKit.html === "function");
     }
 
+    /* Фото из Telegram: своё — из initDataUnsafe.user.photo_url, партнёрское —
+       avatar_url из /relationships/state (бэкенд кэширует через Bot API). */
+    function safePhoto(url) {
+        var s = String(url || "").trim();
+        if (!s) return "";
+        if (/^https?:\/\//i.test(s) || /^data:image\//i.test(s)) return s;
+        return "";
+    }
+
+    function selfPhotoUrl() {
+        try {
+            var tg = window.Telegram && window.Telegram.WebApp;
+            var user = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+            var own = user && (user.photo_url || user.photoUrl);
+            if (own) return safePhoto(own);
+            var me = selfInfo();
+            if (me && me.avatar_url) return safePhoto(me.avatar_url);
+        } catch (e) { }
+        return "";
+    }
+
+    function partnerPhotoUrl() {
+        try {
+            var pair = currentPair();
+            var who = pair && pair.partner;
+            if (who) {
+                if (who.avatar_url) return safePhoto(who.avatar_url);
+                if (who.photo_url) return safePhoto(who.photo_url);
+            }
+            var p = S.server && S.server.pair && S.server.pair.partner;
+            if (p && p.avatar_url) return safePhoto(p.avatar_url);
+        } catch (e) { }
+        return "";
+    }
+
     /* Без AvatarKit и без выбранного id — прежняя буква, без падений. */
-    function avatarHtml(name, cls, id) {
+    function avatarHtml(name, cls, id, photo) {
         var kit = window.AvatarKit;
+        var img = safePhoto(photo);
+        var fallback = "";
         if (id && avatarKitReady()) {
             /* Если галерея умеет проверять id — не рисуем пустышку для чужого id. */
             var known = typeof kit.get === "function" ? kit.get(id) : true;
             if (known) {
-                return '<div class="rel-avatar is-kit ' + (cls || "") + '" aria-hidden="true">' +
-                    kit.html(id, "rel-av-kit") + '</div>';
+                fallback = kit.html(id, "rel-av-kit");
             }
         }
-        return '<div class="rel-avatar ' + (cls || "") + '" aria-hidden="true">' +
-            '<span>' + esc(initial(name)) + '</span></div>';
+        if (!fallback) fallback = '<span>' + esc(initial(name)) + '</span>';
+        if (img) {
+            return '<div class="rel-avatar has-photo ' + (cls || "") + '" aria-hidden="true">' +
+                fallback +
+                '<img class="rel-avatar-img" src="' + esc(img) + '" alt="" loading="lazy" ' +
+                'onerror="this.style.display=\'none\'">' +
+                '</div>';
+        }
+        return '<div class="rel-avatar' + (fallback.indexOf("avatar-kit") >= 0 ? " is-kit" : "") + ' ' +
+            (cls || "") + '" aria-hidden="true">' + fallback + '</div>';
     }
 
     function renderHead() {
@@ -1558,7 +1746,7 @@
             '<section class="t-panel rel-panel rel-hero">' +
                 '<div class="micro-row"><span>СФЕРА // ОТНОШЕНИЯ</span>' + pairLine + '</div>' +
                 '<div class="rel-couple">' +
-                    avatarHtml(myName(), "rel-avatar-self", selfAvatarId()) +
+                    avatarHtml(myName(), "rel-avatar-self", selfAvatarId(), selfPhotoUrl()) +
                     '<div class="rel-thread" aria-hidden="true">' +
                         '<svg viewBox="0 0 74 40" preserveAspectRatio="none">' +
                             '<path class="rel-thread-base" d="M2 20 C 22 8, 52 32, 72 20"/>' +
@@ -1566,7 +1754,7 @@
                         '</svg>' +
                     '</div>' +
                     (partner
-                        ? avatarHtml(partner.name || partner.username, "rel-avatar-partner", partnerAvatarId())
+                        ? avatarHtml(partner.name || partner.username, "rel-avatar-partner", partnerAvatarId(), partnerPhotoUrl())
                         : '<div class="rel-avatar rel-avatar-ghost" aria-hidden="true"><span>+</span></div>') +
                 '</div>' +
                 '<div class="rel-names">' +
@@ -1619,7 +1807,7 @@
                     '<div class="micro-row"><span>ПАРТНЁР // ' + esc(partnerName().toUpperCase()) + '</span>' +
                         '<span>' + (partner.username ? '@' + esc(partner.username) : 'РЯДОМ') + '</span></div>' +
                     '<div class="rel-partner-top">' +
-                        avatarHtml(partnerName(), "rel-avatar-partner rel-avatar-sm", partnerAvatarId()) +
+                        avatarHtml(partnerName(), "rel-avatar-partner rel-avatar-sm", partnerAvatarId(), partnerPhotoUrl()) +
                         '<div class="rel-partner-meta">' +
                             '<div class="rel-partner-name">' + esc(partnerName()) + '</div>' +
                             '<div class="rel-partner-status">' +
@@ -1680,46 +1868,24 @@
             '</section>';
     }
 
-    function renderWarm() {
-        var el = $("rel-warm");
-        if (!el) return;
-        var left = Math.ceil(((S.coolUntil || 0) - Date.now()) / 1000);
-        var coolText = left > 0 ? ("СЛЕДУЮЩЕЕ ЧЕРЕЗ " + fmtCool(left)) : "ГОТОВО";
-        el.innerHTML =
-            '<section class="t-panel rel-panel rel-warm">' +
-                '<div class="micro-row"><span>ТЕПЛО // ОДИН ИМПУЛЬС</span>' +
-                    '<span id="rel-cool" data-cool="' + Math.max(0, left) + '">' + esc(coolText) + '</span></div>' +
-                '<div class="rel-warm-stage">' +
-                    '<button type="button" class="rel-orb" data-act="warm" aria-label="Отправить тепло партнёру">' +
-                        '<span class="rel-orb-ring r1" aria-hidden="true"></span>' +
-                        '<span class="rel-orb-ring r2" aria-hidden="true"></span>' +
-                        '<span class="rel-orb-ring r3" aria-hidden="true"></span>' +
-                        '<span class="rel-orb-rel" aria-hidden="true"></span>' +
-                        '<span class="rel-orb-core">' +
-                            '<svg class="rel-orb-heart" viewBox="0 0 24 24" aria-hidden="true">' +
-                                '<path d="M12 21s-7.5-4.7-9.5-9.1C1 8.3 3 5 6.6 5c2 0 3.5 1 4.4 2.4C11.9 6 13.4 5 15.4 5 19 5 21 8.3 19.5 11.9 17.5 16.3 12 21 12 21z"/>' +
-                            '</svg>' +
-                        '</span>' +
-                    '</button>' +
-                    '<div class="rel-warm-cap">НАЖМИ ИЛИ УДЕРЖИ — ТЕПЛО УЙДЁТ ПАРТНЁРУ</div>' +
-                '</div>' +
-                '<div class="rel-warm-count">ИМПУЛЬСОВ ТЕПЛА ЗА СЕГОДНЯ <b>' + esc(warmCounterText()) + '</b></div>' +
-                '<div class="rel-warm-hint">' +
-                    esc(isPaired()
-                        ? 'Одна вибрация у тебя — тёплая волна у него или неё. Без сообщений и ожиданий.'
-                        : 'Пока нет пары — тепло копится в копилке. Когда свяжетесь, счётчик подхватится.') +
-                '</div>' +
-            '</section>';
-        bindOrb();
+    function careStats() {
+        if (S.careStats) return S.careStats;
+        var today = S.local.careDay === dayKey() ? num(S.local.cares, 0) : 0;
+        return { today: today, my_today: today, partner_today: 0, total: num(S.local.cares, 0) };
     }
 
-    function renderMood() {
-        var el = $("rel-mood");
+    /* «Наши действия сегодня»: тёплый импульс, настроение и милости — три
+       тихих блока в одной тёплой карточке, чтобы экран не рассыпался. */
+    function renderToday() {
+        var el = $("rel-today");
         if (!el) return;
+        var left = Math.ceil(((S.coolUntil || 0) - Date.now()) / 1000);
+        var coolText = left > 0 ? ("ЧЕРЕЗ " + fmtCool(left)) : "ГОТОВО";
         var pair = currentPair();
         var current = null;
         if (pair && pair.moods) current = pair.moods.self || null;
         if (!current) current = S.local.mood || null;
+
         var list = moods();
         var chips = "";
         for (var i = 0; i < list.length; i++) {
@@ -1728,20 +1894,73 @@
             if (!id) continue;
             chips += '<button type="button" class="rel-mood' + (id === current ? ' is-on' : '') +
                 '" data-act="mood" data-id="' + esc(id) + '" aria-pressed="' + (id === current ? 'true' : 'false') + '">' +
-                '<i class="rel-mood-mark" aria-hidden="true"></i>' +
+                '<span class="rel-mood-emoji" aria-hidden="true">' + esc(m.emoji || "○") + '</span>' +
                 '<span class="rel-mood-label">' + esc(m.label || MOODS_FALLBACK[0].label) + '</span>' +
                 '</button>';
         }
         var hint = current ? (moodById(current) || {}).hint : "";
+
+        var careList = cares();
+        var careHtml = "";
+        for (var c = 0; c < careList.length; c++) {
+            var care = careList[c] || {};
+            var cid = String(care.id || "");
+            if (!cid) continue;
+            careHtml += '<button type="button" class="rel-care' + (S.careBusy[cid] ? ' is-busy' : '') +
+                '" data-act="care" data-id="' + esc(cid) + '" title="' + esc(care.desc || care.title || "") + '">' +
+                '<span class="rel-care-emoji" aria-hidden="true">' + esc(care.emoji || "♡") + '</span>' +
+                '<span class="rel-care-title">' + esc(care.title || cid) + '</span>' +
+                '</button>';
+        }
+        var st = careStats();
+        var careLine = "СЕГОДНЯ " + num(st.today, 0) + " · ВСЕГО " + num(st.total, 0);
+        if (isPaired() && !S.offline) {
+            careLine = "ТЫ: " + num(st.my_today, 0) + " · ПАРТНЁР: " + num(st.partner_today, 0) +
+                " · ВСЕГО: " + num(st.total, 0);
+        }
+
         el.innerHTML =
-            '<section class="t-panel rel-panel rel-mood-panel">' +
-                '<div class="micro-row"><span>НАСТРОЕНИЕ // ОДИН ТАП</span>' +
+            '<section class="t-panel rel-panel rel-today">' +
+                '<div class="micro-row"><span>НАШИ ДЕЙСТВИЯ СЕГОДНЯ</span>' +
+                    '<span>ТЕПЛО · НАСТРОЕНИЕ · МИЛОСТИ</span></div>' +
+
+                '<div class="rel-today-warm">' +
+                    '<div class="rel-warm-stage">' +
+                        '<button type="button" class="rel-orb" data-act="warm" aria-label="Отправить тепло партнёру">' +
+                            '<span class="rel-orb-ring r1" aria-hidden="true"></span>' +
+                            '<span class="rel-orb-ring r2" aria-hidden="true"></span>' +
+                            '<span class="rel-orb-ring r3" aria-hidden="true"></span>' +
+                            '<span class="rel-orb-rel" aria-hidden="true"></span>' +
+                            '<span class="rel-orb-core">' +
+                                '<svg class="rel-orb-heart" viewBox="0 0 24 24" aria-hidden="true">' +
+                                    '<path d="M12 21s-7.5-4.7-9.5-9.1C1 8.3 3 5 6.6 5c2 0 3.5 1 4.4 2.4C11.9 6 13.4 5 15.4 5 19 5 21 8.3 19.5 11.9 17.5 16.3 12 21 12 21z"/>' +
+                                '</svg>' +
+                            '</span>' +
+                        '</button>' +
+                    '</div>' +
+                    '<div class="rel-today-warm-meta">' +
+                        '<div class="rel-warm-count"><b>' + esc(warmCounterText()) + '</b> импульсов тепла сегодня</div>' +
+                        '<div class="rel-cool-line">Следующий импульс: ' +
+                            '<span id="rel-cool" data-cool="' + Math.max(0, left) + '">' + esc(coolText) + '</span></div>' +
+                        '<div class="rel-warm-hint">' +
+                            esc(isPaired()
+                                ? 'Нажми или удержи — тёплая волна уйдёт партнёру.'
+                                : 'Пока нет пары — тепло копится в копилке.') +
+                        '</div>' +
+                    '</div>' +
+                '</div>' +
+
+                '<div class="rel-today-sub"><span>НАСТРОЕНИЕ</span>' +
                     '<span>' + (current ? esc(moodLabel(current).toUpperCase()) : 'НЕ ВЫБРАНО') + '</span></div>' +
                 '<div class="rel-moods">' + chips + '</div>' +
                 '<div class="rel-mood-hint">' +
                     esc(hint || 'Отметь, как ты сейчас. Партнёр увидит статус и поймёт, как подойти.') +
                 '</div>' +
+
+                '<div class="rel-today-sub"><span>МИЛОСТИ</span><span class="rel-care-line">' + esc(careLine) + '</span></div>' +
+                '<div class="rel-cares">' + careHtml + '</div>' +
             '</section>';
+        bindOrb();
     }
 
     function noteCounts() {
@@ -1979,43 +2198,190 @@
     function renderDeck() {
         var el = $("rel-deck");
         if (!el) return;
-        var len = S.questions.length;
+        var cats = (S.qCategories && S.qCategories.length) ? S.qCategories : questionCategories();
+        var cards = S.cards || { inbox: [], outgoing: [], answered: [] };
+        var all = deckList();
+        var len = all.length;
         var idx = len ? clamp(S.qIdx, 0, len - 1) : 0;
-        var q = len ? S.questions[idx] : null;
+        var q = len ? all[idx] : null;
         var saved = q && S.savedQuestions[String(q.id || "")];
+
+        var catOpts = "";
+        for (var ci = 0; ci < cats.length; ci++) {
+            var cc = cats[ci] || {};
+            catOpts += '<option value="' + esc(String(cc.id || "")) + '"' +
+                (String(cc.id) === String(S.qAskCat) ? ' selected' : '') + '>' +
+                esc(String(cc.title || cc.id || "Категория")) + '</option>';
+        }
+        if (S.qAskCat && !cats.some(function (x) { return String(x && x.id) === String(S.qAskCat); })) {
+            catOpts = '<option value="' + esc(S.qAskCat) + '" selected>' + esc(S.qAskCat) + '</option>' + catOpts;
+        }
+
+        var filterChips = '<button type="button" class="rel-chip' + (S.qCatFilter === "all" ? " is-on" : "") +
+            '" data-act="qfilter" data-id="all">ВСЕ</button>';
+        for (var fi = 0; fi < cats.length; fi++) {
+            var fc = cats[fi] || {};
+            var fid = String(fc.id || "");
+            if (!fid) continue;
+            filterChips += '<button type="button" class="rel-chip' + (S.qCatFilter === fid ? " is-on" : "") +
+                '" data-act="qfilter" data-id="' + esc(fid) + '">' +
+                esc(String(fc.title || fid).toUpperCase()) + '</button>';
+        }
+
+        var inbox = "";
+        for (var ii = 0; ii < cards.inbox.length; ii++) {
+            var inc = cards.inbox[ii] || {};
+            var cid = String(inc.id || "");
+            inbox += '<div class="rel-qcard rel-qcard-in" data-card="' + esc(cid) + '">' +
+                '<div class="rel-qcard-top"><span class="rel-qcard-cat">' + esc(catTitleQ(inc.category, cats)) + '</span>' +
+                    '<span class="rel-qcard-from">ОТ ' + esc(inc.author_name || inc.author || "ПАРТНЁРА") + '</span></div>' +
+                '<div class="rel-qcard-text">' + esc(inc.question_text || inc.text || "") + '</div>' +
+                '<textarea class="rel-qcard-input" rows="2" maxlength="500" data-field="answer" data-card="' + esc(cid) +
+                    '" placeholder="Твой ответ…">' + esc(S.answerDrafts[cid] || "") + '</textarea>' +
+                '<div class="rel-qcard-actions">' +
+                    '<button type="button" class="t-btn t-btn-amber rel-mini" data-act="answer" data-card="' + esc(cid) + '">ОТВЕТИТЬ</button>' +
+                '</div>' +
+            '</div>';
+        }
+        if (!inbox) {
+            inbox = '<div class="rel-empty rel-empty-sm">Входящих вопросов нет. Выбери карточку ниже и задай её партнёру.</div>';
+        }
+
+        var outgoing = "";
+        for (var oi = 0; oi < cards.outgoing.length; oi++) {
+            var out = cards.outgoing[oi] || {};
+            outgoing += '<div class="rel-qcard rel-qcard-out">' +
+                '<div class="rel-qcard-top"><span class="rel-qcard-cat">' + esc(catTitleQ(out.category, cats)) + '</span>' +
+                    '<span class="rel-qcard-status">ЖДУ ОТВЕТА</span></div>' +
+                '<div class="rel-qcard-text">' + esc(out.question_text || out.text || "") + '</div>' +
+            '</div>';
+        }
+        if (!outgoing) {
+            outgoing = '<div class="rel-dim rel-note-small">Ты пока не задавал(а) вопросов партнёру.</div>';
+        }
+
+        var answered = "";
+        for (var ai = 0; ai < cards.answered.length; ai++) {
+            var an = cards.answered[ai] || {};
+            answered += '<div class="rel-qcard rel-qcard-done">' +
+                '<div class="rel-qcard-top"><span class="rel-qcard-cat">' + esc(catTitleQ(an.category, cats)) + '</span>' +
+                    '<span class="rel-qcard-status">ОТВЕЧЕНО</span></div>' +
+                '<div class="rel-qcard-text">' + esc(an.question_text || an.text || "") + '</div>' +
+                '<div class="rel-qcard-answer"><span>ОТВЕТ' +
+                    (an.answered_by_name || an.answered_by ? ' · ' + esc(an.answered_by_name || an.answered_by) : '') +
+                    ':</span> ' + esc(an.answer || "") + '</div>' +
+            '</div>';
+        }
+        if (!answered) answered = '<div class="rel-dim rel-note-small">Здесь появятся ответы на ваши вопросы.</div>';
+
         var body;
         if (!q) {
             body = '<div class="rel-deck-empty">Колода пуста — вопросы подгрузятся вместе с контентом. ' +
                 'Можно вернуться позже.</div>' +
                 '<button type="button" class="t-btn rel-wide" data-act="retry">ОБНОВИТЬ</button>';
         } else {
-            var next = len > 1 ? S.questions[(idx + 1) % len] : null;
-            var after = len > 2 ? S.questions[(idx + 2) % len] : null;
+            var next = len > 1 ? all[(idx + 1) % len] : null;
+            var after = len > 2 ? all[(idx + 2) % len] : null;
             body =
                 '<div class="rel-deck-stage" id="rel-deck-stage">' +
                     (after ? '<div class="rel-deck-shadow rel-deck-shadow-2"></div>' : '') +
                     (next ? '<div class="rel-deck-shadow rel-deck-shadow-1"></div>' : '') +
                     '<div class="rel-deck-card" id="rel-deck-card" data-qidx="' + idx + '">' +
-                        '<div class="rel-deck-top"><span>ВОПРОС ' + (idx + 1) + ' / ' + len + '</span>' +
-                            '<span>РАЗГОВОР БЕЗ МАСОК</span></div>' +
+                        '<div class="rel-deck-top"><span>' + esc(catTitleQ(q.category, cats).toUpperCase()) + '</span>' +
+                            '<span>ВОПРОС ' + (idx + 1) + ' / ' + len + '</span></div>' +
                         '<div class="rel-deck-text">' + esc(q.text) + '</div>' +
-                        '<div class="rel-deck-foot">СВАЙП ВЛЕВО ИЛИ ВПРАВО</div>' +
+                        '<div class="rel-deck-foot">' + (q.custom ? 'ТВОЙ ВОПРОС · ' : '') + 'СВАЙП ВЛЕВО ИЛИ ВПРАВО</div>' +
                     '</div>' +
                 '</div>' +
                 '<div class="rel-deck-actions">' +
                     '<button type="button" class="t-btn rel-mini" data-act="qprev" aria-label="Предыдущий вопрос">←</button>' +
-                    '<button type="button" class="t-btn t-btn-amber rel-deck-next" data-act="qnext">СЛЕДУЮЩИЙ ВОПРОС</button>' +
+                    '<button type="button" class="t-btn t-btn-amber rel-deck-next" data-act="qnext">ДАЛЬШЕ</button>' +
+                    '<button type="button" class="t-btn rel-mini" data-act="ask" data-id="' + esc(String(q.id || "")) + '"' +
+                        (isPaired() && !S.offline ? '' : ' disabled') + '>ЗАДАТЬ ПАРТНЁРУ</button>' +
                     '<button type="button" class="t-btn rel-mini" data-act="qsave">' +
-                        (saved ? 'В ЗАМЕТКАХ' : 'В ЗАМЕТКИ') + '</button>' +
+                        (saved ? 'СОХРАНЕНО' : 'В ЗАМЕТКИ') + '</button>' +
                 '</div>';
         }
+
+        var customForm =
+            '<details class="rel-qcustom">' +
+                '<summary>СВОЙ ВОПРОС</summary>' +
+                '<div class="rel-field"><span>ВОПРОС</span>' +
+                    '<input type="text" id="rel-q-text" maxlength="280" placeholder="О чём хочется спросить?" ' +
+                        'data-field="qAskText" value="' + esc(S.qAskText) + '"></div>' +
+                '<div class="rel-field"><span>КАТЕГОРИЯ</span>' +
+                    '<select id="rel-q-cat" data-field="qAskCat">' + catOpts + '</select></div>' +
+                '<div class="rel-row">' +
+                    '<button type="button" class="t-btn rel-mini" data-act="custom-q">В КОЛОДУ</button>' +
+                    '<button type="button" class="t-btn t-btn-amber rel-mini" data-act="custom-q-ask"' +
+                        (isPaired() && !S.offline ? '' : ' disabled') + '>СОЗДАТЬ И ЗАДАТЬ</button>' +
+                '</div>' +
+                (isPaired() && !S.offline ? '' :
+                    '<div class="rel-dim rel-note-small">Вопросы партнёру доступны, когда вы в паре.</div>') +
+            '</details>';
+
         el.innerHTML =
             '<section class="t-panel rel-panel rel-deck-panel">' +
-                '<div class="micro-row"><span>КОЛОДА // РАЗГОВОР БЕЗ МАСОК</span>' +
+                '<div class="micro-row"><span>ВОПРОСЫ ДРУГ ДРУГУ</span>' +
                     '<span>' + (len ? (idx + 1) + ' / ' + len : 'ПУСТО') + '</span></div>' +
-                body +
+
+                '<div class="rel-qblock">' +
+                    '<div class="rel-today-sub"><span>ВХОДЯЩИЕ</span>' +
+                        '<span>' + (cards.inbox.length ? cards.inbox.length + ' ЖДУТ ОТВЕТА' : 'ПУСТО') + '</span></div>' +
+                    inbox +
+                '</div>' +
+
+                (cards.outgoing.length
+                    ? '<div class="rel-qblock"><div class="rel-today-sub"><span>ЖДУТ ОТВЕТА</span>' +
+                        '<span>' + cards.outgoing.length + '</span></div>' + outgoing + '</div>'
+                    : '') +
+
+                '<div class="rel-qblock">' +
+                    '<div class="rel-today-sub"><span>КОЛОДА // РАЗГОВОР БЕЗ МАСОК</span><span>ВЫБЕРИ ВОПРОС</span></div>' +
+                    '<div class="rel-chips rel-qchips">' + filterChips + '</div>' +
+                    body +
+                '</div>' +
+
+                customForm +
+
+                '<div class="rel-qblock">' +
+                    '<div class="rel-today-sub"><span>ОТВЕЧЕНО</span><span>' + cards.answered.length + '</span></div>' +
+                    answered +
+                '</div>' +
             '</section>';
         if (q) bindDeckDrag();
+    }
+
+    function catTitleQ(id, cats) {
+        var list = cats || S.qCategories || questionCategories();
+        for (var i = 0; i < list.length; i++) if (list[i] && String(list[i].id) === String(id)) return String(list[i].title || id);
+        return String(id || "ВОПРОС");
+    }
+
+    /* Полная колода: серверные/контентные вопросы + свои, с фильтром категории. */
+    function deckList() {
+        var out = [];
+        var i, item, q, id;
+        var custom = (S.customQuestions || []).slice();
+        var seen = {};
+        for (i = 0; i < custom.length; i++) {
+            item = custom[i] || {};
+            id = String(item.id || "");
+            if (!id || seen[id] || !item.text) continue;
+            seen[id] = true;
+            out.push({ id: id, text: String(item.text), category: String(item.category || "deep"), custom: true });
+        }
+        for (i = 0; i < S.questions.length; i++) {
+            q = S.questions[i] || {};
+            id = String(q.id || "");
+            if (!id || seen[id] || !q.text) continue;
+            seen[id] = true;
+            out.push({ id: id, text: String(q.text), category: String(q.category || "deep"), custom: !!q.custom });
+        }
+        if (S.qCatFilter && S.qCatFilter !== "all") {
+            out = out.filter(function (x) { return String(x.category) === String(S.qCatFilter); });
+        }
+        return out;
     }
 
     function bindDeckDrag() {
@@ -2090,6 +2456,342 @@
 
     /* --------------------------------------------------------------- events -- */
 
+    /* ------------------------------------------------------- v2: искры/милости -- */
+
+    /* Небольшой праздничный всплеск искр в точке экрана. */
+    function burstSparks(x, y, count) {
+        if (reducedMotion()) return;
+        var box = document.getElementById("rel-waves-layer");
+        if (!box) {
+            box = document.createElement("div");
+            box.id = "rel-waves-layer";
+            box.className = "rel-waves";
+            box.setAttribute("aria-hidden", "true");
+            document.body.appendChild(box);
+        }
+        var colors = ["#f4a28c", "#ffcbb8", "#f5d08a", "#ffd9a0", "#e8a35c"];
+        var n = Math.max(4, Math.min(28, num(count, 12)));
+        for (var i = 0; i < n; i++) {
+            var s = document.createElement("span");
+            s.className = "rel-spark";
+            var ang = Math.random() * Math.PI * 2;
+            var dist = 34 + Math.random() * 74;
+            s.style.left = x + "px";
+            s.style.top = y + "px";
+            s.style.setProperty("--dx", (Math.cos(ang) * dist).toFixed(1) + "px");
+            s.style.setProperty("--dy", (Math.sin(ang) * dist - 18).toFixed(1) + "px");
+            s.style.setProperty("--rot", (Math.random() * 360).toFixed(0) + "deg");
+            s.style.background = colors[i % colors.length];
+            s.style.animationDelay = (Math.random() * 0.08).toFixed(2) + "s";
+            box.appendChild(s);
+            (function (node) {
+                setTimeout(function () { try { node.remove(); } catch (e) { } }, 1000);
+            })(s);
+        }
+    }
+
+    function rippleAt(x, y) {
+        if (reducedMotion()) return;
+        var box = document.getElementById("rel-waves-layer");
+        if (!box) return;
+        var r = document.createElement("span");
+        r.className = "rel-ripple";
+        r.style.left = x + "px";
+        r.style.top = y + "px";
+        box.appendChild(r);
+        setTimeout(function () { try { r.remove(); } catch (e) { } }, 720);
+    }
+
+    function addCare(id, ev) {
+        if (!id) return;
+        var care = careById(id);
+        if (!care) return;
+        var px = ev && ev.clientX ? ev.clientX : window.innerWidth / 2;
+        var py = ev && ev.clientY ? ev.clientY : window.innerHeight * 0.4;
+        haptic("soft");
+        rippleAt(px, py);
+        var title = String(care.title || care.emoji || "Милость");
+        if (S.offline || !isPaired()) {
+            if (S.local.careDay !== dayKey()) {
+                S.local.careDay = dayKey();
+                S.local.cares = 0;
+            }
+            S.local.cares = num(S.local.cares, 0) + 1;
+            writeLocal();
+            S.careStats = {
+                today: S.local.cares,
+                my_today: S.local.cares,
+                partner_today: 0,
+                total: S.local.cares
+            };
+            toast((care.emoji || "♡") + " " + title.toUpperCase() + " — ЗАПИСАНО");
+            burstSparks(px, py, 10);
+            renderToday();
+            return;
+        }
+        if (S.careBusy[id]) return;
+        S.careBusy[id] = true;
+        api("/relationships/cares", { method: "POST", body: { care_id: id } }).then(function (r) {
+            delete S.careBusy[id];
+            if (r.ok && r.data) {
+                if (r.data.stats) S.careStats = r.data.stats;
+                haptic("success");
+                toast((care.emoji || "♡") + " " + title.toUpperCase() + " — ПАРТНЁРУ");
+                burstSparks(px, py, 14);
+            } else {
+                toast(errText(r, "МИЛОСТЬ НЕ УШЛА — ПОПРОБУЙ ЕЩЁ"));
+            }
+            renderToday();
+        });
+    }
+
+    function reloadQuestions() {
+        return loadQuestions().then(function () {
+            renderDeck();
+            bindDeckDrag();
+        });
+    }
+
+    function askQuestion(questionId) {
+        if (!questionId) return;
+        if (!isPaired() || S.offline) {
+            toast("ВОПРОС ПАРТНЁРУ ДОСТУПЕН В ПАРЕ");
+            return;
+        }
+        haptic("soft");
+        api("/relationships/questions/ask", { method: "POST", body: { question_id: String(questionId) } }).then(function (r) {
+            if (r.ok && r.data) {
+                haptic("success");
+                toast(r.data.idempotent ? "ВОПРОС УЖЕ ЖДЁТ ОТВЕТА" : "ВОПРОС УЛЕТЕЛ ПАРТНЁРУ");
+                burstSparks(window.innerWidth / 2, window.innerHeight * 0.35, 12);
+                reloadQuestions();
+            } else {
+                toast(r.status === 409 ? "ТАКОЙ ВОПРОС УЖЕ ЖДЁТ ОТВЕТА" : errText(r, "ВОПРОС НЕ УШЁЛ"));
+            }
+        });
+    }
+
+    function answerCard(cardId, btn) {
+        if (!cardId) return;
+        var text = String(S.answerDrafts[String(cardId)] || "").trim();
+        if (text.length < 1) {
+            toast("НАПИШИ ОТВЕТ");
+            return;
+        }
+        var body = { card_id: cardId, answer: text };
+        if (/^\d+$/.test(String(cardId))) body.card_id = Number(cardId);
+        haptic("soft");
+        api("/relationships/questions/answer", { method: "POST", body: body }).then(function (r) {
+            if (r.ok && r.data) {
+                delete S.answerDrafts[String(cardId)];
+                haptic("success");
+                toast("ОТВЕТ ОТПРАВЛЕН");
+                burstSparks(window.innerWidth / 2, window.innerHeight * 0.4, 14);
+                reloadQuestions();
+            } else {
+                toast(errText(r, "ОТВЕТ НЕ УШЁЛ"));
+            }
+        });
+    }
+
+    function addCustomQuestion(askPartner) {
+        var text = String(S.qAskText || "").trim();
+        if (text.length < 3) {
+            toast("НАПИШИ ВОПРОС");
+            return;
+        }
+        if (text.length > 280) {
+            toast("СЛИШКОМ ДЛИННЫЙ ВОПРОС");
+            return;
+        }
+        var category = String(S.qAskCat || "deep");
+        if (!isPaired() || S.offline) {
+            var localQ = {
+                id: "local_" + Date.now(),
+                text: text,
+                category: category
+            };
+            S.local.customQuestions = (S.local.customQuestions || []).slice(0, 59);
+            S.local.customQuestions.push(localQ);
+            writeLocal();
+            S.customQuestions = S.local.customQuestions.slice();
+            S.qAskText = "";
+            S.qCatFilter = "all";
+            toast("ВОПРОС ДОБАВЛЕН В КОЛОДУ");
+            renderDeck();
+            bindDeckDrag();
+            return;
+        }
+        if (askPartner && !S.qAskText) return;
+        haptic("soft");
+        api("/relationships/questions/custom", {
+            method: "POST",
+            body: { text: text, category: category, ask_partner: !!askPartner }
+        }).then(function (r) {
+            if (r.ok && r.data) {
+                S.qAskText = "";
+                haptic("success");
+                toast(askPartner ? "ВОПРОС ЗАДАН ПАРТНЁРУ" : "ВОПРОС ДОБАВЛЕН В КОЛОДУ");
+                if (askPartner) burstSparks(window.innerWidth / 2, window.innerHeight * 0.35, 12);
+                reloadQuestions();
+            } else {
+                toast(errText(r, "ВОПРОС НЕ СОХРАНЁН"));
+            }
+        });
+    }
+
+    function addDate() {
+        var title = String(S.dateTitle || "").trim();
+        var value = String(S.dateValue || "").trim();
+        if (title.length < 1) { toast("НАЗОВИ ДАТУ"); return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) { toast("ВЫБЕРИ ДАТУ"); return; }
+        if (S.offline || !isPaired()) {
+            var list = (S.local.dates || []).slice(0, 29);
+            list.push({
+                id: "local_" + Date.now(),
+                title: title,
+                date: value,
+                repeat_yearly: !!S.dateRepeat,
+                days_left: daysUntil(value)
+            });
+            S.local.dates = list;
+            writeLocal();
+            S.dates = list.slice();
+            S.datesSource = "local";
+            S.dateTitle = "";
+            S.dateValue = "";
+            S.dateRepeat = false;
+            toast("ДАТА СОХРАНЕНА");
+            renderDates();
+            return;
+        }
+        haptic("soft");
+        api("/relationships/dates", {
+            method: "POST",
+            body: { title: title, date: value, repeat_yearly: !!S.dateRepeat }
+        }).then(function (r) {
+            if (r.ok && r.data) {
+                if (Array.isArray(r.data.dates)) {
+                    S.dates = r.data.dates;
+                    S.datesSource = "server";
+                }
+                S.dateTitle = "";
+                S.dateValue = "";
+                S.dateRepeat = false;
+                haptic("success");
+                toast("ДАТА СОХРАНЕНА");
+                renderDates();
+            } else {
+                toast(errText(r, "ДАТА НЕ СОХРАНЕНА"));
+            }
+        });
+    }
+
+    function deleteDate(id) {
+        if (!id) return;
+        if (S.offline || !isPaired() || S.datesSource === "local" && !/^\d+$/.test(String(id))) {
+            S.local.dates = (S.local.dates || []).filter(function (d) { return String(d.id) !== String(id); });
+            writeLocal();
+            S.dates = S.local.dates.slice();
+            toast("ДАТА УДАЛЕНА");
+            renderDates();
+            return;
+        }
+        var body = { id: id };
+        if (/^\d+$/.test(String(id))) body.id = Number(id);
+        api("/relationships/dates/delete", { method: "POST", body: body }).then(function (r) {
+            if (r.ok && r.data) {
+                if (Array.isArray(r.data.dates)) S.dates = r.data.dates;
+                else S.dates = S.dates.filter(function (d) { return String(d.id) !== String(id); });
+                toast("ДАТА УДАЛЕНА");
+                renderDates();
+            } else {
+                toast(errText(r, "НЕ УДАЛОСЬ УДАЛИТЬ"));
+            }
+        });
+    }
+
+    function dateInfo(d) {
+        var item = d || {};
+        var next = item.next_date || item.date || "";
+        var left = item.days_left;
+        if (left == null && /^\d{4}-\d{2}-\d{2}/.test(String(next))) left = daysUntil(String(next).slice(0, 10));
+        return { next: String(next).slice(0, 10), left: left };
+    }
+
+    function renderDates() {
+        var el = $("rel-dates");
+        if (!el) return;
+        var list = Array.isArray(S.dates) ? S.dates : [];
+        var rows = "";
+        for (var i = 0; i < list.length; i++) {
+            var d = list[i] || {};
+            var info = dateInfo(d);
+            var left = info.left;
+            var when = left == null
+                ? '—'
+                : (left === 0 ? 'СЕГОДНЯ' : (left > 0 ? left + ' ' + plural(left, 'ДЕНЬ', 'ДНЯ', 'ДНЕЙ') : 'ПРОШЛО'));
+            rows += '<div class="rel-date-row' + (left === 0 ? ' is-today' : '') + '">' +
+                '<div class="rel-date-when"><b>' + esc(when) + '</b><small>' + esc(info.next || '') +
+                    (d.repeat_yearly ? ' · ЕЖЕГОДНО' : '') + '</small></div>' +
+                '<div class="rel-date-title">' + esc(d.title || "Дата") + '</div>' +
+                '<button type="button" class="rel-date-del" data-act="date-del" data-id="' + esc(String(d.id || "")) +
+                    '" aria-label="Удалить дату">×</button>' +
+            '</div>';
+        }
+        if (!rows) {
+            rows = '<div class="rel-empty rel-empty-sm">Пока нет дат. Добавьте первую — годовщину, свидание или традицию.</div>';
+        }
+        el.innerHTML =
+            '<section class="t-panel rel-panel rel-dates-panel">' +
+                '<div class="micro-row"><span>НАШИ ДАТЫ И ТРАДИЦИИ</span>' +
+                    '<span>' + list.length + '</span></div>' +
+                '<div class="rel-date-list">' + rows + '</div>' +
+                '<div class="rel-date-form">' +
+                    '<input type="text" id="rel-date-title" maxlength="80" placeholder="Например: наше свидание" ' +
+                        'data-field="dateTitle" value="' + esc(S.dateTitle) + '" aria-label="Название даты">' +
+                    '<div class="rel-date-row2">' +
+                        '<input type="date" id="rel-date-input" data-field="dateValue" value="' + esc(S.dateValue) +
+                            '" aria-label="Дата">' +
+                        '<button type="button" class="t-btn t-btn-amber rel-mini" data-act="add-date">ДОБАВИТЬ</button>' +
+                    '</div>' +
+                    '<label class="rel-check rel-check-inline"><input type="checkbox" data-field="dateRepeat"' +
+                        (S.dateRepeat ? ' checked' : '') + '><span>ПОВТОРЯТЬ КАЖДЫЙ ГОД</span></label>' +
+                '</div>' +
+            '</section>';
+    }
+
+    function renderStory() {
+        var el = $("rel-story");
+        if (!el) return;
+        var cards = S.cards || { answered: [] };
+        var st = careStats();
+        var days = isPaired() ? togetherDays() : 0;
+        var notes = noteCounts();
+        var answered = (cards.answered && cards.answered.length) ? cards.answered.length : 0;
+        var items = [
+            { n: isPaired() ? days : "—", l: "дней вместе" },
+            { n: num(notes.total, 0), l: "тёплых записок" },
+            { n: num(st.total, 0), l: "милостей" },
+            { n: answered, l: "ответов на вопросы" }
+        ];
+        var grid = "";
+        for (var i = 0; i < items.length; i++) {
+            grid += '<div class="rel-story-item"><b>' + esc(String(items[i].n)) + '</b><span>' + esc(items[i].l) + '</span></div>';
+        }
+        el.innerHTML =
+            '<section class="t-panel rel-panel rel-story-panel">' +
+                '<div class="micro-row"><span>НАША ИСТОРИЯ</span>' +
+                    '<span>' + (isPaired() ? 'ВМЕСТЕ' : 'ТОЛЬКО НАЧИНАЕТСЯ') + '</span></div>' +
+                '<div class="rel-story-grid">' + grid + '</div>' +
+                '<div class="rel-dim rel-note-small">' +
+                    (isPaired()
+                        ? 'Каждая записка, ответ и милость остаются в этой истории. Маленькие шаги — и есть отношения.'
+                        : 'Свяжитесь с партнёром — и здесь появится ваша общая история.') +
+                '</div>' +
+            '</section>';
+    }
+
     function wire() {
         if (wired || !root) return;
         wired = true;
@@ -2137,6 +2839,20 @@
             if (act === "qnext") { nextQuestion(1); return; }
             if (act === "qprev") { nextQuestion(-1); return; }
             if (act === "qsave") { saveQuestion(); return; }
+            if (act === "qfilter") {
+                S.qCatFilter = node.getAttribute("data-id") || "all";
+                S.qIdx = 0;
+                renderDeck();
+                bindDeckDrag();
+                return;
+            }
+            if (act === "ask") { askQuestion(node.getAttribute("data-id")); return; }
+            if (act === "answer") { answerCard(node.getAttribute("data-card"), node); return; }
+            if (act === "custom-q") { addCustomQuestion(false); return; }
+            if (act === "custom-q-ask") { addCustomQuestion(true); return; }
+            if (act === "care") { addCare(node.getAttribute("data-id"), ev); return; }
+            if (act === "add-date") { addDate(); return; }
+            if (act === "date-del") { deleteDate(node.getAttribute("data-id")); return; }
         });
 
         root.addEventListener("input", function (ev) {
@@ -2145,6 +2861,13 @@
             var field = t.getAttribute("data-field");
             if (field === "draftNote") { S.draftNote = t.value; return; }
             if (field === "customTitle") { S.customTitle = t.value; return; }
+            if (field === "qAskText") { S.qAskText = t.value; return; }
+            if (field === "dateTitle") { S.dateTitle = t.value; return; }
+            if (field === "dateValue") { S.dateValue = t.value; return; }
+            if (field === "answer") {
+                S.answerDrafts[String(t.getAttribute("data-card") || "")] = t.value;
+                return;
+            }
             if (t.id === "rel-code-input") { S.code = t.value.toUpperCase(); return; }
         });
 
@@ -2154,6 +2877,8 @@
             var field = t.getAttribute("data-field");
             if (field === "evening") S.evening = !!t.checked;
             if (field === "customForPartner") S.customForPartner = !!t.checked;
+            if (field === "qAskCat") S.qAskCat = t.value || "deep";
+            if (field === "dateRepeat") S.dateRepeat = !!t.checked;
         });
 
         root.addEventListener("keydown", function (ev) {
@@ -2166,6 +2891,12 @@
             } else if (t.id === "rel-custom-title") {
                 ev.preventDefault();
                 addCustomTask();
+            } else if (t.id === "rel-q-text") {
+                ev.preventDefault();
+                addCustomQuestion(false);
+            } else if (t.id === "rel-date-title") {
+                ev.preventDefault();
+                addDate();
             }
         });
 

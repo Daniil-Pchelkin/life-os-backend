@@ -45,8 +45,12 @@ PAGE_W, PAGE_H = 595.0, 842.0   # A4 в точках
 MARGIN_L, MARGIN_R = 46.0, 46.0
 MARGIN_T, MARGIN_B = 52.0, 46.0
 LINE_H = 14.0
-FONT_H = "Helvetica"
-FONT_HB = "Helvetica-Bold"
+# Имена ресурсов шрифтов в /Resources /Font (а не имена базовых шрифтов!).
+# Раньше здесь стояли "Helvetica"/"Helvetica-Bold", а страница объявляла
+# /Font << /F1 ... /F2 ... >> — контент ссылался на несуществующий ресурс,
+# и просмотрщики не рисовали текст (а бот отдавал «пустой» PDF).
+FONT_H = "F1"
+FONT_HB = "F2"
 
 _ISO_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _DOT_RE = re.compile(r"^(\d{2})\.(\d{2})\.(\d{4})$")
@@ -435,7 +439,7 @@ def _content_stream(state: Any, now: Any) -> Tuple[str, int]:
     if cur:
         pages.append("".join(cur))
     if not pages:
-        pages = ["BT /Helvetica 12 Tf 0.1 0.1 0.1 rg 46 796 Td (Synapse - нет данных) Tj ET\n"]
+        pages = ["BT /F1 12 Tf 0.1 0.1 0.1 rg 46 796 Td (Synapse - net dannykh) Tj ET\n"]
     return pages, len(pages)
 
 
@@ -444,8 +448,8 @@ def build_pdf(state: Any, now: Any = None) -> bytes:
     try:
         page_streams, count = _content_stream(state, now)
     except Exception:  # любой мусор — отдаём хотя бы честную обложку
-        page_streams = ["BT /Helvetica 12 Tf 0.1 0.1 0.1 rg 46 796 Td "
-                        "(Synapse - ошибка составления) Tj ET\n"]
+        page_streams = ["BT /F1 12 Tf 0.1 0.1 0.1 rg 46 796 Td "
+                        "(Synapse - oshibka sostavleniya) Tj ET\n"]
         count = 1
 
     objs: List[bytes] = []

@@ -1598,6 +1598,9 @@
 <link rel="stylesheet" href="css/motion.css">
 <link rel="stylesheet" href="css/evening_ritual.css">
 <link rel="stylesheet" href="css/health_connect.css">
+<link rel="stylesheet" href="css/view_loading.css">
+<link rel="stylesheet" href="css/settings_fullscreen.css">
+<link rel="stylesheet" href="css/fx_plus.css">
 
     <!-- ===== ЗАСТАВКА ЗАГРУЗКИ =====
          Стили заставки живут в <head> и подключаются раньше body: иначе
@@ -12578,12 +12581,67 @@ const COURSE_QUIZ_FIX = {
         (function wrapSwitchView() {
             if (typeof window.switchView !== "function") return;
             const orig = window.switchView;
+            const NAMES = {
+                home: "Сегодня", courses: "Учёба", arena: "Практика", vocab: "Речь",
+                profile: "Профиль", health: "Здоровье", health2: "Здоровье", reports: "Отчёты",
+                finance: "Финансы", energy: "Энергия", coach: "Коуч", coach2: "Коуч",
+                records: "Рекорды", goals: "Цели", diary: "Дневник", habits: "Привычки",
+                calories: "Питание", books: "Книги", graph: "Граф мыслей",
+                friends: "Друзья", relationship: "Отношения"
+            };
+            let loader = null;
+            let sub = null;
+            let token = 0;
+            function ensureLoader() {
+                if (loader) return loader;
+                loader = document.createElement("div");
+                loader.id = "view-loader";
+                loader.setAttribute("role", "status");
+                loader.setAttribute("aria-live", "polite");
+                loader.setAttribute("aria-hidden", "true");
+                loader.innerHTML =
+                    '<div class="vl-ring"></div>' +
+                    '<div class="vl-title">SYNAPSE</div>' +
+                    '<div class="vl-sub" id="vl-sub">Загружаю раздел…</div>' +
+                    '<div class="vl-bar"><i></i></div>';
+                document.body.appendChild(loader);
+                sub = document.getElementById("vl-sub");
+                return loader;
+            }
+            function showLoader(name) {
+                ensureLoader();
+                if (sub) sub.textContent = "Открываю «" + (NAMES[name] || name) + "»…";
+                loader.classList.add("is-on");
+                loader.setAttribute("aria-hidden", "false");
+            }
+            function hideLoader() {
+                if (!loader) return;
+                loader.classList.remove("is-on");
+                loader.setAttribute("aria-hidden", "true");
+            }
             window.switchView = function (name) {
+                let need = [];
+                try { need = (VIEW_MODULES && VIEW_MODULES[name]) || []; } catch (e) { }
+                if (!need.length) return orig.apply(this, arguments);
+                const list = window.__APP_MODULES_LIST || [];
+                const missing = need.filter(function (n) { return list.indexOf(n) < 0; });
+                if (!missing.length) return orig.apply(this, arguments);
+                const my = ++token;
+                const started = Date.now();
+                showLoader(name);
+                const apply = () => {
+                    if (my !== token) return;
+                    try { orig.apply(this, arguments); } catch (e) { }
+                    const wait = Math.max(0, 420 - (Date.now() - started));
+                    setTimeout(function () { if (my === token) hideLoader(); }, wait);
+                };
+                let p;
                 try {
-                    const need = VIEW_MODULES[name];
-                    if (need && need.length) loadModulesSequential(need);
-                } catch (e) { }
-                return orig.apply(this, arguments);
+                    p = (typeof window.ensureModules === "function")
+                        ? window.ensureModules(need)
+                        : Promise.resolve();
+                } catch (e) { p = Promise.resolve(); }
+                Promise.race([p, new Promise(function (r) { setTimeout(r, 9000); })]).then(apply, apply);
             };
         })();
 
@@ -12791,6 +12849,7 @@ const COURSE_QUIZ_FIX = {
     </script>
     <script src="js/arena.js" defer></script>
     <script src="js/features/pulse/ui.js" defer></script>
+    <script src="js/features/sleep/sleep_voice_store.js" defer></script>
     <script src="js/features/sleep/sleep_engine.js" defer></script>
     <script src="js/features/sleep/sleep_ui.js" defer></script>
     <script src="js/features/voice/voice_analyzer.js" defer></script>
@@ -12800,6 +12859,7 @@ const COURSE_QUIZ_FIX = {
     <script src="js/features/motion/motion.js" defer></script>
     <script src="js/features/health/health_connect.js" defer></script>
     <script src="js/features/ritual/evening_ritual.js" defer></script>
+    <script src="js/features/motion/ripple.js" defer></script>
     <script>
     /* Слоты для аппаратных функций (пульс, сон, голос). Пересоздаются
        после каждого рендера раздела, чтобы модули всегда могли смонтироваться. */

@@ -460,6 +460,360 @@ addSym("fever", "Температура", "body", "temp");
     addSym("eczema_skin", "Зудящие сухие пятна", "body", "skin");
     addSym("confusion", "Спутанное сознание", "body", "neuro", true);
 
+    /* ===== РАСШИРЕНИЕ БАНКА СИМПТОМОВ (v2) =====
+       Новые группы: ЛОР, глаза, зубы и рот, аллергия, гормоны,
+       женское и мужское здоровье, кровь, инфекции. */
+
+    /* Температура */
+    addSym("low_temp", "Температура ниже 36", "body", "temp");
+    addSym("fever_3days", "Температура держится 3 дня и больше", "body", "temp");
+    addSym("fever_week", "Температура держится неделю", "body", "temp");
+    addSym("chills_rigors", "Озноб с дрожью", "body", "temp");
+    addSym("night_fever", "К вечеру поднимается температура", "body", "temp");
+    addSym("fever_unexplained", "Температура без причины", "body", "temp");
+
+    /* Голова */
+    addSym("head_back", "Болит затылок", "body", "head");
+    addSym("head_morning", "Утром голова тяжелее", "body", "head");
+    addSym("head_bend", "При наклоне болит сильнее", "body", "head");
+    addSym("head_cough", "При кашле отдаёт в голову", "body", "head");
+    addSym("head_stress", "Голова болит после стресса", "body", "head");
+    addSym("aura", "Перед приступом мерцает в глазах", "body", "head");
+    addSym("head_migraine_hist", "Раньше уже были мигрени", "body", "head");
+    addSym("head_after_injury", "Голова болит после удара", "body", "head");
+
+    /* Нервы / неврология */
+    addSym("balance_loss", "Шатает при ходьбе", "body", "neuro");
+    addSym("double_vision", "Двоится в глазах", "body", "neuro", true);
+    addSym("swallow_choke", "Поперхиваюсь едой", "body", "neuro");
+    addSym("face_numb", "Онемело лицо", "body", "neuro", true);
+    addSym("limb_weak_trans", "Слабость в руке или ноге проходит", "body", "neuro", true);
+    addSym("memory_short", "Забываю недавние события", "body", "neuro");
+    addSym("word_search", "Не могу подобрать слово", "body", "neuro");
+    addSym("fainting_stand", "Темнеет в глазах при вставании", "body", "neuro");
+    addSym("hand_numb_night", "Ночью немеют руки", "body", "neuro");
+    addSym("leg_numb", "Немеют ноги", "body", "neuro");
+    addSym("tic", "Тики", "body", "neuro");
+    addSym("sensitivity_loss", "Снизилась чувствительность", "body", "neuro");
+    addSym("clumsy_hand", "Рука стала неловкой", "body", "neuro");
+    addSym("slurred_speech", "Речь стала смазанной", "body", "neuro", true);
+
+    /* Дыхание */
+    addSym("cough_night", "Кашель усиливается ночью", "body", "resp");
+    addSym("cough_long", "Кашель дольше двух недель", "body", "resp");
+    addSym("cough_morning", "Кашель по утрам", "body", "resp");
+    addSym("sputum_green", "Мокрота жёлтая или зелёная", "body", "resp");
+    addSym("sputum_foam", "Пенистая мокрота", "body", "resp");
+    addSym("breathe_cold", "Тяжело дышать на холоде", "body", "resp");
+    addSym("runny_clear", "Прозрачные выделения из носа", "body", "resp");
+    addSym("runny_green", "Зелёные выделения из носа", "body", "resp");
+    addSym("nose_bleed", "Кровь из носа", "body", "resp");
+    addSym("face_pain", "Болит лицо", "body", "resp");
+    addSym("sinus_pressure_morning", "Утром давит на пазухи", "body", "resp");
+    addSym("hoarse_long", "Осиплость больше двух недель", "body", "resp");
+    addSym("throat_plaque", "Налёт на горле", "body", "resp");
+    addSym("sneeze_fit", "Приступами чихаю", "body", "resp");
+
+    /* Сердце и сосуды */
+    addSym("chest_burn", "Жжёт в груди", "body", "cardio");
+    addSym("chest_pain_breath", "Боль в груди при глубоком вдохе", "body", "cardio");
+    addSym("chest_pain_move", "Боль в груди при нажатии", "body", "cardio");
+    addSym("chest_discomfort", "Дискомфорт в груди", "body", "cardio");
+    addSym("pulse_irregular", "Пульс перебоями", "body", "cardio");
+    addSym("pulse_slow", "Пульс реже 50", "body", "cardio");
+    addSym("heart_racing_rest", "Сердце колотится в покое", "body", "cardio");
+    addSym("cold_extremities", "Холодные пальцы", "body", "cardio");
+    addSym("leg_edema_evening", "К вечеру отекают ноги", "body", "cardio");
+    addSym("vein_twist", "Видны вены, тяжесть в ногах", "body", "cardio");
+    addSym("leg_pain_walk", "Ноги болят при ходьбе", "body", "cardio");
+    addSym("faint_exertion", "Темнеет в глазах при нагрузке", "body", "cardio");
+    addSym("dyspnea_lying", "Тяжело дышать лёжа", "body", "cardio", true);
+    addSym("blood_pressure_var", "Давление скачет", "body", "cardio");
+
+    /* Живот и ЖКТ */
+    addSym("belly_low", "Болит внизу живота", "body", "gi");
+    addSym("belly_left", "Болит слева в животе", "body", "gi");
+    addSym("belly_left_upper", "Болит под левым ребром", "body", "gi");
+    addSym("belly_cramps", "Спазмы в животе", "body", "gi");
+    addSym("belly_after_food", "Боль усиливается после еды", "body", "gi");
+    addSym("belly_on_empty", "Болит натощак", "body", "gi");
+    addSym("nausea_morning", "Тошнит по утрам", "body", "gi");
+    addSym("vomit_repeat", "Рвота повторяется", "body", "gi");
+    addSym("vomit_blood", "Кровь в рвоте", "body", "gi", true);
+    addSym("jaundice", "Пожелтели глаза или кожа", "body", "gi", true);
+    addSym("dark_tea_urine", "Моча цвета чая", "body", "gi");
+    addSym("stool_pale", "Светлый стул", "body", "gi");
+    addSym("stool_mucus", "Слизь в стуле", "body", "gi");
+    addSym("stool_float", "Стул плохо смывается", "body", "gi");
+    addSym("gas", "Газы", "body", "gi");
+    addSym("appetite_early", "Быстро наедаюсь", "body", "gi");
+    addSym("swallow_lump", "Комок в горле", "body", "gi");
+    addSym("hiccup", "Икота", "body", "gi");
+    addSym("anal_itch", "Зуд в заднем проходе", "body", "gi");
+    addSym("diarrhea_water", "Водянистый понос", "body", "gi");
+    addSym("diarrhea_long", "Понос больше недели", "body", "gi");
+    addSym("constipation_long", "Запор больше недели", "body", "gi");
+
+    /* Туалет / мочеполовое */
+    addSym("urine_cloudy", "Мутная моча", "body", "uro");
+    addSym("urine_smell", "Резкий запах мочи", "body", "uro");
+    addSym("urge", "Внезапные позывы в туалет", "body", "uro");
+    addSym("nocturia", "Ночью встаю в туалет", "body", "uro");
+    addSym("stream_weak", "Слабая струя", "body", "uro");
+    addSym("bladder_empty", "Чувство неполного опорожнения", "body", "uro");
+    addSym("flank_colic", "Резкая боль в боку волнами", "body", "uro");
+    addSym("scrotum_pain", "Болит мошонка", "body", "uro", true);
+    addSym("penis_discharge", "Выделения из уретры", "body", "uro");
+    addSym("erection_loss", "Проблемы с эрекцией", "body", "uro");
+    addSym("testicle_swell", "Опухла мошонка", "body", "uro");
+    addSym("testicle_pain", "Болит яичко", "body", "uro", true);
+    addSym("blood_semen", "Кровь в сперме", "body", "uro");
+    addSym("urine_after_pee", "Капает после туалета", "body", "uro");
+
+    /* Спина, суставы, мышцы */
+    addSym("joint_stiff_morning", "Скованность суставов утром", "body", "skel");
+    addSym("joint_crack", "Хруст в суставах", "body", "skel");
+    addSym("knee_pain", "Болит колено", "body", "skel");
+    addSym("hip_pain", "Болит тазобедренный сустав", "body", "skel");
+    addSym("shoulder_pain", "Болит плечо", "body", "skel");
+    addSym("wrist_pain", "Болит запястье", "body", "skel");
+    addSym("heel_pain", "Болит пятка", "body", "skel");
+    addSym("foot_pain", "Болит стопа", "body", "skel");
+    addSym("hand_swell", "Отекают руки", "body", "skel");
+    addSym("back_pain_night", "Спина болит ночью", "body", "skel");
+    addSym("back_pain_cough", "При кашле отдаёт в спину", "body", "skel");
+    addSym("leg_radiate", "Боль отдаёт в ногу", "body", "skel");
+    addSym("back_stiff", "Спину не разогнуть", "body", "skel");
+    addSym("muscle_cramp", "Судороги в ногах", "body", "skel");
+    addSym("muscle_weak", "Мышцы слабеют", "body", "skel");
+    addSym("bone_pain", "Болят кости", "body", "skel");
+
+    /* Кожа */
+    addSym("rash_small_red", "Мелкие красные точки", "body", "skin");
+    addSym("rash_ring", "Кольцевидная сыпь", "body", "skin");
+    addSym("rash_blister", "Пузырьки на коже", "body", "skin");
+    addSym("rash_face", "Сыпь на лице", "body", "skin");
+    addSym("rash_folds", "Сыпь в складках кожи", "body", "skin");
+    addSym("hives", "Крапивница", "body", "skin");
+    addSym("hives_acute", "Внезапные волдыри по телу", "body", "skin");
+    addSym("skin_peel", "Шелушение кожи", "body", "skin");
+    addSym("mole_change", "Изменилась родинка", "body", "skin", true);
+    addSym("mole_new", "Появилась новая родинка", "body", "skin");
+    addSym("lip_crack", "Трещины на губах", "body", "skin");
+    addSym("nail_change", "Изменились ногти", "body", "skin");
+    addSym("nail_fungus", "Грибок ногтей", "body", "skin");
+    addSym("itch_night", "Ночью чешется сильнее", "body", "skin");
+
+    /* Зубы и рот */
+    addSym("gum_swell", "Опухла десна", "body", "dental");
+    addSym("tooth_sensitive", "Зубы реагируют на холодное", "body", "dental");
+    addSym("bad_breath", "Неприятный запах изо рта", "body", "dental");
+    addSym("mouth_ulcer", "Язвочки во рту", "body", "dental");
+    addSym("tongue_white", "Белый налёт на языке", "body", "dental");
+
+    /* Силы и обмен */
+    addSym("always_tired_wake", "Просыпаюсь уже уставшим", "body", "energy");
+    addSym("no_energy_morning", "Утром совсем нет сил", "body", "energy");
+    addSym("sleepy_after_eat", "Сонливость после еды", "body", "energy");
+    addSym("craving_sweet", "Тянет на сладкое", "body", "energy");
+    addSym("hair_dry", "Волосы сухие и ломкие", "body", "energy");
+    addSym("hair_thin", "Волосы редеют", "body", "energy");
+    addSym("nails_brittle", "Ногти ломаются", "body", "energy");
+    addSym("low_libido", "Снижено либидо", "body", "energy");
+    addSym("weight_swing", "Вес резко скачет", "body", "energy");
+    addSym("craving_ice", "Тянет грызть лёд или мел", "body", "energy");
+
+    /* Сон */
+    addSym("sleep_talk", "Говорю во сне", "mind", "sleep");
+    addSym("sleep_walk", "Хожу во сне", "mind", "sleep");
+    addSym("sleep_paralysis", "Сонный паралич", "mind", "sleep");
+    addSym("sleep_jerk", "Вздрагиваю при засыпании", "mind", "sleep");
+    addSym("sleep_late", "Ложусь после двух ночи", "mind", "sleep");
+    addSym("sleep_screen", "Экран перед сном", "mind", "sleep");
+    addSym("sleep_shift", "Сменный график", "mind", "sleep");
+    addSym("sleep_lt5h", "Сплю меньше 5 часов", "mind", "sleep");
+    addSym("sleep_wake3", "Просыпаюсь по три и больше раз", "mind", "sleep");
+    addSym("sleep_heartburn", "Изжога ночью", "mind", "sleep");
+    addSym("sleep_dreams", "Яркие сны", "mind", "sleep");
+    addSym("sleep_restless", "Ворочаюсь всю ночь", "mind", "sleep");
+
+    /* Настроение */
+    addSym("low_mood_morning", "Утром хуже, вечером легче", "mind", "mood");
+    addSym("mood_reactive", "Настроение реагирует на события", "mind", "mood");
+    addSym("crying_spells", "Приступы плача", "mind", "mood");
+    addSym("hopeless_future", "Нет планов на будущее", "mind", "mood");
+    addSym("worthlessness", "Чувство никчёмности", "mind", "mood");
+    addSym("self_blame", "Вина за всё", "mind", "mood");
+    addSym("low_confidence", "Не верю в себя", "mind", "mood");
+    addSym("regret", "Сожалею о прошлом", "mind", "mood");
+    addSym("mood_evening_better", "К вечеру становится легче", "mind", "mood");
+
+    /* Тревога */
+    addSym("worry_work", "Постоянно думаю о работе", "mind", "anx");
+    addSym("worry_family", "Тревожные мысли о близких", "mind", "anx");
+    addSym("panic_breath", "При панике не хватает воздуха", "mind", "anx");
+    addSym("panic_tingle", "При панике немеют руки", "mind", "anx");
+    addSym("panic_dizzy", "При панике кружится голова", "mind", "anx");
+    addSym("panic_fear_death", "При панике страх смерти", "mind", "anx");
+    addSym("avoid_crowds", "Избегаю людных мест", "mind", "anx");
+    addSym("avoid_public", "Боюсь выступать при людях", "mind", "anx");
+    addSym("check_door", "Перепроверяю выключенное", "mind", "anx");
+    addSym("count_ritual", "Считаю или мою руки по ритуалу", "mind", "anx");
+    addSym("uncontrollable_worry", "Тревога не поддаётся контролю", "mind", "anx");
+    addSym("restless", "Не могу сидеть на месте", "mind", "anx");
+    addSym("startle", "Пугливость", "mind", "anx");
+    addSym("chest_tight_anx", "Сжимает грудь от тревоги", "mind", "anx");
+
+    /* Эмоции и мышление */
+    addSym("fog", "Туман в голове", "mind", "emo");
+    addSym("overthinking", "Прокручиваю диалоги", "mind", "emo");
+    addSym("irritability_loud", "Раздражают звуки и свет", "mind", "emo");
+    addSym("anger_outburst", "Кричу на близких", "mind", "emo");
+    addSym("shame_after", "Стыд после встреч", "mind", "emo");
+    addSym("social_withdraw", "Свожу общение к минимуму", "mind", "emo");
+    addSym("dissociation", "Чувство нереальности", "mind", "emo");
+    addSym("memory_blackout", "Провалы после стресса", "mind", "emo");
+    addSym("emotional_blunt", "Эмоций почти нет", "mind", "emo");
+    addSym("emotional_swings_fast", "Настроение меняется за минуты", "mind", "emo");
+    addSym("impulsivity", "Импульсивные поступки", "mind", "emo");
+    addSym("aggression", "Агрессия", "mind", "emo");
+    addSym("paranoid_thoughts", "Подозреваю всех", "mind", "emo");
+    addSym("voices", "Слышу голоса", "mind", "emo", true);
+    addSym("delusions", "Верю в то, чего нет", "mind", "emo", true);
+
+    /* Еда */
+    addSym("binge_night", "Переедаю ночью", "mind", "eat");
+    addSym("binge_guilt", "Вина после еды", "mind", "eat");
+    addSym("purging", "Вызываю рвоту", "mind", "eat");
+    addSym("laxative_misuse", "Принимаю слабительное для похудения", "mind", "eat");
+    addSym("food_calc", "Постоянно считаю калории", "mind", "eat");
+    addSym("food_restrict", "Пропускаю приёмы пищи", "mind", "eat");
+    addSym("food_control_lost", "Не могу остановиться в еде", "mind", "eat");
+    addSym("food_obsess", "Постоянно думаю о еде", "mind", "eat");
+    addSym("body_weight_check", "Постоянно взвешиваюсь", "mind", "eat");
+    addSym("body_mirror", "Избегаю зеркал", "mind", "eat");
+    addSym("binge_fast", "Ем очень быстро", "mind", "eat");
+    addSym("food_fear", "Боюсь есть в компаниях", "mind", "eat");
+    addSym("weight_anxiety", "Вес вызывает сильную тревогу", "mind", "eat");
+
+    /* ЛОР */
+    addSym("ear_itch", "Зуд в ухе", "body", "ent");
+    addSym("ear_full", "Заложено ухо", "body", "ent");
+    addSym("ear_hearing_loss", "Снизился слух", "body", "ent");
+    addSym("ear_noise_pulse", "Пульсирующий шум в ухе", "body", "ent");
+    addSym("ear_pus", "Гной из уха", "body", "ent", true);
+    addSym("ear_pain_radiate", "Боль из уха отдаёт в челюсть", "body", "ent");
+    addSym("tonsil_swell", "Опухли миндалины", "body", "ent");
+    addSym("nose_one_side", "Заложена одна ноздря", "body", "ent");
+    addSym("nasal_voice", "Гнусавый голос", "body", "ent");
+    addSym("frequent_sinus", "Частые синуситы", "body", "ent");
+    addSym("frequent_angina", "Частые ангины", "body", "ent");
+    addSym("tonsil_stones", "Пробки в миндалинах", "body", "ent");
+    addSym("throat_dry", "Сухость в горле", "body", "ent");
+    addSym("throat_tickle", "Першит в горле", "body", "ent");
+    addSym("ear_crack", "Щёлкает в ухе", "body", "ent");
+
+    /* Глаза */
+    addSym("eye_dry", "Сухость глаз", "body", "eye");
+    addSym("eye_itch", "Зудят глаза", "body", "eye");
+    addSym("eye_swell", "Отекают веки", "body", "eye");
+    addSym("eye_floaters", "Мушки перед глазами", "body", "eye");
+    addSym("eye_flash", "Вспышки перед глазами", "body", "eye", true);
+    addSym("eye_night", "Плохо вижу в темноте", "body", "eye");
+    addSym("eye_pressure", "Давит на глаза", "body", "eye");
+    addSym("eye_sand", "Песок в глазах", "body", "eye");
+    addSym("eye_red_pain", "Красный глаз и боль, режет свет", "body", "eye", true);
+    addSym("eye_tunnel", "Туннельное зрение", "body", "eye", true);
+    addSym("eye_droop", "Опустилось веко", "body", "eye");
+    addSym("eye_bulge", "Выпучены глаза", "body", "eye");
+
+    /* Аллергия */
+    addSym("allergy_spring", "Аллергия весной или летом", "body", "allergy");
+    addSym("allergy_dust", "Реакция на пыль", "body", "allergy");
+    addSym("allergy_food", "Реакция на еду", "body", "allergy");
+    addSym("allergy_meds", "Реакция на лекарства", "body", "allergy");
+    addSym("allergy_insect", "Реакция на укусы насекомых", "body", "allergy");
+    addSym("allergy_swell_lip", "Опухают губы", "body", "allergy", true);
+    addSym("allergy_swell_tongue", "Опухает язык", "body", "allergy", true);
+    addSym("allergy_swell_throat", "Сжимает горло после контакта", "body", "allergy", true);
+    addSym("allergy_eye", "Слезятся и чешутся глаза", "body", "allergy");
+    addSym("allergy_nose", "Заложен нос и чихание", "body", "allergy");
+    addSym("rash_contact", "Сыпь после контакта", "body", "allergy");
+    addSym("allergy_asthma", "Свистит дыхание после аллергена", "body", "allergy", true);
+    addSym("allergy_eczema", "Атопическая кожа", "body", "allergy");
+    addSym("allergy_sun", "Сыпь на солнце", "body", "allergy");
+    addSym("allergy_cold", "Сыпь на холоде", "body", "allergy");
+    addSym("allergy_sweat", "Зуд после пота", "body", "allergy");
+
+    /* Гормоны и обмен */
+    addSym("heat_intolerance", "Плохо переношу жару", "body", "endo");
+    addSym("weight_central", "Вес растёт в области живота", "body", "endo");
+    addSym("face_round", "Лицо стало круглым", "body", "endo");
+    addSym("skin_striae", "Растяжки на коже", "body", "endo");
+    addSym("skin_dark_neck", "Тёмные пятна на шее", "body", "endo");
+    addSym("hair_excess", "Лишние волосы", "body", "endo");
+    addSym("neck_swell", "Опухла передняя часть шеи", "body", "endo");
+    addSym("neck_lump", "Узел в шее", "body", "endo");
+    addSym("glucose_high", "Высокий сахар в крови", "body", "endo");
+    addSym("glucose_low", "Низкий сахар в крови", "body", "endo");
+    addSym("hunger_attacks", "Приступы голода", "body", "endo");
+    addSym("shaky_hungry", "Трясёт при голоде", "body", "endo");
+    addSym("edema_face_morning", "Отечность лица по утрам", "body", "endo");
+    addSym("acne", "Акне", "body", "endo");
+    addSym("skin_thin", "Кожа стала тонкой", "body", "endo");
+    addSym("always_hot", "Постоянно жарко", "body", "endo");
+
+    /* Женское и мужское здоровье */
+    addSym("period_irregular", "Нерегулярные месячные", "body", "repro");
+    addSym("period_heavy", "Обильные месячные", "body", "repro");
+    addSym("period_light", "Скудные месячные", "body", "repro");
+    addSym("period_clots", "Сгустки в месячных", "body", "repro");
+    addSym("period_between", "Кровотечение между месячными", "body", "repro");
+    addSym("pms", "ПМС", "body", "repro");
+    addSym("pms_mood", "Плохое настроение перед месячными", "body", "repro");
+    addSym("pms_swell", "Отёки перед месячными", "body", "repro");
+    addSym("vag_discharge", "Выделения с запахом", "body", "repro");
+    addSym("vag_itch", "Зуд во влагалище", "body", "repro");
+    addSym("vag_pain", "Боль при половом акте", "body", "repro");
+    addSym("pain_after_intercourse", "Боль после близости", "body", "repro");
+    addSym("pregnancy_possible", "Возможна беременность", "body", "repro");
+    addSym("pregnancy_test_pos", "Тест на беременность положительный", "body", "repro");
+    addSym("menopausal", "Приливы и сухость при климаксе", "body", "repro");
+    addSym("breast_lump", "Уплотнение в груди", "body", "repro", true);
+    addSym("breast_pain", "Боль в молочной железе", "body", "repro");
+    addSym("breast_discharge", "Выделения из соска", "body", "repro");
+    addSym("nipple_retract", "Втянут сосок", "body", "repro");
+    addSym("infertility", "Не получается зачать год", "body", "repro");
+
+    /* Кровь и лимфоузлы */
+    addSym("lymph_swell", "Увеличены лимфоузлы", "body", "blood");
+    addSym("lymph_pain", "Болят лимфоузлы", "body", "blood");
+    addSym("pale_nails", "Бледные ногти", "body", "blood");
+    addSym("short_breath_stairs", "Одышка при подъёме по лестнице", "body", "blood");
+    addSym("petechiae", "Точечные кровоизлияния на коже", "body", "blood", true);
+    addSym("blood_clot_leg", "Опухла и болит одна нога", "body", "blood", true);
+    addSym("blood_clot_chest", "Внезапная одышка и боль в груди", "body", "blood", true);
+    addSym("bruise_easy", "Синяки без причины", "body", "blood");
+
+    /* Инфекции */
+    addSym("body_aches", "Ломота во всём теле", "body", "infect");
+    addSym("headache_infection", "Головная боль с температурой", "body", "infect");
+    addSym("rash_fever", "Сыпь с температурой", "body", "infect");
+    addSym("fungus_nails", "Грибок ногтей на ногах", "body", "infect");
+    addSym("fungus_feet", "Зуд и шелушение стоп", "body", "infect");
+    addSym("genital_itch", "Зуд в паху", "body", "infect");
+    addSym("parasites", "Подозрение на глисты", "body", "infect");
+    addSym("tick_bite", "Укус клеща", "body", "infect");
+    addSym("wound_red", "Рана покраснела и горячая", "body", "infect");
+    addSym("wound_pus", "Гной из раны", "body", "infect");
+    addSym("red_streak", "Красная полоса от раны", "body", "infect", true);
+    addSym("travel_diarrhea", "Понос после поездки", "body", "infect");
+    addSym("hepatitis_risk", "Контакт с желтухой", "body", "infect");
+    addSym("covid_contact", "Контакт с больным COVID", "body", "infect");
+    addSym("sick_contact", "Рядом болел человек", "body", "infect");
+    addSym("food_bad", "Ел подозрительную еду", "body", "infect");
+    addSym("pets_itch", "Зуд после контакта с животным", "body", "infect");
+
     /* Группы для сетки выбора: порядок как на экране. */
     
     }
@@ -479,7 +833,15 @@ var GROUPS = [
         { id: "mood", label: "НАСТРОЕНИЕ" },
         { id: "anx", label: "ТРЕВОГА" },
         { id: "emo", label: "ЭМОЦИИ" },
-        { id: "eat", label: "ЕДА" }
+        { id: "eat", label: "ЕДА" },
+        { id: "ent", label: "ЛОР" },
+        { id: "eye", label: "ГЛАЗА" },
+        { id: "dental", label: "ЗУБЫ И РОТ" },
+        { id: "allergy", label: "АЛЛЕРГИЯ" },
+        { id: "endo", label: "ГОРМОНЫ" },
+        { id: "repro", label: "ЖЕНСКОЕ И МУЖСКОЕ" },
+        { id: "blood", label: "КРОВЬ" },
+        { id: "infect", label: "ИНФЕКЦИИ" }
     ];
     var GROUP_LABEL = {};
     for (var gi = 0; gi < GROUPS.length; gi++) GROUP_LABEL[GROUPS[gi].id] = GROUPS[gi].label;
@@ -3285,6 +3647,55 @@ var GROUPS = [
             '.h2q-ans{display:flex;flex-direction:column;gap:1px;margin-top:6px}',
             '.h2q-ans span{font-size:9px;line-height:1.4;color:var(--ash)}',
             '.h2q-ans b{font-size:10px;font-weight:400;line-height:1.4;color:var(--text)}',
+            '.h2q-searchrow{margin-top:12px}',
+            '.h2q-search{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg-panel-2,#151519);color:var(--text);font-family:inherit;font-size:12px;outline:none;transition:border-color .18s ease}',
+            '.h2q-search:focus{border-color:var(--amber)}',
+            '.h2q-search::placeholder{color:var(--ash);opacity:.75}',
+            '.h2q-sub{font-size:8px;letter-spacing:.12em;color:var(--amber-dim,#7d6945);margin-top:12px}',
+            '.h2q-cats{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}',
+            '.h2q-cat{padding:5px 9px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ash);font-family:inherit;font-size:9px;letter-spacing:.03em;cursor:pointer;transition:border-color .16s ease,background .16s ease,color .16s ease}',
+            '.h2q-cat:hover{border-color:var(--amber-dim,#7d6945);color:var(--text)}',
+            '.h2q-cat.on{border-color:var(--amber);background:rgba(226,190,125,.12);color:var(--amber-bright,#f5dfb0)}',
+            '.h2q-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}',
+            '.h2q-chip{padding:5px 9px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--text);font-family:inherit;font-size:10px;line-height:1.3;cursor:pointer;transition:border-color .16s ease,background .16s ease}',
+            '.h2q-chip.on{border-color:var(--amber);background:rgba(226,190,125,.1)}',
+            '.h2q-chip.on.dng{border-color:#d96b43;background:rgba(217,107,67,.12)}',
+            '.h2q-syms{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}',
+            '.h2q-sym{padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg-panel-2,#151519);color:var(--text);font-family:inherit;font-size:10px;line-height:1.3;text-align:left;cursor:pointer;transition:border-color .16s ease,background .16s ease,transform .16s ease}',
+            '.h2q-sym:hover{border-color:var(--amber-dim,#7d6945);transform:translateY(-1px)}',
+            '.h2q-sym.on{border-color:var(--amber);background:rgba(226,190,125,.12);color:var(--amber-bright,#f5dfb0)}',
+            '.h2q-sym.dng{border-color:rgba(217,107,67,.65)}',
+            '.h2q-sym.on.dng{border-color:#d96b43;background:rgba(217,107,67,.14);color:#ffd0bd}',
+            '.h2q-more{display:block;width:100%;margin-top:7px;padding:8px;border:1px dashed var(--line);border-radius:9px;background:transparent;color:var(--amber);font-family:inherit;font-size:9px;letter-spacing:.05em;cursor:pointer}',
+            '.h2q-more:hover{border-color:var(--amber-dim,#7d6945)}',
+            '.h2q-beginrow{margin-top:12px}',
+            '.h2q-begin{width:100%}',
+            '.h2q-begin[disabled]{opacity:.4}',
+            '.h2q-pickline{font-size:9px;line-height:1.4;color:var(--ash);margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.h2q-empty{padding:12px;border:1px dashed var(--line);border-radius:10px;font-size:10px;line-height:1.5;color:var(--ash);margin-top:6px;text-align:center}',
+            '.h2q-scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}',
+            '.h2q-opt.sc{justify-content:center;padding:10px 4px;font-size:13px}',
+            '.h2q-opt.sc:nth-child(n+8){border-color:rgba(217,107,67,.45)}',
+            '.h2q-conf{height:5px;border-radius:5px;background:var(--line);margin-top:8px;overflow:hidden}',
+            '.h2q-conf i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,var(--amber-dim,#7d6945),var(--amber));transition:width .35s ease}',
+            '.h2q-confrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:8px;letter-spacing:.08em;color:var(--ash);margin-top:3px}',
+            '.h2q-confrow b{font-size:10px;font-weight:400;color:var(--amber-bright,#f5dfb0)}',
+            '.h2q-card-warn{border:1px solid rgba(217,107,67,.45);border-radius:12px;padding:10px 12px;background:rgba(217,107,67,.06);margin-bottom:10px}',
+            '.h2q-flag.call{color:#ffcdbd;padding-left:8px;border-left:2px solid #d96b43}',
+            '.h2q-flag.soon{color:#f3ddb2;padding-left:8px;border-left:2px solid var(--amber,#e2be7d)}',
+            '.h2q-flag.doctor{color:var(--text);padding-left:8px;border-left:2px solid var(--line)}',
+            '.h2q-result .h2-card{margin-top:0}',
+            '.h2q-dyn{border-top:1px dashed var(--line);margin-top:12px;padding-top:4px}',
+            '.h2q-dyn-now{font-size:10px;line-height:1.5;color:var(--text);margin-top:4px}',
+            '.h2q-dyn-now b{font-weight:400;color:var(--amber-bright,#f5dfb0)}',
+            '.h2q-dyn-list{margin-top:5px}',
+            '.h2q-dyn-row{display:flex;align-items:baseline;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:9px;color:var(--ash)}',
+            '.h2q-dyn-row span{min-width:70px}',
+            '.h2q-dyn-row b{font-weight:400;color:var(--text);flex:1}',
+            '.h2q-dyn-row i{font-style:normal;color:var(--ash)}',
+            '.h2q-exam-syms{font-size:10px;line-height:1.45;color:var(--text);margin-top:3px}',
+            '.h2q-exam-trend{font-size:9px;line-height:1.4;color:var(--ash);margin-top:4px}',
+            '.h2q-exam-trend b{font-weight:400;color:var(--amber-bright,#f5dfb0)}',
             '@keyframes h2qIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}',
             '@media (max-width:380px){.h2q-ask{font-size:19px}.h2-sum-lite .h2-sum-c .v{font-size:20px}.h2-sum-lite .h2-sum-c:first-child .v{font-size:24px}.h2-qm{padding:2px 5px}.h2-qm .v{font-size:14px}.h2-qbtn{width:22px}}',
             '@media (prefers-reduced-motion:reduce){.h2q-pane,.h2q-opt,.h2q-dir,.h2q-urgent{animation:none}.h2q-prog i{transition:none}.h2q-tile{transition:none}}',
@@ -4070,6 +4481,10 @@ var GROUPS = [
        ================================================================= */
 
     var QUIZ_MAX_EXAMS = 100;
+    var SV_VERSION = 2;
+    var SV_MAX_SYMS = 16;
+    var SV_MAX_PACK_Q = 12;
+    var SV_MAX_LIMIT = 60;
 
     var QUIZ_TOPICS = [
         { id: "head", name: "ГОЛОВА", hint: "боль · тяжесть · свет" },
@@ -4080,6 +4495,18 @@ var GROUPS = [
         { id: "other", name: "ДРУГОЕ", hint: "грудь · спина · горло" }
     ];
 
+    /* Топики старого опросника: нужны для чтения старых записей state.exams. */
+    var QUIZ_Q = { head: 1, belly: 1, sleep: 1, anxiety: 1, fatigue: 1, other: 1 };
+
+    var SV_TOPIC_SYMS = {
+        head: ["headache"],
+        belly: ["belly_ache"],
+        sleep: ["insomnia"],
+        anxiety: ["anxiety"],
+        fatigue: ["fatigue"],
+        other: ["chest_pain"]
+    };
+
     var QUIZ_ICONS = {
         head: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 19v-2.4c0-.9.5-1.4 1.1-2A6.2 6.2 0 0 0 6 10.2c0 1.7.6 2.8 1.5 3.8.6.7.9 1.1.9 2V19"/><path d="M9.5 19h6"/></svg>',
         belly: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="6.5"/><path d="M9.5 13c0-1.4 1.1-2.5 2.5-2.5s2.5 1.1 2.5 2.5"/><path d="M12 6.5V4"/></svg>',
@@ -4089,337 +4516,974 @@ var GROUPS = [
         other: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 9v6M9 12h6"/></svg>'
     };
 
-    /* Вариант: [значение, подпись]. when(a) включает вопрос в ветку. */
-    var QUIZ_Q = {
-        head: [
-            { id: "dur", q: "Как давно это началось?", o: [["h", "Несколько часов"], ["d", "1–3 дня"], ["w", "Больше недели"], ["m", "Месяц и дольше"]] },
-            { id: "char", q: "Какая это боль?", o: [["press", "Давит, сжимает обручем"], ["throb", "Пульсирует, чаще с одной стороны"], ["thunder", "Резкая, как удар, самая сильная в жизни"], ["dull", "Тупая и постоянная"]] },
-            { id: "where", q: "Где болит сильнее всего?", o: [["forehead", "Лоб и глаза"], ["temple", "Виски"], ["back", "Затылок и шея"], ["all", "Вся голова"]] },
-            { id: "worse", q: "Что усиливает боль?", o: [["light", "Свет, шум, экран"], ["move", "Наклон, кашель, движение"], ["stress", "Стресс и недосып"], ["none", "Ничего, сама по себе"]] },
-            { id: "temp", q: "Температура сейчас?", o: [["no", "Нормальная"], ["sub", "До 38"], ["high", "38 и выше"], ["unknown", "Не мерил"]] },
-            { id: "nausea", q: "Тошнит?", o: [["no", "Нет"], ["yes", "Тошнит"], ["vomit", "Была рвота"], ["light", "Тошнит и режет свет"]] },
-            { id: "neck", q: "Получается наклонить голову к груди?", o: [["yes", "Да, свободно"], ["stiff", "Трудно, шея жёсткая"], ["unknown", "Не проверял"]] }
-        ],
-        belly: [
-            { id: "where", q: "Где болит?", o: [["upper", "Сверху, под рёбрами"], ["navel", "Вокруг пупка"], ["lowright", "Справа внизу"], ["all", "По всему животу"]] },
-            { id: "char", q: "Как болит?", o: [["ache", "Ноет"], ["colic", "Схватками, отпускает"], ["sharp", "Режет, остро"], ["burn", "Жжёт под ложечкой"]] },
-            { id: "dur", q: "Как давно?", o: [["h", "Несколько часов"], ["d", "1–3 дня"], ["w", "Больше недели"], ["m", "Месяц и дольше"]] },
-            { id: "stool", q: "Стул изменился?", o: [["normal", "Нет, как обычно"], ["loose", "Жидкий"], ["constip", "Запор"], ["blood", "Кровь или чёрный цвет"]] },
-            { id: "nausea", q: "Тошнит?", o: [["no", "Нет"], ["yes", "Тошнит"], ["vomit", "Была рвота"], ["blood", "Кровь в рвоте"]] },
-            { id: "temp", q: "Температура?", o: [["no", "Нормальная"], ["sub", "До 38"], ["high", "38 и выше"], ["unknown", "Не мерил"]] },
-            { id: "food", q: "Связано с едой?", o: [["after", "После еды"], ["empty", "Натощак"], ["fatty", "После жирного"], ["no", "Не связано"]] }
-        ],
-        sleep: [
-            { id: "kind", q: "Что со сном?", o: [["fall", "Долго не могу заснуть"], ["wake", "Часто просыпаюсь"], ["early", "Просыпаюсь слишком рано"], ["tired", "Сплю, но не высыпаюсь"]] },
-            { id: "dur", q: "Как давно?", o: [["d", "Несколько дней"], ["w", "2–3 недели"], ["m", "Месяцы"], ["y", "Больше года"]] },
-            { id: "hours", q: "Сколько часов сна выходит?", o: [["lt5", "Меньше 5"], ["5to7", "5–7"], ["7plus", "7 и больше"], ["irregular", "По-разному"]] },
-            { id: "day", q: "Как днём?", o: [["ok", "Бодро"], ["sleepy", "Сонливость"], ["nap", "Засыпаю днём"], ["broken", "Разбитость и туман"]] },
-            { id: "snore", q: "Храп или остановки дыхания?", o: [["no", "Нет"], ["yes", "Храплю"], ["stop", "Замечали остановки дыхания"], ["unknown", "Не знаю"]] },
-            { id: "mood", q: "Настроение и тревога?", o: [["ok", "Спокойно"], ["low", "Подавленность"], ["anxious", "Тревога"], ["noforce", "Нет сил ни на что"]] }
-        ],
-        anxiety: [
-            { id: "freq", q: "Как часто тревога?", o: [["episodes", "Отдельными эпизодами"], ["daily", "Почти каждый день"], ["constant", "Почти постоянно"], ["attacks", "Приступами с сердцебиением"]] },
-            { id: "body", q: "Что происходит с телом?", o: [["heart", "Сердцебиение"], ["breath", "Не хватает воздуха"], ["muscle", "Напряжение в мышцах"], ["none", "Ничего заметного"]] },
-            { id: "chest", q: "Бывает боль или давление в груди?", o: [["no", "Нет"], ["press", "Давит, сжимает"], ["radiate", "Отдаёт в руку или челюсть"], ["sharp", "Колет при вдохе"]] },
-            { id: "sleep", q: "Как со сном?", o: [["ok", "Нормально"], ["fall", "Тяжело заснуть"], ["wake", "Просыпаюсь ночью"], ["short", "Сплю мало"]] },
-            { id: "dur", q: "Как давно это?", o: [["d", "Несколько дней"], ["w", "2–3 недели"], ["m", "Месяцы"], ["y", "Больше года"]] },
-            { id: "self", q: "Бывают мысли навредить себе?", o: [["no", "Нет"], ["past", "Бывало раньше"], ["now", "Есть сейчас"]] }
-        ],
-        fatigue: [
-            { id: "dur", q: "Как давно нет сил?", o: [["d", "Несколько дней"], ["w", "2–3 недели"], ["m", "Месяцы"], ["y", "Больше года"]] },
-            { id: "sleep", q: "Сколько спишь?", o: [["7plus", "7–9 часов"], ["5to7", "5–7 часов"], ["lt5", "Меньше 5 часов"], ["irregular", "По-разному"]] },
-            { id: "kind", q: "Когда хуже?", o: [["morning", "Утром тяжело встать"], ["evening", "К вечеру"], ["all", "Всё время"], ["load", "После нагрузки"]] },
-            { id: "weight", q: "Вес изменился без усилий?", o: [["same", "Нет"], ["lost", "Потерял"], ["gained", "Набрал"], ["unknown", "Не следил"]] },
-            { id: "temp", q: "Температура?", o: [["no", "Нормальная"], ["sub", "До 38"], ["high", "38 и выше"], ["unknown", "Не мерил"]] },
-            { id: "breath", q: "Одышка или сердцебиение?", o: [["no", "Нет"], ["load", "При нагрузке"], ["rest", "В покое"], ["heart", "Сильное сердцебиение"]] },
-            { id: "mood", q: "Настроение?", o: [["ok", "Обычное"], ["low", "Подавленность"], ["anxious", "Тревога"], ["noforce", "Ничего не хочется"]] }
-        ],
-        other: [
-            { id: "area", q: "Где беспокоит?", o: [["chest", "Грудь"], ["back", "Спина, поясница"], ["throat", "Горло"], ["skin", "Кожа"]] },
-            { id: "chest", q: "Что в груди?", o: [["no", "Ничего, ошибся"], ["press", "Давит, сжимает"], ["radiate", "Отдаёт в руку или челюсть"], ["sharp", "Колет при вдохе"]], when: function (a) { return a.area === "chest"; } },
-            { id: "throat", q: "Как глотается?", o: [["no", "Нормально"], ["swallow", "Больно глотать"], ["bad", "Трудно глотать даже слюну"]], when: function (a) { return a.area === "throat"; } },
-            { id: "urine", q: "С мочеиспусканием всё обычно?", o: [["no", "Да, обычно"], ["often", "Часто и больно"], ["blood", "Есть кровь"]], when: function (a) { return a.area === "back"; } },
-            { id: "itch", q: "Что с кожей?", o: [["no", "Ничего"], ["dry", "Сухость"], ["rash", "Сыпь или пятна"], ["strong", "Сильный зуд"]], when: function (a) { return a.area === "skin"; } },
-            { id: "dur", q: "Как давно?", o: [["h", "Несколько часов"], ["d", "1–3 дня"], ["w", "Больше недели"], ["m", "Месяц и дольше"]] },
-            { id: "char", q: "Как ощущается?", o: [["ache", "Ноет"], ["sharp", "Остро, режет"], ["burn", "Жжёт"], ["periodic", "Периодически, волнами"]] },
-            { id: "temp", q: "Температура?", o: [["no", "Нормальная"], ["sub", "До 38"], ["high", "38 и выше"], ["unknown", "Не мерил"]] },
-            { id: "extra", q: "Что ещё заметил?", o: [["none", "Ничего особенного"], ["weak", "Слабость и озноб"], ["appetite", "Пропал аппетит"], ["worse", "За сутки стало хуже"]] }
-        ]
-    };
+    /* Базовые вопросы: длительность, начало, температура, сила 1–10, динамика за сутки. */
+    var SV_BASE = [
+        { id: "dur", q: "Как давно это началось?", o: [["h", "Несколько часов"], ["d", "1–3 дня"], ["w", "Больше недели"], ["m", "Месяц и дольше"], ["y", "Больше года"]] },
+        { id: "onset", q: "Как всё началось?", o: [["sudden", "Внезапно, за минуты"], ["gradual", "Постепенно, за дни"], ["unknown", "Не заметил(а)"]] },
+        { id: "temp", q: "Температура сейчас?", o: [["no", "Нормальная (36–37)"], ["low", "Ниже 36"], ["sub", "37–38"], ["high", "38–39"], ["veryhigh", "Выше 39"], ["unknown", "Не мерил(а)"]] },
+        { id: "intensity", scale: true, q: "Насколько сильно беспокоит по шкале от 1 до 10?", o: [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"], ["5", "5"], ["6", "6"], ["7", "7"], ["8", "8"], ["9", "9"], ["10", "10"]] },
+        { id: "trend", q: "По сравнению со вчерашним днём?", o: [["new", "Впервые сегодня"], ["better", "Стало лучше"], ["same", "Так же"], ["worse", "Стало хуже"]] }
+    ];
 
+    /* Уточняющие вопросы по системам. Включаются, если выбраны симптомы группы. */
+    var SV_PACKS = [
+        { g: "neuro", qs: [
+            { id: "neuro_sign", q: "Есть ли слабость, онемение, двоение или нарушение речи?", o: [["none", "Нет, ничего такого"], ["numb", "Онемение"], ["weak", "Слабость в руке или ноге"], ["double", "Двоится в глазах"], ["speech", "Нарушена речь"], ["faint", "Была потеря сознания"], ["seizure", "Был приступ с судорогами"]] },
+            { id: "neuro_balance", q: "Шатает при ходьбе?", o: [["no", "Нет"], ["yes", "Да, шатает"]] }
+        ] },
+        { g: "cardio", qs: [
+            { id: "card_chest", q: "Что в груди?", o: [["no", "Ничего, только другие симптомы"], ["press", "Давит, сжимает"], ["radiate", "Отдаёт в руку или челюсть"], ["sharp", "Колет при вдохе или движении"], ["burn", "Жжёт"]] },
+            { id: "card_pulse", q: "Пульс?", o: [["normal", "Ровный, обычный"], ["fast", "Частый"], ["irregular", "Перебоями"], ["slow", "Реже 50"]] },
+            { id: "card_bp", q: "Давление?", o: [["normal", "Обычное"], ["high", "Выше 140/90"], ["low", "Ниже 100/60"], ["unknown", "Не измерял(а)"]] },
+            { id: "card_legs", q: "Ноги отекали или болели за последние дни?", o: [["no", "Нет"], ["both", "Обе, к вечеру"], ["one", "Одна нога опухла и болит"]] }
+        ] },
+        { g: "resp", qs: [
+            { id: "resp_cough", q: "Какой кашель?", o: [["no", "Кашля нет"], ["dry", "Сухой"], ["wet", "С мокротой"], ["blood", "С кровью"]] },
+            { id: "resp_breath", q: "Есть ли одышка или свист в груди?", o: [["no", "Нет"], ["load", "Только при нагрузке"], ["rest", "В покое"], ["wheeze", "Свист на выдохе"]] },
+            { id: "resp_throat", q: "Как глотается?", o: [["no", "Нормально"], ["swallow", "Больно глотать"], ["bad", "Трудно глотать даже слюну"], ["plaque", "Больно глотать и есть налёт"]] },
+            { id: "resp_nose", q: "Что с носом?", o: [["no", "Всё обычно"], ["runny", "Насморк"], ["stuffed", "Не дышит нос"], ["green", "Зелёные выделения"], ["bleed", "Кровь из носа"]] }
+        ] },
+        { g: "gi", qs: [
+            { id: "gi_where", q: "Где болит сильнее всего?", o: [["upper", "Сверху, под рёбрами"], ["navel", "Вокруг пупка"], ["lowright", "Справа внизу"], ["lowleft", "Слева внизу"], ["all", "По всему животу"]] },
+            { id: "gi_char", q: "Как болит?", o: [["ache", "Ноет"], ["colic", "Схватками, отпускает"], ["sharp", "Режет, остро"], ["burn", "Жжёт под ложечкой"]] },
+            { id: "gi_stool", q: "Стул изменился?", o: [["normal", "Нет, как обычно"], ["loose", "Жидкий"], ["constip", "Запор"], ["blood", "Кровь"], ["black", "Чёрный цвет"]] },
+            { id: "gi_food", q: "Связано с едой?", o: [["after", "После еды"], ["empty", "Натощак"], ["fatty", "После жирного"], ["no", "Не связано"]] },
+            { id: "gi_vomit", q: "Рвота?", o: [["no", "Нет"], ["yes", "Была"], ["blood", "С кровью"]] },
+            { id: "gi_jaundice", q: "Кожа или глаза пожелтели?", o: [["no", "Нет"], ["yes", "Да, желтизна"]] }
+        ] },
+        { g: "head", qs: [
+            { id: "head_char", q: "Какая это боль?", o: [["press", "Давит, сжимает обручем"], ["throb", "Пульсирует, чаще с одной стороны"], ["thunder", "Резкая, как удар, самая сильная в жизни"], ["dull", "Тупая и постоянная"]] },
+            { id: "head_where", q: "Где болит сильнее всего?", o: [["forehead", "Лоб и глаза"], ["temple", "Виски"], ["back", "Затылок и шея"], ["all", "Вся голова"]] },
+            { id: "head_worse", q: "Что усиливает боль?", o: [["light", "Свет, шум, экран"], ["move", "Наклон, кашель, движение"], ["stress", "Стресс и недосып"], ["none", "Ничего, сама по себе"]] },
+            { id: "head_neck", q: "Получается наклонить голову к груди?", o: [["yes", "Да, свободно"], ["stiff", "Трудно, шея жёсткая"], ["unknown", "Не проверял(а)"]] },
+            { id: "head_nausea", q: "Тошнит?", o: [["no", "Нет"], ["yes", "Тошнит"], ["vomit", "Была рвота"], ["light", "Тошнит и режет свет"]] }
+        ] },
+        { g: "uro", qs: [
+            { id: "uro_urine", q: "С мочеиспусканием что-то изменилось?", o: [["normal", "Всё как обычно"], ["pain", "Боль или жжение"], ["freq", "Часто и малыми порциями"], ["blood", "Есть кровь"], ["cloudy", "Мутная или с запахом"]] },
+            { id: "uro_flank", q: "Болит бок или поясница?", o: [["no", "Нет"], ["yes", "Ноет"], ["colic", "Резкими волнами"]] },
+            { id: "uro_stream", q: "Струя и ночные подъёмы?", o: [["normal", "Всё обычно"], ["weak", "Слабая струя"], ["night", "Ночью встаю в туалет"]] }
+        ] },
+        { g: "skel", qs: [
+            { id: "skel_where", q: "Где болит сильнее всего?", o: [["back", "Спина, поясница"], ["neck", "Шея"], ["joint", "Сустав (колено, плечо, тазобедренный)"], ["other", "Другое место"]] },
+            { id: "skel_char", q: "Как ощущается?", o: [["ache", "Ноет"], ["sharp", "Остро, простреливает"], ["stiff", "Скованность, не разогнуться"], ["swell", "Опухло и горячее"]] },
+            { id: "skel_numb", q: "Есть онемение или слабость в руке или ноге?", o: [["no", "Нет"], ["yes", "Да, онемение или слабость"]] },
+            { id: "skel_injury", q: "Была травма или падение?", o: [["no", "Нет"], ["yes", "Да, была"]] }
+        ] },
+        { g: "skin", qs: [
+            { id: "skin_kind", q: "Что с кожей?", o: [["rash", "Сыпь или пятна"], ["itch", "Сильный зуд"], ["dry", "Сухость, шелушение"], ["wound", "Рана или воспаление"], ["mole", "Родинка"]] },
+            { id: "skin_where", q: "Где сыпь или изменение?", o: [["face", "Лицо"], ["body", "Туловище"], ["folds", "Складки кожи"], ["limbs", "Руки или ноги"]] },
+            { id: "skin_fast", q: "Быстро растёт или есть температура?", o: [["no", "Нет"], ["yes", "Растёт быстро"], ["fever", "Есть температура"]] }
+        ] },
+        { g: "allergy", qs: [
+            { id: "al_trigger", q: "На что похожа реакция?", o: [["spring", "Пыльца, сезон"], ["dust", "Пыль, животные"], ["food", "Еда"], ["meds", "Лекарства"], ["unknown", "Не понял(а)"]] },
+            { id: "al_swell", q: "Опухали лицо, губы, язык или горло?", o: [["no", "Нет"], ["lips", "Губы или лицо"], ["tongue", "Язык"], ["throat", "Горло, трудно дышать"]] },
+            { id: "al_eyes", q: "Глаза?", o: [["no", "Обычные"], ["itch", "Зудят и слезятся"], ["swell", "Опухли веки"]] }
+        ] },
+        { g: "eye", qs: [
+            { id: "ey_kind", q: "Что с глазами?", o: [["dry", "Сухость, песок"], ["itch", "Зуд"], ["pain", "Боль, режет свет"], ["floaters", "Мушки"], ["flash", "Вспышки"], ["blur", "Размыто, плохо вижу"]] },
+            { id: "ey_red", q: "Глаз красный?", o: [["no", "Нет"], ["yes", "Да, красный"]] }
+        ] },
+        { g: "ent", qs: [
+            { id: "ent_ear", q: "Что с ухом?", o: [["no", "Всё обычно"], ["pain", "Болит"], ["discharge", "Течёт или гной"], ["hearing", "Плохо слышу, заложено"]] },
+            { id: "ent_throat", q: "Что с горлом?", o: [["no", "Всё обычно"], ["tickle", "Першит"], ["dry", "Сухость"], ["plaque", "Налёт на горле"]] },
+            { id: "ent_sinus", q: "Пазухи?", o: [["no", "Не беспокоят"], ["press", "Давят, болят"], ["purulent", "Зелёные выделения и температура"]] }
+        ] },
+        { g: "endo", qs: [
+            { id: "endo_kind", q: "Что изменилось за последнее время?", o: [["weight", "Вес и аппетит"], ["neck", "Шея, узел"], ["hunger", "Приступы голода и дрожь"], ["heat", "Жарко, сердцебиение"], ["cold", "Холодно, вялость"], ["sugar", "Сахар в крови"]] },
+            { id: "endo_meds", q: "Принимаете гормоны или сахароснижающие?", o: [["no", "Нет"], ["yes", "Да"]] }
+        ] },
+        { g: "repro", qs: [
+            { id: "rep_kind", q: "Что беспокоит?", o: [["period", "Месячные"], ["vag", "Выделения или зуд"], ["male", "Мужское здоровье"], ["preg", "Возможная беременность"], ["climax", "Климакс"], ["breast", "Грудь"]] },
+            { id: "rep_preg", q: "Может быть беременность?", o: [["no", "Нет"], ["maybe", "Возможно"], ["yes", "Да, тест положительный"]] },
+            { id: "rep_discharge", q: "Выделения?", o: [["no", "Обычные"], ["itch", "Зуд"], ["odor", "С запахом"], ["blood", "С кровью"]] }
+        ] },
+        { g: "blood", qs: [
+            { id: "bl_kind", q: "Что заметили?", o: [["lymph", "Лимфоузлы"], ["bruise", "Синяки"], ["pale", "Бледность, слабость"], ["clot", "Одна нога опухла"], ["sweats", "Ночная потливость"]] },
+            { id: "bl_clot", q: "Боль в ноге с отёком?", o: [["no", "Нет"], ["yes", "Да, нога опухла и болит"]] }
+        ] },
+        { g: "infect", qs: [
+            { id: "in_kind", q: "С чем может быть связано?", o: [["fever", "Температура без других причин"], ["contact", "Контакт с больным"], ["wound", "Рана"], ["travel", "Поездка"], ["tick", "Укус клеща"]] },
+            { id: "in_ab", q: "Принимали антибиотики за последние 2 месяца?", o: [["no", "Нет"], ["yes", "Да"]] }
+        ] },
+        { g: "energy", qs: [
+            { id: "en_sleep", q: "Сколько часов сна выходит?", o: [["7plus", "7–9 часов"], ["5to7", "5–7 часов"], ["lt5", "Меньше 5"], ["irregular", "По-разному"]] },
+            { id: "en_weight", q: "Вес изменился без усилий?", o: [["same", "Нет"], ["lost", "Потерял(а)"], ["gained", "Набрал(а)"], ["unknown", "Не следил(а)"]] },
+            { id: "en_mood", q: "Настроение?", o: [["ok", "Обычное"], ["low", "Подавленность"], ["anxious", "Тревога"], ["noforce", "Ничего не хочется"]] },
+            { id: "en_thirst", q: "Сильная жажда?", o: [["no", "Нет"], ["yes", "Да, пью много"]] },
+            { id: "en_meal", q: "Как с едой?", o: [["regular", "Ем регулярно"], ["irregular", "Как получится"], ["skip", "Часто пропускаю приёмы"]] }
+        ] },
+        { g: "sleep", qs: [
+            { id: "sl_kind", q: "Что со сном?", o: [["fall", "Долго не могу заснуть"], ["wake", "Часто просыпаюсь"], ["early", "Просыпаюсь слишком рано"], ["tired", "Сплю, но не высыпаюсь"]] },
+            { id: "sl_hours", q: "Сколько часов сна выходит?", o: [["7plus", "7 и больше"], ["5to7", "5–7"], ["lt5", "Меньше 5"], ["irregular", "По-разному"]] },
+            { id: "sl_snore", q: "Храп или остановки дыхания?", o: [["no", "Нет"], ["yes", "Храплю"], ["stop", "Замечали остановки дыхания"]] },
+            { id: "sl_day", q: "Как днём?", o: [["ok", "Бодро"], ["sleepy", "Сонливость"], ["nap", "Засыпаю днём"], ["broken", "Разбитость и туман"]] }
+        ] },
+        { g: "mood", qs: [
+            { id: "mo_interest", q: "Раньше радовало то же, что и сейчас?", o: [["yes", "Да, интерес сохраняется"], ["no", "Нет, ничего не радует"]] },
+            { id: "mo_self", q: "Бывают мысли навредить себе?", o: [["no", "Нет"], ["past", "Бывало раньше"], ["now", "Есть сейчас"]] },
+            { id: "mo_energy", q: "Силы есть?", o: [["ok", "В целом есть"], ["noforce", "Нет сил ни на что"], ["all", "Силы есть, но настроение плохое"]] },
+            { id: "mo_morning", q: "Утром тяжелее, чем вечером?", o: [["no", "Нет"], ["yes", "Да, утром хуже"]] }
+        ] },
+        { g: "anx", qs: [
+            { id: "an_freq", q: "Как часто тревога?", o: [["episodes", "Отдельными эпизодами"], ["daily", "Почти каждый день"], ["constant", "Почти постоянно"], ["attacks", "Приступами с сердцебиением"]] },
+            { id: "an_body", q: "Что происходит с телом?", o: [["heart", "Сердцебиение"], ["breath", "Не хватает воздуха"], ["muscle", "Напряжение в мышцах"], ["none", "Ничего заметного"]] },
+            { id: "an_self", q: "Бывают мысли навредить себе?", o: [["no", "Нет"], ["past", "Бывало раньше"], ["now", "Есть сейчас"]] },
+            { id: "an_avoid", q: "Стали избегать мест или людей?", o: [["no", "Нет"], ["yes", "Да, избегаю"]] },
+            { id: "an_chest", q: "Бывает боль или давление в груди?", o: [["no", "Нет"], ["press", "Давит, сжимает"], ["radiate", "Отдаёт в руку или челюсть"], ["sharp", "Колет при вдохе"]] }
+        ] },
+        { g: "emo", qs: [
+            { id: "em_kind", q: "Что беспокоит сильнее?", o: [["fog", "Туман, трудно думать"], ["memory", "Провалы в памяти"], ["emotion", "Нет эмоций или резкие перепады"], ["voices", "Слышу голоса"], ["paranoid", "Подозреваю всех"]] },
+            { id: "em_self", q: "Бывают мысли навредить себе?", o: [["no", "Нет"], ["past", "Бывало раньше"], ["now", "Есть сейчас"]] }
+        ] },
+        { g: "eat", qs: [
+            { id: "ea_kind", q: "Что с едой?", o: [["binge", "Приступы переедания"], ["restrict", "Ем очень мало"], ["purge", "Вызываю рвоту или слабительное"], ["guilt", "Вина после еды"], ["count", "Считаю калории и вес"]] },
+            { id: "ea_freq", q: "Как часто?", o: [["rare", "Редко"], ["weekly", "Раз в неделю"], ["daily", "Почти каждый день"]] },
+            { id: "ea_weight", q: "Вес за последние месяцы?", o: [["low", "Сильно ниже нормы"], ["normal", "В пределах нормы"], ["high", "Выше нормы"], ["unknown", "Не знаю"]] }
+        ] },
+        { g: "dental", qs: [
+            { id: "de_kind", q: "Что беспокоит?", o: [["pain", "Боль в зубе"], ["gum", "Десна"], ["ulcer", "Язвочки во рту"], ["breath", "Запах изо рта"]] }
+        ] }
+    ];
+
+    var SV_QMAP = {};
+    (function () {
+        var i, j, p;
+        for (i = 0; i < SV_BASE.length; i++) SV_QMAP[SV_BASE[i].id] = SV_BASE[i];
+        for (i = 0; i < SV_PACKS.length; i++) {
+            p = SV_PACKS[i];
+            for (j = 0; j < p.qs.length; j++) SV_QMAP[p.qs[j].id] = p.qs[j];
+        }
+    })();
+
+    function svFindQ(qid) { return SV_QMAP[qid] || null; }
+
+    function svOptOf(qid, v) {
+        var q = svFindQ(qid), i;
+        if (!q) return null;
+        for (i = 0; i < q.o.length; i++) if (q.o[i][0] === v) return q.o[i];
+        return null;
+    }
+
+    function svOptLabel(qid, v) {
+        var o = svOptOf(qid, v);
+        return o ? o[1] : "";
+    }
+
+    function svSymSet(syms) {
+        var S = {}, i, arr = arrOf(syms);
+        for (i = 0; i < arr.length; i++) if (SYM_BY_ID[arr[i]]) S[arr[i]] = 1;
+        return S;
+    }
+
+    function svGroupSet(S) {
+        var G = {}, k, s;
+        for (k in S) {
+            if (!Object.prototype.hasOwnProperty.call(S, k)) continue;
+            s = SYM_BY_ID[k];
+            if (s) G[s.group] = 1;
+        }
+        return G;
+    }
+
+    /* Ветка вопросов: база + блоки выбранных систем + динамика. */
+    function svPath(syms, ans) {
+        ans = ans || {};
+        var S = svSymSet(syms), G = svGroupSet(S), out = [], i, j, p, q, budget = SV_MAX_PACK_Q;
+        function push(q) {
+            if (q.when && !q.when(S, ans, G)) return;
+            out.push(q);
+        }
+        push(SV_BASE[0]);
+        push(SV_BASE[1]);
+        push(SV_BASE[2]);
+        for (i = 0; i < SV_PACKS.length; i++) {
+            p = SV_PACKS[i];
+            if (!G[p.g]) continue;
+            for (j = 0; j < p.qs.length; j++) {
+                q = p.qs[j];
+                if (q.when && !q.when(S, ans, G)) continue;
+                if (budget <= 0) break;
+                out.push(q);
+                budget--;
+            }
+        }
+        push(SV_BASE[3]);
+        push(SV_BASE[4]);
+        return out;
+    }
+
+    function svAnswerWhy(qids, ans) {
+        var parts = [], i, q, o;
+        for (i = 0; i < qids.length; i++) {
+            q = svFindQ(qids[i]);
+            o = q ? svOptOf(qids[i], ans[qids[i]]) : null;
+            if (o) parts.push("«" + o[1].toLowerCase() + "»");
+        }
+        return parts.join(" · ");
+    }
+
+    function svCondMods(c, ans, S) {
+        var delta = 0, reasons = [], mods = c.mods || [], i, m, lab;
+        for (i = 0; i < mods.length; i++) {
+            m = mods[i];
+            if (ans[m[0]] !== m[1]) continue;
+            delta += m[2];
+            lab = svOptLabel(m[0], m[1]);
+            if (lab) reasons.push("«" + lab + "»");
+        }
+        return { delta: delta, reasons: reasons };
+    }
+
+    /* База состояний. sx — вес симптома; mods — уточнение ответов [вопрос, ответ, вес]. */
+    var SV_COND = [
+        /* --- Дыхание и ЛОР --- */
+        { id: "orvi", name: "ОРВИ (простуда)", spec: "Терапевт", grp: "physical", ac: true, inf: true,
+          sx: { fever: 2, subfebrile: 2, runny_nose: 3, cough: 2, sore_throat: 2, sneeze: 2, stuffed_nose: 2, weakness: 2, chills: 1, muscle_pain: 1, headache: 1, loss_taste_smell: 2, hoarse: 1, throat_tickle: 1, runny_clear: 1, body_aches: 1 },
+          note: "Насморк, горло и кашель вместе чаще всего дают вирусную инфекцию.",
+          now: "Питьё, отдых, проветривание. Жаропонижающее — по самочувствию.",
+          when: "Температура выше 38,5 держится 3 дня или появляется одышка." },
+        { id: "flu", name: "Грипп", spec: "Терапевт", grp: "physical", ac: true, inf: true,
+          sx: { fever_high: 4, fever: 3, chills: 2, chills_rigors: 2, muscle_pain: 3, body_aches: 3, headache: 2, cough: 2, weakness: 3, sore_throat: 1, sweat_night: 1 },
+          note: "Резкий старт с высокой температурой и ломотой больше похож на грипп.",
+          now: "Покой, много питья, термометрия. Не переносить на ногах.",
+          when: "Высокая температура больше 3 дней, одышка или спутанность." },
+        { id: "covid", name: "COVID-19 или другая вирусная инфекция", spec: "Терапевт", grp: "physical", ac: true, inf: true,
+          sx: { fever: 2, cough: 2, loss_taste_smell: 4, dyspnea: 1, sore_throat: 1, weakness: 2, headache: 1, sick_contact: 2, covid_contact: 2 },
+          note: "Потеря вкуса и запаха и контакт с больным повышают вероятность.",
+          now: "Изолироваться, питьё, тест при возможности.",
+          when: "Одышка в покое, сатурация ниже 94% или температура выше 38,5 три дня." },
+        { id: "tonsillitis", name: "Ангина (тонзиллит)", spec: "Терапевт · ЛОР", grp: "physical", ac: true, inf: true,
+          sx: { sore_throat: 3, swallow_hard: 3, fever_high: 2, fever: 2, throat_plaque: 4, tonsil_swell: 3, chills: 1, lymph_swell: 2, frequent_angina: 1, tonsil_stones: 1 },
+          mods: [["resp_throat", "plaque", 3], ["resp_throat", "bad", 2], ["resp_throat", "swallow", 1], ["ent_throat", "plaque", 2]],
+          note: "Налёт на миндалинах и сильная боль при глотании — повод показаться врачу.",
+          now: "Тёплое питьё, покой, не давить на гнойники. Антибиотик — только по назначению.",
+          when: "Трудно глотать слюну, трудно открыть рот или температура выше 38,5 три дня." },
+        { id: "laryngitis", name: "Ларингит или фарингит", spec: "Терапевт · ЛОР", grp: "physical", ac: true,
+          sx: { hoarse: 3, sore_throat: 2, throat_dry: 2, throat_tickle: 2, cough_dry: 2, throat_plaque: 1, hoarse_long: 2, nasal_voice: 1 },
+          note: "Осиплость и першение без высокой температуры — картина раздражения горла.",
+          now: "Голосовой покой, увлажнить воздух, тёплое питьё.",
+          when: "Осиплость держится больше 2–3 недель или голос пропал полностью." },
+        { id: "sinusitis", name: "Синусит", spec: "Терапевт · ЛОР", grp: "physical", ac: true, inf: true,
+          sx: { sinus_pain: 3, face_pain: 3, stuffed_nose: 3, head_pressure: 2, runny_green: 3, fever: 2, sinus_pressure_morning: 2, loss_taste_smell: 1, frequent_sinus: 2, nasal_voice: 1 },
+          mods: [["head_where", "forehead", 2], ["head_worse", "move", 1], ["ent_sinus", "press", 2], ["ent_sinus", "purulent", 3], ["resp_nose", "green", 2]],
+          note: "Давление в пазухах с ухудшением утром и зеленоватыми выделениями.",
+          now: "Промывание носа солевым раствором, питьё, не греть гнойный процесс без врача.",
+          when: "Боль в лице усиливается, температура выше 38,5 три дня или отёк глаза." },
+        { id: "otitis", name: "Отит", spec: "ЛОР", grp: "physical", ac: true, inf: true,
+          sx: { ear_pain: 4, ear_pus: 3, ear_hearing_loss: 2, ear_full: 2, fever: 1, ear_pain_radiate: 2, tinnitus: 1, ear_crack: 1 },
+          mods: [["ent_ear", "pain", 3], ["ent_ear", "discharge", 3], ["ent_ear", "hearing", 1]],
+          note: "Боль в ухе с заложенностью или выделениями — типичный отит.",
+          now: "Не заливать в ухо и не греть при гное, обезболивающее по инструкции.",
+          when: "Гной из уха, температура выше 38,5 или резкая боль ночью." },
+        { id: "bronchitis", name: "Бронхит", spec: "Терапевт", grp: "physical", ac: true, inf: true,
+          sx: { cough: 2, cough_wet: 3, sputum_green: 3, cough_long: 2, wheezing: 2, chest_tight: 2, fever: 1, weakness: 1, cough_night: 2, cough_morning: 1 },
+          mods: [["resp_cough", "wet", 2], ["resp_cough", "dry", 1], ["resp_breath", "wheeze", 1]],
+          note: "Кашель с мокротой и свистящим дыханием — воспаление бронхов.",
+          now: "Питьё, увлажнение воздуха, не курить, наблюдать за одышкой.",
+          when: "Одышка, кровь в мокроте или температура выше 38,5 больше 3 дней." },
+        { id: "pneumonia", name: "Пневмония", spec: "Терапевт · скорая", grp: "physical", ac: true, inf: true, urgent: true,
+          sx: { fever_high: 3, fever: 2, cough: 2, cough_wet: 2, dyspnea: 3, dyspnea_rest: 2, chest_pain: 2, chest_pain_breath: 2, sputum_green: 2, weakness: 2, chills: 1, blood_spit: 1 },
+          mods: [["resp_breath", "rest", 3], ["resp_breath", "load", 1], ["resp_cough", "wet", 1], ["onset", "sudden", 1]],
+          note: "Высокая температура с кашлем и одышкой — врач должен послушать лёгкие.",
+          now: "Не заниматься самолечением антибиотиками. При одышке — вызвать врача.",
+          when: "Одышка в покое, боль в груди при дыхании, спутанность — скорая." },
+        { id: "asthma", name: "Бронхиальная астма или обострение", spec: "Пульмонолог · терапевт", grp: "physical",
+          sx: { wheezing: 4, dyspnea: 2, chest_tight: 2, cough_dry: 2, cough_night: 2, allergy_asthma: 3, allergy_dust: 1, breathe_cold: 1 },
+          mods: [["resp_breath", "wheeze", 3], ["resp_cough", "dry", 1]],
+          note: "Свист на выдохе, ночной кашель и связь с аллергеном или холодом.",
+          now: "Ингалятор — если уже назначен. Убрать аллерген, не оставаться одному при приступе.",
+          when: "Свист не проходит после ингалятора, трудно говорить — скорая." },
+        { id: "copd", name: "ХОБЛ или хронический бронхит", spec: "Пульмонолог", grp: "physical", ch: true,
+          sx: { cough_long: 3, cough_wet: 2, cough_morning: 2, sputum_green: 1, dyspnea: 2, breathe_cold: 2, wheezing: 1, cough_night: 1, sleep_shift: 1 },
+          mods: [["resp_cough", "wet", 1], ["resp_breath", "load", 1]],
+          note: "Длительный кашель по утрам и одышка при нагрузке — повод проверить дыхание.",
+          now: "Отказ от курения, прогулки в умеренном темпе, контроль одышки.",
+          when: "Одышка усиливается или появляется кровь в мокроте." },
+        { id: "allergy_rhinitis", name: "Аллергический ринит", spec: "Аллерголог · терапевт", grp: "physical",
+          sx: { sneeze: 3, sneeze_fit: 2, runny_nose: 2, runny_clear: 2, stuffed_nose: 2, allergy_nose: 3, allergy_spring: 2, allergy_dust: 2, eye_itch: 2, eye_swell: 1, allergy_eye: 2, itching: 1, nose_one_side: 1 },
+          mods: [["al_trigger", "spring", 2], ["al_trigger", "dust", 2], ["al_eyes", "itch", 1]],
+          note: "Чихание, прозрачный насморк и зуд глаз без температуры больше похожи на аллергию.",
+          now: "Смывать аллерген с лица и носа, проветривать, антигистаминное — по инструкции.",
+          when: "Насморк мешает спать больше 2 недель или появляется свист в груди." },
+        { id: "urticaria", name: "Крапивница или аллергическая реакция", spec: "Терапевт · аллерголог", grp: "physical", ac: true,
+          sx: { hives: 4, hives_acute: 3, urticaria: 3, itching: 2, allergy_food: 2, allergy_meds: 2, allergy_insect: 2, rash: 2, allergy_sweat: 1, rash_contact: 2 },
+          mods: [["al_trigger", "food", 1], ["al_trigger", "meds", 1], ["skin_fast", "fever", 2]],
+          note: "Волдыри и зуд после контакта — реакция кожи на аллерген.",
+          now: "Убрать возможный аллерген, прохладный душ, не чесать.",
+          when: "Сыпь растёт, отёк лица, губ или горла — скорая." },
+        { id: "anaphylaxis", name: "Анафилаксия или отёк Квинке", spec: "Скорая", grp: "physical", ac: true, urgent: true,
+          sx: { allergy_swell_lip: 3, allergy_swell_tongue: 4, allergy_swell_throat: 4, face_swelling: 3, dyspnea: 2, wheezing: 2, urticaria: 2, hives_acute: 2, allergy_insect: 1 },
+          mods: [["al_swell", "lips", 2], ["al_swell", "tongue", 4], ["al_swell", "throat", 4]],
+          note: "Отёк лица, языка или горла может быстро перекрыть дыхание.",
+          now: "Вызвать 112 немедленно. Если есть адреналин в автоинъекторе — использовать по инструкции.",
+          when: "Сейчас." },
+        { id: "allergy_conj", name: "Аллергический конъюнктивит", spec: "Офтальмолог · аллерголог", grp: "physical",
+          sx: { eye_itch: 4, eye_red: 2, eye_swell: 2, allergy_eye: 3, eye_dry: 1, allergy_spring: 1, allergy_dust: 1, runny_nose: 1 },
+          mods: [["ey_kind", "itch", 2], ["al_eyes", "itch", 1]],
+          note: "Зуд обоих глаз с сезонностью или пылью — аллергическая реакция.",
+          now: "Не тереть глаза, холодный компресс, антигистаминное по инструкции.",
+          when: "Боль в глазу, снижение зрения или гнойное отделяемое." },
+        { id: "conjunctivitis", name: "Конъюнктивит (инфекция глаза)", spec: "Офтальмолог · терапевт", grp: "physical", ac: true, inf: true,
+          sx: { eye_red: 4, eye_discharge: 3, eye_sand: 2, eye_red_pain: 1, eye_itch: 1, fever: 1 },
+          mods: [["ey_red", "yes", 2], ["ey_kind", "pain", 1]],
+          note: "Покраснение и гнойное отделяемое чаще инфекционного происхождения.",
+          now: "Не тереть глаза, отдельную салфетку, тёплые компрессы.",
+          when: "Боль и светобоязнь, ухудшение зрения или отёк века." },
+        { id: "dry_eye", name: "Синдром сухого глаза", spec: "Офтальмолог", grp: "physical",
+          sx: { eye_dry: 4, eye_sand: 2, eye_itch: 1, vision_blur: 1, eye_pressure: 1 },
+          mods: [["ey_kind", "dry", 2]],
+          note: "Сухость и «песок» при работе за экраном — типичная картина.",
+          now: "Перерывы от экрана, увлажняющие капли без консервантов, моргать чаще.",
+          when: "Сухость не проходит неделю или появляется боль." },
+        { id: "glaucoma", name: "Глаукома (давление в глазах)", spec: "Офтальмолог", grp: "physical",
+          sx: { eye_pressure: 3, eye_floaters: 1, eye_flash: 1, vision_blur: 2, eye_tunnel: 2, headache: 1, eye_night: 1 },
+          mods: [["ey_kind", "floaters", 1], ["ey_kind", "flash", 1]],
+          note: "Давление на глаза и туннельное зрение — повод измерить внутриглазное давление.",
+          now: "Не принимать решения за рулём, измерить давление и зрение.",
+          when: "Резкая боль в глазу, радуги, тошнота — скорая." },
+        { id: "retina", name: "Отслойка сетчатки (срочно)", spec: "Офтальмолог · скорая", grp: "physical", urgent: true,
+          sx: { eye_flash: 4, eye_floaters: 3, eye_tunnel: 2, vision_blur: 1 },
+          mods: [["ey_kind", "flash", 3], ["ey_kind", "floaters", 1]],
+          note: "Вспышки и резкое нарастание мушек — угроза зрению.",
+          now: "Не тереть глаз, не ждать. Ехать в офтальмологическое отделение сейчас.",
+          when: "Сейчас." },
+        { id: "cataract", name: "Катаракта", spec: "Офтальмолог", grp: "physical", ch: true,
+          sx: { eye_night: 3, vision_blur: 2, eye_floaters: 1 },
+          mods: [["ey_kind", "blur", 1]],
+          note: "Постепенное снижение зрения и плохая видимость в темноте.",
+          now: "Проверить остроту зрения и сходить к офтальмологу.",
+          when: "Зрение мешает быту или ухудшилось за месяц." },
+        { id: "blepharitis", name: "Ячмень или блефарит", spec: "Офтальмолог", grp: "physical", ac: true,
+          sx: { eye_lid_bump: 4, eye_swell: 2, eye_red: 1, eye_itch: 1 },
+          note: "Бугорок на веке — обычно воспаление железки.",
+          now: "Не выдавливать, тёплый сухой компресс, гигиена век.",
+          when: "Отёк распространяется на щёку или температура — к врачу." }
+    ];
+
+    /* Дополняем базу состояний: желудок, сердце, почки, нервы, психика, кожа, гормоны. */
+    SV_COND = SV_COND.concat([
+        /* --- ЖЖТ --- */
+        { id: "gerd", name: "ГЭРБ (рефлюкс)", spec: "Гастроэнтеролог", grp: "physical", ch: true,
+          sx: { heartburn: 4, sour_taste: 3, belching: 2, belly_upper: 2, cough_dry: 1, hoarse: 1, swallow_lump: 1, sleep_heartburn: 2 },
+          mods: [["gi_char", "burn", 3], ["gi_food", "after", 1], ["gi_food", "fatty", 2]],
+          note: "Жжение за грудиной и кислый привкус после еды — типичный рефлюкс.",
+          now: "Дробно, без жирного и острого. Не ложиться 2–3 часа после еды.",
+          when: "Боль повторяется больше недели, мешает есть или появляется кровь." },
+        { id: "gastritis", name: "Гастрит", spec: "Гастроэнтеролог", grp: "physical", ch: true,
+          sx: { belly_upper: 3, heartburn: 2, belly_on_empty: 3, nausea: 2, belching: 2, appetite_lost: 1, bloating: 1 },
+          mods: [["gi_food", "empty", 2], ["gi_char", "burn", 1]],
+          note: "Боль под ложечкой натощак и жжение — картина раздражения слизистой.",
+          now: "Щадящее питание, исключить алкоголь и обезболивающие без врача.",
+          when: "Боль не проходит неделю, тошнит после еды или есть кровь в стуле." },
+        { id: "ulcer", name: "Язвенная болезнь", spec: "Гастроэнтеролог", grp: "physical", ch: true,
+          sx: { belly_upper: 3, belly_on_empty: 3, heartburn: 2, nausea: 2, vomit_blood: 2, black_stool: 3, belly_after_food: 1, appetite_lost: 1 },
+          mods: [["gi_food", "empty", 2], ["gi_char", "burn", 1]],
+          note: "Голодные боли и ночные пробуждения от боли — повод проверить желудок.",
+          now: "Не терпеть боль, не есть раздражающее, записаться к гастроэнтерологу.",
+          when: "Чёрный стул, кровь в рвоте или резкая слабость — скорая." },
+        { id: "food_poison", name: "Пищевое отравление или кишечная инфекция", spec: "Терапевт", grp: "physical", ac: true, inf: true,
+          sx: { nausea: 3, vomit: 3, vomit_repeat: 2, diarrhea: 3, diarrhea_water: 3, belly_cramps: 2, belly_ache: 2, fever: 2, subfebrile: 2, food_bad: 3, chills: 1, weakness: 1, gas: 1 },
+          mods: [["gi_vomit", "yes", 2], ["gi_stool", "loose", 2]],
+          note: "Тошнота, рвота и жидкий стул после еды складываются в кишечную инфекцию.",
+          now: "Вода с электролитами малыми порциями, покой, лёгкая еда.",
+          when: "Не удерживается вода, температура выше 38,5 или кровь в стуле." },
+        { id: "appendicitis", name: "Аппендицит (проверить хирургу)", spec: "Хирург · скорая", grp: "physical", ac: true, urgent: true,
+          sx: { belly_right_low: 4, belly_right: 3, belly_ache: 1, nausea: 2, vomit: 2, fever: 1, appetite_lost: 2, belly_after_food: 1 },
+          mods: [["gi_where", "lowright", 4], ["gi_char", "sharp", 1]],
+          note: "Боль справа внизу с температурой требует исключить аппендицит.",
+          now: "Не есть, не пить, не греть живот. Не ехать за рулём — вызвать скорую.",
+          when: "Сейчас." },
+        { id: "cholecystitis", name: "Желчная колика или холецистит", spec: "Хирург · гастроэнтеролог", grp: "physical", ac: true,
+          sx: { belly_right: 4, belly_upper: 3, nausea: 2, vomit: 2, belly_after_food: 2, jaundice: 2, fever: 1, dark_tea_urine: 1 },
+          mods: [["gi_food", "fatty", 2], ["gi_where", "upper", 1], ["gi_jaundice", "yes", 2]],
+          note: "Боль под правым ребром после жирного с тошнотой — типичная желчная колика.",
+          now: "Не есть жирное, не греть. Обезболивающее — по инструкции.",
+          when: "Боль держится больше 2 часов, температура или желтизна — скорая." },
+        { id: "pancreatitis", name: "Панкреатит", spec: "Хирург · скорая", grp: "physical", ac: true, urgent: true,
+          sx: { belly_upper: 4, belly_ache: 3, nausea: 3, vomit: 2, belly_after_food: 2, fever: 1, belly_cramps: 1, appetite_lost: 1 },
+          mods: [["gi_where", "upper", 2], ["gi_food", "fatty", 2], ["gi_char", "sharp", 1], ["gi_vomit", "yes", 1]],
+          note: "Сильная опоясывающая боль под ложечкой с рвотой — повод для скорой.",
+          now: "Не есть и не пить, не греть живот. Вызвать скорую.",
+          when: "Сейчас." },
+        { id: "ibs", name: "Синдром раздражённого кишечника", spec: "Гастроэнтеролог", grp: "physical", ch: true,
+          sx: { bloating: 3, belly_ache: 2, belly_cramps: 2, diarrhea: 2, constipation: 2, gas: 2, stool_mucus: 2, belly_after_food: 1, appetite_early: 1 },
+          mods: [["gi_stool", "loose", 1], ["gi_stool", "constip", 1], ["gi_char", "colic", 1]],
+          note: "Спазмы, вздутие и чередование стула без крови — функциональная картина.",
+          now: "Регулярное питание, меньше газа и сахара, наблюдать за дневником еды.",
+          when: "Появилась кровь, потеря веса или ночные боли." },
+        { id: "colitis", name: "Колит или воспаление кишечника", spec: "Гастроэнтеролог", grp: "physical", ch: true,
+          sx: { diarrhea: 2, blood_stool: 3, stool_mucus: 2, belly_cramps: 2, diarrhea_long: 2, weight_loss: 1, fever: 1, belly_ache: 1 },
+          mods: [["gi_stool", "blood", 3], ["gi_char", "colic", 1]],
+          note: "Кровь и слизь в стуле с болями требуют обследования кишечника.",
+          now: "Не принимать антибиотики самим, записать частоту стула.",
+          when: "Кровь в стуле, температура или потеря веса — к врачу срочно." },
+        { id: "constipation", name: "Запор или геморрой", spec: "Терапевт · проктолог", grp: "physical", ch: true,
+          sx: { constipation: 3, constipation_long: 3, hemorrhoid: 3, blood_stool: 1, anal_itch: 1, belly_ache: 1, bloating: 1, gas: 1 },
+          mods: [["gi_stool", "constip", 3]],
+          note: "Запор и кровь в стуле при геморрое — распространённое сочетание.",
+          now: "Вода, клетчатка, движение. Не тужиться подолгу.",
+          when: "Кровь в стуле, чёрный стул или запор больше 2 недель." },
+        { id: "kidney", name: "Пиелонефрит или инфекция мочевых путей", spec: "Терапевт · уролог", grp: "physical", ac: true, inf: true,
+          sx: { pain_urine: 3, freq_urine: 2, flank_pain: 3, urine_cloudy: 2, urine_smell: 2, blood_urine: 1, fever: 2, chills: 1, flank_colic: 1, urge: 2 },
+          mods: [["uro_flank", "yes", 3], ["uro_flank", "colic", 2], ["uro_urine", "pain", 2], ["uro_urine", "cloudy", 1]],
+          note: "Боль в боку с температурой и мочевыми симптомами — повод проверить почки.",
+          now: "Питьё, не терпеть, записать цвет мочи.",
+          when: "Температура выше 38,5, кровь в моче или не проходит боль — к врачу сегодня." },
+        { id: "cystitis", name: "Цистит", spec: "Терапевт · уролог", grp: "physical", ac: true, inf: true,
+          sx: { pain_urine: 3, freq_urine: 3, urge: 3, urine_cloudy: 2, blood_urine: 2, urine_smell: 2, nocturia: 1, belly_low: 1 },
+          mods: [["uro_urine", "pain", 2], ["uro_urine", "freq", 2], ["uro_urine", "cloudy", 1]],
+          note: "Боль и жжение при мочеиспускании с частыми позывами — типичный цистит.",
+          now: "Питьё, не терпеть, не сидеть на холодном. Антибиотик — по назначению врача.",
+          when: "Температура, боль в боку или кровь в моче — к врачу сегодня." },
+        { id: "urolithiasis", name: "Мочекаменная болезнь (камень)", spec: "Уролог · скорая", grp: "physical", ac: true,
+          sx: { flank_colic: 4, flank_pain: 3, blood_urine: 2, nausea: 1, vomit: 1, freq_urine: 1 },
+          mods: [["uro_flank", "colic", 4]],
+          note: "Резкая боль в боку волнами с тошнотой — типичная почечная колика.",
+          now: "Не терпеть, пить понемногу, обезболивающее по инструкции.",
+          when: "Боль не проходит, температура или нет мочи — скорая." },
+        { id: "prostatitis", name: "Простатит или проблемы простаты", spec: "Уролог", grp: "physical", ch: true,
+          sx: { stream_weak: 3, nocturia: 2, urge: 2, urine_after_pee: 2, pain_urine: 1, belly_low: 1, low_libido: 1 },
+          mods: [["uro_stream", "weak", 3], ["uro_stream", "night", 1]],
+          note: "Слабая струя и ночные подъёмы — повод проверить простату.",
+          now: "Не терпеть, вести дневник мочеиспусканий.",
+          when: "Нет мочи, температура или кровь в моче — срочно." },
+        /* --- Сердце и сосуды --- */
+        { id: "heart_attack", name: "Инфаркт миокарда (скорая)", spec: "Скорая · кардиолог", grp: "physical", ac: true, urgent: true,
+          sx: { chest_pain: 4, chest_pressure: 4, chest_pain_left: 3, cold_sweat: 2, dyspnea: 2, nausea: 1, chest_burn: 1, chest_discomfort: 2, faint: 1 },
+          mods: [["card_chest", "press", 4], ["card_chest", "radiate", 4], ["card_chest", "burn", 1], ["card_pulse", "fast", 1], ["onset", "sudden", 1]],
+          note: "Давление в груди с отдачей в руку или челюсть проверяют как сердечный приступ.",
+          now: "Не ждать и не ехать за рулём. Вызвать скорую, открыть дверь.",
+          when: "Сейчас." },
+        { id: "angina_heart", name: "Стенокардия", spec: "Кардиолог", grp: "physical", ch: true, urgent: true,
+          sx: { chest_pain: 3, chest_pressure: 3, chest_pain_left: 2, dyspnea: 1, faint_exertion: 1, chest_discomfort: 1 },
+          mods: [["card_chest", "press", 3], ["card_chest", "radiate", 2], ["card_chest", "burn", 1]],
+          note: "Приступы давления в груди при нагрузке, проходящие в покое.",
+          now: "Остановиться, сесть, принять назначенное средство. Новый приступ — скорая.",
+          when: "Приступ в покое длится больше 5 минут или не снимается — скорая." },
+        { id: "arrhythmia", name: "Аритмия или тахикардия", spec: "Кардиолог", grp: "physical",
+          sx: { palpitations: 3, pulse_irregular: 4, fast_pulse: 2, heart_racing_rest: 2, pulse_slow: 1, dizziness: 1, chest_discomfort: 1 },
+          mods: [["card_pulse", "irregular", 4], ["card_pulse", "fast", 2], ["card_pulse", "slow", 1]],
+          note: "Перебои и сердцебиение в покое — повод сделать ЭКГ.",
+          now: "Не пить кофе и энергетики, записать пульс и время приступа.",
+          when: "Обморок, боль в груди или приступ не проходит — скорая." },
+        { id: "hypertension", name: "Повышенное давление (гипертония)", spec: "Терапевт · кардиолог", grp: "physical", ch: true,
+          sx: { bp_high: 4, headache: 1, head_pressure: 1, face_flush: 1, tinnitus: 1, blood_pressure_var: 1, eye_floaters: 1, heart_racing_rest: 1 },
+          mods: [["card_bp", "high", 4]],
+          note: "Давление выше 140/90 с головной болью — повод регулярно измерять его.",
+          now: "Покой, измерить давление повторно, меньше соли и кофеина.",
+          when: "Давление выше 180/110, боль в груди или неврологические признаки — скорая." },
+        { id: "hypotension", name: "Низкое давление или ортостатика", spec: "Терапевт", grp: "physical",
+          sx: { bp_low: 4, dizziness: 2, fainting_stand: 3, faint: 2, weakness: 1, faint_exertion: 1 },
+          mods: [["card_bp", "low", 4]],
+          note: "Темнеет в глазах при вставании, давление ниже 100/60.",
+          now: "Вставать медленно, пить воду, не голодать.",
+          when: "Была потеря сознания или падения — к врачу." },
+        { id: "heart_failure", name: "Сердечная недостаточность (одышка)", spec: "Кардиолог", grp: "physical", ch: true, urgent: true,
+          sx: { dyspnea: 2, dyspnea_rest: 3, dyspnea_lying: 4, swollen_legs: 3, leg_edema_evening: 2, fatigue: 1, cough_wet: 1, nocturia: 1 },
+          note: "Одышка в покое, невозможность лежать и отёки ног — картина сердечной недостаточности.",
+          now: "Полусидя, не ложиться плашмя, вызвать врача.",
+          when: "Одышка в покое или клокочущее дыхание — скорая." },
+        { id: "thrombosis", name: "Тромбоз вен или ТЭЛА", spec: "Скорая · хирург", grp: "physical", ac: true, urgent: true,
+          sx: { blood_clot_leg: 4, blood_clot_chest: 4, swollen_legs: 2, leg_pain_walk: 2, leg_edema_evening: 1, dyspnea: 2, chest_pain_breath: 1, vein_twist: 1 },
+          mods: [["card_legs", "one", 4], ["bl_clot", "yes", 4], ["card_legs", "both", 1]],
+          note: "Опухшая болезненная нога или внезапная одышка с болью в груди — угроза ТЭЛА.",
+          now: "Не массировать ногу, не ходить. Вызвать скорую.",
+          when: "Сейчас." },
+        { id: "varicose", name: "Варикоз вен ног", spec: "Терапевт · флеболог", grp: "physical", ch: true,
+          sx: { vein_twist: 4, leg_edema_evening: 2, swollen_legs: 2, leg_pain_walk: 1, itching: 1, muscle_cramp: 1 },
+          note: "Тяжесть, видимые вены и отёк к вечеру — типичный варикоз.",
+          now: "Поднять ноги на 15 минут, движение, компрессия при назначении врача.",
+          when: "Нога резко опухла и покраснела — срочно к врачу." },
+        /* --- Голова и нервы --- */
+        { id: "tension_head", name: "Головная боль напряжения", spec: "Невролог · терапевт", grp: "physical",
+          sx: { headache: 2, head_pressure: 3, head_stress: 2, neck_pain: 2, head_morning: 1, head_back: 1 },
+          mods: [["head_char", "press", 3], ["head_worse", "stress", 2], ["head_worse", "move", 1], ["head_where", "back", 1], ["head_where", "forehead", 1]],
+          note: "Сжимающая боль с двух сторон и напряжённая шея — типичная боль напряжения.",
+          now: "Сон, вода, разгрузка шеи, обезболивающее — по инструкции.",
+          when: "Держится больше 3 дней или возвращается 2 раза в неделю." },
+        { id: "migraine", name: "Мигрень", spec: "Невролог", grp: "physical",
+          sx: { headache: 2, head_throbbing: 3, head_one_side: 3, light_hurts: 2, sound_hurts: 2, nausea: 2, vomit: 1, aura: 2, head_migraine_hist: 1 },
+          mods: [["head_char", "throb", 3], ["head_worse", "light", 2], ["head_nausea", "yes", 2], ["head_nausea", "vomit", 2], ["head_nausea", "light", 2], ["head_where", "temple", 1], ["head_where", "all", 1]],
+          note: "Пульсирующая односторонняя боль со светом и тошнотой — рисунок мигрени.",
+          now: "Тихая тёмная комната, прохладный компресс, покой.",
+          when: "Приступы повторяются, не снимаются обычным средством или появилась новая боль." },
+        { id: "cluster", name: "Кластерная головная боль", spec: "Невролог", grp: "physical",
+          sx: { headache: 2, head_one_side: 3, eye_red: 2, eye_swell: 1, runny_nose: 1, light_hurts: 1, eye_droop: 1 },
+          mods: [["head_char", "throb", 1], ["head_where", "temple", 1]],
+          note: "Очень сильная односторонняя боль с красным глазом и слезотечением.",
+          now: "Записать время приступов, не терпеть. К неврологу.",
+          when: "Первый приступ или боль нестерпима — скорая." },
+        { id: "meningitis", name: "Менингит (скорая)", spec: "Скорая · невролог", grp: "physical", ac: true, inf: true, urgent: true,
+          sx: { thunder_head: 2, neck_stiff: 4, light_hurts: 2, fever: 2, fever_high: 2, nausea: 2, vomit: 2, confusion: 2, rash_fever: 1, headache: 1 },
+          mods: [["head_neck", "stiff", 3], ["head_char", "thunder", 1]],
+          note: "Температура с жёсткой шеей и светобоязнью — неотложное состояние.",
+          now: "Вызвать скорую немедленно. Не ждать утра.",
+          when: "Сейчас." },
+        { id: "stroke", name: "Инсульт (скорая)", spec: "Скорая · невролог", grp: "physical", ac: true, urgent: true,
+          sx: { face_droop: 4, weak_side: 4, speech_loss: 4, slurred_speech: 3, face_numb: 2, limb_weak_trans: 2, double_vision: 2, balance_loss: 2, confusion: 2, thunder_head: 1, clumsy_hand: 1 },
+          mods: [["neuro_sign", "weak", 2], ["neuro_sign", "speech", 2], ["neuro_sign", "double", 1]],
+          note: "Перекос лица, слабость в руке или ноге, нарушение речи — счёт на минуты.",
+          now: "Запомнить время начала и вызвать 112. Не давать еду и таблетки.",
+          when: "Сейчас." },
+        { id: "epilepsy", name: "Эпилептический приступ", spec: "Невролог · скорая", grp: "physical", ac: true, urgent: true,
+          sx: { seizure: 4, confusion: 1, faint: 1 },
+          mods: [["neuro_sign", "seizure", 4]],
+          note: "Судорожный приступ требует обследования у невролога.",
+          now: "После приступа не вставать резко. Если приступ первый — скорая.",
+          when: "Сейчас, если приступ длится больше 5 минут или повторяется." },
+        { id: "radiculopathy", name: "Остеохондроз или радикулопатия", spec: "Невролог", grp: "physical", ch: true,
+          sx: { back_pain: 3, lumbar_pain: 3, leg_radiate: 3, back_stiff: 2, numb_limb: 2, neck_pain: 2, hand_numb_night: 1, back_pain_night: 1, tingling: 1, leg_numb: 1 },
+          mods: [["skel_numb", "yes", 2], ["skel_where", "back", 1]],
+          note: "Боль в спине с отдачей в ногу и онемением — нервный корешок.",
+          now: "Движение по силам, не лежать сутками, не поднимать тяжёлое.",
+          when: "Онемение в области седла, слабость в ноге или нарушение мочеиспускания — скорая." },
+        { id: "myositis", name: "Миозит или мышечная боль", spec: "Терапевт", grp: "physical", ac: true,
+          sx: { back_pain: 2, muscle_pain: 3, neck_pain: 2, back_pain_cough: 1, injury: 1, muscle_cramp: 1, shoulder_pain: 1 },
+          note: "Ноющая боль в мышцах без температуры и неврологических признаков.",
+          now: "Покой, тепло, мягкая растяжка. Не перегружать.",
+          when: "Боль усиливается 2 дня или появилась слабость." },
+        { id: "arthritis", name: "Артрит или артроз суставов", spec: "Ревматолог · терапевт", grp: "physical", ch: true,
+          sx: { joint_pain: 3, joint_swell: 3, joint_hot: 2, joint_stiff_morning: 3, knee_pain: 2, hip_pain: 2, shoulder_pain: 2, wrist_pain: 1, joint_crack: 1, stiff_bones: 1 },
+          mods: [["skel_char", "stiff", 2], ["skel_char", "swell", 2], ["skel_where", "joint", 1]],
+          note: "Утренняя скованность и опухание суставов — повод к ревматологу.",
+          now: "Умеренное движение, не переохлаждаться, обезболивающее по инструкции.",
+          when: "Сустав горячий и красный, температура или боль мешает ходить." },
+        { id: "gout", name: "Подагра", spec: "Ревматолог · терапевт", grp: "physical",
+          sx: { big_toe: 4, joint_hot: 3, joint_swell: 2, joint_pain: 2, foot_pain: 1 },
+          mods: [["skel_char", "swell", 1], ["skel_char", "sharp", 1]],
+          note: "Внезапная острая боль и покраснение большого пальца ноги.",
+          now: "Не греть, не массировать, пить воду, обезболивающее по инструкции.",
+          when: "Первый приступ, температура или не проходит 3 дня." },
+        { id: "osteoporosis", name: "Остеопороз или дефицит витамина D", spec: "Терапевт · эндокринолог", grp: "physical", ch: true,
+          sx: { bone_pain: 2, back_pain: 1, muscle_cramp: 2, fatigue: 1, injury: 1, hair_dry: 1, nails_brittle: 1 },
+          note: "Боли в костях, судороги и слабость — повод проверить витамин D и кальций.",
+          now: "Прогулка на солнце, молочные продукты по переносимости.",
+          when: "Перелом от падения с высоты роста или постоянная боль в костях." },
+        { id: "anemia", name: "Анемия или дефицит железа", spec: "Терапевт · гематолог", grp: "physical", ch: true,
+          sx: { pale_skin: 3, pale_nails: 2, fatigue: 2, weakness: 2, dyspnea: 2, fast_pulse: 2, dizziness: 2, cold_hands: 2, hair_loss: 1, craving_ice: 2, short_breath_stairs: 2, headache: 1 },
+          mods: [["en_weight", "lost", 1], ["en_sleep", "lt5", 0]],
+          note: "Бледность, слабость и одышка при нагрузке — проверить гемоглобин и железо.",
+          now: "Не начинать железо без анализа. Записать эпизоды слабости.",
+          when: "Одышка в покое, обморок или сердцебиение — срочно." },
+        { id: "hypothyroid", name: "Гипотиреоз (щитовидная железа)", spec: "Эндокринолог", grp: "physical", ch: true,
+          sx: { cold_intolerance: 3, cold_hands: 2, weight_gain: 3, fatigue: 2, constipation: 2, hair_dry: 2, hair_loss: 1, dry_skin: 2, low_mood: 1, slow_mind: 1, edema_face_morning: 2, neck_swell: 2, hoarse: 1, muscle_cramp: 1, sleep_restless: 1 },
+          mods: [["endo_kind", "cold", 2], ["endo_kind", "weight", 1]],
+          note: "Зябкость, набор веса и отёчность лица — типичные признаки низкого гормона.",
+          now: "Записать вес и пульс за неделю, записаться к эндокринологу.",
+          when: "Изменения веса продолжаются месяц или пульс реже 55." },
+        { id: "hyperthyroid", name: "Тиреотоксикоз (повышенный гормон)", spec: "Эндокринолог", grp: "physical", ch: true,
+          sx: { heat_intolerance: 3, always_hot: 3, weight_loss: 3, fast_pulse: 2, palpitations: 2, tremor: 2, anxiety: 1, irritability: 1, sweating: 2, diarrhea: 1, neck_swell: 3, eye_bulge: 3, insomnia: 1, hair_thin: 1 },
+          mods: [["endo_kind", "heat", 2], ["endo_kind", "neck", 1]],
+          note: "Жарко, пульс частый, вес падает — повод проверить гормоны щитовидной железы.",
+          now: "Записать пульс и температуру, не пить энергетики.",
+          when: "Пульс выше 120 в покое, температура или сильный тремор." },
+        { id: "diabetes", name: "Сахарный диабет", spec: "Эндокринолог · терапевт", grp: "physical", ch: true,
+          sx: { thirst: 4, freq_urine: 3, weight_loss: 2, glucose_high: 3, fatigue: 2, vision_blur: 1, slow_heal: 2, hunger_attacks: 2, skin_dark_neck: 1, nocturia: 1, acne: 0 },
+          mods: [["endo_kind", "sugar", 3], ["endo_kind", "weight", 1]],
+          note: "Жажда, частое мочеиспускание и потеря веса — классическая картина.",
+          now: "Измерить глюкометром, пить воду без сахара, записаться к врачу.",
+          when: "Высокий сахар с тошнотой, запахом ацетона или спутанностью — скорая." },
+        { id: "hypoglycemia", name: "Низкий сахар (гипогликемия)", spec: "Терапевт · эндокринолог", grp: "physical", ac: true,
+          sx: { sudden_hunger: 2, shaky_hungry: 3, glucose_low: 3, sweating: 2, tremor: 2, dizziness: 1, anxiety: 1, weakness: 1, hunger_attacks: 2 },
+          mods: [["endo_kind", "hunger", 3]],
+          note: "Дрожь, пот и голод после пропуска еды — признак падения сахара.",
+          now: "Съесть что-то сладкое (если не диабет — небольшой перекус), измерить сахар.",
+          when: "Спутанность, обморок или не проходит после еды — скорая." },
+        { id: "thyroid_nodule", name: "Узел щитовидной железы", spec: "Эндокринолог", grp: "physical",
+          sx: { neck_lump: 4, neck_swell: 2, swallow_lump: 1, hoarse: 1, frequent_angina: 0 },
+          mods: [["endo_kind", "neck", 2]],
+          note: "Уплотнение на передней части шеи требует УЗИ щитовидной железы.",
+          now: "Не давить, записаться к эндокринологу на УЗИ.",
+          when: "Узел быстро растёт, мешает глотать или дышать — срочно." },
+        { id: "dehydration", name: "Обезвоживание", spec: "Терапевт", grp: "physical", ac: true,
+          sx: { thirst: 3, dry_skin: 2, dark_urine: 2, weakness: 1, dizziness: 1, headache: 1, constipation: 1, dark_tea_urine: 1 },
+          note: "Жажда и тёмная моча после жары, рвоты или малого питья.",
+          now: "Пить воду малыми порциями, электролиты.",
+          when: "Нет мочи, спутанность или не удерживается вода — ко врачу." },
+        /* --- Инфекции, кожа, ЛОР --- */
+        { id: "wound_infection", name: "Инфекция раны или абсцесс", spec: "Хирург · терапевт", grp: "physical", ac: true, inf: true,
+          sx: { wound_red: 4, wound_pus: 3, red_streak: 3, fever: 1, slow_heal: 1, lymph_pain: 2, lymph_swell: 1, fever_high: 1 },
+          mods: [["in_kind", "wound", 2], ["skin_kind", "wound", 2]],
+          note: "Покраснение и гной в ране с температурой — присоединение инфекции.",
+          now: "Не давить, обработать вокруг, показаться хирургу.",
+          when: "Красная полоса, температура или сильная боль — скорая." },
+        { id: "scabies", name: "Чесотка или кожные паразиты", spec: "Дерматолог", grp: "physical",
+          sx: { itching: 3, itch_night: 3, rash_small_red: 2, rash_folds: 3, hives_acute: 1, pets_itch: 2, rash_contact: 1 },
+          mods: [["skin_where", "folds", 2], ["skin_kind", "itch", 1]],
+          note: "Сильный ночной зуд между пальцами и в складках кожи.",
+          now: "Не чесать, постирать бельё при высокой температуре, к дерматологу.",
+          when: "Зуд не проходит 2 недели или есть гнойные расчёсы." },
+        { id: "eczema", name: "Экзема или дерматит", spec: "Дерматолог", grp: "physical", ch: true,
+          sx: { eczema_skin: 4, rash: 2, itching: 3, dry_skin: 2, skin_peel: 2, allergy_eczema: 2, rash_folds: 2, allergy_sweat: 1 },
+          mods: [["skin_kind", "dry", 2], ["skin_kind", "itch", 1], ["skin_fast", "fever", 1]],
+          note: "Зудящие сухие пятна и шелушение — воспаление кожи.",
+          now: "Мягкое увлажнение без отдушек, не мыться горячим, не чесать.",
+          when: "Мокнутие, трещины или присоединилась инфекция." },
+        { id: "psoriasis", name: "Псориаз", spec: "Дерматолог", grp: "physical", ch: true,
+          sx: { skin_peel: 2, rash: 2, itching: 2, dry_skin: 2, nail_change: 2, joint_pain: 1 },
+          note: "Шелушащиеся пятна и изменения ногтей — повод к дерматологу.",
+          now: "Увлажнение, не травмировать кожу, записаться к дерматологу.",
+          when: "Пятна быстро растут или есть боль в суставах." },
+        { id: "fungal", name: "Грибок кожи или ногтей", spec: "Дерматолог", grp: "physical", ch: true,
+          sx: { fungus_skin: 4, fungus_feet: 3, fungus_nails: 3, nail_fungus: 3, itching: 2, skin_peel: 2, foot_pain: 1, genital_itch: 2, nail_change: 1 },
+          mods: [["skin_where", "limbs", 1], ["skin_kind", "itch", 1]],
+          note: "Шелушение между пальцами и зуд в паху — типичная грибковая инфекция.",
+          now: "Сушить кожу и обувь, не носить чужое, мазь — по назначению врача.",
+          when: "Не проходит 2 недели или кожа покраснела и отекла." },
+        { id: "herpes", name: "Герпес", spec: "Терапевт · дерматолог", grp: "physical", ac: true,
+          sx: { herpes_lips: 4, mouth_ulcer: 2, lip_crack: 2, fever: 1, lymph_swell: 1 },
+          note: "Пузырьки на губах с покалыванием — вирус герпеса.",
+          now: "Не целовать детей и не трогать глаза, противовирусное по инструкции.",
+          when: "Высыпания около глаз или температура с сильной болью." },
+        { id: "stomatitis", name: "Стоматит", spec: "Терапевт · стоматолог", grp: "physical", ac: true,
+          sx: { mouth_ulcer: 4, lip_crack: 2, bad_breath: 1, throat_dry: 1 },
+          mods: [["de_kind", "ulcer", 2]],
+          note: "Болезненные язвочки во рту — часто реакция на травму или инфекцию.",
+          now: "Полоскание солевым раствором, не есть острое и горячее.",
+          when: "Язвы не проходят 2 недели или их становится больше." },
+        { id: "oral_candida", name: "Кандидоз полости рта", spec: "Терапевт · стоматолог", grp: "physical", ac: true,
+          sx: { tongue_white: 4, mouth_ulcer: 1, throat_dry: 1, bad_breath: 1, gum_swell: 1 },
+          mods: [["de_kind", "breath", 1]],
+          note: "Белый налёт на языке, который тяжело снять.",
+          now: "Не соскабливать грубо, полоскание, обратиться к врачу.",
+          when: "Налёт не проходит неделю или трудно глотать." },
+        { id: "dental_caries", name: "Кариес или пульпит", spec: "Стоматолог", grp: "physical", ch: true,
+          sx: { tooth_pain: 4, tooth_sensitive: 3, gum_swell: 2, bad_breath: 1 },
+          mods: [["de_kind", "pain", 2]],
+          note: "Боль в зубе и реакция на холодное — повод к стоматологу.",
+          now: "Не греть щёку, обезболивающее по инструкции, записаться к стоматологу.",
+          when: "Опухла щёка или десна, температура — срочно к стоматологу." },
+        { id: "gingivitis", name: "Гингивит или пародонтит", spec: "Стоматолог", grp: "physical", ch: true,
+          sx: { gums_blood: 3, gum_swell: 2, bad_breath: 2, tooth_pain: 1, tooth_sensitive: 1 },
+          mods: [["de_kind", "gum", 2]],
+          note: "Кровоточивость и отёк дёсен — воспаление.",
+          now: "Мягкая щётка, не давить, профессиональная гигиена.",
+          when: "Шатается зуб или десна резко опухла — к стоматологу." },
+        { id: "lyme", name: "Клещевая инфекция (боррелиоз)", spec: "Терапевт · инфекционист", grp: "physical", ac: true, inf: true, urgent: true,
+          sx: { tick_bite: 4, rash_ring: 4, fever: 1, muscle_pain: 1, joint_pain: 1, headache: 1, fatigue: 1, rash_fever: 1 },
+          mods: [["in_kind", "tick", 2]],
+          note: "Кольцевидная сыпь после укуса клеща требует антибиотика по назначению врача.",
+          now: "Записать дату укуса, не откладывая обратиться к врачу.",
+          when: "Сейчас, в первые дни после укуса." },
+        { id: "fever_unknown", name: "Лихорадка неясного генеза", spec: "Терапевт", grp: "physical", ch: true, inf: true,
+          sx: { fever: 2, fever_3days: 2, fever_week: 3, fever_unexplained: 3, night_fever: 2, sweat_night: 2, weight_loss: 2, lymph_swell: 1, weakness: 1 },
+          note: "Температура без явных симптомов дольше недели требует осмотра и анализов.",
+          now: "Термометрия утром и вечером, записать потливость и вес.",
+          when: "Температура держится неделю или есть потеря веса." },
+        { id: "tuberculosis", name: "Туберкулёз (исключить)", spec: "Фтизиатр · терапевт", grp: "physical", ch: true, inf: true, urgent: true,
+          sx: { cough_long: 3, blood_spit: 3, sweat_night: 2, weight_loss: 2, fever: 1, fever_week: 2, weakness: 1, night_fever: 1 },
+          mods: [["resp_cough", "blood", 2]],
+          note: "Длительный кашель с ночной потливостью и потерей веса требует исключить туберкулёз.",
+          now: "Не откладывать, сдать анализ мокроты и сделать флюорографию.",
+          when: "Кровь в мокроте или температура держится неделю — к врачу срочно." },
+        { id: "sepsis", name: "Сепсис или тяжёлая инфекция (скорая)", spec: "Скорая", grp: "physical", ac: true, inf: true, urgent: true,
+          sx: { fever_high: 2, fever_3days: 2, confusion: 3, dyspnea_rest: 2, petechiae: 3, red_streak: 2, weakness: 2, cold_sweat: 1, low_temp: 1 },
+          note: "Высокая температура со спутанностью и сыпью — угрожающее состояние.",
+          now: "Вызвать 112 немедленно.",
+          when: "Сейчас." },
+        { id: "mono", name: "Инфекционный мононуклеоз", spec: "Терапевт · инфекционист", grp: "physical", ac: true, inf: true,
+          sx: { fever: 2, sore_throat: 2, lymph_swell: 3, lymph_pain: 1, fatigue: 2, throat_plaque: 2, tonsil_swell: 2, night_fever: 1, appetite_lost: 1 },
+          note: "Долгая температура, увеличенные лимфоузлы и налёт в горле.",
+          now: "Покой, питьё. Анализ крови по назначению врача.",
+          when: "Трудно дышать, увеличилась селезёнка или температура держится больше недели." },
+        { id: "helminth", name: "Глистная инвазия", spec: "Терапевт · инфекционист", grp: "physical",
+          sx: { parasites: 3, anal_itch: 2, belly_ache: 1, diarrhea: 1, appetite_lost: 1, weight_loss: 1, fatigue: 1, rash: 1, pets_itch: 1 },
+          note: "Зуд в заднем проходе и подозрение на глистов — сдать анализ.",
+          now: "Соблюдать гигиену, сдать кал на яйца глистов.",
+          when: "Потеря веса, сильные боли или кровь в стуле." },
+        { id: "food_allergy", name: "Пищевая аллергия", spec: "Аллерголог", grp: "physical",
+          sx: { allergy_food: 3, hives: 2, urticaria: 2, allergy_swell_lip: 1, itching: 2, diarrhea: 1, nausea: 1, belly_ache: 1 },
+          mods: [["al_trigger", "food", 2]],
+          note: "Сыпь и зуд после конкретной еды.",
+          now: "Убрать продукт, записывать, что ели.",
+          when: "Отёк губ, языка или горла — скорая." },
+        { id: "drug_allergy", name: "Лекарственная аллергия", spec: "Терапевт · аллерголог", grp: "physical", ac: true,
+          sx: { allergy_meds: 3, rash: 3, itching: 2, hives: 1, fever: 1, allergy_swell_lip: 1, skin_peel: 1 },
+          mods: [["al_trigger", "meds", 2]],
+          note: "Сыпь после нового лекарства — возможна аллергия.",
+          now: "Отменить подозрительное лекарство (не антибиотик без совета врача), записать название.",
+          when: "Отёк лица, затруднённое дыхание или температура — скорая." }
+    ]);
+
+    /* Психическое здоровье и сон. */
+    SV_COND = SV_COND.concat([
+        { id: "insomnia", name: "Бессонница или нарушение сна", spec: "Сомнолог · терапевт", grp: "physical", ch: true,
+          sx: { insomnia: 3, early_wake: 2, sleep_wake3: 2, day_sleepy: 2, sleep_late: 2, sleep_screen: 2, not_rested: 2, sleep_restless: 1, sleep_shift: 1, sleep_lt5h: 2 },
+          mods: [["sl_kind", "fall", 2], ["sl_kind", "wake", 1], ["sl_kind", "early", 1], ["sl_hours", "lt5", 2], ["sl_day", "broken", 1]],
+          note: "Трудности с засыпанием и поверхностный сон без соматических причин.",
+          now: "Фиксированное время подъёма, час без экрана, прохладная комната.",
+          when: "Через 2 недели режима сон не наладился или днём вырубает." },
+        { id: "sleep_apnea", name: "Апноэ во сне", spec: "Сомнолог", grp: "physical", ch: true,
+          sx: { snore: 3, night_breath_stop: 4, day_sleepy: 3, sleep_wake3: 1, head_morning: 2, not_rested: 2, sleep_restless: 1 },
+          mods: [["sl_snore", "stop", 4], ["sl_snore", "yes", 2], ["sl_day", "sleepy", 2], ["sl_day", "nap", 2], ["sl_hours", "7plus", 1]],
+          note: "Храп с остановками дыхания и дневная сонливость — повод проверить дыхание во сне.",
+          now: "Спать на боку, не пить алкоголь вечером, записать видео сна.",
+          when: "Остановки дыхания замечены — к сомнологу." },
+        { id: "restless_legs", name: "Синдром беспокойных ног", spec: "Невролог · сомнолог", grp: "physical", ch: true,
+          sx: { restless_legs: 4, leg_numb: 1, muscle_cramp: 1, insomnia: 2, not_rested: 1, tingling: 1 },
+          note: "Неприятное ощущение в ногах вечером, проходит от движения.",
+          now: "Не сидеть долго вечером, растяжка перед сном, проверить железо.",
+          when: "Мешает спать почти каждую ночь." },
+        { id: "sleep_paralysis", name: "Сонный паралич или ночные пробуждения", spec: "Сомнолог · невролог", grp: "physical",
+          sx: { sleep_paralysis: 4, sleep_jerk: 2, nightmares: 1, insomnia: 1, not_rested: 1, sleep_talk: 1 },
+          note: "Просыпания с невозможностью пошевелиться и страхом.",
+          now: "Не спать на спине, регулярный режим, меньше стресса перед сном.",
+          when: "Повторяется часто или есть дневная сонливость — к сомнологу." },
+        { id: "chronic_fatigue", name: "Синдром хронической усталости", spec: "Терапевт", grp: "physical", ch: true,
+          sx: { chronic_fatigue: 4, fatigue: 2, not_rested: 2, always_tired_wake: 2, no_energy_morning: 1, muscle_pain: 1, concentration: 2, headache: 1, insomnia: 1, low_mood: 1, fog: 1 },
+          note: "Усталость не проходит после отдыха и держится месяцами.",
+          now: "Щадящий режим, дневник энергии, исключить дефициты и болезни щитовидной железы.",
+          when: "Усталость больше месяца или усиливается." },
+        { id: "postviral", name: "Постковидное состояние или после инфекции", spec: "Терапевт", grp: "physical", ch: true,
+          sx: { chronic_fatigue: 2, cough_long: 1, dyspnea: 1, weakness: 2, headache: 1, concentration: 1, not_rested: 1, sick_contact: 1, covid_contact: 1, fog: 1 },
+          note: "Слабость и туман после перенесённой инфекции.",
+          now: "Постепенно возвращать нагрузку, не форсировать.",
+          when: "Одышка, боли в груди или слабость не проходят месяц." },
+        { id: "vitamin_deficit", name: "Дефицит витаминов или микроэлементов", spec: "Терапевт", grp: "physical", ch: true,
+          sx: { fatigue: 2, hair_loss: 2, hair_thin: 2, hair_dry: 1, nails_brittle: 2, cold_hands: 1, muscle_cramp: 2, tingling: 1, low_mood: 1, pale_skin: 1, dry_skin: 1 },
+          note: "Ломкие ногти, сухая кожа и упадок сил — частые спутники дефицитов.",
+          now: "Сдать анализы, не пить БАДы вслепую.",
+          when: "Симптомы держатся месяцами." },
+        { id: "depression", name: "Депрессивный эпизод", spec: "Психотерапевт · психиатр", grp: "mental", ch: true,
+          sx: { low_mood: 3, apathy: 3, anhedonia: 3, no_interest: 2, emptiness: 2, hopelessness: 2, hopeless_future: 2, tearful: 2, crying_spells: 2, guilt: 2, worthlessness: 2, self_blame: 1, low_confidence: 2, concentration: 2, slow_mind: 2, indecision: 1, insomnia: 2, early_wake: 2, appetite_lost: 2, low_mood_morning: 2, mood_evening_better: 1, fatigue: 1, low_libido: 1, emotional_blunt: 1 },
+          mods: [["mo_interest", "no", 3], ["mo_energy", "noforce", 2], ["mo_energy", "all", 1], ["mo_morning", "yes", 1], ["em_kind", "emotion", 1]],
+          note: "Подавленность, потеря интереса и нарушения сна больше двух недель — рабочая версия для специалиста.",
+          now: "Не оставаться одному, держать простой режим сна и еды. Записаться к психотерапевту.",
+          when: "Почти каждый день дольше 2 недель или есть мысли о вреде себе — к врачу срочно." },
+        { id: "anxiety", name: "Тревожное расстройство", spec: "Психотерапевт", grp: "mental", ch: true,
+          sx: { anxiety: 3, fear: 2, tension: 2, uncontrollable_worry: 2, worry_work: 1, worry_family: 1, rumination: 2, startle: 2, restless: 2, insomnia: 2, concentration: 1, irritability: 1, social_fear: 1, avoid_crowds: 1, chest_tight_anx: 2 },
+          mods: [["an_freq", "daily", 2], ["an_freq", "constant", 3], ["an_body", "muscle", 1], ["an_avoid", "yes", 1]],
+          note: "Постоянная тревога с телесным напряжением и плохим сном — повод к психотерапевту.",
+          now: "Дыхание на длинном выдохе, меньше кофеина, одна прогулка в день.",
+          when: "Почти каждый день дольше 2 недель." },
+        { id: "panic", name: "Панические атаки", spec: "Психотерапевт · психиатр", grp: "mental",
+          sx: { panic: 4, panic_breath: 3, panic_tingle: 2, panic_dizzy: 2, panic_fear_death: 3, anxiety: 2, fear: 2, chest_tight: 1, chest_tight_anx: 1, fast_pulse: 1 },
+          mods: [["an_freq", "attacks", 4], ["an_body", "heart", 2], ["an_body", "breath", 2], ["an_chest", "press", 1], ["an_chest", "radiate", 1]],
+          note: "Приступы с сердцебиением и нехваткой воздуха — типичная картина паники.",
+          now: "Не бежать от ощущений: ровный длинный выдох, назвать 5 предметов вокруг.",
+          when: "Приступы повторяются или появляется страх выходить — к специалисту." },
+        { id: "ocd", name: "ОКР (обсессивно-компульсивное расстройство)", spec: "Психотерапевт · психиатр", grp: "mental", ch: true,
+          sx: { obsessive_thoughts: 3, rituals: 3, check_door: 3, count_ritual: 3, health_anxiety: 1, anxiety: 2, rumination: 1 },
+          note: "Навязчивые мысли и ритуалы отнимают время и мешают жить.",
+          now: "Записывать мысли и ритуалы, не усиливать проверки.",
+          when: "Ритуалы занимают больше часа в день — к специалисту." },
+        { id: "ptsd", name: "ПТСР или последствия стресса", spec: "Психотерапевт", grp: "mental", ch: true,
+          sx: { flashbacks: 4, nightmares: 3, startle: 2, isolation: 2, emotional_blunt: 2, memory_blackout: 2, dissociation: 2, panic: 1, anxiety: 2, insomnia: 2, avoid_crowds: 1 },
+          mods: [["em_kind", "memory", 1]],
+          note: "Возвращающиеся воспоминания и избегание после тяжёлого события.",
+          now: "Не оставаться один на один, найти безопасное место, записаться к психотерапевту.",
+          when: "Симптомы держатся больше месяца или мешают спать и работать." },
+        { id: "social_anx", name: "Социальная тревога", spec: "Психотерапевт", grp: "mental", ch: true,
+          sx: { social_fear: 4, avoid_public: 3, avoid_crowds: 2, shame_after: 2, shame: 1, anxiety: 2, isolation: 1, fear: 1 },
+          mods: [["an_avoid", "yes", 1]],
+          note: "Страх и стыд в общении мешают встречам и работе.",
+          now: "Начинать с коротких контактов, записывать, что реально произошло.",
+          when: "Избегание сужает жизнь или держится месяцами." },
+        { id: "burnout", name: "Выгорание или перегрузка", spec: "Психолог · терапевт", grp: "mental", ch: true,
+          sx: { burnout: 4, chronic_fatigue: 2, apathy: 2, isolation: 2, irritability: 2, concentration: 1, insomnia: 2, anxiety: 1, fatigue: 2, head_pressure: 1, emotional_blunt: 1 },
+          mods: [["mo_energy", "noforce", 1], ["mo_energy", "all", 1], ["sl_day", "broken", 1]],
+          note: "Истощение после долгой нагрузки с безразличием и раздражительностью.",
+          now: "Снизить нагрузку хотя бы на день, вернуть сон и еду, не решать всё сразу.",
+          when: "Не проходит 2 недели отдыха или присоединяется подавленность." },
+        { id: "bipolar", name: "Биполярное расстройство (подозрение)", spec: "Психиатр", grp: "mental", ch: true,
+          sx: { mood_high: 4, mood_swings: 2, emotional_swings_fast: 2, impulsivity: 2, insomnia: 2, anger_outburst: 1, irritability: 1, mood_swings: 2 },
+          note: "Периоды необычного подъёма и спада — консультация психиатра.",
+          now: "Вести дневник настроения и сна, не принимать решения на пике.",
+          when: "Подъём с бессонницей и импульсивностью — к психиатру." },
+        { id: "adhd", name: "СДВГ (подозрение)", spec: "Психотерапевт · психиатр", grp: "mental", ch: true,
+          sx: { concentration: 2, procrastination: 2, impulsivity: 2, indecision: 2, slow_mind: 1, restless: 2, overthinking: 1, memory_short: 1 },
+          note: "Стойкие трудности с вниманием и импульсивностью с детства.",
+          now: "Короткие задачи по таймеру, дневник отвлечений.",
+          when: "Мешает учёбе, работе или отношениям — к специалисту." },
+        { id: "psychosis", name: "Психотическое состояние (психиатр, срочно)", spec: "Психиатр · скорая", grp: "mental", urgent: true,
+          sx: { voices: 4, paranoid_thoughts: 3, delusions: 3, confusion: 2, aggression: 1, isolation: 2, dissociation: 1 },
+          mods: [["em_kind", "voices", 4], ["em_kind", "paranoid", 4]],
+          note: "Голоса, странные убеждения или выраженная подозрительность — повод для срочной консультации психиатра.",
+          now: "Не оставаться одному. Вызвать психиатрическую помощь или 112 при опасности.",
+          when: "Сейчас." },
+        { id: "eating_disorder", name: "Расстройство пищевого поведения", spec: "Психотерапевт · психиатр", grp: "mental", ch: true,
+          sx: { binge: 3, binge_night: 2, strict_eating: 3, purging: 3, laxative_misuse: 3, body_hate: 2, body_weight_check: 2, body_mirror: 2, binge_guilt: 2, food_calc: 2, food_obsess: 2, food_control_lost: 2, food_restrict: 2, food_fear: 2, weight_anxiety: 2, binge_fast: 1, weight_loss: 1 },
+          mods: [["ea_kind", "binge", 2], ["ea_kind", "restrict", 2], ["ea_kind", "purge", 3], ["ea_kind", "guilt", 1], ["ea_kind", "count", 1], ["ea_freq", "daily", 1], ["ea_weight", "low", 2]],
+          note: "Цикл перееданий, ограничений и вины с фокусом на вес.",
+          now: "Не оставаться с этим наедине, обратиться к психотерапевту и терапевту.",
+          when: "Есть рвота, слабость или вес сильно ниже нормы — к врачу срочно." },
+        { id: "substance", name: "Зависимость или злоупотребление", spec: "Психотерапевт · нарколог", grp: "mental", ch: true,
+          sx: { cravings: 4, insomnia: 1, irritability: 2, anxiety: 2, low_mood: 1, sleep_late: 1, impulsivity: 1 },
+          note: "Тяга и потеря контроля над употреблением.",
+          now: "Убрать доступ, рассказать близкому, обратиться к специалисту.",
+          when: "Есть ломка, провалы памяти или проблемы с работой и деньгами." },
+        { id: "somatization", name: "Соматизация тревоги", spec: "Терапевт · психотерапевт", grp: "mental",
+          sx: { tension: 2, chest_tight: 2, head_pressure: 1, anxiety: 2, dizziness: 1, bloating: 1, fatigue: 1, palpitations: 1, nausea: 1, chest_tight_anx: 2 },
+          note: "Телесные симптомы повторяются на фоне напряжения, без органической причины.",
+          now: "Проверить базовые анализы, затем работать с тревогой.",
+          when: "Новые симптомы или они мешают жить." }
+    ]);
+
+    /* Убираем пустые/нулевые ключи веса (страховка от опечаток в sx).
+       Ключи, которых нет в банке симптомов, вычищаются позже — в svBuildInfo,
+       когда buildSymptoms() уже наполнил SYM_BY_ID. */
+    (function () {
+        var i, c, k;
+        for (i = 0; i < SV_COND.length; i++) {
+            c = SV_COND[i];
+            for (k in c.sx) {
+                if (!Object.prototype.hasOwnProperty.call(c.sx, k)) continue;
+                if (!(c.sx[k] > 0)) delete c.sx[k];
+            }
+        }
+    })();
+    function svDropUnknownSx() {
+        var i, c, k;
+        for (i = 0; i < SV_COND.length; i++) {
+            c = SV_COND[i];
+            for (k in c.sx) {
+                if (!Object.prototype.hasOwnProperty.call(c.sx, k)) continue;
+                if (!SYM_BY_ID[k]) delete c.sx[k];
+            }
+        }
+    }
+
+    /* --- Скоринг --- */
+    function svWhy(c, matched, reasons) {
+        var parts = [], ms = matched.slice(0, 4), i, total = 0, k;
+        for (k in c.sx) if (Object.prototype.hasOwnProperty.call(c.sx, k)) total++;
+        if (ms.length) parts.push("Совпало: " + ms.map(function (n) { return "«" + n + "»"; }).join(", ") + " — " + matched.length + " из " + total + " ключевых признаков.");
+        if (reasons && reasons.length) parts.push("По ответам: " + reasons.slice(0, 3).join(", ") + ".");
+        return parts.join(" ");
+    }
+
+    /* --- Красные флаги --- */
+    function svFlags(S, a) {
+        a = a || {};
+        var out = [], seen = {};
+        function add(level, title, why) {
+            if (seen[title]) return;
+            seen[title] = 1;
+            out.push({ level: level, title: title, why: why });
+        }
+        var feverNow = a.temp === "sub" || a.temp === "high" || a.temp === "veryhigh" || a.temp === "low";
+        var chest = S.chest_pain || S.chest_pressure || S.chest_pain_left || S.chest_burn || S.chest_discomfort || S.blood_clot_chest;
+        if (chest || a.card_chest === "press" || a.card_chest === "radiate") add("call", "Боль или давление в груди", "Такое сочетание проверяют как сердечный приступ — не ждите и не едьте за рулём сами.");
+        if (S.cold_sweat && (S.chest_pain || S.chest_pressure || S.dyspnea)) add("call", "Холодный пот с болью в груди", "Признак сердечной катастрофы — вызывайте скорую.");
+        if (S.face_droop || S.weak_side || S.speech_loss || S.slurred_speech || S.face_numb || a.neuro_sign === "weak" || a.neuro_sign === "speech") add("call", "Признаки инсульта", "Слабость, онемение лица или нарушение речи — счёт на минуты. Звоните 112.");
+        if (S.seizure || S.unconscious || a.neuro_sign === "seizure" || a.neuro_sign === "faint") add("call", "Потеря сознания или судороги", "Нужен срочный осмотр невролога; при повторном приступе — скорая.");
+        if (S.thunder_head || a.head_char === "thunder") add("call", "Внезапная самая сильная боль в жизни", "Боль как удар — срочно исключают кровоизлияние.");
+        if ((S.neck_stiff || a.head_neck === "stiff") && (feverNow || S.fever || S.fever_high || S.subfebrile || S.fever_3days)) add("call", "Температура и жёсткая шея", "Сочетание требует срочно исключить менингит.");
+        if (S.allergy_swell_tongue || S.allergy_swell_throat || S.allergy_swell_lip || a.al_swell === "tongue" || a.al_swell === "throat" || a.al_swell === "lips") add("call", "Отёк лица, языка или горла", "Это может мешать дышать. Звоните 112 немедленно.");
+        if (S.blood_clot_chest) add("call", "Внезапная одышка и боль в груди", "Похоже на тромбоэмболию — вызовите скорую.");
+        if (S.vomit_blood || a.gi_vomit === "blood") add("call", "Кровь в рвоте", "Возможное внутреннее кровотечение — скорая помощь.");
+        if (S.red_streak) add("call", "Красная полоса от раны", "Похоже на тяжёлую инфекцию — к врачу немедленно.");
+        if (S.fever_high && S.confusion) add("call", "Высокая температура со спутанным сознанием", "Скорая помощь.");
+        if (S.petechiae) add("soon", "Точечные кровоизлияния на коже", "Нужен срочный анализ крови.");
+        if (S.blood_clot_leg || a.card_legs === "one" || a.bl_clot === "yes") add("soon", "Опухла и болит одна нога", "Нужно срочно исключить тромбоз вен — к врачу сегодня.");
+        if (S.dyspnea_rest || S.dyspnea_lying || a.resp_breath === "rest") add("soon", "Одышка в покое", "Требует срочной оценки сердца и лёгких.");
+        if (S.blood_spit || a.resp_cough === "blood") add("soon", "Кровь в мокроте", "Нужен осмотр врача в ближайшее время, не откладывайте.");
+        if (S.blood_stool || S.black_stool || a.gi_stool === "blood" || a.gi_stool === "black") add("soon", "Кровь или чёрный стул", "Возможное внутреннее кровотечение — к врачу сегодня.");
+        if (S.blood_urine || a.uro_urine === "blood") add("soon", "Кровь в моче", "Нужен срочный осмотр уролога.");
+        if (S.eye_red_pain || S.eye_flash || a.ey_kind === "pain" || a.ey_kind === "flash") add("soon", "Боль в глазу или вспышки", "Срочно к офтальмологу: можно потерять зрение.");
+        if (S.eye_flash && S.eye_floaters) add("soon", "Вспышки и мушки перед глазами", "Повод срочно проверить сетчатку.");
+        if (S.fever_high || a.temp === "veryhigh" || S.fever_above_39) add("soon", "Температура выше 39", "Нужен осмотр врача, особенно если температура плохо переносится.");
+        if ((S.fever_3days || S.fever_week || S.fever_unexplained) && !(S.fever_high || a.temp === "veryhigh")) add("doctor", "Температура держится 3 дня и больше", "Нужен очный осмотр терапевта.");
+        if (S.voices || S.paranoid_thoughts || S.delusions || a.em_kind === "voices" || a.em_kind === "paranoid") add("soon", "Голоса или странные убеждения", "Нужна консультация психиатра в ближайшее время.");
+        if (S.self_harm || S.suicidal || a.mo_self === "now" || a.an_self === "now" || a.em_self === "now") add("call", "Мысли о вреде себе", "Не оставайтесь один на один — позвоните прямо сейчас: 8-800-2000-122 или 112.");
+        if (S.testicle_pain || S.scrotum_pain) add("soon", "Острая боль в мошонке", "Срочно к урологу: нельзя упустить время.");
+        if (S.wound_pus && (S.fever || S.red_streak || S.fever_high)) add("soon", "Гной из раны с температурой", "Нужен хирург сегодня.");
+        if (S.jaundice) add("soon", "Пожелтели глаза или кожа", "Нужен срочный осмотр и анализы.");
+        if ((S.pregnancy_possible || S.pregnancy_test_pos || a.rep_preg === "yes" || a.rep_preg === "maybe") && (S.period_between || S.belly_low || S.period_heavy)) add("soon", "Кровотечение или боль при возможной беременности", "Срочно к акушеру-гинекологу.");
+        if (S.breast_lump) add("doctor", "Уплотнение в груди", "Нужен осмотр маммолога и УЗИ/маммография.");
+        if (S.mole_change) add("doctor", "Изменилась родинка", "Покажитесь дерматологу — важно исключить перерождение.");
+        if (S.parasites || S.tick_bite) add("doctor", "Укус клеща или подозрение на паразитов", "Обратитесь к терапевту для анализов.");
+        return out;
+    }
+
+    function svAnalyze(syms, ans) {
+        ans = ans || {};
+        var S = svSymSet(syms), list = [], i, c, k, w, total, base, matched, mods, score, maxPossible, conf;
+        for (i = 0; i < SV_COND.length; i++) {
+            c = SV_COND[i];
+            base = 0; total = 0; matched = [];
+            for (k in c.sx) {
+                if (!Object.prototype.hasOwnProperty.call(c.sx, k)) continue;
+                w = c.sx[k];
+                total += w;
+                if (S[k]) { base += w; matched.push(SYM_BY_ID[k] ? SYM_BY_ID[k].name : k); }
+            }
+            if (!matched.length) continue;
+            mods = svCondMods(c, ans, S);
+            score = base + mods.delta;
+            if (c.ac && (ans.dur === "h" || ans.dur === "d")) score += 1;
+            if (c.ch && (ans.dur === "m" || ans.dur === "y")) score += 1.2;
+            if (c.inf) {
+                if (ans.temp === "high") score += 1.5;
+                else if (ans.temp === "veryhigh") score += 2;
+                else if (ans.temp === "sub") score += 0.8;
+            }
+            if (c.grp === "physical" && ans.trend === "worse" && (Number(ans.intensity) || 0) >= 7) score += 0.4;
+            if (!(score > 0)) continue;
+            maxPossible = Math.min(total, 14) * 1.18 + (c.ac ? 1 : 0) + (c.ch ? 1.2 : 0) + (c.inf ? 2 : 0) + 3 + 2;
+            conf = Math.round(Math.max(12, Math.min(94, 100 * score / maxPossible)));
+            list.push({
+                id: c.id, title: c.name, spec: c.spec, grp: c.grp, conf: conf, score: score,
+                because: svWhy(c, matched, mods.reasons), matched: matched.slice(0, 8),
+                note: c.note, now: c.now, when: c.when, urgent: c.urgent === true
+            });
+        }
+        list.sort(function (x, y) { return (y.conf - x.conf) || (y.score - x.score); });
+        var physical = [], mental = [], j;
+        for (j = 0; j < list.length; j++) {
+            if (list[j].grp === "mental") { if (mental.length < 3) mental.push(list[j]); }
+            else if (physical.length < 4) physical.push(list[j]);
+        }
+        if (!physical.length && !mental.length) {
+            physical.push({
+                id: "fallback", title: "Плановый разбор у терапевта", spec: "Терапевт", grp: "physical", conf: 20, score: 0,
+                because: "Явных совпадений с базой мало — нужен осмотр врача.", matched: [],
+                note: "Начните с терапевта: он направит к нужному специалисту.",
+                now: "Записать ответы и что изменилось за сутки.",
+                when: "Если станет хуже или не пройдёт за 2–3 дня."
+            });
+        }
+        var selfHarm = !!(S.self_harm || S.suicidal || ans.mo_self === "now" || ans.an_self === "now" || ans.em_self === "now");
+        return { physical: physical, mental: mental, flags: svFlags(S, ans), selfHarm: selfHarm };
+    }
+
+    function svDirs(res) {
+        var out = [], p = arrOf(res && res.physical), m = arrOf(res && res.mental), i;
+        for (i = 0; i < p.length; i++) out.push(p[i]);
+        for (i = 0; i < m.length; i++) out.push(m[i]);
+        return out;
+    }
+
+    function svTrendLabel(t) {
+        if (t === "better") return "стало лучше";
+        if (t === "worse") return "стало хуже";
+        if (t === "same") return "без изменений";
+        if (t === "new") return "впервые сегодня";
+        return "";
+    }
+
+    /* --- совместимость со старыми осмотрами --- */
     function quizTopicDef(id) {
         for (var i = 0; i < QUIZ_TOPICS.length; i++) if (QUIZ_TOPICS[i].id === id) return QUIZ_TOPICS[i];
         return null;
     }
 
     function quizTopicName(id) {
+        if (id === "survey") return "РАЗБОР СИМПТОМОВ";
         var t = quizTopicDef(id);
         return t ? t.name : "";
     }
 
-    function quizFindQ(topic, qid) {
-        var qs = QUIZ_Q[topic] || [], i;
-        for (i = 0; i < qs.length; i++) if (qs[i].id === qid) return qs[i];
-        return null;
-    }
-
-    function quizOptOf(q, v) {
-        if (!q) return null;
-        for (var i = 0; i < q.o.length; i++) if (q.o[i][0] === v) return q.o[i];
-        return null;
-    }
-
-    function quizPath(topic, ans) {
-        var qs = QUIZ_Q[topic] || [], out = [], i, q;
-        for (i = 0; i < qs.length; i++) {
-            q = qs[i];
-            if (!q) continue;
-            if (q.when && !q.when(ans || {})) continue;
-            out.push(q);
-        }
-        return out;
-    }
-
-    function quizWhy(topic, a, ids) {
-        var parts = [], i, q, opt;
-        for (i = 0; i < ids.length; i++) {
-            q = quizFindQ(topic, ids[i]);
-            opt = quizOptOf(q, a[ids[i]]);
-            if (opt) parts.push("«" + opt[1].toLowerCase() + "»");
-        }
-        return parts.join(" · ");
-    }
-
-    function quizFlags(topic, a) {
-        var f = [];
-        function add(t, w) { f.push({ title: t, why: w }); }
-        if (topic === "head") {
-            if (a.char === "thunder") add("Внезапная самая сильная боль", "Боль как удар — срочно исключают сосудистую катастрофу.");
-            if (a.neck === "stiff" && (a.temp === "high" || a.temp === "sub")) add("Температура и жёсткая шея", "Такое сочетание — повод срочно исключить менингит.");
-            else if (a.neck === "stiff") add("Жёсткая шея", "Голова не наклоняется — это срочно проверяет врач.");
-        }
-        if (topic === "belly") {
-            if (a.stool === "blood") add("Кровь или чёрный стул", "Возможное внутреннее кровотечение.");
-            if (a.nausea === "blood") add("Кровь в рвоте", "Нужна скорая помощь, не ждите.");
-            if (a.where === "lowright" && (a.temp === "high" || a.temp === "sub")) add("Боль справа внизу и температура", "Нужно срочно исключить аппендицит.");
-        }
-        if (topic === "anxiety") {
-            if (a.chest === "press" || a.chest === "radiate") add("Боль в груди с отдачей", "Проверяется как сердечная боль, не откладывая.");
-            if (a.self === "now") add("Мысли о вреде себе", "С этим нельзя оставаться одному — позвоните прямо сейчас.");
-        }
-        if (topic === "fatigue") {
-            if (a.breath === "rest") add("Одышка в покое", "Требует срочной оценки сердца и крови.");
-            if (a.temp === "high") add("Высокая температура", "Выше 38 — повод для очного осмотра.");
-        }
-        if (topic === "other") {
-            if (a.area === "chest" && (a.chest === "press" || a.chest === "radiate")) add("Боль в груди с отдачей", "Проверяется как сердечная боль, не откладывая.");
-            if (a.throat === "bad") add("Трудно глотать", "Может мешать дышать — нужен врач срочно.");
-            if (a.urine === "blood") add("Кровь в моче", "Нужен срочный осмотр уролога.");
-            if (a.temp === "high" && a.area === "chest") add("Высокая температура при боли в груди", "Сочетание требует скорой.");
-        }
-        return f;
-    }
-
-    function quizDirs(topic, a) {
-        var list = [], out = [];
-        function add(score, title, spec, ids, note, now, when) {
-            if (!(score > 0)) return;
-            list.push({
-                score: score, title: title, spec: spec,
-                because: quizWhy(topic, a, ids), note: note, now: now, when: when
-            });
-        }
-        if (topic === "head") {
-            add((a.char === "press" ? 4 : 0) + (a.where === "back" || a.where === "forehead" ? 2 : 0) +
-                (a.worse === "stress" ? 2 : 0) + (a.worse === "move" ? 1 : 0) + (a.temp === "no" ? 1 : 0),
-                "Головная боль напряжения", "Невролог · терапевт", ["char", "where", "worse"],
-                "Картина ближе к напряжению мышц шеи и головы, чем к сосудистому приступу.",
-                "Сон, вода, разгрузка шеи. Обезболивающее — по инструкции.",
-                "Если держится больше 3 дней или возвращается 2 раза в неделю.");
-            add((a.char === "throb" ? 4 : 0) + (a.worse === "light" ? 2 : 0) +
-                (a.nausea === "yes" || a.nausea === "vomit" || a.nausea === "light" ? 3 : 0) +
-                (a.where === "temple" ? 1 : 0),
-                "Мигренеподобный приступ", "Невролог", ["char", "nausea", "worse"],
-                "Пульсирующая боль со светом и тошнотой — типичный рисунок мигрени.",
-                "Тихая тёмная комната, прохладный компресс, покой.",
-                "Если приступы повторяются или не снимаются обычным средством.");
-            add((a.temp === "sub" || a.temp === "high" ? 3 : 0) + (a.where === "forehead" ? 2 : 0) +
-                (a.worse === "move" ? 1 : 0),
-                "Синусит или простуда", "Терапевт · ЛОР", ["temp", "where", "nausea"],
-                "Температура и тяжесть в области лба и глаз чаще идут от воспаления пазух.",
-                "Питьё, промывание носа, отдых.",
-                "Температура выше 38,5 держится 3 дня или боль в лице усиливается.");
-        }
-        if (topic === "belly") {
-            add((a.char === "colic" ? 4 : 0) + (a.stool === "loose" ? 3 : 0) + (a.where === "navel" ? 2 : 0) +
-                (a.dur === "h" || a.dur === "d" ? 1 : 0),
-                "Кишечная колика", "Терапевт · гастроэнтеролог", ["char", "stool", "where"],
-                "Схватки и жидкий стул обычно говорят о реакции кишечника.",
-                "Питьё малыми порциями, щадящая еда, наблюдение.",
-                "Боль не утихает 6 часов или появляется кровь.");
-            add((a.char === "burn" ? 4 : 0) + (a.where === "upper" ? 3 : 0) + (a.food === "fatty" ? 2 : 0) +
-                (a.food === "after" ? 1 : 0) + (a.dur === "w" || a.dur === "m" ? 1 : 0),
-                "Гастрит или рефлюкс", "Гастроэнтеролог", ["char", "where", "food"],
-                "Жжение сверху и связь с едой — картина раздражения слизистой.",
-                "Дробно, без жирного и острого. Не ложиться сразу после еды.",
-                "Боль повторяется больше недели или мешает есть.");
-            add((a.stool === "loose" ? 3 : 0) + (a.nausea === "yes" || a.nausea === "vomit" ? 3 : 0) +
-                (a.temp === "sub" || a.temp === "high" ? 2 : 0) + (a.dur === "h" ? 1 : 0),
-                "Пищевое отравление", "Терапевт", ["nausea", "stool", "temp"],
-                "Тошнота, жидкий стул и температура складываются в кишечную инфекцию.",
-                "Вода с электролитами, покой, лёгкая еда.",
-                "Не удерживается вода, температура выше 38,5 или кровь в стуле.");
-            add((a.where === "lowright" ? 4 : 0) + (a.char === "sharp" ? 2 : 0) +
-                (a.temp === "high" ? 2 : 0) + (a.dur === "h" || a.dur === "d" ? 2 : 0),
-                "Хирургия — проверить живот", "Хирург · скорая", ["where", "char", "temp"],
-                "Боль справа внизу с температурой требует исключить аппендицит.",
-                "Не есть, не пить, не греть живот. Ехать в приёмное.",
-                "Сейчас.");
-        }
-        if (topic === "sleep") {
-            add((a.kind === "fall" ? 3 : 0) + (a.hours === "lt5" ? 3 : 0) + (a.mood === "ok" ? 1 : 0),
-                "Нарушение гигиены сна", "Терапевт · сомнолог", ["kind", "hours"],
-                "Поздний экран и плавающий режим чаще всего ломают засыпание.",
-                "Фиксированное время подъёма, час без экрана, прохладная комната.",
-                "Через 2 недели режима сон не наладился.");
-            add((a.kind === "wake" || a.kind === "early" ? 2 : 0) +
-                (a.mood === "low" || a.mood === "anxious" || a.mood === "noforce" ? 3 : 0) +
-                (a.dur === "m" || a.dur === "y" ? 2 : 0) + (a.day === "broken" ? 1 : 0),
-                "Бессонница на фоне стресса", "Психотерапевт · сомнолог", ["kind", "mood", "dur"],
-                "Пробуждения и тревожный фон говорят о перегруженной нервной системе.",
-                "Дневник сна, дыхание на выдохе 6 секунд, не лежать в кровати днём.",
-                "Дольше месяца или сон мешает работе и настроению.");
-            add((a.snore === "stop" ? 6 : 0) + (a.snore === "yes" ? 3 : 0) +
-                (a.day === "sleepy" || a.day === "nap" ? 3 : 0) + (a.hours === "7plus" ? 1 : 0),
-                "Апноэ во сне", "Сомнолог", ["snore", "day", "hours"],
-                "Храп с остановками дыхания и дневная сонливость — повод проверить дыхание во сне.",
-                "Спать на боку, не пить алкоголь вечером.",
-                "Остановки дыхания заметил близкий — к сомнологу.");
-        }
-        if (topic === "anxiety") {
-            add((a.freq === "daily" || a.freq === "constant" ? 3 : 0) + (a.dur === "m" || a.dur === "y" ? 2 : 0) +
-                (a.sleep === "wake" || a.sleep === "short" ? 2 : 0) + (a.body === "muscle" ? 1 : 0),
-                "Тревожное расстройство", "Психотерапевт", ["freq", "body", "dur"],
-                "Постоянная тревога с телесным напряжением и плохим сном — рабочая версия для специалиста.",
-                "Дыхание 4–6, меньше кофе, одна прогулка в день.",
-                "Почти каждый день дольше 2 недель.");
-            add((a.freq === "attacks" ? 6 : 0) + (a.body === "heart" ? 3 : 0) + (a.body === "breath" ? 2 : 0) +
-                (a.chest === "press" || a.chest === "radiate" ? 1 : 0),
-                "Панические атаки", "Психотерапевт · психиатр", ["freq", "body", "chest"],
-                "Приступы с сердцебиением и нехваткой воздуха — типичная картина паники.",
-                "Не бежать от ощущений: ровный длинный выдох, назвать 5 предметов вокруг.",
-                "Приступы повторяются или появляется страх выходить.");
-            add((a.dur === "d" || a.dur === "w" ? 3 : 0) + (a.body === "muscle" ? 2 : 0) +
-                (a.freq === "episodes" ? 1 : 0) + (a.sleep === "fall" ? 1 : 0),
-                "Перегрузка и стресс", "Психолог · терапевт", ["dur", "body"],
-                "Короткая длительность и связь с нагрузкой больше похожи на реакцию на стресс.",
-                "Сон, паузы, снизить нагрузку хотя бы на день.",
-                "Не проходит 2 недели или появляется в покое.");
-        }
-        if (topic === "fatigue") {
-            add((a.sleep === "lt5" ? 4 : 0) + (a.sleep === "5to7" ? 2 : 0) + (a.kind === "evening" ? 2 : 0) +
-                (a.dur === "d" || a.dur === "w" ? 1 : 0),
-                "Недосып и перегрузка", "Терапевт", ["sleep", "kind", "dur"],
-                "Мало сна и много нагрузки объясняют усталость без других симптомов.",
-                "7–9 часов сна, короткая прогулка, паузы в работе.",
-                "Сон налажен 2 недели, а сил не прибавилось.");
-            add((a.breath === "load" ? 4 : 0) + (a.weight === "lost" ? 2 : 0) + (a.mood === "low" ? 1 : 0) +
-                (a.dur === "m" || a.dur === "y" ? 1 : 0),
-                "Анемия или дефицит железа", "Терапевт · гематолог", ["breath", "weight"],
-                "Одышка при нагрузке и потеря веса — повод проверить кровь на гемоглобин и железо.",
-                "Не начинать железо без анализа. Записать эпизоды слабости.",
-                "Одышка в покое или обморок — срочно.");
-            add((a.weight === "gained" ? 4 : 0) + (a.mood === "low" ? 2 : 0) +
-                (a.temp === "sub" ? 1 : 0) + (a.kind === "all" ? 2 : 0),
-                "Щитовидная железа", "Эндокринолог", ["weight", "kind", "temp"],
-                "Вес изменился без усилий вместе с упадком сил — частая картина у эндокринолога.",
-                "Записать вес и пульс за неделю.",
-                "Изменения веса продолжаются месяц.");
-            add((a.temp === "sub" || a.temp === "high" ? 4 : 0) + (a.dur === "d" || a.dur === "w" ? 2 : 0) +
-                (a.kind === "all" ? 1 : 0),
-                "Инфекция или воспаление", "Терапевт", ["temp", "dur"],
-                "Температура и разбитость могут быть вялотекущим воспалением.",
-                "Покой, питьё, термометрия утром и вечером.",
-                "Температура выше 38 или держится неделю.");
-        }
-        if (topic === "other") {
-            if (a.area === "chest") {
-                add(3 + (a.chest === "press" || a.chest === "radiate" ? 5 : 0),
-                    "Сердце и сосуды", "Скорая · кардиолог", ["chest", "char"],
-                    "Давление в груди с отдачей — признак, который проверяют в первую очередь.",
-                    "Не ждать и не ехать за рулём. Вызвать скорую.",
-                    "Сейчас, особенно при холоде и потливости.");
-                add((a.char === "sharp" ? 3 : 0) + (a.temp === "no" ? 1 : 0),
-                    "Мышцы грудной клетки", "Терапевт", ["char", "temp"],
-                    "Колет при вдохе и движении, без отдачи — чаще мышечная боль.",
-                    "Покой, тепло, не поднимать тяжёлое.",
-                    "Боль усиливается 2 дня.");
-            } else if (a.area === "back") {
-                add(2,
-                    "Мышцы спины", "Терапевт · невролог", ["char", "dur"],
-                    "Ноющая боль без температуры обычно мышечная.",
-                    "Движение по силам, не лежать сутками, тепло.",
-                    "Боль отдаёт в ногу, есть онемение или слабость.");
-                add((a.urine === "blood" ? 6 : 0) + (a.urine === "often" ? 3 : 0) + (a.temp !== "no" ? 1 : 0),
-                    "Почки", "Терапевт · уролог", ["urine", "temp"],
-                    "Боль в пояснице с мочевыми симптомами требует проверки почек.",
-                    "Питьё, записать цвет мочи, не терпеть.",
-                    "Кровь в моче или температура — срочно.");
-            } else if (a.area === "throat") {
-                add((a.temp === "sub" || a.temp === "high" ? 2 : 0) + (a.throat === "swallow" || a.throat === "bad" ? 3 : 0),
-                    "Ангина или ОРВИ", "Терапевт · ЛОР", ["throat", "temp"],
-                    "Температура и боль при глотании — типичный инфекционный рисунок горла.",
-                    "Тёплое питьё, покой, не разговаривать много.",
-                    "Трудно глотать слюну или температура выше 38,5 три дня.");
-                add(2, "Раздражение горла", "Терапевт", ["char", "dur"],
-                    "Без температуры и гнойного налёта чаще это раздражение от сухого воздуха или голоса.",
-                    "Увлажнить воздух, тёплое питьё, голосовой покой.",
-                    "Боль держится больше недели.");
-            } else {
-                add((a.itch === "rash" || a.itch === "strong" ? 4 : 0) + 2,
-                    "Аллергия или дерматит", "Дерматолог · терапевт", ["itch", "dur"],
-                    "Зуд и сыпь после контакта — реакция кожи на раздражитель.",
-                    "Убрать новый крем или еду, прохладный душ, не чесать.",
-                    "Сыпь быстро растёт или отёк лица и губ — срочно.");
-                add((a.itch === "dry" ? 3 : 0) + 1,
-                    "Сухость кожи", "Дерматолог", ["itch", "temp"],
-                    "Сухость без сыпи чаще связана с уходом и воздухом.",
-                    "Мягкое увлажнение без отдушек, не мыться горячим.",
-                    "Появляются трещины или мокнутие.");
-            }
-        }
-        list.sort(function (x, y) { return y.score - x.score; });
-        var i;
-        for (i = 0; i < list.length && out.length < 3; i++) out.push(list[i]);
-        if (out.length < 2) {
-            var fb = {
-                score: 0, title: "Плановый разбор у терапевта", spec: "Терапевт",
-                because: quizWhy(topic, a, ["dur"]),
-                note: "Для точного направления нужен осмотр, но начать стоит с терапевта.",
-                now: "Записать ответы и что изменилось за сутки.",
-                when: "Если станет хуже или не пройдёт за 2–3 дня."
-            };
-            if (!out.length || out[0].title !== fb.title) out.push(fb);
-        }
-        return out;
-    }
-
     function quizAnswerList(topic, ans) {
-        var path = quizPath(topic, ans), out = [], i, q, opt;
-        for (i = 0; i < path.length; i++) {
-            q = path[i];
-            opt = quizOptOf(q, ans[q.id]);
-            if (!opt) continue;
-            out.push({ qid: q.id, q: q.q, v: opt[0], a: opt[1] });
-        }
-        return out;
+        return [];
     }
 
     function normExam(raw) {
         var o = objOf(raw), id = String(o.id || ""), date = String(o.date || ""), topic = String(o.topic || "");
-        if (!ID_RE.test(id) || !DATE_RE.test(date) || !QUIZ_Q[topic]) return null;
-        var answers = [], arr = arrOf(o.answers), i, x, a, qid, q, v, lab;
-        for (i = 0; i < arr.length && answers.length < 14; i++) {
+        var isSurvey = topic === "survey";
+        if (!ID_RE.test(id) || !DATE_RE.test(date) || (!QUIZ_Q[topic] && !isSurvey)) return null;
+        var answers = [], arr = arrOf(o.answers), i, x, qid, q, v, lab;
+        for (i = 0; i < arr.length && answers.length < 30; i++) {
             x = objOf(arr[i]);
             qid = String(x.qid || ""); q = String(x.q || ""); v = String(x.v || ""); lab = String(x.a || "");
             if (!/^[a-z0-9_]{1,24}$/.test(qid) || !q || q.length > 180) continue;
@@ -4427,30 +5491,49 @@ var GROUPS = [
             answers.push({ qid: qid, q: q.slice(0, 180), v: v, a: lab.slice(0, 90) });
         }
         if (!answers.length) return null;
+        var syms = [], srcSyms = arrOf(o.syms), k;
+        for (k = 0; k < srcSyms.length && syms.length < 24; k++) {
+            var sid = String(srcSyms[k] || "");
+            if (SYM_BY_ID[sid]) syms.push(sid);
+        }
+        var intensity = Math.round(num(o.intensity, 0));
+        if (!(intensity >= 1 && intensity <= 10)) intensity = 0;
+        var trend = String(o.trend || "");
+        if (trend !== "new" && trend !== "better" && trend !== "same" && trend !== "worse") trend = "";
         var res = objOf(o.result), dirs = [], flags = [], j, d, f, src;
         src = arrOf(res.directions);
-        for (j = 0; j < src.length && dirs.length < 3; j++) {
+        for (j = 0; j < src.length && dirs.length < 7; j++) {
             d = objOf(src[j]);
             if (!d.title) continue;
+            var conf = Math.round(num(d.conf, 0));
+            if (!(conf >= 0 && conf <= 100)) conf = 0;
             dirs.push({
                 title: String(d.title).slice(0, 90),
                 spec: String(d.spec || "").slice(0, 90),
-                because: String(d.because || "").slice(0, 220),
+                grp: d.grp === "mental" ? "mental" : "physical",
+                conf: conf,
+                because: String(d.because || "").slice(0, 260),
                 note: String(d.note || "").slice(0, 220),
                 now: String(d.now || "").slice(0, 220),
-                when: String(d.when || "").slice(0, 220)
+                when: String(d.when || "").slice(0, 220),
+                matched: arrOf(d.matched).slice(0, 8).map(function (s) { return String(s).slice(0, 70); })
             });
         }
         src = arrOf(res.flags);
-        for (j = 0; j < src.length && flags.length < 4; j++) {
+        for (j = 0; j < src.length && flags.length < 6; j++) {
             f = objOf(src[j]);
             if (!f.title) continue;
-            flags.push({ title: String(f.title).slice(0, 90), why: String(f.why || "").slice(0, 200) });
+            var lvl = String(f.level || "");
+            if (lvl !== "call" && lvl !== "soon" && lvl !== "doctor") lvl = "soon";
+            flags.push({ level: lvl, title: String(f.title).slice(0, 90), why: String(f.why || "").slice(0, 220) });
         }
         return {
             id: id, date: date, at: num(o.at, 0) || Date.now(),
             topic: topic, topicName: quizTopicName(topic),
             answers: answers,
+            syms: syms,
+            intensity: intensity,
+            trend: trend,
             result: { directions: dirs, flags: flags, selfHarm: res.selfHarm === true }
         };
     }
@@ -4479,35 +5562,135 @@ var GROUPS = [
         return many;
     }
 
+    function svSymNameList(syms) {
+        return arrOf(syms).map(function (id) { return symName(id); }).filter(function (x) { return !!x; });
+    }
+
+    /* Предыдущие разборы с похожими симптомами: для динамики по дням. */
+    function svHistoryFor(st, syms, skipFirst) {
+        var exams = arrOf(st && st.exams), prev = [], i, ex, es, overlap, j, k, has;
+        var cur = {};
+        for (j = 0; j < arrOf(syms).length; j++) cur[syms[j]] = 1;
+        for (i = skipFirst ? 1 : 0; i < exams.length && prev.length < 5; i++) {
+            ex = exams[i];
+            if (!ex || ex.topic !== "survey") continue;
+            es = arrOf(ex.syms);
+            has = false;
+            for (k = 0; k < es.length; k++) if (cur[es[k]]) { has = true; break; }
+            if (!has) continue;
+            prev.push({ date: ex.date, trend: ex.trend || "", intensity: ex.intensity || 0, count: es.length });
+        }
+        return prev;
+    }
+
+    /* --- UI-состояние опросника --- */
+    function svUi() {
+        var q = UI.quiz;
+        if (!q || typeof q !== "object") q = {};
+        if (!Array.isArray(q.syms)) q.syms = [];
+        if (!q.answers || typeof q.answers !== "object") q.answers = {};
+        if (typeof q.step !== "number" || !(q.step >= 0)) q.step = 0;
+        if (typeof q.cat !== "string") q.cat = "";
+        if (typeof q.search !== "string") q.search = "";
+        if (typeof q.limit !== "number" || !(q.limit > 0)) q.limit = SV_MAX_LIMIT;
+        if (q.result === undefined) q.result = null;
+        if (typeof q.mode !== "string") q.mode = "";
+        if (typeof q.topic !== "string") q.topic = "";
+        UI.quiz = q;
+        return q;
+    }
+
+    function svResetPick(keepSyms) {
+        var q = svUi();
+        q.mode = ""; q.topic = ""; q.step = 0; q.answers = {}; q.result = null; q.search = ""; q.cat = ""; q.limit = SV_MAX_LIMIT;
+        if (!keepSyms) q.syms = [];
+        DOM.lastHtml = "";
+        render();
+        quizScrollTop();
+    }
+
     /* ---------- действия опросника ---------- */
 
     function quizStart(topic) {
-        if (!QUIZ_Q[topic]) return;
-        UI.quiz = { topic: topic, step: 0, answers: {}, result: null };
+        var q = svUi(), preset = SV_TOPIC_SYMS[topic] || [], i, arr = [];
+        for (i = 0; i < preset.length; i++) if (SYM_BY_ID[preset[i]]) arr.push(preset[i]);
+        if (!arr.length) { q.mode = ""; return; }
+        q.syms = arr; q.answers = {}; q.step = 0; q.result = null; q.mode = "q"; q.topic = topic;
         click(520);
         DOM.lastHtml = "";
         render();
         quizScrollTop();
     }
 
+    function quizBegin() {
+        var q = svUi();
+        if (!q.syms.length) return;
+        q.answers = {}; q.step = 0; q.result = null; q.mode = "q"; q.topic = "";
+        click(520);
+        DOM.lastHtml = "";
+        render();
+        quizScrollTop();
+    }
+
+    function quizToggleSym(sid) {
+        var q = svUi(), i;
+        if (!SYM_BY_ID[sid]) return;
+        for (i = 0; i < q.syms.length; i++) {
+            if (q.syms[i] === sid) { q.syms.splice(i, 1); DOM.lastHtml = ""; render(); return; }
+        }
+        if (q.syms.length >= SV_MAX_SYMS) { toast("МАКСИМУМ " + SV_MAX_SYMS + " СИМПТОМОВ"); return; }
+        q.syms.push(sid);
+        click(360);
+        DOM.lastHtml = "";
+        render();
+    }
+
+    function quizSymOff(sid) {
+        var q = svUi(), i;
+        for (i = 0; i < q.syms.length; i++) if (q.syms[i] === sid) { q.syms.splice(i, 1); break; }
+        click(320);
+        DOM.lastHtml = "";
+        render();
+    }
+
+    function quizCat(cat) {
+        var q = svUi(), ok = (cat === "");
+        if (!ok) for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].id === cat) ok = true;
+        q.cat = ok ? cat : "";
+        q.limit = SV_MAX_LIMIT;
+        click(420);
+        DOM.lastHtml = "";
+        render();
+    }
+
+    function quizMore() {
+        var q = svUi();
+        q.limit = Math.min(SYMPTOMS.length, q.limit + SV_MAX_LIMIT);
+        click(420);
+        DOM.lastHtml = "";
+        render();
+    }
+
     function quizAnswer(qid, v) {
-        var q = UI.quiz || {}, topic = q.topic, qs = quizPath(topic, q.answers), cur = qs[q.step], opt;
+        var q = svUi(), path = svPath(q.syms, q.answers), cur = path[q.step], opt;
         if (!cur || cur.id !== qid) return;
-        opt = quizOptOf(cur, v);
+        opt = svOptOf(qid, v);
         if (!opt) return;
         q.answers[qid] = v;
         q.step = q.step + 1;
         click(480);
-        if (q.step >= quizPath(topic, q.answers).length) quizFinish();
+        if (q.step >= svPath(q.syms, q.answers).length) quizFinish();
         else { DOM.lastHtml = ""; render(); quizScrollTop(); }
     }
 
     function quizBack() {
-        var q = UI.quiz || {}, topic = q.topic;
+        var q = svUi(), path = svPath(q.syms, q.answers);
         if (q.step > 0) {
             q.step = q.step - 1;
-            delete q.answers[quizPath(topic, q.answers)[q.step].id];
+            if (path[q.step]) delete q.answers[path[q.step].id];
             q.result = null;
+        } else {
+            q.mode = ""; q.result = null; q.answers = {}; q.step = 0;
         }
         click(400);
         DOM.lastHtml = "";
@@ -4516,36 +5699,60 @@ var GROUPS = [
     }
 
     function quizRestart(topic) {
-        topic = topic || (UI.quiz && UI.quiz.topic) || "";
-        if (topic && QUIZ_Q[topic]) quizStart(topic);
-        else {
-            UI.quiz = { topic: "", step: 0, answers: {}, result: null };
-            DOM.lastHtml = "";
-            render();
-            quizScrollTop();
-        }
+        var q = svUi();
+        if (topic && SV_TOPIC_SYMS[topic]) { quizStart(topic); return; }
+        q.mode = ""; q.step = 0; q.answers = {}; q.result = null; q.topic = "";
+        DOM.lastHtml = "";
+        render();
+        quizScrollTop();
     }
 
     function quizFinish() {
-        var q = UI.quiz, topic = q.topic, ans = q.answers;
-        var flags = quizFlags(topic, ans), dirs = quizDirs(topic, ans);
-        var self = topic === "anxiety" && ans.self === "now";
-        var res = { directions: dirs, flags: flags, selfHarm: self };
-        q.result = res;
-        var exam = {
-            id: makeId("ex"), date: todayStr(), at: Date.now(),
-            topic: topic, answers: quizAnswerList(topic, ans), result: res
+        var q = svUi(), syms = q.syms.slice(), ans = q.answers;
+        var res = svAnalyze(syms, ans);
+        var dirs = svDirs(res);
+        var danger = false, i;
+        for (i = 0; i < res.flags.length; i++) if (res.flags[i].level === "call") danger = true;
+        saveSurveyExam(q, res, syms, ans);
+        var outFlags = res.flags;
+        q.result = {
+            directions: dirs, flags: outFlags, selfHarm: res.selfHarm,
+            physical: res.physical, mental: res.mental,
+            trend: ans.trend || "", intensity: num(ans.intensity, 0) || 0
         };
-        try {
-            var st = normalizeState(getState());
-            st.exams.unshift(exam);
-            commit(st);
-        } catch (e) { /* результат всё равно покажем */ }
+        q.mode = "res";
         click(660);
         sound("burst");
         DOM.lastHtml = "";
         render();
         quizScrollTop();
+    }
+
+    function quizAnswersList(syms, ans) {
+        var out = [], path = svPath(syms, ans), i, q, o;
+        for (i = 0; i < path.length; i++) {
+            q = path[i];
+            o = svOptOf(q.id, ans[q.id]);
+            if (!o) continue;
+            out.push({ qid: q.id, q: q.q, v: o[0], a: o[1] });
+        }
+        return out;
+    }
+
+    function saveSurveyExam(q, res, syms, ans) {
+        try {
+            var st = normalizeState(getState());
+            var dirs = svDirs(res);
+            var exam = {
+                id: makeId("ex"), date: todayStr(), at: Date.now(),
+                topic: "survey", topicName: quizTopicName("survey"),
+                syms: syms, intensity: Math.round(num(ans.intensity, 0)) || 0, trend: ans.trend || "",
+                answers: quizAnswersList(syms, ans),
+                result: { directions: dirs, flags: res.flags, selfHarm: res.selfHarm }
+            };
+            var norm = normExam(exam);
+            if (norm) { st.exams.unshift(norm); commit(st); }
+        } catch (e) { /* результат всё равно покажем */ }
     }
 
     /* ---------- разметка «Состояния» ---------- */
@@ -4564,8 +5771,6 @@ var GROUPS = [
             if (!node || !node.getBoundingClientRect) return;
             var reduce = false;
             try { reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) {}
-            // Скроллим к панели раздела, а не к самому вопросу: так над ним
-            // остаются вкладки, и шапка не режет карточку на полуслове.
             var anchor = panel && panel.getBoundingClientRect ? panel : node;
             var y = anchor.getBoundingClientRect().top + (window.pageYOffset || 0) - 84;
             if (y < 0) y = 0;
@@ -4573,11 +5778,48 @@ var GROUPS = [
         } catch (e2) {}
     }
 
+    function renderQuizKeepFocus() {
+        var active = null, caret = 0;
+        try {
+            var d = doc();
+            if (d && d.activeElement) active = d.activeElement;
+            if (active && typeof active.selectionStart === "number") caret = active.selectionStart;
+        } catch (e) { active = null; }
+        DOM.lastHtml = "";
+        render();
+        try {
+            if (active && attr(active, "data-hin") === "qsym") {
+                var again = panelEl() && panelEl().querySelector ? panelEl().querySelector('[data-hin="qsym"]') : null;
+                if (again && again.focus) { again.focus(); if (again.setSelectionRange) again.setSelectionRange(caret, caret); }
+            }
+        } catch (e2) {}
+    }
+
+    function svFilteredSyms(q) {
+        var out = [], i, s, cat = q.cat, needle = q.search.toLowerCase();
+        for (i = 0; i < SYMPTOMS.length; i++) {
+            s = SYMPTOMS[i];
+            if (cat && s.group !== cat) continue;
+            if (needle) {
+                var hay = (s.name + " " + (GROUP_LABEL[s.group] || "")).toLowerCase();
+                if (hay.indexOf(needle) < 0) continue;
+            }
+            out.push(s);
+        }
+        return out;
+    }
+
     function quizStartHtml(st) {
-        var exams = arrOf(st.exams), stats = quizStats(exams), h = [], i, t;
+        var q = svUi(), exams = arrOf(st.exams), stats = quizStats(exams), h = [], i, t, s;
+        var selected = {}, k;
+        for (k = 0; k < q.syms.length; k++) selected[q.syms[k]] = 1;
+        var list = svFilteredSyms(q), shown = list.slice(0, q.limit);
         h.push('<div class="h2-card h2q-start h2q-pane">');
+        h.push('<div class="h2q-top"><span class="h2q-topic">РАЗБОР СИМПТОМОВ</span><span class="h2q-step">' + SYMPTOMS.length + ' симптомов</span></div>');
         h.push('<div class="h2q-ask">Что беспокоит?</div>');
-        h.push('<div class="h2q-hint">Несколько коротких вопросов. В конце — вероятные направления и когда идти к врачу. Диагноз не ставлю.</div>');
+        h.push('<div class="h2q-hint">Отметьте один или несколько симптомов. Дальше — уточняющие вопросы по системе, длительности, температуре и динамике. В конце — вероятные состояния, объяснение «почему» и красные флаги. Это не диагноз.</div>');
+        h.push('<div class="h2q-searchrow"><input class="h2q-search" type="search" data-hin="qsym" value="' + esc(q.search) + '" placeholder="Поиск: кашель, боль, сыпь…" autocomplete="off" enterkeyhint="search" aria-label="Поиск симптома"></div>');
+        h.push('<div class="h2q-sub">БЫСТРЫЙ СТАРТ ПО ОБЛАСТИ</div>');
         h.push('<div class="h2q-grid">');
         for (i = 0; i < QUIZ_TOPICS.length; i++) {
             t = QUIZ_TOPICS[i];
@@ -4587,13 +5829,48 @@ var GROUPS = [
                 '<span class="h2q-th">' + esc(t.hint) + '</span></button>');
         }
         h.push('</div>');
+        h.push('<div class="h2q-sub">КАТЕГОРИИ</div>');
+        h.push('<div class="h2q-cats">');
+        h.push('<button type="button" class="h2q-cat' + (q.cat === "" ? " on" : "") + '" data-act="quiz-cat" data-cat="">ВСЕ</button>');
+        for (i = 0; i < GROUPS.length; i++) {
+            t = GROUPS[i];
+            h.push('<button type="button" class="h2q-cat' + (q.cat === t.id ? " on" : "") + '" data-act="quiz-cat" data-cat="' + esc(t.id) + '">' + esc(t.label) + '</button>');
+        }
+        h.push('</div>');
+        if (q.syms.length) {
+            h.push('<div class="h2q-sub">ВЫБРАНО · ' + q.syms.length + '</div>');
+            h.push('<div class="h2q-chips">');
+            for (i = 0; i < q.syms.length; i++) {
+                s = SYM_BY_ID[q.syms[i]];
+                if (!s) continue;
+                h.push('<button type="button" class="h2q-chip on' + (s.danger ? " dng" : "") + '" data-act="qsym-off" data-sid="' + esc(s.id) + '">' + esc(s.name) + ' ×</button>');
+            }
+            h.push('</div>');
+        }
+        h.push('<div class="h2q-sub">СИМПТОМЫ · ' + list.length + '</div>');
+        if (!shown.length) {
+            h.push('<div class="h2q-empty">Ничего не нашлось. Попробуйте другое слово или сбросьте категорию.</div>');
+        } else {
+            h.push('<div class="h2q-syms">');
+            for (i = 0; i < shown.length; i++) {
+                s = shown[i];
+                h.push('<button type="button" class="h2q-sym' + (selected[s.id] ? " on" : "") + (s.danger ? " dng" : "") + '" data-act="qsym-toggle" data-sid="' + esc(s.id) + '" aria-pressed="' + (selected[s.id] ? "true" : "false") + '">' + esc(s.name) + '</button>');
+            }
+            h.push('</div>');
+            if (list.length > shown.length) {
+                h.push('<button type="button" class="h2q-more" data-act="quiz-more">ПОКАЗАТЬ ЕЩЁ · осталось ' + (list.length - shown.length) + '</button>');
+            }
+        }
+        h.push('<div class="h2q-beginrow">');
+        h.push('<button type="button" class="h2-btn h2-btn-main g h2q-begin" data-act="quiz-begin"' + (q.syms.length ? "" : " disabled") + '>РАЗОБРАТЬСЯ' + (q.syms.length ? " · " + q.syms.length : "") + '</button>');
+        h.push('</div>');
         if (exams.length) {
             h.push('<div class="h2q-stats">');
-            h.push('<div class="h2q-stat"><b>' + exams.length + '</b><span>ОСМОТРОВ</span></div>');
+            h.push('<div class="h2q-stat"><b>' + exams.length + '</b><span>РАЗБОРОВ</span></div>');
             h.push('<div class="h2q-stat"><b>' + esc(stats.top ? stats.top : "—") + '</b><span>ЧАЩЕ ВСЕГО</span></div>');
             h.push('<div class="h2q-stat"><b>' + esc(stats.last ? fmtDay(stats.last) : "—") + '</b><span>ПОСЛЕДНИЙ</span></div>');
             h.push('</div>');
-            h.push('<button type="button" class="h2q-link" data-act="htab" data-tab="HISTORY">ИСТОРИЯ ОСМОТРОВ →</button>');
+            h.push('<button type="button" class="h2q-link" data-act="htab" data-tab="HISTORY">ИСТОРИЯ РАЗБОРОВ →</button>');
         }
         h.push('</div>');
         h.push(disclaimerHtml());
@@ -4601,22 +5878,23 @@ var GROUPS = [
     }
 
     function quizQuestionHtml(st, q) {
-        var path = quizPath(q.topic, q.answers), step = Math.min(q.step, path.length - 1);
-        var cur = path[step], h = [], i, o;
+        var path = svPath(q.syms, q.answers), step = Math.min(q.step, path.length - 1);
+        var cur = path[step], h = [], i, o, total = path.length;
         h.push('<div class="h2-card h2q-pane">');
-        h.push('<div class="h2q-top"><span class="h2q-topic">' + esc(quizTopicName(q.topic)) + '</span>' +
-            '<span class="h2q-step">вопрос ' + (step + 1) + ' из ' + path.length + '</span></div>');
-        h.push(quizProgressHtml(step, path.length));
+        h.push('<div class="h2q-top"><span class="h2q-topic">РАЗБОР СИМПТОМОВ</span>' +
+            '<span class="h2q-step">вопрос ' + (step + 1) + ' из ' + total + '</span></div>');
+        h.push(quizProgressHtml(step, total));
+        h.push('<div class="h2q-pickline">' + esc(svSymNameList(q.syms).slice(0, 5).join(" · ")) + (q.syms.length > 5 ? " · +" + (q.syms.length - 5) : "") + '</div>');
         h.push('<div class="h2q-q">' + esc(cur.q) + '</div>');
-        h.push('<div class="h2q-opts">');
+        h.push('<div class="h2q-opts' + (cur.scale ? " h2q-scale" : "") + '">');
         for (i = 0; i < cur.o.length; i++) {
             o = cur.o[i];
-            h.push('<button type="button" class="h2q-opt" data-act="quiz-answer" data-q="' + esc(cur.id) + '" data-v="' + esc(o[0]) + '">' +
-                '<span>' + esc(o[1]) + '</span><span class="a">→</span></button>');
+            h.push('<button type="button" class="h2q-opt' + (cur.scale ? " sc" : "") + '" data-act="quiz-answer" data-q="' + esc(cur.id) + '" data-v="' + esc(o[0]) + '">' +
+                '<span>' + esc(o[1]) + '</span>' + (cur.scale ? '' : '<span class="a">→</span>') + '</button>');
         }
         h.push('</div>');
         h.push('<div class="h2q-foot">');
-        h.push('<button type="button" class="h2q-back" data-act="quiz-back"' + (q.step ? "" : " disabled") + '>← НАЗАД</button>');
+        h.push('<button type="button" class="h2q-back" data-act="quiz-back">← НАЗАД</button>');
         h.push('<span class="h2-micro">ОДИН ВАРИАНТ</span>');
         h.push('</div>');
         h.push('</div>');
@@ -4624,10 +5902,14 @@ var GROUPS = [
         return h.join("");
     }
 
-    function quizDirHtml(d) {
-        var h = [];
+    function svDirHtml(d) {
+        var h = [], conf = Math.round(num(d.conf, 0) || 0);
         h.push('<div class="h2q-dir">');
-        h.push('<div class="h2q-dir-h"><span class="h2q-dir-t">' + esc(d.title) + '</span><span class="h2q-dir-spec">' + esc(d.spec) + '</span></div>');
+        h.push('<div class="h2q-dir-h"><span class="h2q-dir-t">' + esc(d.title) + '</span><span class="h2q-dir-spec">' + esc(d.spec || "") + '</span></div>');
+        if (conf > 0) {
+            h.push('<div class="h2q-conf" aria-hidden="true"><i style="width:' + Math.max(6, Math.min(100, conf)) + '%"></i></div>');
+            h.push('<div class="h2q-confrow"><span>СОВПАДЕНИЕ С ОТВЕТАМИ</span><b>' + conf + '%</b></div>');
+        }
         if (d.because) h.push('<div class="h2q-lbl">ПОЧЕМУ ТАК</div><div class="h2q-txt">' + esc(d.because) + '</div>');
         if (d.note) h.push('<div class="h2q-txt dim">' + esc(d.note) + '</div>');
         if (d.now) h.push('<div class="h2q-lbl">СЕЙЧАС</div><div class="h2q-txt">' + esc(d.now) + '</div>');
@@ -4636,32 +5918,83 @@ var GROUPS = [
         return h.join("");
     }
 
+    function svFlagHtml(f) {
+        var cls = f.level === "call" ? "h2q-flag call" : (f.level === "soon" ? "h2q-flag soon" : "h2q-flag");
+        return '<div class="' + cls + '"><b>' + esc(f.title) + '.</b> ' + esc(f.why) + '</div>';
+    }
+
+    function svDynHtml(st, q) {
+        var prev = svHistoryFor(st, q.syms, true), h = [], i, p;
+        var curTrend = q.result && q.result.trend ? q.result.trend : "";
+        h.push('<div class="h2q-dyn">');
+        h.push('<div class="h2q-lbl">ДИНАМИКА ПО ДНЯМ</div>');
+        if (curTrend) h.push('<div class="h2q-dyn-now">Сегодня: <b>' + esc(svTrendLabel(curTrend)) + '</b>' + (q.result.intensity ? ' · сила ' + q.result.intensity + '/10' : '') + '</div>');
+        if (!prev.length) {
+            h.push('<div class="h2q-txt dim">Это первый разбор с такими симптомами. В следующий раз здесь появится сравнение: стало лучше, хуже или так же.</div>');
+        } else {
+            h.push('<div class="h2q-dyn-list">');
+            for (i = 0; i < prev.length; i++) {
+                p = prev[i];
+                h.push('<div class="h2q-dyn-row"><span>' + esc(fmtDay(p.date)) + '</span><b>' + esc(svTrendLabel(p.trend) || "без оценки") + '</b>' +
+                    '<i>' + (p.intensity ? 'сила ' + p.intensity + '/10' : '') + '</i></div>');
+            }
+            h.push('</div>');
+        }
+        h.push('</div>');
+        return h.join("");
+    }
+
     function quizResultHtml(st, q) {
         var res = q.result || {}, dirs = arrOf(res.directions), flags = arrOf(res.flags), h = [], i;
+        var urgent = [], later = [];
+        for (i = 0; i < flags.length; i++) {
+            if (flags[i].level === "call" || flags[i].level === "soon") urgent.push(flags[i]);
+            else later.push(flags[i]);
+        }
+        var physical = arrOf(res.physical), mental = arrOf(res.mental);
+        if (!physical.length && !mental.length) {
+            for (i = 0; i < dirs.length; i++) {
+                if (dirs[i].grp === "mental") mental.push(dirs[i]); else physical.push(dirs[i]);
+            }
+        }
         h.push('<div class="h2q-result h2q-pane">');
         if (res.selfHarm) h.push(selfHarmHtml());
-        if (flags.length) {
+        if (urgent.length) {
+            var hasCall = false;
+            for (i = 0; i < urgent.length; i++) if (urgent[i].level === "call") hasCall = true;
             h.push('<div class="h2q-urgent">');
-            h.push('<div class="h2q-urgent-t">СРОЧНО К ВРАЧУ</div>');
+            h.push('<div class="h2q-urgent-t">' + (hasCall ? "СРОЧНО К ВРАЧУ" : "НУЖЕН ВРАЧ СЕГОДНЯ") + '</div>');
             h.push('<div class="h2q-hint">Это не «подождать до утра». Ниже — почему.</div>');
-            for (i = 0; i < flags.length; i++) {
-                h.push('<div class="h2q-flag"><b>' + esc(flags[i].title) + '.</b> ' + esc(flags[i].why) + '</div>');
-            }
+            for (i = 0; i < urgent.length; i++) h.push(svFlagHtml(urgent[i]));
             h.push('<div class="h2q-urgent-row"><b>112</b><span>Скорая. Не едьте за рулём сами.</span></div>');
             h.push('<button type="button" class="h2-btn h2-btn-dangerline g" data-act="show-emergency">ЭКСТРЕННЫЙ ЭКРАН</button>');
             h.push('</div>');
         }
+        if (later.length) {
+            h.push('<div class="h2q-card-warn">');
+            h.push('<div class="h2q-lbl">К ВРАЧУ В БЛИЖАЙШИЕ ДНИ</div>');
+            for (i = 0; i < later.length; i++) h.push(svFlagHtml(later[i]));
+            h.push('</div>');
+        }
         h.push('<div class="h2-card">');
-        h.push('<div class="h2q-reshead">Вероятные направления</div>');
-        h.push('<div class="h2q-ressub">' + esc(quizTopicName(q.topic)) + ' · ' + esc(fmtDay(todayStr())) + '</div>');
-        h.push('<div class="h2q-hint">По ответам видно, к какому врачу идти и что проверить в первую очередь.</div>');
-        for (i = 0; i < dirs.length; i++) h.push(quizDirHtml(dirs[i]));
+        h.push('<div class="h2q-reshead">Вероятные состояния</div>');
+        h.push('<div class="h2q-ressub">РАЗБОР СИМПТОМОВ · ' + esc(fmtDay(todayStr())) + ' · сила ' + (num(res.intensity, 0) || (num(q.answers && q.answers.intensity, 0) || "—")) + '/10</div>');
+        h.push('<div class="h2q-hint">По вашим ответам видно, какие состояния вероятнее и к какому врачу идти. Процент — совпадение с базой, а не диагноз.</div>');
+        if (physical.length) {
+            h.push('<div class="h2q-lbl">ВОЗМОЖНЫЕ ФИЗИЧЕСКИЕ ПРИЧИНЫ</div>');
+            for (i = 0; i < physical.length; i++) h.push(svDirHtml(physical[i]));
+        }
+        if (mental.length) {
+            h.push('<div class="h2q-lbl">ВОЗМОЖНЫЕ ПСИХОЛОГИЧЕСКИЕ ПРИЧИНЫ</div>');
+            for (i = 0; i < mental.length; i++) h.push(svDirHtml(mental[i]));
+        }
+        h.push(svDynHtml(st, q));
         h.push('<div class="h2-row" style="margin-top:10px;">');
-        h.push('<button type="button" class="h2-btn h2-btn-main g" data-act="quiz-restart" data-topic="' + esc(q.topic) + '">ПРОЙТИ ЗАНОВО</button>');
+        h.push('<button type="button" class="h2-btn h2-btn-main g" data-act="quiz-restart" data-topic="">ПРОЙТИ ЗАНОВО</button>');
         h.push('<button type="button" class="h2-btn h2-btn-ghost g" data-act="quiz-topics">ДРУГАЯ ТЕМА</button>');
         h.push('</div>');
-        h.push('<button type="button" class="h2q-link" data-act="htab" data-tab="HISTORY">ОТКРЫТЬ ИСТОРИЮ ОСМОТРОВ →</button>');
-        h.push('<div class="h2-note">Осмотр сохранён в историю. Ответы можно посмотреть позже.</div>');
+        h.push('<button type="button" class="h2q-link" data-act="htab" data-tab="HISTORY">ОТКРЫТЬ ИСТОРИЮ РАЗБОРОВ →</button>');
+        h.push('<div class="h2-note">Разбор сохранён в историю. Ответы можно посмотреть позже.</div>');
         h.push('</div>');
         h.push(disclaimerHtml());
         h.push('</div>');
@@ -4669,11 +6002,87 @@ var GROUPS = [
     }
 
     function stateTabHtml(st) {
-        var q = UI.quiz || {};
-        if (q.result) return quizResultHtml(st, q);
-        if (q.topic && QUIZ_Q[q.topic]) return quizQuestionHtml(st, q);
+        var q = svUi();
+        if (q.mode === "res" && q.result) return quizResultHtml(st, q);
+        if (q.mode === "q" && q.syms.length) return quizQuestionHtml(st, q);
         return quizStartHtml(st);
     }
+
+    /* --- метаданные симптомов: описание, уточнения, красные флаги, причины --- */
+    var SYM_INFO = {};
+    var GROUP_DESC = {
+        temp: "Температура и лихорадка: важны высота, длительность и как переносится. Уточняем термометрию и сопутствующие симптомы.",
+        head: "Головная боль: уточняем характер, сторону, провокаторы и неврологические признаки.",
+        neuro: "Неврология: важны слабость, онемение, речь, равновесие и внезапность появления.",
+        resp: "Дыхание: уточняем кашель, мокроту, одышку, свист и боль в груди.",
+        cardio: "Сердце и сосуды: уточняем характер боли, пульс, давление и отёки.",
+        gi: "Живот и пищеварение: важны локализация, связь с едой, стул, рвота и желтизна.",
+        uro: "Мочеполовая система: уточняем боль, частоту, цвет мочи и температуру.",
+        skel: "Опорно-двигательная система: важны локализация, травма, онемение и скованность.",
+        skin: "Кожа: уточняем вид сыпи, локализацию, скорость распространения и температуру.",
+        energy: "Силы и обмен: уточняем сон, вес, аппетит, жажду и настроение.",
+        sleep: "Сон: уточняем засыпание, пробуждения, храп и дневную сонливость.",
+        mood: "Настроение: важны длительность, потеря интереса, мысли о себе и суицидальные мысли.",
+        anx: "Тревога: уточняем частоту, телесные симптомы, избегание и мысли о вреде себе.",
+        emo: "Эмоции и мышление: уточняем туман, память, голоса и изменения поведения.",
+        eat: "Еда: уточняем переедания, ограничения, рвоту и отношение к весу.",
+        ent: "ЛОР: уточняем ухо, горло, пазухи, слух и глотание.",
+        eye: "Глаза: важны боль, покраснение, вспышки, мушки и изменение зрения.",
+        dental: "Зубы и рот: уточняем боль, дёсны, язвочки и запах.",
+        allergy: "Аллергия: уточняем триггер, отёк лица/горла и реакцию глаз.",
+        endo: "Гормоны и обмен: уточняем вес, шею, голод, жару/холод и сахар.",
+        repro: "Репродуктивное здоровье: уточняем цикл, выделения, беременность и грудь.",
+        blood: "Кровь и лимфоузлы: важны лимфоузлы, синяки, бледность и отёк ноги.",
+        infect: "Инфекции: уточняем контакты, раны, поездки, укусы и антибиотики."
+    };
+
+    function svBuildInfo() {
+        if (SYMPTOMS.length) svDropUnknownSx();
+        var i, s, k, c, rel, asks, pack, j, flag, out = {};
+        for (i = 0; i < SYMPTOMS.length; i++) {
+            s = SYMPTOMS[i];
+            rel = [];
+            for (c = 0; c < SV_COND.length; c++) {
+                if (SV_COND[c].sx && SV_COND[c].sx[s.id] && rel.length < 5) rel.push(SV_COND[c].name);
+            }
+            asks = [];
+            for (j = 0; j < SV_PACKS.length; j++) {
+                if (SV_PACKS[j].g !== s.group) continue;
+                for (k = 0; k < SV_PACKS[j].qs.length && asks.length < 3; k++) asks.push(SV_PACKS[j].qs[k].q);
+            }
+            flag = s.danger ? "Красный флаг: при этом симптоме нужен врач, а при ухудшении — скорая (112)." :
+                "Если симптом усиливается, держится дольше 2–3 дней или появляются новые — обратитесь к врачу.";
+            out[s.id] = {
+                id: s.id, name: s.name, cat: GROUP_LABEL[s.group] || "", group: s.group, sys: s.sys, danger: !!s.danger,
+                desc: (GROUP_DESC[s.group] || ("Симптом из группы «" + (GROUP_LABEL[s.group] || s.group) + "».")) + " Симптом: «" + s.name + "».",
+                asks: asks,
+                flags: [flag],
+                related: rel
+            };
+        }
+        SYM_INFO = out;
+        return out;
+    }
+
+    window.HealthSurvey = {
+        version: SV_VERSION,
+        SYMPTOMS: SYMPTOMS,
+        CONDITIONS: SV_COND,
+        BASE_QUESTIONS: SV_BASE,
+        PACKS: SV_PACKS,
+        MAX_SYMS: SV_MAX_SYMS,
+        MAX_PACK_QUESTIONS: SV_MAX_PACK_Q,
+        info: function (id) {
+            if (!SYM_INFO[id] && SYMPTOMS.length) svBuildInfo();
+            return SYM_INFO[id] || null;
+        },
+        describe: function () { return { symptoms: SYMPTOMS.length, conditions: SV_COND.length, groups: GROUPS.length, version: SV_VERSION }; },
+        questions: function (syms, ans) { return svPath(syms, ans); },
+        flags: function (syms, ans) { return svFlags(svSymSet(syms), ans || {}); },
+        analyze: function (syms, ans) { return svAnalyze(syms, ans || {}); },
+        history: function (syms, st) { return svHistoryFor(st || getState(), syms || [], false); }
+    };
+
 
     /* ---------- осмотры в истории ---------- */
 
@@ -4701,6 +6110,16 @@ var GROUPS = [
                 for (j = 0; j < dirs.length; j++) h.push((j ? ' · ' : '') + esc(dirs[j].title));
                 h.push('</span></summary>');
                 h.push('<div class="h2q-exam-body">');
+                var syL = arrOf(ex.syms), nsL = [];
+                for (j = 0; j < syL.length && j < 10; j++) nsL.push(symName(syL[j]));
+                if (nsL.length) {
+                    h.push('<div class="h2q-lbl">СИМПТОМЫ</div>');
+                    h.push('<div class="h2q-exam-syms">' + esc(nsL.join(" · ")) + (syL.length > 10 ? " · +" + (syL.length - 10) : "") + '</div>');
+                }
+                if (ex.trend) {
+                    h.push('<div class="h2q-exam-trend">Динамика: <b>' + esc(svTrendLabel(ex.trend)) + '</b>' +
+                        (ex.intensity ? ' · сила ' + ex.intensity + '/10' : '') + '</div>');
+                }
                 ans = arrOf(ex.answers);
                 for (j = 0; j < ans.length; j++) {
                     h.push('<div class="h2q-ans"><span>' + esc(ans[j].q) + '</span><b>' + esc(ans[j].a) + '</b></div>');
@@ -5104,6 +6523,11 @@ var GROUPS = [
                 return;
             }
             if (act === "quiz-start") { quizStart(attr(t, "data-topic")); return; }
+            if (act === "quiz-begin") { quizBegin(); return; }
+            if (act === "qsym-toggle") { quizToggleSym(attr(t, "data-sid")); return; }
+            if (act === "qsym-off") { quizSymOff(attr(t, "data-sid")); return; }
+            if (act === "quiz-cat") { quizCat(attr(t, "data-cat")); return; }
+            if (act === "quiz-more") { quizMore(); return; }
             if (act === "quiz-answer") { quizAnswer(attr(t, "data-q"), attr(t, "data-v")); return; }
             if (act === "quiz-back") { quizBack(); return; }
             if (act === "quiz-restart") { quizRestart(attr(t, "data-topic")); return; }
@@ -5247,6 +6671,13 @@ var GROUPS = [
         if (kbKey === "memo") { KB_UI.memo = txt(v, MAX_MEMO); return; }
         var hKey = el.getAttribute("data-hin");
         if (hKey) {
+            if (hKey === "qsym") {
+                var qIn = svUi();
+                qIn.search = txt(v, 40);
+                qIn.limit = SV_MAX_LIMIT;
+                renderQuizKeepFocus();
+                return;
+            }
             if (hKey === "from" || hKey === "to") {
                 UI.hist[hKey] = DATE_RE.test(v) ? v : "";
                 DOM.lastHtml = "";
@@ -5444,6 +6875,9 @@ var GROUPS = [
         if (!h2ClaimVisibility()) return 0;
         var v = h2SubNormalize(tab) || H2_SUBTAB.DATA;
         var slot = H2_SUBTAB_SLOT[v] || "data";
+        /* Метка активной подвкладки на самом разделе: переживает
+           перерисовку его детей (скрытие аппаратного слота — в CSS). */
+        try { sec.setAttribute("data-h2-subtab", v); } catch (eMark) { /* не критично */ }
         var blocks = h2LiveBlocks(sec), shown = 0, i;
         for (i = 0; i < blocks.length; i++) {
             if (blocks[i].slot === slot) { h2ShowBlock(blocks[i].el); shown++; }
@@ -5459,6 +6893,16 @@ var GROUPS = [
                 else h2HideBlock(calSlot);
             }
         } catch (eDiary) { /* слот не обязателен */ }
+        /* Аппаратный слот (пульс/сон) index.html добавляет в раздел сам,
+           без data-h2tab-slot. На «Состоянии» он лишний — прячем, на
+           остальных подвкладках возвращаем как было. */
+        try {
+            var hwSlot = byId("hardware-health-slot");
+            if (hwSlot) {
+                if (v === H2_SUBTAB.STATE) h2HideBlock(hwSlot);
+                else h2ShowBlock(hwSlot);
+            }
+        } catch (eHw) { /* слот не обязателен */ }
         /* разделы внутри нашей панели (своя разметка .h2-subtab) */
         h2ApplySubtab(DOM.panel || null, v);
         return shown;
@@ -5635,7 +7079,9 @@ var GROUPS = [
                подвкладки; :target перебиваем атрибутом hidden выше в специфичности */
             "#view-health > [data-h2tab-slot]{display:none}" +
             "#view-health > [data-h2tab-slot].on{display:block}" +
-            "#view-health > [data-h2tab-slot][hidden]{display:none}";
+            "#view-health > [data-h2tab-slot][hidden]{display:none}" +
+            /* аппаратный слот (пульс/сон) на «Состоянии» не нужен */
+            "#view-health[data-h2-subtab=\"STATE\"] > .hw-slot{display:none!important}";
     }
 
 
@@ -5826,6 +7272,7 @@ var GROUPS = [
 
     try {
         buildSymptoms();
+        svBuildInfo();
         kbBuildSymptoms();
         kbEnsureConditions();
         init();

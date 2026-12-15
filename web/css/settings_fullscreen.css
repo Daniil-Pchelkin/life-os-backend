@@ -1,0 +1,174 @@
+/* Полноэкранные настройки: лист на весь экран, карточки-секции,
+   круглые крупные аватарки с подсветкой выбранной. */
+#modal-settings.modal-backdrop {
+    padding: 0;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    overflow-y: auto;
+    background:
+        radial-gradient(110% 55% at 50% 0%, rgba(226, 190, 125, 0.10) 0%, rgba(10, 10, 12, 0) 60%),
+        linear-gradient(180deg, #121317 0%, #0a0a0c 100%);
+    z-index: 230;
+}
+
+#modal-settings.modal-backdrop.open { display: flex; }
+
+#modal-settings.modal-backdrop.open .modal-box {
+    max-width: none;
+    width: 100%;
+    height: auto;
+    min-height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 18px;
+    overflow: visible;
+    flex: 0 0 auto;
+    animation: settingsSheetIn 0.30s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+#modal-settings #consent-settings {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 16px calc(env(safe-area-inset-bottom, 0px) + 24px);
+    padding: 14px;
+    border: 1px solid rgba(232, 226, 213, 0.07);
+    border-radius: 16px;
+    background: rgba(232, 226, 213, 0.035);
+}
+
+#modal-settings #consent-settings .consent-row-actions {
+    flex-direction: row;
+    flex-shrink: 0;
+}
+
+@keyframes settingsSheetIn {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Шапка: заголовок слева, «Готово» справа, прилипает при скролле */
+#modal-settings .modal-box > .micro-row {
+    position: sticky;
+    top: calc(-1 * (env(safe-area-inset-top, 0px) + 10px));
+    z-index: 4;
+    background: rgba(12, 12, 15, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    padding: 14px 2px 12px !important;
+    margin: 0 -2px 12px !important;
+    border-bottom: 1px solid rgba(232, 226, 213, 0.08) !important;
+}
+
+#modal-settings .modal-box > .micro-row span:first-child {
+    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif !important;
+    font-size: 22px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0 !important;
+    color: #f7f3e9 !important;
+}
+
+#modal-settings .modal-box > .micro-row .t-btn {
+    border-radius: 999px;
+    padding: 8px 18px;
+    background: rgba(226, 190, 125, 0.14);
+    border: 1px solid rgba(226, 190, 125, 0.38);
+    color: #f7e3b6;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+}
+
+/* Секции-карточки */
+#modal-settings .modal-box > div {
+    margin: 10px 0 !important;
+    padding: 14px 14px !important;
+    border: 1px solid rgba(232, 226, 213, 0.07) !important;
+    border-radius: 16px;
+    background: rgba(232, 226, 213, 0.035);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+#modal-settings .modal-box > div > div:first-child,
+#modal-settings .modal-box > div > label:first-child {
+    font-size: 11px;
+    letter-spacing: 0.10em;
+    color: #a39c8d !important;
+}
+
+#modal-settings .setting-row {
+    padding: 12px 2px;
+    border-bottom: 1px solid rgba(232, 226, 213, 0.06);
+}
+
+#modal-settings .setting-row:last-child,
+#modal-settings .modal-box > div:last-child .setting-row:last-child {
+    border-bottom: none;
+}
+
+/* Крупная сетка аватарок */
+#modal-settings .avatar-picker {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 10px;
+}
+
+#modal-settings .avatar-choice {
+    border-radius: 18px;
+    padding: 14px 4px 9px;
+    border: 1px solid rgba(232, 226, 213, 0.09);
+    background: radial-gradient(90% 85% at 50% 0%, rgba(226, 190, 125, 0.10), rgba(0, 0, 0, 0) 72%);
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#modal-settings .avatar-choice .avatar-kit {
+    --av-size: 58px;
+    width: 58px;
+    height: 58px;
+}
+
+#modal-settings .avatar-choice.is-on {
+    border-color: var(--amber, #e2be7d);
+    box-shadow: 0 0 0 1px rgba(226, 190, 125, 0.35), 0 10px 26px rgba(226, 190, 125, 0.16);
+    transform: translateY(-2px);
+}
+
+#modal-settings .avatar-choice-name {
+    font-size: 10px;
+    color: #d9d2c4;
+    margin-top: 6px;
+}
+
+#modal-settings .t-input {
+    background: rgba(8, 8, 10, 0.72);
+    border: 1px solid rgba(232, 226, 213, 0.14);
+    border-radius: 12px;
+    padding: 11px 12px;
+    font-size: 12px;
+}
+
+#modal-settings .t-input:focus {
+    border-color: var(--amber, #e2be7d);
+    box-shadow: 0 0 0 3px rgba(226, 190, 125, 0.12);
+}
+
+#modal-settings .range-input {
+    margin-top: 8px;
+}
+
+#modal-settings .modal-box > button.t-btn[onclick="resetProgress()"] {
+    margin-top: 18px;
+    padding: 13px;
+    border-radius: 14px;
+    background: rgba(217, 107, 67, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #modal-settings.modal-backdrop.open .modal-box { animation: none; }
+    #modal-settings .avatar-choice { transition: none; }
+}

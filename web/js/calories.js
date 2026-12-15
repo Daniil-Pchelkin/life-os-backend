@@ -1260,6 +1260,7 @@
             d.log.unshift(entry);
             if (d.log.length > MAX_LOG) d.log = d.log.slice(0, MAX_LOG);
             if (entry.i >= 0) rememberFav(entry);
+            if (UI) UI.newId = safeId(entry.id);
             save();
             return entry;
         } catch (e) { return null; }
@@ -1780,6 +1781,77 @@
         '.cal-inline { display:flex; gap:6px; align-items:center; }',
         '.cal-inline .cal-inp { flex:1 1 auto; }',
         '.cal-inline .cal-btn { flex:none; }',
+        /* ---------- Дневник питания 2.0: кольцо, карточки, анимации ---------- */
+        '.cal-card { border-radius:14px; background:linear-gradient(160deg, rgba(255,255,255,0.035), rgba(255,255,255,0) 55%), var(--bg-panel); transition:border-color 0.25s ease, box-shadow 0.25s ease; }',
+        '.cal-card::before { border-radius:2px; }',
+        '.cal-hero { display:flex; align-items:center; gap:14px; }',
+        '.cal-ring { position:relative; flex:none; width:116px; height:116px; }',
+        '.cal-ring svg { width:100%; height:100%; display:block; transform:rotate(-90deg); }',
+        '.cal-ring circle { fill:none; stroke-width:9; }',
+        '.cal-ring .bg { stroke:rgba(255,255,255,0.07); }',
+        '.cal-ring .fg { stroke:var(--amber-bright); stroke-linecap:round; stroke-dasharray:var(--cal-circ, 301.6px); stroke-dashoffset:var(--cal-off, 301.6px); animation:calRing 1.1s cubic-bezier(0.22, 1, 0.36, 1) both; transition:stroke 0.3s ease; }',
+        '.cal-ring.over .fg { stroke:var(--danger); }',
+        '@keyframes calRing { from { stroke-dashoffset:var(--cal-circ, 301.6px); } to { stroke-dashoffset:var(--cal-off, 301.6px); } }',
+        '.cal-ring-in { position:absolute; left:0; top:0; right:0; bottom:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }',
+        '.cal-ring-in b { font-size:22px; line-height:1; color:var(--amber-bright); font-variant-numeric:tabular-nums; }',
+        '.cal-ring-in.over b { color:var(--danger); }',
+        '.cal-ring-in span { font-size:8px; letter-spacing:0.1em; color:var(--ash); margin-top:5px; text-transform:uppercase; }',
+        '.cal-hero-side { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:8px; }',
+        '.cal-sum { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; }',
+        '.cal-sum > div { border:1px solid var(--line); border-radius:10px; padding:7px 6px; background:rgba(0,0,0,0.16); min-width:0; transition:border-color 0.25s ease; }',
+        '.cal-sum .k { font-size:7.5px; letter-spacing:0.1em; color:var(--ash); text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
+        '.cal-sum .n { font-size:13px; color:var(--text); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }',
+        '.cal-sum .n small { font-size:8px; color:var(--ash); }',
+        '.cal-sum .rest-n { color:var(--amber-bright); }',
+        '.cal-sum > div.over .rest-n { color:var(--danger); }',
+        '.cal-mac > div { border-radius:10px; background:rgba(0,0,0,0.14); transition:border-color 0.2s ease; }',
+        '.cal-mac > div:first-child { border-left:2px solid var(--amber); }',
+        '.cal-watertile .cal-bar, .cal-watersummary .cal-bar { border-radius:6px; overflow:hidden; }',
+        '.cal-watertile .cal-bar i { background:linear-gradient(90deg, #2f6f8f, #4fb3d9, #8fe0f7, #4fb3d9); background-size:200% 100%; animation:calWaterFlow 2.8s linear infinite; transition:width 0.55s cubic-bezier(0.22, 1, 0.36, 1); }',
+        '@keyframes calWaterFlow { from { background-position:0 0; } to { background-position:200% 0; } }',
+        '.cal-glasses i { border-radius:4px; transition:background 0.3s ease, border-color 0.3s ease, transform 0.3s ease; }',
+        '.cal-glasses i.f { animation:calGlassPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }',
+        '@keyframes calGlassPop { 0% { transform:scale(0.7); opacity:0.4; } 70% { transform:scale(1.08); } 100% { transform:none; opacity:1; } }',
+        '.cal-tabs { gap:4px; border:0; background:transparent; overflow:visible; }',
+        '.cal-tab { border:1px solid var(--line); border-radius:10px; background:rgba(0,0,0,0.16); transition:background 0.2s ease, color 0.2s ease, border-color 0.2s ease; }',
+        '.cal-tab:last-child { border-right:1px solid var(--line); }',
+        '.cal-tab.on { border-color:var(--amber); background:linear-gradient(180deg, rgba(226,190,125,0.20), rgba(226,190,125,0.08)); box-shadow:none; }',
+        '.cal-btn, .cal-chip { border-radius:10px; transition:border-color 0.2s ease, color 0.2s ease, background 0.2s ease, transform 0.12s ease; }',
+        '.cal-btn:active, .cal-chip:active { transform:scale(0.97); }',
+        '.cal-item { transition:background 0.2s ease; }',
+        '.cal-meal { position:relative; border:1px solid var(--line); border-radius:12px; margin-bottom:10px; overflow:hidden; background:rgba(255,255,255,0.015); animation:calMealIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }',
+        '@keyframes calMealIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }',
+        '.cal-meal[data-m="b"] { --mealmc: var(--amber-bright); }',
+        '.cal-meal[data-m="l"] { --mealmc: #8fb8a2; }',
+        '.cal-meal[data-m="d"] { --mealmc: #b79be8; }',
+        '.cal-meal[data-m="s"] { --mealmc: #e39a7d; }',
+        '.cal-meal .hd { display:flex; align-items:center; gap:8px; padding:9px 10px; background:linear-gradient(90deg, rgba(226,190,125,0.10), rgba(255,255,255,0.01)); border-bottom:1px solid var(--line); font-size:9.5px; letter-spacing:0.12em; color:var(--mealmc, var(--amber)); text-transform:uppercase; }',
+        '.cal-meal .hd .cal-meal-ic { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; flex:none; border-radius:50%; background:rgba(255,255,255,0.055); color:var(--mealmc, var(--amber)); }',
+        '.cal-meal .hd .cal-meal-ic svg { width:14px; height:14px; display:block; animation:calMealIn 0.6s ease both; }',
+        '.cal-meal .hd .cal-meal-sum { margin-left:auto; color:var(--ash); letter-spacing:0.04em; font-variant-numeric:tabular-nums; font-size:10px; }',
+        '.cal-meal .bd { padding:0; }',
+        '.cal-meal .cal-item { min-height:42px; padding:7px 10px; border-bottom:1px solid rgba(255,255,255,0.05); }',
+        '.cal-meal .cal-item:last-child { border-bottom:0; }',
+        '.cal-entry.new { animation:calRowIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }',
+        '@keyframes calRowIn { 0% { opacity:0; transform:translateX(-8px); background:rgba(226,190,125,0.20); } 100% { opacity:1; transform:none; background:transparent; } }',
+        '.cal-entry.out { animation:calRowOut 0.17s ease both; pointer-events:none; }',
+        '@keyframes calRowOut { from { opacity:1; transform:none; } to { opacity:0; transform:translateX(14px); } }',
+        '.cal-entry .del { border-radius:9px; transition:background 0.2s ease, color 0.2s ease; }',
+        '.cal-empty { padding:22px 14px; border:1px dashed var(--line-bright); border-radius:12px; background:rgba(255,255,255,0.015); }',
+        '.cal-empty .cal-empty-ic { display:flex; justify-content:center; color:var(--amber); opacity:0.7; margin-bottom:8px; }',
+        '.cal-empty .cal-empty-ic svg { width:30px; height:30px; }',
+        '.cal-empty .cal-empty-t { display:block; font-size:12px; color:var(--text); letter-spacing:0.04em; margin-bottom:4px; }',
+        '.cal-hist .bar { transition:opacity 0.2s ease; }',
+        '.cal-hist .bar.today { filter:drop-shadow(0 0 3px rgba(226,190,125,0.55)); }',
+        '@media (max-width:370px) {',
+        '  .cal-hero { gap:10px; }',
+        '  .cal-ring { width:96px; height:96px; }',
+        '  .cal-ring-in b { font-size:18px; }',
+        '  .cal-sum .n { font-size:11.5px; }',
+        '}',
+        '@media (prefers-reduced-motion: reduce) {',
+        '  .cal-ring .fg, .cal-meal, .cal-entry, .cal-watertile .cal-bar i, .cal-glasses i.f, .cal-meal .hd .cal-meal-ic svg { animation:none; }',
+        '}',
         '@media (max-width:360px) {',
         '  .cal-big .v { font-size:26px; }',
         '  .cal-card { padding:10px; }',
@@ -1870,10 +1942,11 @@
         var pct = target > 0 ? Math.round((sum.kcal / target) * 100) : 0;
         var barW = Math.max(0, Math.min(100, pct));
         var rest = target - sum.kcal;
-        var restCls = rest < 0 ? " over" : "";
-        var restTxt = rest >= 0
-            ? 'ОСТАЛОСЬ <b>' + esc(fmtK(rest)) + '</b> ККАЛ'
-            : 'ПЕРЕБОР <b>' + esc(fmtK(-rest)) + '</b> ККАЛ';
+        var over = rest < 0;
+        var restLabel = over ? "ПЕРЕБОР" : "ОСТАЛОСЬ";
+        var CIRC = 2 * Math.PI * 48;
+        var ringCirc = CIRC.toFixed(1);
+        var ringOff = (CIRC * (1 - barW / 100)).toFixed(1);
 
         var srcNote = "";
         if (!goal.complete) {
@@ -1886,12 +1959,26 @@
 
         return '<div class="cal-card cal">' +
             '<div class="cal-title"><span>СЕГОДНЯ · ' + esc(dayLabel(today)) + '</span><span>' + goalBadgeHtml(goal) + '</span></div>' +
-            '<div class="cal-big">' +
-                '<span class="v">' + esc(fmtK(sum.kcal)) + '</span>' +
-                '<span class="u">ИЗ ' + esc(fmtK(target)) + ' ККАЛ</span>' +
-                '<span class="rest' + restCls + '">' + restTxt + '</span>' +
+            '<div class="cal-hero">' +
+                '<div class="cal-ring' + (over ? " over" : "") + '" style="--cal-circ:' + ringCirc + 'px;--cal-off:' + ringOff + 'px;">' +
+                    '<svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">' +
+                        '<circle class="bg" cx="60" cy="60" r="48"></circle>' +
+                        '<circle class="fg" cx="60" cy="60" r="48"></circle>' +
+                    '</svg>' +
+                    '<div class="cal-ring-in' + (over ? " over" : "") + '">' +
+                        '<b>' + esc(fmtK(sum.kcal)) + '</b>' +
+                        '<span>' + (over ? 'перебор' : 'из нормы') + '</span>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="cal-hero-side">' +
+                    '<div class="cal-sum">' +
+                        '<div><div class="k">СЪЕДЕНО</div><div class="n">' + esc(fmtK(sum.kcal)) + '<small> ккал</small></div></div>' +
+                        '<div><div class="k">НОРМА</div><div class="n">' + esc(fmtK(target)) + '<small> ккал</small></div></div>' +
+                        '<div' + (over ? ' class="over"' : '') + '><div class="k">' + restLabel + '</div><div class="n rest-n">' + esc(fmtK(Math.abs(rest))) + '<small> ккал</small></div></div>' +
+                    '</div>' +
+                    '<div class="cal-bar' + (pct > 100 ? " over" : "") + '"><i data-w="' + esc(barW) + '" style="width:' + esc(barW) + '%"></i></div>' +
+                '</div>' +
             '</div>' +
-            '<div class="cal-bar' + (pct > 100 ? " over" : "") + '"><i data-w="' + esc(barW) + '" style="width:' + esc(barW) + '%"></i></div>' +
             '<div class="cal-mac">' +
                 '<div><div class="k">БЕЛКИ</div><div class="n">' + esc(fmtK(sum.p)) + '<small> г</small></div></div>' +
                 '<div><div class="k">ЖИРЫ</div><div class="n">' + esc(fmtK(sum.f)) + '<small> г</small></div></div>' +
@@ -2240,9 +2327,46 @@
         return out;
     }
 
+    /* Иконки приёмов пищи: инлайновый SVG, без внешних ресурсов и эмодзи. */
+    function mealIcon(id) {
+        if (id === "b") {
+            return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+                '<circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/>' +
+                '<path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>' +
+                '</svg>';
+        }
+        if (id === "l") {
+            return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+                '<path d="M4 11h16a8 8 0 0 1-16 0z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>' +
+                '<path d="M8 20h8M12 3c0 1.5-1 2-1 3.5S12 8 12 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>' +
+                '</svg>';
+        }
+        if (id === "d") {
+            return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+                '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>' +
+                '</svg>';
+        }
+        return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+            '<path d="M12 7c3.5 0 6 2.5 6 5.5S15.5 18 12 18s-6-2.5-6-5.5S8.5 7 12 7z" fill="none" stroke="currentColor" stroke-width="1.6"/>' +
+            '<path d="M12 7c0-2 1-3 2.5-3.5M12 18v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>' +
+            '</svg>';
+    }
+
+    function emptyDiaryHtml() {
+        return '<div class="cal-empty">' +
+            '<span class="cal-empty-ic" aria-hidden="true">' +
+                '<svg viewBox="0 0 24 24" focusable="false">' +
+                    '<path d="M5 4v7a2 2 0 0 0 2 2h0V4M7 13v7M17 4c-2 0-3 2-3 5s1 4 3 4v7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+                '</svg>' +
+            '</span>' +
+            '<span class="cal-empty-t">Дневник пока пуст</span>' +
+            'Добавь первый приём пищи: найди продукт в поиске или нажми на блюдо из «Часто и недавно».' +
+        '</div>';
+    }
+
     function mealListHtml(entries) {
         if (!entries.length) {
-            return '<div class="cal-empty">Записей нет. Добавь первый приём кнопкой из «ЧАСТО И НЕДАВНО» или через поиск.</div>';
+            return emptyDiaryHtml();
         }
         var out = "";
         for (var m = 0; m < MEALS.length; m++) {
@@ -2250,10 +2374,16 @@
             var list = entries.filter(function (e) { return e.m === meal.id; });
             if (!list.length) continue;
             var sum = daySum("", list);
-            out += '<div class="cal-meal"><div class="hd"><span>' + esc(meal.label) + '</span><span>' + esc(fmtK(sum.kcal)) + ' ккал</span></div><div class="bd">';
+            out += '<div class="cal-meal" data-m="' + esc(meal.id) + '">' +
+                '<div class="hd">' +
+                    '<span class="cal-meal-ic" aria-hidden="true">' + mealIcon(meal.id) + '</span>' +
+                    '<span>' + esc(meal.label) + '</span>' +
+                    '<span class="cal-meal-sum">' + esc(fmtK(sum.kcal)) + ' ккал</span>' +
+                '</div><div class="bd">';
             for (var i = 0; i < list.length; i++) {
                 var e = list[i];
-                out += '<div class="cal-item" style="cursor:default;">' +
+                var isNew = UI && UI.newId && safeId(e.id) === UI.newId;
+                out += '<div class="cal-item cal-entry' + (isNew ? " new" : "") + '" data-id="' + esc(safeId(e.id)) + '" style="cursor:default;">' +
                     '<span class="nm">' + esc(e.n) + ' <small style="color:var(--ash);">' + esc(fmtG(e.g)) + ' г · ' + esc(fmtTime(e.ts)) + '</small></span>' +
                     '<span class="kc">' + esc(fmtK(e.kc)) + ' <small>ккал</small></span>' +
                     '<button type="button" class="del" data-act="del-entry" data-id="' + esc(safeId(e.id)) + '" aria-label="удалить запись">✕</button>' +
@@ -2347,8 +2477,9 @@
     function diaryHtml() {
         var today = todayKey();
         var list = entriesOf(today);
+        var sum = daySum(today);
         return '<div class="cal-card cal">' +
-            '<div class="cal-title"><span>ДНЕВНИК · ' + esc(dayLabel(today)) + '</span><span>' + esc(list.length) + ' ' + esc(pluralRu(list.length, "запись", "записи", "записей")) + '</span></div>' +
+            '<div class="cal-title"><span>ДНЕВНИК · ' + esc(dayLabel(today)) + '</span><span>' + esc(list.length) + ' ' + esc(pluralRu(list.length, "запись", "записи", "записей")) + (list.length ? ' · ' + esc(fmtK(sum.kcal)) + ' ккал' : '') + '</span></div>' +
             mealListHtml(list) +
         '</div>';
     }
@@ -2454,6 +2585,7 @@
                 try { panel.innerHTML = ""; } catch (e2) {}
                 try { panel.innerHTML = html; } catch (e3) {}
             }
+            if (UI) UI.newId = "";
             bindListeners();
             focusSearchIfNeeded();
             UI.lastRender = now();
@@ -2774,7 +2906,28 @@
             if (act === "pick-cancel") { UI.pick = null; click(420); render(); return; }
             if (act === "add-confirm") { confirmAdd(); return; }
             if (act === "del-entry") {
-                if (removeEntry(attr(t, "data-id"))) { click(400); toast("Запись удалена"); sound("error"); render(); }
+                var delId = attr(t, "data-id");
+                var rowEl = null;
+                var scan = t;
+                var scanGuard = 0;
+                while (scan && scanGuard < 8) {
+                    if (scan.getAttribute && String(scan.getAttribute("data-id") || "") === String(delId || "") &&
+                        scan.classList && scan.classList.contains && scan.classList.contains("cal-entry")) {
+                        rowEl = scan;
+                        break;
+                    }
+                    scan = scan.parentNode;
+                    scanGuard++;
+                }
+                var doDel = function () {
+                    if (removeEntry(delId)) { click(400); toast("Запись удалена"); sound("error"); render(); }
+                };
+                if (rowEl && rowEl.classList && typeof setTimeout === "function") {
+                    rowEl.classList.add("out");
+                    setTimeout(doDel, 170);
+                } else {
+                    doDel();
+                }
                 return;
             }
             if (act === "water-add") {
@@ -3041,6 +3194,7 @@
         photo: { state: "idle", dataUrl: "", stats: null, suggestions: [], sel: null, name: "" },
         mineBuilder: { name: "", q: "", items: [] },
         focusSearch: false,
+        newId: "",
         lastRender: 0,
         seq: 0,
         disposed: false,

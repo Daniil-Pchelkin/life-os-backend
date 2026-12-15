@@ -1717,8 +1717,11 @@
        ================================================================= */
 
     var SAVE_FAIL = "Браузер не дал сохранить. Открой приложение в браузере и попробуй снова.";
+    var SAVE_FAIL_NATIVE = "Приложение не смогло сохранить PDF: в этой сборке нет нативного сохранения файлов. " +
+        "Попроси бота: отправь ему команду /report — он пришлёт этот же отчёт файлом.";
     var SAVE_CANCEL = "Сохранение отменили — файл не отправлен.";
     var SAVE_MSG = {
+        native: "PDF сохранён в «Загрузки» (папка Download).",
         telegram: "PDF передан в Telegram. Смотри «Загрузки» в приложении.",
         share: "PDF открыт в меню «Поделиться» — сохрани его в «Файлы».",
         anchor: "PDF скачивается. Проверь «Загрузки» браузера.",
@@ -1768,6 +1771,32 @@
         } catch (e) { return false; }
     }
 
+    /* Нативное приложение (Capacitor). В Android WebView нет рабочего
+       скачивания blob:/data: — <a download> и window.open молча теряют файл,
+       а раньше мы рапортовали об успехе. Сохраняет только нативный мост:
+       window.Capacitor.Plugins.WidgetBridge.savePdf({ filename, data: base64 }). */
+    function isNativeCapacitor(env) {
+        try {
+            if (env && env.nativeShell !== undefined) return !!env.nativeShell;
+            var cap = window.Capacitor;
+            if (!cap || typeof cap !== "object") return false;
+            if (typeof cap.isNativePlatform === "function") return !!cap.isNativePlatform();
+            if (typeof cap.getPlatform === "function") return cap.getPlatform() !== "web";
+            return cap.platform === "android" || cap.platform === "ios";
+        } catch (e) { return false; }
+    }
+
+    function nativeSaver() {
+        try {
+            var cap = window.Capacitor;
+            if (!cap) return null;
+            var plugins = cap.Plugins || {};
+            var wb = plugins.WidgetBridge;
+            if (wb && typeof wb.savePdf === "function") return wb;
+        } catch (e) { /* тихо */ }
+        return null;
+    }
+
     function canAnchorDownload() {
         try {
             if (!document.createElement) return false;
@@ -1787,18 +1816,23 @@
             try { probe = makeFile(new window.Blob([""], { type: "application/pdf" }), "probe.pdf"); }
             catch (e0) { probe = null; }
         }
+        var nativeShell = isNativeCapacitor(env);
         var caps = {
+            native: env.native === undefined ? (nativeShell && !!nativeSaver()) : !!env.native,
             telegram: env.telegram === undefined ? !!(tg && typeof tg.downloadFile === "function") : !!env.telegram,
             share: env.share === undefined ? canShareFile(probe) : !!env.share,
             anchor: env.anchor === undefined ? canAnchorDownload() : !!env.anchor,
             open: env.open === undefined ? typeof window.open === "function" : !!env.open
         };
         var list = [];
+        if (caps.native) list.push("native");
         if (caps.telegram) list.push("telegram");
         if (caps.share) list.push("share");
         /* на мобильном внутри Telegram download-атрибут не работает — пропускаем */
         if (caps.anchor && !mobile) list.push("anchor");
-        if (caps.open) list.push("open");
+        /* в нативном WebView window.open(blob:) показывает пустую страницу и
+           врёт об успехе — без нативного моста честно уводим в бота */
+        if (caps.open && !nativeShell) list.push("open");
         return list;
     }
 
@@ -1862,14 +1896,42 @@
 
         function next() {
             if (settled) return;
-            if (idx >= methods.length) { finish(null, false, SAVE_FAIL); return; }
+            if (idx >= methods.length) {
+                finish(null, false, isNativeCapacitor() && !nativeSaver() ? SAVE_FAIL_NATIVE : SAVE_FAIL);
+                return;
+            }
             var m = methods[idx++];
             try {
-                if (m === "telegram") tryTelegram();
+                if (m === "native") tryNative();
+                else if (m === "telegram") tryTelegram();
                 else if (m === "share") tryShare();
                 else if (m === "anchor") tryAnchor();
                 else tryOpen();
             } catch (e) { next(); }
+        }
+
+        /* Нативное сохранение: base64 отдаём в Capacitor-плагин WidgetBridge.savePdf.
+           Успех засчитываем только после resolve промиса. */
+        function tryNative() {
+            var wb = nativeSaver();
+            if (!wb) { next(); return; }
+            blobToDataUrl(blob, function (dataUrl) {
+                if (settled) return;
+                var mark = "base64,";
+                var pos = typeof dataUrl === "string" ? dataUrl.indexOf(mark) : -1;
+                if (pos < 0) { next(); return; }
+                var b64 = dataUrl.slice(pos + mark.length);
+                if (!b64) { next(); return; }
+                var res;
+                try {
+                    res = wb.savePdf({ filename: name, data: b64 });
+                } catch (e) { next(); return; }
+                if (res && typeof res.then === "function") {
+                    res.then(function () { finish("native", true); }, function () { next(); });
+                } else {
+                    finish("native", true);
+                }
+            });
         }
 
         function tryTelegram() {
@@ -2036,7 +2098,10 @@
         noteClass: function () { return PDF_CLASS; },
         messages: SAVE_MSG,
         failMessage: SAVE_FAIL,
-        cancelMessage: SAVE_CANCEL
+        failNativeMessage: SAVE_FAIL_NATIVE,
+        cancelMessage: SAVE_CANCEL,
+        isNative: function () { return isNativeCapacitor(); },
+        hasNativeSaver: function () { return !!nativeSaver(); }
     };
 
     /* =================================================================

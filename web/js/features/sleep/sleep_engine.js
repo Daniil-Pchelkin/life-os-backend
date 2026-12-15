@@ -5,27 +5,36 @@
      * держит экран включённым (Screen Wake Lock), перезапрашивает лок при
        возврате из фона;
      * слушает микрофон ради громкости (AudioContext + AnalyserNode, fftSize
-       1024, RMS раз в 2 с). Сырое аудио НЕ сохраняется и НЕ отправляется —
-       только числа громкости по пятиминутным эпохам;
+       1024, RMS раз в 2 с). Сырое аудио НЕ отправляется на сервер — только
+       числа громкости по пятиминутным эпохам;
+     * по VAD (громкость выше адаптивного порога) записывает короткие
+       фрагменты речи 8–15 с локально в IndexedDB (SleepVoiceStore) и
+       показывает их утром; без разрешения/поддержки просто не пишет;
      * слушает акселерометр (DeviceMotionEvent, accelerationIncludingGravity),
        считает разброс |a| - 9.81 по эпохе;
      * классифицирует эпохи эвристикой WAKE / LIGHT / DEEP / REM и сглаживает
        переключения (2 эпохи подряд, кроме WAKE);
-     * в окне будильника на лёгкой/REM-фазе даёт плавный сигнал (sine
-       440→620 Гц, gain 0→0.18 за 20 с) и останавливает запись;
+     * умный будильник: в окне пробуждения при лёгкой/REM фазе (или когда окно
+       закончилось — в любой фазе) даёт плавный нарастающий сигнал (WebAudio)
+       и вибрацию, пока пользователь не нажмёт «Я проснулся»;
      * по finish() собирает утренний отчёт.
 
    Публичный API: window.SleepTrackerEngine
-     start({alarmWindow, onTick, onPhase, onAlarm, onError}) -> Promise<void>
+     start({alarmWindow, alarmEnabled, onTick, onPhase, onAlarm, onVoice, onError}) -> Promise<void>
      stop(reason)
      finish() -> отчёт
      isSupported() -> boolean
      getState() -> снимок состояния
+     checkMicAccess() -> Promise<{ok, code, message, permission, info}>
+     getSupportInfo() -> снимок возможностей браузера/WebView
+     playTestTone() -> boolean
+     getStats() -> {sessions, last}
      PHASES, EPOCH_MS, reportFromEpochs(...)
 
    Ключи localStorage:
      synapse_sleep_epochs_v1  — последние 200 эпох (переживают перезагрузку)
      synapse_sleep_session_v1 — {startedAt, alarmWindow, endedAt?}
+     synapse_sleep_stats_v1   — {sessions, last: сводка последней ночи}
 
    Это не медицинский прибор: фазы — грубая эвристика по шуму и движению.
    ============================================================================ */
@@ -34,12 +43,21 @@
 
     var LS_EPOCHS = "synapse_sleep_epochs_v1";
     var LS_SESSION = "synapse_sleep_session_v1";
+    var LS_STATS = "synapse_sleep_stats_v1";
     var EPOCH_MS = 5 * 60 * 1000;
     var TICK_MS = 2000;
     var MAX_EPOCHS = 200;
     var MIN_REPORT_MIN = 30;
     var RESUME_MAX_MS = 12 * 60 * 60 * 1000;
     var ALARM_RAMP_SEC = 20;
+    var ALARM_MAX_RING_MS = 120000;
+    var ALARM_CYCLE_MS = 15000;
+    var VAD_TICK_MS = 500;
+    var VOICE_MIN_MS = 8000;
+    var VOICE_MAX_MS = 15000;
+    var VOICE_SILENCE_MS = 2400;
+    var VOICE_COOLDOWN_MS = 4000;
+    var VOICE_MAX_FRAGMENTS = 20;
 
     var PHASES = { WAKE: "WAKE", LIGHT: "LIGHT", DEEP: "DEEP", REM: "REM" };
     var HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -51,15 +69,30 @@
         startedAt: 0,
         endedAt: 0,
         alarmWindow: null,
+        alarmEnabled: true,
+        alarmAbs: null,
         phase: null,
         epochs: [],
         epochStartedAt: 0,
         tickTimer: null,
         alarmTimer: null,
         alarmFired: false,
+        alarmRinging: false,
+        alarmReason: null,
+        alarmPhase: null,
+        alarmAt: 0,
+        ringTimer: null,
+        vibTimer: null,
+        alarmStopTimer: null,
+        alarmNodes: [],
         micStatus: "idle",
         motionStatus: "unknown",
         wakeLockStatus: "idle",
+        voiceStatus: "idle",
+        voiceCount: 0,
+        voiceLastAt: 0,
+        voiceFragments: [],
+        vadTimer: null,
         note: "",
         cb: {}
     };
@@ -70,6 +103,21 @@
         source: null,
         analyser: null,
         buf: null
+    };
+
+    var voice = {
+        recorder: null,
+        chunks: [],
+        mime: "",
+        startedAt: 0,
+        stopAt: 0,
+        voiceUntil: 0,
+        cooldownUntil: 0,
+        floor: 0.012,
+        active: false,
+        speechRec: null,
+        speechText: "",
+        speechInterim: ""
     };
 
     var wakeLock = null;
@@ -196,6 +244,41 @@
         });
     }
 
+    function summarizeReport(report) {
+        if (!report) return null;
+        return {
+            startedAt: report.startedAt,
+            endedAt: report.endedAt,
+            durationMin: report.durationMin,
+            deepPct: report.deepPct,
+            lightPct: report.lightPct,
+            remPct: report.remPct,
+            wakePct: report.wakePct,
+            recoveryScore: report.recoveryScore,
+            alarmWindow: report.alarmWindow || null,
+            epochs: Array.isArray(report.epochs) ? report.epochs.slice(-MAX_EPOCHS) : []
+        };
+    }
+
+    function getStats() {
+        var s = readLS(LS_STATS, null);
+        if (!s || typeof s !== "object") return { sessions: 0, last: null };
+        var sessions = Number(s.sessions);
+        return {
+            sessions: isFinite(sessions) && sessions > 0 ? Math.floor(sessions) : 0,
+            last: s.last && typeof s.last === "object" ? s.last : null
+        };
+    }
+
+    function recordReportStats(report) {
+        if (!report || !report.startedAt) return;
+        var stats = getStats();
+        var same = !!(stats.last && stats.last.startedAt === report.startedAt);
+        if (!same) stats.sessions += 1;
+        stats.last = summarizeReport(report);
+        writeLS(LS_STATS, stats);
+    }
+
     function currentAlarmWindow() {
         return st.alarmWindow
             ? { start: st.alarmWindow.start, end: st.alarmWindow.end }
@@ -236,8 +319,127 @@
         return window.AudioContext || window.webkitAudioContext || null;
     }
 
+    function getSpeechCtor() {
+        return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    }
+
+    function getSupportInfo() {
+        var md = null;
+        try { md = navigator.mediaDevices || null; } catch (e) { md = null; }
+        var secure = true;
+        try {
+            if (typeof window.isSecureContext === "boolean") secure = window.isSecureContext;
+        } catch (e) {}
+        var ua = "";
+        try { ua = String(navigator.userAgent || ""); } catch (e) {}
+        return {
+            secure: secure,
+            hasMediaDevices: !!(md && typeof md.getUserMedia === "function"),
+            hasAudioContext: !!getAudioCtor(),
+            hasMediaRecorder: typeof window.MediaRecorder !== "undefined",
+            hasSpeechRecognition: !!getSpeechCtor(),
+            protocol: (typeof location !== "undefined" && location.protocol) || "",
+            isAndroidWebView: /Android/i.test(ua) && /;\s*wv\)/i.test(ua),
+            userAgent: ua
+        };
+    }
+
+    function micErrorFrom(err) {
+        if (err && err.code && err.message) return err;
+        var name = err && err.name ? String(err.name) : "";
+        var code = "mic_denied";
+        var message = "Микрофон не разрешён.";
+        if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+            code = "mic_missing";
+            message = "Микрофон не найден на устройстве.";
+        } else if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError") {
+            code = "mic_busy";
+            message = "Микрофон занят другим приложением.";
+        } else if (name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError") {
+            code = "mic_denied";
+            message = "Доступ к микрофону запрещён.";
+        } else if (name === "NotSupportedError" || name === "TypeError") {
+            code = "mic_unsupported";
+            message = "Микрофон не поддерживается.";
+        }
+        var e = makeError(code, message);
+        e.cause = name;
+        e.detail = err && err.message ? String(err.message) : "";
+        return e;
+    }
+
+    function micStatusForCode(code) {
+        if (code === "mic_denied") return "denied";
+        if (code === "mic_unsupported" || code === "audio_unsupported" || code === "insecure_context") return "unsupported";
+        return "failed";
+    }
+
+    function checkMicAccess() {
+        var info = getSupportInfo();
+        var result = {
+            ok: false,
+            code: "",
+            message: "",
+            permission: "unknown",
+            info: info
+        };
+        if (!info.secure) {
+            result.code = "insecure_context";
+            result.message = "Страница открыта не по HTTPS — браузер блокирует микрофон. Открой приложение по https или localhost.";
+            return Promise.resolve(result);
+        }
+        if (!info.hasMediaDevices) {
+            result.code = "mic_unsupported";
+            result.message = "Браузер не даёт доступ к микрофону (нет navigator.mediaDevices). Обнови WebView/Chrome или разреши микрофон в настройках приложения.";
+            return Promise.resolve(result);
+        }
+        if (!info.hasAudioContext) {
+            result.code = "audio_unsupported";
+            result.message = "Браузер не поддерживает Web Audio — измерить громкость нельзя.";
+            return Promise.resolve(result);
+        }
+        var permP = Promise.resolve("unknown");
+        try {
+            if (navigator.permissions && typeof navigator.permissions.query === "function") {
+                permP = navigator.permissions.query({ name: "microphone" }).then(function (p) {
+                    return p && p.state ? p.state : "unknown";
+                }).catch(function () { return "unknown"; });
+            }
+        } catch (e) {}
+        return permP.then(function (perm) {
+            result.permission = perm;
+            return navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+            }).then(function (stream) {
+                try {
+                    stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+                } catch (e) {}
+                result.ok = true;
+                result.code = "ok";
+                result.permission = "granted";
+                result.message = "Микрофон доступен: разрешение выдано, устройство отвечает.";
+                return result;
+            }).catch(function (err) {
+                var mapped = micErrorFrom(err);
+                result.code = mapped.code;
+                result.message = mapped.message + (mapped.code === "mic_denied"
+                    ? " Разреши «Микрофон» в настройках приложения/сайта и попробуй снова."
+                    : "");
+                if (mapped.code === "mic_denied") result.permission = "denied";
+                return result;
+            });
+        });
+    }
+
     function initMic() {
         return new Promise(function (resolve, reject) {
+            var info = getSupportInfo();
+            if (!info.secure) {
+                st.micStatus = "unsupported";
+                reject(makeError("insecure_context",
+                    "Страница открыта не по HTTPS — браузер блокирует микрофон."));
+                return;
+            }
             var md = navigator.mediaDevices;
             if (!md || typeof md.getUserMedia !== "function") {
                 st.micStatus = "unsupported";
@@ -287,24 +489,9 @@
                     reject(makeError("audio_failed", "Не удалось запустить аудио."));
                 });
             }).catch(function (err) {
-                st.micStatus = "denied";
-                var name = err && err.name ? err.name : "";
-                var code = "mic_denied";
-                var message = "Микрофон не разрешён.";
-                if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-                    code = "mic_missing";
-                    message = "Микрофон не найден на устройстве.";
-                } else if (name === "NotReadableError" || name === "TrackStartError") {
-                    code = "mic_busy";
-                    message = "Микрофон занят другим приложением.";
-                } else if (name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError") {
-                    code = "mic_denied";
-                    message = "Доступ к микрофону запрещён.";
-                } else if (name === "NotSupportedError") {
-                    code = "mic_unsupported";
-                    message = "Микрофон не поддерживается.";
-                }
-                reject(makeError(code, message));
+                var mapped = micErrorFrom(err);
+                st.micStatus = micStatusForCode(mapped.code);
+                reject(mapped);
             });
         });
     }
@@ -331,6 +518,272 @@
         } catch (e) {
             st.micStatus = "failed";
         }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* VAD и короткие фрагменты речи (локально, в IndexedDB)               */
+    /* ------------------------------------------------------------------ */
+
+    function vadRms() {
+        var analyser = audio.analyser;
+        var buf = audio.buf;
+        if (!analyser || !buf) return 0;
+        try {
+            if (analyser.getFloatTimeDomainData) {
+                analyser.getFloatTimeDomainData(buf);
+            } else {
+                var bytes = new Uint8Array(analyser.fftSize);
+                analyser.getByteTimeDomainData(bytes);
+                for (var j = 0; j < bytes.length; j++) buf[j] = (bytes[j] - 128) / 128;
+            }
+            var sum = 0;
+            for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+            return Math.sqrt(sum / buf.length);
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    function chooseVoiceMime() {
+        try {
+            if (typeof window.MediaRecorder === "undefined") return "";
+            var list = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+            if (typeof window.MediaRecorder.isTypeSupported === "function") {
+                for (var i = 0; i < list.length; i++) {
+                    try {
+                        if (window.MediaRecorder.isTypeSupported(list[i])) return list[i];
+                    } catch (e) {}
+                }
+            }
+        } catch (e) {}
+        return "";
+    }
+
+    function saveVoiceFragment(record) {
+        var store = window.SleepVoiceStore;
+        if (store && typeof store.add === "function") {
+            return Promise.resolve(store.add(record)).then(function () {
+                return true;
+            }).catch(function () {
+                return saveVoiceMemory(record);
+            });
+        }
+        return Promise.resolve(saveVoiceMemory(record));
+    }
+
+    function saveVoiceMemory(record) {
+        st.voiceFragments.push(record);
+        if (st.voiceFragments.length > VOICE_MAX_FRAGMENTS) {
+            st.voiceFragments = st.voiceFragments.slice(-VOICE_MAX_FRAGMENTS);
+        }
+        return true;
+    }
+
+    function startSpeechRecognition() {
+        var Ctor = getSpeechCtor();
+        if (!Ctor) return;
+        voice.speechText = "";
+        voice.speechInterim = "";
+        try {
+            var rec = new Ctor();
+            try { rec.lang = navigator.language || "ru-RU"; } catch (e) {}
+            try { rec.continuous = true; } catch (e) {}
+            try { rec.interimResults = true; } catch (e) {}
+            try { rec.maxAlternatives = 1; } catch (e) {}
+            try { rec.processLocally = true; } catch (e) {}
+            rec.onresult = function (ev) {
+                try {
+                    var finalText = "";
+                    var interim = "";
+                    var start = ev.resultIndex || 0;
+                    for (var i = start; i < ev.results.length; i++) {
+                        var res = ev.results[i];
+                        var chunk = res && res[0] && res[0].transcript ? String(res[0].transcript) : "";
+                        if (!chunk) continue;
+                        if (res.isFinal) finalText += chunk;
+                        else interim += chunk;
+                    }
+                    if (finalText) voice.speechText += finalText;
+                    voice.speechInterim = interim;
+                } catch (e) {}
+            };
+            rec.onerror = function () {};
+            rec.onend = function () {};
+            rec.start();
+            voice.speechRec = rec;
+        } catch (e) {
+            voice.speechRec = null;
+        }
+    }
+
+    function stopSpeechRecognition() {
+        var rec = voice.speechRec;
+        voice.speechRec = null;
+        if (rec) {
+            try { rec.onresult = null; rec.onerror = null; rec.onend = null; } catch (e) {}
+            try { rec.stop(); } catch (e) {}
+        }
+        if (voice.speechInterim) {
+            voice.speechText += voice.speechInterim;
+            voice.speechInterim = "";
+        }
+    }
+
+    function startVoiceFragment(atMs) {
+        if (voice.active) return;
+        if (!audio.stream || typeof window.MediaRecorder === "undefined") {
+            st.voiceStatus = "unavailable";
+            return;
+        }
+        var mime = chooseVoiceMime();
+        var recorder = null;
+        try {
+            recorder = mime
+                ? new window.MediaRecorder(audio.stream, { mimeType: mime })
+                : new window.MediaRecorder(audio.stream);
+        } catch (e) {
+            try { recorder = new window.MediaRecorder(audio.stream); } catch (e2) {
+                st.voiceStatus = "unavailable";
+                return;
+            }
+        }
+        voice.recorder = recorder;
+        voice.chunks = [];
+        voice.startedAt = atMs || nowMs();
+        voice.stopAt = 0;
+        voice.active = true;
+        try { voice.mime = recorder.mimeType || mime || "audio/webm"; } catch (e) { voice.mime = mime || "audio/webm"; }
+        recorder.ondataavailable = function (ev) {
+            try {
+                if (ev && ev.data && ev.data.size > 0) voice.chunks.push(ev.data);
+            } catch (e) {}
+        };
+        recorder.onstop = function () { finalizeVoiceFragment(); };
+        recorder.onerror = function () {
+            voice.active = false;
+            voice.recorder = null;
+            voice.chunks = [];
+            st.voiceStatus = "failed";
+        };
+        try {
+            recorder.start();
+            st.voiceStatus = "recording";
+        } catch (e) {
+            voice.active = false;
+            voice.recorder = null;
+            voice.chunks = [];
+            st.voiceStatus = "failed";
+            return;
+        }
+        startSpeechRecognition();
+    }
+
+    function stopVoiceFragment() {
+        if (!voice.active || !voice.recorder) return;
+        var recorder = voice.recorder;
+        voice.active = false;
+        voice.stopAt = nowMs();
+        voice.cooldownUntil = voice.stopAt + VOICE_COOLDOWN_MS;
+        stopSpeechRecognition();
+        st.voiceStatus = "listening";
+        try {
+            if (recorder.state !== "inactive") recorder.stop();
+            else finalizeVoiceFragment();
+        } catch (e) {
+            finalizeVoiceFragment();
+        }
+    }
+
+    function finalizeVoiceFragment() {
+        var chunks = voice.chunks;
+        voice.chunks = [];
+        voice.recorder = null;
+        var startedAt = voice.startedAt;
+        var endedAt = voice.stopAt || nowMs();
+        var durationMs = Math.max(0, endedAt - startedAt);
+        var mime = voice.mime || "audio/webm";
+        var blob = null;
+        try { blob = new Blob(chunks, { type: mime }); } catch (e) { blob = null; }
+        var text = (voice.speechText || "").trim();
+        voice.speechText = "";
+        voice.speechInterim = "";
+        if (!blob || blob.size < 1500 || durationMs < 2000) return;
+        var record = {
+            createdAt: new Date(startedAt).toISOString(),
+            durationMs: Math.round(durationMs),
+            mime: blob.type || mime,
+            size: blob.size,
+            blob: blob,
+            text: text || null,
+            textSource: text ? "device" : null
+        };
+        saveVoiceFragment(record).then(function () {
+            st.voiceCount += 1;
+            st.voiceLastAt = startedAt;
+            if (typeof st.cb.onVoice === "function") {
+                try { st.cb.onVoice(record); } catch (e) {}
+            }
+            notifyTick();
+        });
+    }
+
+    function discardVoiceRuntime() {
+        stopSpeechRecognition();
+        var recorder = voice.recorder;
+        voice.recorder = null;
+        voice.active = false;
+        voice.chunks = [];
+        voice.speechText = "";
+        voice.speechInterim = "";
+        if (recorder) {
+            try { recorder.onstop = null; recorder.ondataavailable = null; recorder.onerror = null; } catch (e) {}
+            try { if (recorder.state !== "inactive") recorder.stop(); } catch (e) {}
+        }
+    }
+
+    function vadTick() {
+        if (!st.running) return;
+        if (!audio.analyser) return;
+        var now = nowMs();
+        var rms = vadRms();
+        var threshold = Math.max(0.05, voice.floor * 3.2);
+        if (rms > threshold) {
+            voice.voiceUntil = now;
+        } else if (!voice.active) {
+            voice.floor = Math.max(0.006, voice.floor * 0.97 + rms * 0.03);
+        }
+        if (voice.active) {
+            var elapsed = now - voice.startedAt;
+            if (elapsed >= VOICE_MAX_MS) { stopVoiceFragment(); return; }
+            if (elapsed >= VOICE_MIN_MS && now - voice.voiceUntil >= VOICE_SILENCE_MS) {
+                stopVoiceFragment();
+            }
+            return;
+        }
+        if (rms > threshold && now >= voice.cooldownUntil) {
+            startVoiceFragment(now);
+        }
+    }
+
+    function startVoiceVad() {
+        voice.voiceUntil = 0;
+        voice.cooldownUntil = 0;
+        voice.floor = 0.012;
+        voice.active = false;
+        voice.chunks = [];
+        if (st.vadTimer) { clearInterval(st.vadTimer); st.vadTimer = null; }
+        if (typeof window.MediaRecorder === "undefined") {
+            st.voiceStatus = "unavailable";
+            return;
+        }
+        st.voiceStatus = "listening";
+        st.vadTimer = setInterval(vadTick, VAD_TICK_MS);
+    }
+
+    function stopVoiceVad() {
+        if (st.vadTimer) { clearInterval(st.vadTimer); st.vadTimer = null; }
+        discardVoiceRuntime();
+        st.voiceStatus = "idle";
     }
 
     /* ------------------------------------------------------------------ */
@@ -585,59 +1038,169 @@
     /* Умный будильник                                                     */
     /* ------------------------------------------------------------------ */
 
-    function playAlarmTone() {
-        try {
-            var Ctor = getAudioCtor();
-            if (!Ctor) return false;
-            var ctx = audio.ctx;
-            if (!ctx) {
-                ctx = audio.ctx = new Ctor();
+    /* Абсолютное окно пробуждения для текущей сессии: либо то, внутри
+       которого мы уже находимся, либо ближайшее будущее. Так «окно
+       закончилось» означает именно завершение выбранного окна, а не
+       случайное время суток. */
+    function computeAlarmOccurrence(win, refMs) {
+        if (!win) return null;
+        var ref = new Date(refMs || nowMs());
+        var base = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), 0, 0, 0, 0).getTime();
+        var durMin = (win._end - win._start + 1440) % 1440;
+        if (durMin <= 0) durMin = 1440;
+        var durMs = durMin * 60000;
+        var s0 = base + win._start * 60000;
+        var day = 86400000;
+        var candidates = [s0 - day, s0, s0 + day];
+        var i;
+        for (i = 0; i < candidates.length; i++) {
+            if (refMs >= candidates[i] && refMs < candidates[i] + durMs) {
+                return { startAt: candidates[i], endAt: candidates[i] + durMs };
             }
-            if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+        }
+        for (i = 0; i < candidates.length; i++) {
+            if (candidates[i] > refMs) {
+                return { startAt: candidates[i], endAt: candidates[i] + durMs };
+            }
+        }
+        return { startAt: s0, endAt: s0 + durMs };
+    }
+
+    function ensureAlarmCtx() {
+        var Ctor = getAudioCtor();
+        if (!Ctor) return null;
+        try {
+            if (!audio.ctx || audio.ctx.state === "closed") audio.ctx = new Ctor();
+            if (audio.ctx.state === "suspended" && typeof audio.ctx.resume === "function") {
                 try {
-                    var resumed = ctx.resume();
+                    var resumed = audio.ctx.resume();
                     if (resumed && typeof resumed.catch === "function") resumed.catch(function () {});
                 } catch (e) {}
             }
-            var t0 = ctx.currentTime;
-            var osc = ctx.createOscillator();
-            var gain = ctx.createGain();
-            osc.type = "sine";
-            osc.frequency.setValueAtTime(440, t0);
-            osc.frequency.linearRampToValueAtTime(620, t0 + ALARM_RAMP_SEC);
-            gain.gain.setValueAtTime(0, t0);
-            gain.gain.linearRampToValueAtTime(0.18, t0 + ALARM_RAMP_SEC);
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start(t0);
-            osc.stop(t0 + ALARM_RAMP_SEC + 0.2);
-            return true;
+            return audio.ctx;
         } catch (e) {
-            return false;
+            return null;
         }
     }
 
-    function maybeAlarm() {
-        if (st.alarmFired || !st.alarmWindow) return;
-        if (st.phase !== PHASES.LIGHT && st.phase !== PHASES.REM) return;
-        var minutes = minutesOfDay(new Date());
-        if (!inWindow(st.alarmWindow, minutes)) return;
+    function scheduleToneCycle(ctx, cycleSec, peak, rampSec) {
+        var t0 = ctx.currentTime;
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(440, t0);
+        osc.frequency.linearRampToValueAtTime(620, t0 + Math.min(rampSec, cycleSec - 0.5));
+        gain.gain.setValueAtTime(0, t0);
+        gain.gain.linearRampToValueAtTime(peak, t0 + Math.min(rampSec, cycleSec * 0.55));
+        var fadeStart = Math.max(0.1, cycleSec - 1.2);
+        gain.gain.setValueAtTime(peak, t0 + fadeStart);
+        gain.gain.linearRampToValueAtTime(0, t0 + cycleSec - 0.2);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + cycleSec);
+        return { osc: osc, gain: gain };
+    }
 
+    function stopAlarmSound() {
+        var nodes = st.alarmNodes || [];
+        st.alarmNodes = [];
+        for (var i = 0; i < nodes.length; i++) {
+            try { nodes[i].osc.stop(0); } catch (e) {}
+            try { nodes[i].osc.disconnect(); } catch (e) {}
+            try { nodes[i].gain.disconnect(); } catch (e) {}
+        }
+    }
+
+    function startAlarmRing() {
+        stopAlarmSound();
+        if (st.ringTimer) { clearInterval(st.ringTimer); st.ringTimer = null; }
+        if (st.vibTimer) { clearInterval(st.vibTimer); st.vibTimer = null; }
+        if (st.alarmStopTimer) { clearTimeout(st.alarmStopTimer); st.alarmStopTimer = null; }
+        function cycle() {
+            if (!st.alarmRinging) return;
+            var ctx = ensureAlarmCtx();
+            if (!ctx) return;
+            try {
+                var node = scheduleToneCycle(ctx, ALARM_CYCLE_MS / 1000, 0.2, 8);
+                st.alarmNodes.push(node);
+            } catch (e) {}
+        }
+        function vibrate() {
+            if (!st.alarmRinging) return;
+            try { if (navigator.vibrate) navigator.vibrate([450, 220, 450, 700]); } catch (e) {}
+        }
+        cycle();
+        st.ringTimer = setInterval(cycle, ALARM_CYCLE_MS);
+        vibrate();
+        st.vibTimer = setInterval(vibrate, 3200);
+        st.alarmStopTimer = setTimeout(function () {
+            st.alarmStopTimer = null;
+            st.alarmRinging = false;
+            if (st.ringTimer) { clearInterval(st.ringTimer); st.ringTimer = null; }
+            if (st.vibTimer) { clearInterval(st.vibTimer); st.vibTimer = null; }
+            stopAlarmSound();
+            try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
+            notifyTick();
+        }, ALARM_MAX_RING_MS);
+    }
+
+    function stopAlarmRing() {
+        st.alarmRinging = false;
+        if (st.ringTimer) { clearInterval(st.ringTimer); st.ringTimer = null; }
+        if (st.vibTimer) { clearInterval(st.vibTimer); st.vibTimer = null; }
+        if (st.alarmStopTimer) { clearTimeout(st.alarmStopTimer); st.alarmStopTimer = null; }
+        stopAlarmSound();
+        try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
+    }
+
+    function playTestTone() {
+        var ctx = ensureAlarmCtx();
+        if (!ctx) return false;
+        try {
+            var node = scheduleToneCycle(ctx, 3.4, 0.14, 1.6);
+            st.alarmNodes.push(node);
+            setTimeout(function () {
+                try {
+                    var idx = st.alarmNodes.indexOf(node);
+                    if (idx >= 0) st.alarmNodes.splice(idx, 1);
+                } catch (e) {}
+            }, 4000);
+        } catch (e) {
+            return false;
+        }
+        try { if (navigator.vibrate) navigator.vibrate(180); } catch (e) {}
+        return true;
+    }
+
+    function fireAlarm(reason) {
+        if (st.alarmFired) return;
         st.alarmFired = true;
+        st.alarmReason = reason;
+        st.alarmPhase = st.phase || null;
+        st.alarmAt = nowMs();
+        st.alarmRinging = true;
         var payload = {
             phase: st.phase,
-            at: new Date().toISOString(),
+            reason: reason,
+            at: new Date(st.alarmAt).toISOString(),
             window: currentAlarmWindow()
         };
         if (typeof st.cb.onAlarm === "function") {
             try { st.cb.onAlarm(payload); } catch (e) {}
         }
-        playAlarmTone();
-        /* Сигнал плавный, 20 секунд. После него запись закрывается. */
-        st.alarmTimer = setTimeout(function () {
-            st.alarmTimer = null;
-            stop("alarm");
-        }, (ALARM_RAMP_SEC + 1) * 1000);
+        startAlarmRing();
+        notifyTick();
+    }
+
+    function maybeAlarm() {
+        if (!st.alarmEnabled || !st.alarmAbs || st.alarmFired) return;
+        var now = nowMs();
+        if (now < st.alarmAbs.startAt) return;
+        var inWin = now < st.alarmAbs.endAt;
+        var light = st.phase === PHASES.LIGHT || st.phase === PHASES.REM;
+        if (inWin && !light) return;
+        fireAlarm(inWin ? "phase" : "window_end");
     }
 
     /* ------------------------------------------------------------------ */
@@ -724,6 +1287,8 @@
         if (st.tickTimer) { clearInterval(st.tickTimer); st.tickTimer = null; }
         if (st.alarmTimer) { clearTimeout(st.alarmTimer); st.alarmTimer = null; }
         if (wakeRetryTimer) { clearTimeout(wakeRetryTimer); wakeRetryTimer = null; }
+        stopVoiceVad();
+        stopAlarmRing();
         unbindVisibility();
         detachMotion();
         releaseWakeLock();
@@ -731,6 +1296,7 @@
         closeAudio();
         /* Микрофон закрыт — статус не должен врать «active» после stop/pagehide. */
         st.micStatus = "idle";
+        st.voiceStatus = "idle";
     }
 
     function stopTracks() {
@@ -772,13 +1338,21 @@
             onTick: opts.onTick,
             onPhase: opts.onPhase,
             onAlarm: opts.onAlarm,
+            onVoice: opts.onVoice,
             onError: opts.onError
         };
         st.alarmWindow = win;
+        st.alarmEnabled = opts.alarmEnabled !== false;
         st.alarmFired = false;
+        st.alarmRinging = false;
+        st.alarmReason = null;
+        st.alarmPhase = null;
+        st.alarmAt = 0;
         st.phase = null;
         smooth = { pending: null, count: 0 };
         lastEpochMotionSeen = false;
+        st.voiceCount = 0;
+        st.voiceLastAt = 0;
 
         var saved = readLS(LS_SESSION, null);
         var savedEpochs = loadEpochs();
@@ -801,6 +1375,9 @@
         }
         st.endedAt = 0;
         st.alarmFired = false;
+        st.alarmAbs = st.alarmEnabled
+            ? computeAlarmOccurrence(st.alarmWindow, st.startedAt)
+            : null;
         resetAccumulators(nowMs());
 
         st.starting = (async function () {
@@ -828,6 +1405,7 @@
             bindVisibility();
             requestWakeLock();
             st.tickTimer = setInterval(tick, TICK_MS);
+            startVoiceVad();
             tick();
             st.starting = null;
         })();
@@ -863,6 +1441,7 @@
         notifyTick();
         var report = buildReport();
         report.reason = reason || "stop";
+        recordReportStats(report);
         return report;
     }
 
@@ -872,13 +1451,72 @@
         } else if (st.startedAt && !st.endedAt) {
             st.endedAt = nowMs();
             saveSession(st.endedAt);
+            recordReportStats(buildReport());
         }
         return buildReport();
     }
 
+    function setAlarmEnabled(enabled) {
+        var on = enabled !== false;
+        var wasFired = st.alarmFired;
+        st.alarmEnabled = on;
+        if (!on) {
+            stopAlarmRing();
+        } else if (st.running) {
+            if (!wasFired) {
+                st.alarmFired = false;
+                st.alarmReason = null;
+                st.alarmPhase = null;
+                st.alarmAt = 0;
+            }
+            st.alarmAbs = computeAlarmOccurrence(st.alarmWindow, st.startedAt || nowMs());
+            maybeAlarm();
+        }
+        if (!on) st.alarmAbs = null;
+        notifyTick();
+    }
+
+    function alarmStateInfo(now) {
+        var info = {
+            alarmEnabled: !!st.alarmEnabled,
+            alarmStatus: "off",
+            alarmRinging: !!st.alarmRinging,
+            alarmReason: st.alarmReason || null,
+            alarmPhase: st.alarmPhase || null,
+            alarmStartAt: null,
+            alarmEndAt: null,
+            alarmMinutesToWindow: null,
+            alarmMinutesLeft: null
+        };
+        if (!st.alarmEnabled) return info;
+        if (st.alarmAbs) {
+            info.alarmStartAt = new Date(st.alarmAbs.startAt).toISOString();
+            info.alarmEndAt = new Date(st.alarmAbs.endAt).toISOString();
+        }
+        if (st.alarmFired) {
+            info.alarmStatus = "fired";
+            return info;
+        }
+        if (!st.alarmAbs) return info;
+        if (now < st.alarmAbs.startAt) {
+            info.alarmStatus = "before";
+            info.alarmMinutesToWindow = Math.max(0, Math.ceil((st.alarmAbs.startAt - now) / 60000));
+            return info;
+        }
+        if (now < st.alarmAbs.endAt) {
+            info.alarmStatus = "waiting";
+            info.alarmMinutesLeft = Math.max(0, Math.ceil((st.alarmAbs.endAt - now) / 60000));
+            return info;
+        }
+        /* Окно закончилось — maybeAlarm сработает на ближайшем тике. */
+        info.alarmStatus = "waiting";
+        info.alarmMinutesLeft = 0;
+        return info;
+    }
+
     function getState() {
         var now = nowMs();
-        return {
+        var out = {
             running: !!st.running,
             starting: !!st.starting,
             startedAt: st.startedAt ? new Date(st.startedAt).toISOString() : null,
@@ -891,14 +1529,23 @@
             micStatus: st.micStatus,
             motionStatus: st.motionStatus,
             wakeLockStatus: st.wakeLockStatus,
+            voiceStatus: st.voiceStatus,
+            voiceCount: st.voiceCount,
+            voiceLastAt: st.voiceLastAt ? new Date(st.voiceLastAt).toISOString() : null,
+            speechRecognition: !!getSpeechCtor(),
             note: st.note,
             noise: noiseAcc ? round(noiseAcc.last, 3) : 0
         };
+        var alarm = alarmStateInfo(now);
+        for (var k in alarm) {
+            if (Object.prototype.hasOwnProperty.call(alarm, k)) out[k] = alarm[k];
+        }
+        return out;
     }
 
     function isSupported() {
-        var md = typeof navigator !== "undefined" ? navigator.mediaDevices : null;
-        return !!(md && typeof md.getUserMedia === "function" && getAudioCtor());
+        var info = getSupportInfo();
+        return !!(info.secure && info.hasMediaDevices && info.hasAudioContext);
     }
 
     /* ------------------------------------------------------------------ */
@@ -909,7 +1556,12 @@
         start: start,
         stop: stop,
         finish: finish,
+        setAlarmEnabled: setAlarmEnabled,
         isSupported: isSupported,
+        getSupportInfo: getSupportInfo,
+        checkMicAccess: checkMicAccess,
+        playTestTone: playTestTone,
+        getStats: getStats,
         getState: getState,
         PHASES: PHASES,
         EPOCH_MS: EPOCH_MS,
@@ -921,7 +1573,8 @@
         recoveryScore: recoveryScore,
         reportFromEpochs: reportFromEpochs,
         LS_EPOCHS: LS_EPOCHS,
-        LS_SESSION: LS_SESSION
+        LS_SESSION: LS_SESSION,
+        LS_STATS: LS_STATS
     };
 
     try {

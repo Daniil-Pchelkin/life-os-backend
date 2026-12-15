@@ -65,6 +65,7 @@ import app_version
 import apk_store
 import assistant_store
 import device_auth
+import export_pdf
 import payment_flow
 import payments
 import reading
@@ -908,6 +909,7 @@ async def cmd_help(message: types.Message) -> None:
         "/apk: скачать APK для Android\n"
         "/assist: скажи фразу словами, я запишу в дневник. «Сделал 10 отжиманий», "
         "«потратил 1500 на еду»\n"
+        "/report: PDF-отчёт с историей за всё время\n"
         "/about: зачем это всё и сколько стоит\n\n"
         "<b>Деньги</b>\n"
         "/plans: тарифы и скидки\n"
@@ -1191,6 +1193,57 @@ async def cmd_stats(message: types.Message) -> None:
     for p in pillars:
         lines.append(f"• {esc(p['pillar_name'])}: {int(p['xp'])} XP (ур. {int(p['level'])})")
     await message.answer("\n".join(lines), parse_mode=ParseMode.HTML)
+
+
+@router.message(Command("report", "pdf"))
+async def cmd_report(message: types.Message) -> None:
+    """PDF-отчёт с историей: тот же export_pdf, что и в приложении."""
+    if not message.from_user:
+        return
+    telegram_id = message.from_user.id
+    if not _quick_has_access(telegram_id):
+        await _quick_paywall(message)
+        return
+    if not subscriptions.has_database():
+        await message.answer("Отчёт будет, когда подключим базу. Пока нечего экспортировать.")
+        return
+    try:
+        saved = userstate.get_state(telegram_id)
+    except Exception:
+        logger.exception("report: не удалось прочитать состояние")
+        await message.answer("Не смог достать твои записи. Попробуй через минуту.")
+        return
+    state = (saved or {}).get("state") if isinstance(saved, dict) else None
+    if not state:
+        await message.answer(
+            "Пока пусто: в базе нет твоих записей. Открой приложение, сделай пару отметок — "
+            "и /report соберёт PDF.",
+            reply_markup=webapp_kb(),
+        )
+        return
+    try:
+        payload = export_pdf.generate_pdf(state)
+    except Exception:
+        logger.exception("report: не удалось собрать PDF")
+        await message.answer("Не смог собрать PDF. Попробуй ещё раз чуть позже.")
+        return
+    if not payload.startswith(b"%PDF-"):
+        logger.error("report: генератор вернул не PDF (%d байт)", len(payload))
+        await message.answer("Не смог собрать PDF: файл получился битым. Попробуй ещё раз.")
+        return
+    try:
+        try:
+            await message.chat.do("upload_document")
+        except Exception:  # noqa: BLE001 — индикатор не критичен
+            pass
+        await message.answer_document(
+            BufferedInputFile(payload, filename=export_pdf.pdf_filename()),
+            caption="📄 <b>Твой отчёт Synapse</b>\nОткрой файл в любом просмотрщике PDF.",
+            parse_mode=ParseMode.HTML,
+        )
+    except Exception:
+        logger.exception("report: не удалось отправить PDF")
+        await message.answer("PDF собрался, но Telegram не принял файл. Попробуй ещё раз.")
 
 
 # ===========================================================================
@@ -2627,6 +2680,7 @@ async def main() -> None:
                 types.BotCommand(command="app", description="Открыть приложение"),
                 types.BotCommand(command="apk", description="Скачать APK для Android"),
                 types.BotCommand(command="assist", description="Скажи фразу, я запишу"),
+                types.BotCommand(command="report", description="PDF-отчёт об истории"),
                 types.BotCommand(command="plans", description="Тарифы и скидки"),
                 types.BotCommand(command="sub", description="Что с подпиской"),
                 types.BotCommand(command="promo", description="Промокод"),

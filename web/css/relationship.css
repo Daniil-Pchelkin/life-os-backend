@@ -1589,3 +1589,509 @@
     .rel-collapse svg { transition: none; }
     .rel-tasks-body { animation: none; }
 }
+
+/* =====================================================================
+   V2: экран «Отношения» — «Наши действия сегодня», вопросы друг другу,
+   милости, даты и история. Тёплая палитра, меньше шума, больше воздуха.
+   ===================================================================== */
+
+/* --- аватар-фото из Telegram ----------------------------------------- */
+#view-relationship .rel-avatar.has-photo {
+    padding: 0;
+    overflow: hidden;
+    background: #151011;
+}
+#view-relationship .rel-avatar.has-photo .avatar-kit,
+#view-relationship .rel-avatar.has-photo > span {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    --av-size: 100%;
+    border: 0;
+    box-shadow: none;
+}
+#view-relationship .rel-avatar .rel-avatar-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    z-index: 3;
+}
+
+/* --- секция «Наши действия сегодня» ----------------------------------- */
+#view-relationship .rel-today .micro-row { margin-bottom: 10px; }
+
+#view-relationship .rel-today-warm {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 6px 2px 16px;
+}
+#view-relationship .rel-today-warm .rel-warm-stage {
+    flex: 0 0 auto;
+    margin: 0;
+    min-height: 0;
+    padding: 6px 4px;
+}
+#view-relationship .rel-today-warm-meta { min-width: 0; display: grid; gap: 6px; }
+#view-relationship .rel-today-warm-meta .rel-warm-count {
+    margin: 0;
+    font-family: var(--rel-mono);
+    font-size: 9.5px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--rel-muted);
+    line-height: 1.45;
+}
+#view-relationship .rel-today-warm-meta .rel-warm-count b {
+    display: block;
+    font-family: var(--rel-sans);
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    color: var(--rel-gold-hi);
+    text-transform: none;
+}
+#view-relationship .rel-cool-line {
+    font-family: var(--rel-mono);
+    font-size: 9px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--rel-dim);
+}
+#view-relationship .rel-cool-line span { color: var(--rel-gold); }
+#view-relationship .rel-today-warm-meta .rel-warm-hint {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--rel-muted);
+    text-align: left;
+}
+
+#view-relationship .rel-today-sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 14px 0 8px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(244, 208, 170, .08);
+    font-family: var(--rel-mono);
+    font-size: 9px;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    color: var(--rel-dim);
+}
+#view-relationship .rel-today-sub > span:last-child {
+    color: var(--rel-gold);
+    text-align: right;
+    max-width: 62%;
+    overflow-wrap: anywhere;
+}
+
+/* --- настроения: сетка компактных чипов ------------------------------ */
+#view-relationship .rel-today .rel-moods {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    overflow: visible;
+    padding: 2px 0 4px;
+    margin: 0;
+    scroll-snap-type: none;
+}
+#view-relationship .rel-today .rel-mood {
+    flex: initial;
+    width: 100%;
+    box-sizing: border-box;
+    justify-content: flex-start;
+    padding: 9px 10px;
+    border-radius: 13px;
+    font-size: 11.5px;
+    line-height: 1.25;
+    text-align: left;
+    gap: 7px;
+    min-width: 0;
+}
+#view-relationship .rel-today .rel-mood-emoji {
+    flex: 0 0 auto;
+    font-size: 14px;
+    line-height: 1;
+    filter: saturate(.92);
+}
+#view-relationship .rel-today .rel-mood-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+#view-relationship .rel-today .rel-mood-hint {
+    margin-top: 4px;
+    min-height: 0;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+/* --- милости: тёплая сетка кнопок ------------------------------------ */
+#view-relationship .rel-cares {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+}
+#view-relationship .rel-care {
+    appearance: none;
+    border: 1px solid rgba(244, 208, 170, .12);
+    border-radius: 14px;
+    background: linear-gradient(170deg, rgba(255, 244, 230, .035), rgba(255, 244, 230, .012));
+    padding: 10px 5px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    color: var(--rel-muted);
+    min-width: 0;
+    transition: transform .16s var(--rel-spring), border-color .2s, background .2s, box-shadow .2s;
+    -webkit-tap-highlight-color: transparent;
+}
+#view-relationship .rel-care-emoji {
+    font-size: 20px;
+    line-height: 1;
+    transition: transform .25s var(--rel-spring);
+}
+#view-relationship .rel-care-title {
+    font-family: var(--rel-mono);
+    font-size: 8px;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    text-align: center;
+    line-height: 1.3;
+    color: var(--rel-muted);
+    overflow-wrap: anywhere;
+}
+#view-relationship .rel-care:hover,
+#view-relationship .rel-care:focus-visible {
+    border-color: rgba(244, 162, 140, .42);
+    background: rgba(244, 162, 140, .07);
+    outline: none;
+}
+#view-relationship .rel-care:hover .rel-care-emoji { transform: scale(1.16) rotate(-4deg); }
+#view-relationship .rel-care:active { transform: scale(.93); background: rgba(244, 162, 140, .12); }
+#view-relationship .rel-care:active .rel-care-emoji { transform: scale(1.3); }
+#view-relationship .rel-care.is-busy { opacity: .55; pointer-events: none; }
+#view-relationship .rel-care-line {
+    color: var(--rel-muted) !important;
+    letter-spacing: .06em;
+}
+
+/* --- искры и рябь ----------------------------------------------------- */
+.rel-burst {
+    position: fixed;
+    z-index: 9990;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: rel-burst-fly .85s cubic-bezier(.2, .7, .3, 1) forwards;
+}
+@keyframes rel-burst-fly {
+    0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.2) rotate(var(--rot)); opacity: 0; }
+}
+.rel-ripple {
+    position: fixed;
+    z-index: 9989;
+    width: 12px;
+    height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 50%;
+    border: 1px solid rgba(244, 162, 140, .7);
+    pointer-events: none;
+    animation: rel-ripple-out .68s var(--rel-ease) forwards;
+}
+@keyframes rel-ripple-out {
+    0% { transform: scale(.4); opacity: .9; }
+    100% { transform: scale(9); opacity: 0; }
+}
+
+/* --- вопросы друг другу ----------------------------------------------- */
+#view-relationship .rel-qblock { margin-top: 4px; }
+#view-relationship .rel-qchips {
+    padding: 2px 0 6px;
+    margin-bottom: 6px;
+    gap: 6px;
+}
+#view-relationship .rel-chip {
+    appearance: none;
+    flex: 0 0 auto;
+    border: 1px solid rgba(244, 208, 170, .14);
+    background: rgba(255, 244, 230, .025);
+    color: var(--rel-muted);
+    border-radius: 999px;
+    padding: 6px 11px;
+    font-family: var(--rel-mono);
+    font-size: 8.5px;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color .2s, color .2s, background .2s;
+}
+#view-relationship .rel-chip.is-on {
+    color: #2a1a12;
+    border-color: rgba(245, 208, 138, .75);
+    background: linear-gradient(160deg, var(--rel-gold-hi), var(--rel-gold));
+    font-weight: 600;
+}
+#view-relationship .rel-qcard {
+    position: relative;
+    border-radius: 16px;
+    border: 1px solid rgba(244, 208, 170, .1);
+    background: linear-gradient(170deg, rgba(255, 244, 230, .035), rgba(255, 244, 230, .012));
+    padding: 12px 13px;
+    margin-bottom: 8px;
+    animation: rel-qcard-in .38s var(--rel-ease) both;
+}
+@keyframes rel-qcard-in {
+    from { opacity: 0; transform: translateY(8px) scale(.985); }
+    to { opacity: 1; transform: none; }
+}
+#view-relationship .rel-qcard-in { border-color: rgba(244, 162, 140, .34); box-shadow: 0 0 24px -14px rgba(244, 162, 140, .6); }
+#view-relationship .rel-qcard-out { border-color: rgba(245, 208, 138, .22); }
+#view-relationship .rel-qcard-done { opacity: .92; }
+#view-relationship .rel-qcard-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 7px;
+    font-family: var(--rel-mono);
+    font-size: 8px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+}
+#view-relationship .rel-qcard-cat { color: var(--rel-gold); }
+#view-relationship .rel-qcard-from,
+#view-relationship .rel-qcard-status { color: var(--rel-dim); white-space: nowrap; }
+#view-relationship .rel-qcard-status { color: var(--rel-rose); }
+#view-relationship .rel-qcard-text {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--rel-text);
+    overflow-wrap: anywhere;
+}
+#view-relationship .rel-qcard-input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 9px;
+    resize: vertical;
+    min-height: 52px;
+    background: rgba(8, 7, 7, .55);
+    border: 1px solid rgba(244, 208, 170, .14);
+    border-radius: 12px;
+    padding: 9px 11px;
+    color: var(--rel-text);
+    font-family: var(--rel-sans);
+    font-size: 13.5px;
+    line-height: 1.45;
+    outline: none;
+}
+#view-relationship .rel-qcard-input:focus {
+    border-color: rgba(244, 162, 140, .5);
+    box-shadow: 0 0 0 3px rgba(244, 162, 140, .08);
+}
+#view-relationship .rel-qcard-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+#view-relationship .rel-qcard-answer {
+    margin-top: 9px;
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: rgba(244, 162, 140, .07);
+    border-left: 2px solid rgba(244, 162, 140, .5);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--rel-text);
+    overflow-wrap: anywhere;
+}
+#view-relationship .rel-qcard-answer span {
+    display: block;
+    margin-bottom: 3px;
+    font-family: var(--rel-mono);
+    font-size: 8px;
+    letter-spacing: .1em;
+    color: var(--rel-gold);
+    text-transform: uppercase;
+}
+#view-relationship .rel-empty-sm { padding: 13px 12px; font-size: 12px; }
+#view-relationship .rel-qcustom {
+    margin-top: 10px;
+    border: 1px dashed rgba(244, 208, 170, .18);
+    border-radius: 16px;
+    padding: 0 13px;
+    background: rgba(255, 244, 230, .015);
+}
+#view-relationship .rel-qcustom summary {
+    padding: 12px 2px;
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--rel-mono);
+    font-size: 9px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--rel-gold);
+}
+#view-relationship .rel-qcustom summary::-webkit-details-marker { display: none; }
+#view-relationship .rel-qcustom summary::before { content: "+"; color: var(--rel-gold-hi); }
+#view-relationship .rel-qcustom[open] summary::before { content: "−"; }
+#view-relationship .rel-qcustom[open] { padding-bottom: 6px; }
+#view-relationship .rel-qcustom .rel-field input,
+#view-relationship .rel-qcustom .rel-field select,
+#view-relationship .rel-date-form input[type="text"],
+#view-relationship .rel-date-form input[type="date"] {
+    width: 100%;
+    box-sizing: border-box;
+    background: rgba(8, 7, 7, .55);
+    border: 1px solid rgba(244, 208, 170, .14);
+    border-radius: 12px;
+    padding: 10px 12px;
+    color: var(--rel-text);
+    font-family: var(--rel-sans);
+    font-size: 13.5px;
+    outline: none;
+    color-scheme: dark;
+}
+#view-relationship .rel-qcustom .rel-field input:focus,
+#view-relationship .rel-qcustom .rel-field select:focus,
+#view-relationship .rel-date-form input:focus {
+    border-color: rgba(244, 162, 140, .5);
+}
+
+/* --- даты и традиции -------------------------------------------------- */
+#view-relationship .rel-date-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 10px 11px;
+    margin-bottom: 7px;
+    border-radius: 14px;
+    border: 1px solid rgba(244, 208, 170, .1);
+    background: rgba(255, 244, 230, .02);
+}
+#view-relationship .rel-date-row.is-today {
+    border-color: rgba(244, 162, 140, .45);
+    background: rgba(244, 162, 140, .07);
+}
+#view-relationship .rel-date-when {
+    flex: 0 0 auto;
+    display: grid;
+    gap: 2px;
+    min-width: 74px;
+}
+#view-relationship .rel-date-when b {
+    font-family: var(--rel-mono);
+    font-size: 9px;
+    letter-spacing: .06em;
+    color: var(--rel-gold-hi);
+    font-weight: 600;
+    line-height: 1.25;
+}
+#view-relationship .rel-date-when small {
+    font-family: var(--rel-mono);
+    font-size: 7.5px;
+    letter-spacing: .04em;
+    color: var(--rel-dim);
+    line-height: 1.3;
+}
+#view-relationship .rel-date-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: var(--rel-text);
+    overflow-wrap: anywhere;
+}
+#view-relationship .rel-date-del {
+    appearance: none;
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1px solid rgba(244, 208, 170, .12);
+    background: transparent;
+    color: var(--rel-dim);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+}
+#view-relationship .rel-date-del:active { background: rgba(244, 162, 140, .14); color: var(--rel-text); }
+#view-relationship .rel-date-form {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(244, 208, 170, .08);
+}
+#view-relationship .rel-date-row2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+}
+#view-relationship .rel-check-inline { margin: 0; }
+
+/* --- наша история ----------------------------------------------------- */
+#view-relationship .rel-story-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+    margin-bottom: 11px;
+}
+#view-relationship .rel-story-item {
+    display: grid;
+    gap: 3px;
+    padding: 11px 6px;
+    border-radius: 14px;
+    border: 1px solid rgba(244, 208, 170, .09);
+    background: linear-gradient(170deg, rgba(255, 244, 230, .04), rgba(255, 244, 230, .012));
+    text-align: center;
+    min-width: 0;
+}
+#view-relationship .rel-story-item b {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--rel-gold-hi);
+    line-height: 1.1;
+    letter-spacing: -.01em;
+}
+#view-relationship .rel-story-item span {
+    font-family: var(--rel-mono);
+    font-size: 7.5px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--rel-dim);
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+/* --- адаптив 360–430px ------------------------------------------------ */
+@media (max-width: 374px) {
+    #view-relationship .rel-today-warm { gap: 10px; }
+    #view-relationship .rel-today .rel-moods { grid-template-columns: 1fr 1fr; gap: 6px; }
+    #view-relationship .rel-cares { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #view-relationship .rel-story-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #view-relationship .rel-deck-actions { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #view-relationship .rel-qcard { animation: none; }
+    #view-relationship .rel-burst,
+    .rel-ripple { display: none; }
+    #view-relationship .rel-care,
+    #view-relationship .rel-care-emoji,
+    #view-relationship .rel-mood { transition: none; }
+    #view-relationship .rel-care:hover .rel-care-emoji { transform: none; }
+}

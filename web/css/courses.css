@@ -1261,3 +1261,339 @@
     }
 }
 
+/* =====================================================================
+   СЦЕНА УРОКА (анимированная SVG-иллюстрация) — .lvis
+   Генерируется LessonDiagramBlocks.scene(); палитра — из .lvis inline
+   (--lv-a / --lv-b), движение — только CSS, prefers-reduced-motion
+   полностью останавливает анимации.
+   ===================================================================== */
+.lvis {
+    position: relative;
+    margin: 0 0 12px;
+    border: 1px solid var(--line);
+    background: #0b0b0d;
+    overflow: hidden;
+    animation: lvisIn 0.55s ease both;
+}
+
+.lvis-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 640 / 210;
+}
+
+.lvis-cap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 11px;
+    border-top: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent);
+}
+
+.lvis-icon {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--amber-dim);
+    color: var(--lv-a, var(--amber));
+    font-size: 15px;
+    line-height: 1;
+    background: rgba(226, 190, 125, 0.05);
+}
+
+.lvis-cap-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.lvis-kicker {
+    font-size: 8.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ash);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.lvis-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--amber-bright);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.lvis-count {
+    flex: 0 0 auto;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 11px;
+    color: var(--amber);
+    letter-spacing: 0.04em;
+}
+
+.lvis-count i {
+    font-style: normal;
+    color: var(--ash);
+}
+
+.lvis .lv-float {
+    animation: lvFloat 6s ease-in-out infinite;
+}
+
+.lvis .lv-breathe {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: lvBreathe 5s ease-in-out infinite;
+}
+
+.lvis .lv-orbit {
+    transform-box: view-box;
+    animation: lvOrbit 9s linear infinite;
+}
+
+.lvis .lv-dash {
+    animation: lvDash 4.5s linear infinite;
+}
+
+.lvis .lv-twinkle {
+    animation: lvTwinkle 2.8s ease-in-out infinite;
+}
+
+.lvis .lv-rain {
+    animation: lvRain 1.9s ease-in infinite;
+}
+
+.lvis .lv-slide {
+    animation: lvSlide 4.8s ease-in-out infinite;
+}
+
+.lvis .lv-bar {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: lvBar 1.6s ease-in-out infinite alternate;
+}
+
+.lvis .lv-cell {
+    animation: lvCell 5.5s ease-in-out infinite;
+}
+
+.lvis .lv-tilt {
+    transform-box: view-box;
+    animation: lvTilt 5s ease-in-out infinite alternate;
+}
+
+.lvis .lv-rise {
+    animation: lvRise 4.2s ease-in-out infinite;
+}
+
+.lvis .lv-d2 { animation-delay: 0.9s; }
+.lvis .lv-d3 { animation-delay: 1.7s; }
+
+@keyframes lvisIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes lvFloat {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-7px); }
+}
+
+@keyframes lvBreathe {
+    0%, 100% { transform: scale(1); opacity: 0.92; }
+    50%      { transform: scale(1.06); opacity: 1; }
+}
+
+@keyframes lvOrbit {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+}
+
+@keyframes lvDash {
+    from { stroke-dashoffset: 0; }
+    to   { stroke-dashoffset: -60; }
+}
+
+@keyframes lvTwinkle {
+    0%, 100% { opacity: 0.25; }
+    50%      { opacity: 1; }
+}
+
+@keyframes lvRain {
+    0%   { transform: translateY(-6px); opacity: 0; }
+    35%  { opacity: 1; }
+    100% { transform: translateY(14px); opacity: 0; }
+}
+
+@keyframes lvSlide {
+    0%, 100% { transform: translateX(-8px); }
+    50%      { transform: translateX(8px); }
+}
+
+@keyframes lvBar {
+    from { transform: scaleY(0.6); }
+    to   { transform: scaleY(1.05); }
+}
+
+@keyframes lvCell {
+    0%, 100% { opacity: 0.3; }
+    50%      { opacity: 0.95; }
+}
+
+@keyframes lvTilt {
+    from { transform: rotate(-5deg); }
+    to   { transform: rotate(5deg); }
+}
+
+@keyframes lvRise {
+    0%, 100% { transform: translateY(0); opacity: 0.85; }
+    50%      { transform: translateY(-8px); opacity: 1; }
+}
+
+/* =====================================================================
+   РАСШИРЕННЫЙ ТЕКСТ УРОКА — .lbr-deep
+   Пять смысловых блоков из lesson.deep, плавное появление с задержкой.
+   ===================================================================== */
+.lbr-deep {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.lbr-deep-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 9px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--amber);
+    font-weight: 700;
+}
+
+.lbr-deep-head-line {
+    flex: 1 1 auto;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--line-bright));
+}
+
+.lbr-deep-head-line:last-child {
+    background: linear-gradient(90deg, var(--line-bright), transparent);
+}
+
+.lbr-deep-row {
+    border: 1px solid var(--line);
+    border-left: 2px solid var(--amber-dim);
+    background: var(--bg-panel, #101013);
+    padding: 9px 11px;
+    animation: lvDeepIn 0.5s ease both;
+    animation-delay: calc(var(--di, 0) * 0.07s);
+}
+
+.lbr-deep-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--amber);
+    font-weight: 700;
+    margin-bottom: 4px;
+}
+
+.lbr-deep-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border: 1px solid var(--amber-dim);
+    color: var(--amber-bright);
+    font-size: 9px;
+    line-height: 1;
+}
+
+.lbr-deep-text {
+    color: var(--text);
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.lbr-deep-text p {
+    margin: 0;
+}
+
+.lbr-deep-text ul {
+    margin: 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.lbr-deep-text li {
+    position: relative;
+}
+
+.lbr-deep-mistake {
+    border-left-color: var(--danger);
+}
+
+.lbr-deep-mistake .lbr-deep-label,
+.lbr-deep-mistake .lbr-deep-ico {
+    color: var(--danger);
+    border-color: var(--danger);
+}
+
+.lbr-deep-check {
+    border-left-color: var(--amber);
+    background: linear-gradient(180deg, rgba(226, 190, 125, 0.05), transparent), var(--bg-panel, #101013);
+}
+
+.lbr-deep-check .lbr-deep-ico {
+    background: rgba(226, 190, 125, 0.12);
+}
+
+@keyframes lvDeepIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 430px) {
+    .lvis-cap { padding: 7px 9px; gap: 8px; }
+    .lvis-icon { width: 26px; height: 26px; font-size: 13px; }
+    .lvis-title { font-size: 11px; }
+    .lbr-deep-row { padding: 8px 9px; }
+    .lbr-deep-text { font-size: 10.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lvis,
+    .lvis .lv-float,
+    .lvis .lv-breathe,
+    .lvis .lv-orbit,
+    .lvis .lv-dash,
+    .lvis .lv-twinkle,
+    .lvis .lv-rain,
+    .lvis .lv-slide,
+    .lvis .lv-bar,
+    .lvis .lv-cell,
+    .lvis .lv-tilt,
+    .lvis .lv-rise,
+    .lbr-deep-row {
+        animation: none !important;
+    }
+    .lvis .lv-orbit { transform: none; }
+}

@@ -1,0 +1,117 @@
+/* Дополнительные эффекты по всему приложению:
+   - медленное «дыхание» фоновой ауры;
+   - мягкий отклик кнопок и карточек (свечение рамки);
+   - ripple-волна по нажатию;
+   - бегущий блик по полосам прогресса. */
+
+body::after {
+    content: "";
+    position: fixed;
+    inset: -20%;
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.5;
+    background:
+        radial-gradient(38% 32% at 18% 10%, rgba(226, 190, 125, 0.12), rgba(0, 0, 0, 0) 70%),
+        radial-gradient(34% 30% at 86% 26%, rgba(122, 167, 255, 0.10), rgba(0, 0, 0, 0) 72%),
+        radial-gradient(40% 34% at 55% 96%, rgba(180, 140, 242, 0.09), rgba(0, 0, 0, 0) 72%);
+    animation: fxAurora 26s ease-in-out infinite alternate;
+}
+
+@keyframes fxAurora {
+    0% { transform: translate3d(-1.5%, -1%, 0) scale(1); }
+    50% { transform: translate3d(1.5%, 1%, 0) scale(1.04); }
+    100% { transform: translate3d(-0.5%, 1.5%, 0) scale(1.02); }
+}
+
+/* Кнопки: мягкое свечение при наведении и фокусе */
+@media (hover: hover) and (pointer: fine) {
+    .t-btn:hover:not(:disabled),
+    .u2-act:hover:not(:disabled) {
+        box-shadow: 0 0 0 1px rgba(226, 190, 125, 0.18), 0 8px 22px rgba(0, 0, 0, 0.35);
+    }
+}
+
+.t-btn:focus-visible,
+.u2-act:focus-visible,
+.t-input:focus-visible,
+.chip:focus-visible {
+    outline: 2px solid rgba(226, 190, 125, 0.55);
+    outline-offset: 2px;
+}
+
+/* Полосы прогресса: бегущий блик */
+.u2-bar-fill,
+.t-progress-fill,
+.progress-fill,
+[class*="progress"] > i,
+[class*="bar-fill"] {
+    position: relative;
+    overflow: hidden;
+}
+
+.u2-bar-fill::after,
+.t-progress-fill::after,
+.progress-fill::after,
+[class*="progress"] > i::after,
+[class*="bar-fill"]::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 46%;
+    left: -60%;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0));
+    animation: fxShine 2.8s ease-in-out infinite;
+}
+
+@keyframes fxShine {
+    0% { left: -60%; }
+    60%, 100% { left: 120%; }
+}
+
+/* Ripple при нажатии */
+.fx-ripple {
+    position: absolute;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(247, 227, 182, 0.42), rgba(247, 227, 182, 0) 70%);
+    transform: scale(0);
+    animation: fxRipple 0.52s ease-out forwards;
+    pointer-events: none;
+    z-index: 0;
+}
+
+button, .t-btn, .u2-act, .chip, .dock-btn, .course-card {
+    position: relative;
+}
+
+@keyframes fxRipple {
+    to { transform: scale(2.6); opacity: 0; }
+}
+
+/* Мягкое «дыхание» активной вкладки в доке */
+html.motion-ready .dock-btn.active::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    box-shadow: 0 0 0 1px rgba(226, 190, 125, 0.25);
+    animation: fxFadePulse 2.6s ease-in-out infinite;
+    pointer-events: none;
+}
+
+@keyframes fxFadePulse {
+    0%, 100% { opacity: 0.35; }
+    50% { opacity: 0.85; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body::after { animation: none; opacity: 0.35; }
+    .u2-bar-fill::after,
+    .t-progress-fill::after,
+    .progress-fill::after,
+    [class*="progress"] > i::after,
+    [class*="bar-fill"]::after { animation: none; display: none; }
+    .fx-ripple { display: none; }
+    html.motion-ready .dock-btn.active::before { animation: none; opacity: 0.5; }
+}

@@ -244,7 +244,10 @@ def test_content_has_contract_shapes():
     assert len(content["questions"]) >= 30
     assert len(content["tasks"]) >= 10
     assert len(content["gestures"]) >= 25
-    assert {m["id"] for m in content["moods"]} == set(relationships.MOODS)
+    moods = relationships._mood_catalog()
+    assert {m["id"] for m in moods} == set(relationships.MOODS)
+    # Старые пять настроений остаются на месте.
+    assert {"miss", "hug", "drained", "fire", "food"} <= {m["id"] for m in moods}
 
 
 def test_js_object_repair_quotes_bare_keys_and_drops_trailing_commas():
@@ -267,12 +270,25 @@ def test_catalog_marks_gestures_cute_and_tasks_common():
 
 def test_ddl_is_idempotent_and_has_all_tables():
     ddl = relationships.DDL
-    for table in ("pairs", "pair_tasks", "warm_notes", "pair_impulses"):
+    for table in (
+        "pairs",
+        "pair_tasks",
+        "warm_notes",
+        "pair_impulses",
+        "pair_questions",
+        "pair_question_cards",
+        "pair_cares",
+        "pair_dates",
+    ):
         assert f"CREATE TABLE IF NOT EXISTS {table}" in ddl
-    assert ddl.count("CREATE TABLE IF NOT EXISTS") == 4
+    assert ddl.count("CREATE TABLE IF NOT EXISTS") == 8
     assert "CREATE UNIQUE INDEX IF NOT EXISTS" in ddl
     assert "pair_xp >= 0" in ddl
     assert "status IN ('new', 'picked', 'pending_confirm', 'done')" in ddl
+    assert "status IN ('waiting', 'answered')" in ddl
+    assert "pair_question_cards_waiting_uniq" in ddl
+    assert "ADD COLUMN IF NOT EXISTS avatar_url" in ddl
+    assert "ADD COLUMN IF NOT EXISTS avatar_checked_at" in ddl
     assert "ADD COLUMN IF NOT EXISTS completed_by" in ddl
     # Те же имена, что в контракте.
     for column in (
@@ -454,3 +470,274 @@ def test_partner_available_notes_empty_in_solo():
     rows = [{"id": 1, "author_id": 1, "text": "own", "unlock_evening": False}]
     assert relationships._partner_available_notes(rows, viewer_id=1, now=now) == []
 
+
+# ---------------------------------------------------------------------------
+# v2: вопросы, очередь, милости, даты, аватарки
+# ---------------------------------------------------------------------------
+
+def test_mood_catalog_keeps_legacy_and_adds_new():
+    ids = [m["id"] for m in relationships._mood_catalog()]
+    assert len(ids) == len(set(ids))
+    for legacy in ("miss", "hug", "drained", "fire", "food"):
+        assert legacy in ids
+    for new in ("calm", "sad", "anxious", "tired", "playful", "romantic", "sick", "proud", "grateful"):
+        assert new in ids
+    assert relationships.MoodRequest(mood="ROMANTIC").mood == "romantic"
+    assert relationships.MoodRequest(mood="miss").mood == "miss"
+    with pytest.raises(Exception):
+        relationships.MoodRequest(mood="unknown")
+
+
+def test_question_catalog_has_categories_and_new_questions():
+    catalog = relationships._question_catalog()
+    ids = [q["id"] for q in catalog]
+    assert len(ids) == len(set(ids))
+    assert len(catalog) >= 99
+    category_ids = {c["id"] for c in relationships._question_categories()}
+    expected = {
+        "deep", "closeness", "future", "money", "tenderness", "conflicts",
+        "childhood", "values", "travel", "everyday", "hobbies", "gratitude",
+        "dreams", "boundaries",
+    }
+    assert category_ids == expected
+    assert all(q["category"] in category_ids for q in catalog)
+    assert all(q["text"] for q in catalog)
+    by_id = {q["id"]: q for q in catalog}
+    # Старые вопросы получили категорию deep.
+    assert by_id["q01"]["category"] == "deep"
+    assert by_id["q35"]["category"] == "closeness"
+    assert by_id["q99"]["category"] == "boundaries"
+
+
+def test_care_catalog_has_actions():
+    cares = relationships._care_catalog()
+    ids = [c["id"] for c in cares]
+    assert len(ids) == len(set(ids))
+    assert len(cares) >= 15
+    assert all(c["title"] and c["emoji"] for c in cares)
+    assert {"hug", "breakfast", "massage", "compliment", "walk", "date", "help", "nearby"} <= set(ids)
+    assert relationships._care_by_id("hug")["id"] == "hug"
+    assert relationships._care_by_id("nope") is None
+
+
+def test_custom_question_and_answer_validation():
+    assert relationships.CustomQuestionRequest(text="  Что дальше?  ").text == "Что дальше?"
+    assert relationships.CustomQuestionRequest(text="Вопрос", category="DREAMS").category == "dreams"
+    with pytest.raises(Exception):
+        relationships.CustomQuestionRequest(text="   ")
+    with pytest.raises(Exception):
+        relationships.CustomQuestionRequest(text="Вопрос", category="nope")
+    answer = relationships.AnswerQuestionRequest(card_id=1, answer="  Мой ответ  ")
+    assert answer.answer == "Мой ответ"
+    with pytest.raises(Exception):
+        relationships.AnswerQuestionRequest(card_id=0, answer="x")
+    with pytest.raises(Exception):
+        relationships.AnswerQuestionRequest(card_id=1, answer="   ")
+    with pytest.raises(Exception):
+        relationships.AnswerQuestionRequest(card_id=1, answer="x" * (relationships.MAX_ANSWER_LEN + 1))
+
+
+def _card_row(**overrides):
+    row = {
+        "id": 7,
+        "pair_id": 1,
+        "question_id": "q35",
+        "question_text": "Когда ты чувствуешь меня ближе всего?",
+        "category": "closeness",
+        "author_id": 1001,
+        "target_id": 2002,
+        "status": "waiting",
+        "answer": None,
+        "answered_at": None,
+        "created_at": dt.datetime(2026, 5, 1, 12, 0, tzinfo=dt.timezone.utc),
+    }
+    row.update(overrides)
+    return row
+
+
+def test_question_card_payload_marks_who_must_answer():
+    waiting = relationships._question_card_payload(_card_row(), viewer_id=2002)
+    assert waiting["waiting_for_me"] is True
+    assert waiting["waiting_for_partner"] is False
+    assert waiting["asked_by_me"] is False
+    assert waiting["answer"] is None
+    authored = relationships._question_card_payload(_card_row(), viewer_id=1001)
+    assert authored["waiting_for_partner"] is True
+    assert authored["waiting_for_me"] is False
+    answered = relationships._question_card_payload(
+        _card_row(status="answered", answer="Очень близко", answered_at=dt.datetime(2026, 5, 1, 13, 0, tzinfo=dt.timezone.utc)),
+        viewer_id=1001,
+    )
+    assert answered["status"] == "answered"
+    assert answered["answer"] == "Очень близко"
+    assert answered["waiting_for_me"] is False
+    assert answered["waiting_for_partner"] is False
+    assert answered["answered_at"].startswith("2026-05-01T13:00")
+
+
+def test_date_helpers_repeat_and_leap_day():
+    today = dt.date(2026, 5, 1)
+    assert relationships._next_occurrence("2026-05-01", True, today) == dt.date(2026, 5, 1)
+    assert relationships._next_occurrence("2020-05-10", True, today) == dt.date(2026, 5, 10)
+    assert relationships._next_occurrence("2020-05-10", True, today) == dt.date(2026, 5, 10)
+    assert relationships._next_occurrence("2020-04-10", True, today) == dt.date(2027, 4, 10)
+    assert relationships._next_occurrence("2020-04-10", False, today) is None
+    # 29 февраля в невисокосный год — 28-е.
+    assert relationships._next_occurrence("2024-02-29", True, today) == dt.date(2027, 2, 28)
+    assert relationships._date_days_left("2026-05-06", False, today) == 5
+    assert relationships._date_days_left("2020-05-10", True, today) == 9
+    assert relationships._date_days_left("не дата", True, today) is None
+    payload = relationships._date_payload(
+        {"id": 1, "title": "Годовщина", "date_value": dt.date(2024, 5, 10), "repeat_yearly": True, "author_id": 1},
+        today,
+    )
+    assert payload["date"] == "2024-05-10"
+    assert payload["next_date"] == "2026-05-10"
+    assert payload["days_left"] == 9
+    assert payload["passed"] is False
+    old_payload = relationships._date_payload(
+        {"id": 2, "title": "Старое", "date_value": dt.date(2020, 1, 1), "repeat_yearly": False},
+        today,
+    )
+    assert old_payload["passed"] is True
+    assert old_payload["days_left"] is None
+
+
+def test_pick_photo_size_uses_smallest():
+    sizes = [
+        {"file_id": "big", "width": 640, "height": 640},
+        {"file_id": "small", "width": 160, "height": 160},
+        {"file_id": "mid", "width": 320, "height": 320},
+        {"file_id": "", "width": 10, "height": 10},
+    ]
+    assert relationships._pick_photo_size(sizes)["file_id"] == "small"
+    assert relationships._pick_photo_size([]) is None
+
+
+class _QueuedCursor:
+    """Курсор с заранее заданной очередью fetchone-ответов."""
+
+    def __init__(self, rows):
+        self.rows = list(rows)
+        self.queries = []
+
+    def execute(self, query, params=None):
+        self.queries.append(query)
+        return None
+
+    def fetchone(self):
+        return self.rows.pop(0) if self.rows else None
+
+    def fetchall(self):
+        return []
+
+
+def _client_with_pair(monkeypatch, cursor_factory, uid=1001, pair=None) -> TestClient:
+    app = FastAPI()
+    app.include_router(relationships.router)
+    app.dependency_overrides[relationships.require_identity] = lambda: (uid, "tester")
+
+    @contextmanager
+    def fake_cursor():
+        yield cursor_factory()
+
+    monkeypatch.setattr(relationships, "_cursor", fake_cursor)
+    monkeypatch.setattr(
+        relationships,
+        "_active_pair",
+        lambda cur, telegram_id: pair
+        if pair is not None
+        else {"id": 1, "user1_id": 1001, "user2_id": 2002, "notifications_on": False},
+    )
+    return TestClient(app)
+
+
+def test_answer_only_target_partner_can_answer(monkeypatch):
+    client = _client_with_pair(monkeypatch, lambda: _QueuedCursor([_card_row()]), uid=1001)
+    response = client.post("/relationships/questions/answer", json={"card_id": 7, "answer": "ответ"})
+    assert response.status_code == 403
+
+
+def test_answer_marks_answered_and_is_idempotent(monkeypatch):
+    updated = _card_row(status="answered", answer="Мой ответ", answered_at=dt.datetime(2026, 5, 1, 13, 0, tzinfo=dt.timezone.utc))
+    client = _client_with_pair(
+        monkeypatch, lambda: _QueuedCursor([_card_row(target_id=1001), updated]), uid=1001
+    )
+    response = client.post("/relationships/questions/answer", json={"card_id": 7, "answer": "Мой ответ"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["idempotent"] is False
+    assert body["card"]["status"] == "answered"
+    assert body["card"]["answer"] == "Мой ответ"
+
+    answered = _card_row(target_id=1001, status="answered", answer="Мой ответ")
+    client = _client_with_pair(
+        monkeypatch, lambda: _QueuedCursor([answered]), uid=1001
+    )
+    response = client.post("/relationships/questions/answer", json={"card_id": 7, "answer": "Мой ответ"})
+    assert response.status_code == 200
+    assert response.json()["idempotent"] is True
+    assert response.json()["card"]["answer"] == "Мой ответ"
+
+
+def test_answer_missing_card_404(monkeypatch):
+    client = _client_with_pair(monkeypatch, lambda: _QueuedCursor([None]))
+    response = client.post("/relationships/questions/answer", json={"card_id": 999, "answer": "x"})
+    assert response.status_code == 404
+
+
+def test_ask_question_is_idempotent_for_waiting_card(monkeypatch):
+    client = _client_with_pair(monkeypatch, lambda: _QueuedCursor([_card_row()]))
+    response = client.post("/relationships/questions/ask", json={"question_id": "q35"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["idempotent"] is True
+    assert body["card"]["status"] == "waiting"
+    assert body["question"]["id"] == "q35"
+    assert body["question"]["category"] == "closeness"
+
+
+def test_ask_unknown_question_404(monkeypatch):
+    client = _client_with_pair(monkeypatch, lambda: _QueuedCursor([None]))
+    response = client.post("/relationships/questions/ask", json={"question_id": "nope"})
+    assert response.status_code == 404
+
+
+def test_cares_endpoint_lists_actions(monkeypatch):
+    client = _client_with_identity(monkeypatch)
+    response = client.get("/relationships/cares")
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["cares"]) >= 15
+    assert body["stats"] == {"today": 0, "my_today": 0, "partner_today": 0, "total": 0}
+
+
+def test_care_without_pair_404(monkeypatch):
+    client = _client_with_identity(monkeypatch)
+    response = client.post("/relationships/cares", json={"care_id": "hug"})
+    assert response.status_code == 404
+
+
+def test_care_unknown_404(monkeypatch):
+    client = _client_with_identity(monkeypatch)
+    response = client.post("/relationships/cares", json={"care_id": "nope"})
+    assert response.status_code == 404
+
+
+def test_dates_endpoints_require_pair_and_validate(monkeypatch):
+    client = _client_with_identity(monkeypatch)
+    assert client.get("/relationships/dates").status_code == 404
+    assert client.post("/relationships/dates", json={"title": "Дата", "date": "2026-05-10"}).status_code == 404
+    assert client.post("/relationships/dates", json={"title": "Дата", "date": "2026-13-99"}).status_code == 400
+    assert client.post("/relationships/dates/delete", json={"id": 1}).status_code == 404
+
+
+def test_questions_endpoint_has_v2_shape(monkeypatch):
+    client = _client_with_identity(monkeypatch)
+    response = client.get("/relationships/questions")
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["questions"]) >= 99
+    assert len(body["categories"]) == 14
+    assert body["custom"] == []
+    assert body["cards"] == {"inbox": [], "outgoing": [], "answered": []}

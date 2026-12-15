@@ -437,6 +437,7 @@
                     duration: state.opts.durationSec,
                     rms: rms,
                     db: db,
+                    volume: clamp((db + 55) / 45, 0, 1),
                     f0: f0,
                     voiced: state.voiceActive,
                     levels: levels,
@@ -467,8 +468,11 @@
         return phrases;
     }
 
-    function countSyllablePeaks(frames, threshold) {
-        if (frames.length < 3) return 0;
+    /* Пики громкости = слоговые ядра. Возвращаем времена: по ним считается
+       и темп, и стабильность ритма (критерий по интервалам между слогами). */
+    function syllablePeakTimes(frames, threshold) {
+        var times = [];
+        if (frames.length < 3) return times;
         var smoothed = new Array(frames.length);
         for (var i = 0; i < frames.length; i++) {
             var a = frames[Math.max(0, i - 1)].rms;
@@ -476,7 +480,6 @@
             var c = frames[Math.min(frames.length - 1, i + 1)].rms;
             smoothed[i] = (a + b + c) / 3;
         }
-        var peaks = 0;
         var lastPeakT = -1;
         for (var j = 1; j < smoothed.length - 1; j++) {
             if (frames[j].voiced &&
@@ -484,11 +487,15 @@
                 smoothed[j] > smoothed[j + 1] &&
                 smoothed[j] > threshold &&
                 frames[j].t - lastPeakT >= 0.12) {
-                peaks++;
+                times.push(frames[j].t);
                 lastPeakT = frames[j].t;
             }
         }
-        return peaks;
+        return times;
+    }
+
+    function countSyllablePeaks(frames, threshold) {
+        return syllablePeakTimes(frames, threshold).length;
     }
 
     function summarize(frames, elapsed) {
@@ -550,6 +557,7 @@
         var pauseCount = 0;
         var longPauses = 0;
         var pauseDurations = [];
+        var pauseTotalSec = 0;
         var silenceStart = null;
         for (i = 0; i < frames.length; i++) {
             f = frames[i];
@@ -563,14 +571,53 @@
                 } else if (pause > PAUSE_MAX) {
                     longPauses++;
                 }
+                pauseTotalSec += pause;
                 silenceStart = null;
             }
         }
         var avgPause = meanOf(pauseDurations);
+        var pauseRatio = duration > 0 ? clamp(pauseTotalSec / duration, 0, 1) : 0;
 
         var threshold = 0.012;
-        var peaks = countSyllablePeaks(frames, threshold);
+        var syllableTimes = syllablePeakTimes(frames, threshold);
+        var peaks = syllableTimes.length;
         var pace = speechTime > 0.5 ? clamp(peaks / speechTime, 0, 12) : 0;
+
+        /* Темп в словах/мин: слоги → слова через среднее число слогов в
+           русском слове (2.2). Это оценка по паузам между слогами, а не
+           распознавание текста, но для темпа её достаточно. */
+        var wordsPerMinute = speechTime > 0.5
+            ? clamp((peaks / 2.2) / (speechTime / 60), 0, 400)
+            : 0;
+
+        /* Стабильность ритма: коэффициент вариации интервалов между
+           слоговыми пиками. Ровный ритм — CV меньше, стабильность выше. */
+        var rhythmStability = 0;
+        if (syllableTimes.length >= 5) {
+            var intervals = [];
+            for (i = 1; i < syllableTimes.length; i++) {
+                var gap = syllableTimes[i] - syllableTimes[i - 1];
+                if (gap > 0 && gap < 1.2) intervals.push(gap);
+            }
+            if (intervals.length >= 4) {
+                var ivMean = meanOf(intervals);
+                if (ivMean > 0) {
+                    var ivCv = stdOf(intervals, ivMean) / ivMean;
+                    rhythmStability = clamp(1 - ivCv, 0, 1);
+                }
+            }
+        }
+
+        /* Вариативность высоты тона в полутонах: 0 — монотон, 1.5–4 —
+           живая интонация, больше 7 — «прыгающий» голос. */
+        var pitchVariability = 0;
+        if (f0s.length >= 4 && medianF0 > 0) {
+            var semis = [];
+            for (i = 0; i < f0s.length; i++) {
+                semis.push(12 * Math.log(f0s[i] / medianF0) / Math.LN2);
+            }
+            pitchVariability = stdOf(semis, meanOf(semis));
+        }
 
         var dynamics = 0;
         if (dbs.length >= 4) {
@@ -621,6 +668,11 @@
             longPauses: longPauses,
             speechRatio: round2(speechRatio),
             pace: round1(pace),
+            wordsPerMinute: round1(wordsPerMinute),
+            pauseRatio: round2(pauseRatio),
+            pitchVariability: round2(pitchVariability),
+            rhythmStability: round2(rhythmStability),
+            speechTimeSec: round1(speechTime),
             dynamicsDb: round1(dynamics),
             endingsSwallowed: round3(endingsSwallowed),
             phraseCount: phraseCount,

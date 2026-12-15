@@ -1,0 +1,127 @@
+/* Экран загрузки раздела вместо чёрного экрана.
+   Появляется, пока модули вкладки ещё не подгружены; исчезает после
+   переключения вида. z-index ниже модалок (200) и выше док-бара. */
+#view-loader {
+    position: fixed;
+    inset: 0;
+    z-index: 140;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background:
+        radial-gradient(120% 75% at 50% 0%, rgba(226, 190, 125, 0.10) 0%, rgba(10, 10, 12, 0) 58%),
+        linear-gradient(180deg, #101013 0%, #0a0a0c 55%, #060608 100%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.24s ease, visibility 0.24s ease;
+    font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+}
+
+#view-loader.is-on {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+#view-loader::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(232, 226, 213, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(232, 226, 213, 0.035) 1px, transparent 1px);
+    background-size: 34px 34px;
+    mask-image: radial-gradient(70% 60% at 50% 45%, #000 30%, transparent 100%);
+    -webkit-mask-image: radial-gradient(70% 60% at 50% 45%, #000 30%, transparent 100%);
+    pointer-events: none;
+}
+
+#view-loader > * { position: relative; }
+
+.vl-ring {
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    border: 1px solid rgba(226, 190, 125, 0.20);
+    position: relative;
+    margin-bottom: 6px;
+    animation: vlBreathe 2.4s ease-in-out infinite;
+}
+
+.vl-ring::before {
+    content: "";
+    position: absolute;
+    inset: -7px;
+    border-radius: 50%;
+    border: 1px solid transparent;
+    border-top-color: var(--amber, #e2be7d);
+    border-right-color: rgba(226, 190, 125, 0.35);
+    animation: vlSpin 1.05s linear infinite;
+}
+
+.vl-ring::after {
+    content: "";
+    position: absolute;
+    inset: 23px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #f7e3b6, #c9a45f 55%, #6e5a33);
+    box-shadow: 0 0 26px rgba(226, 190, 125, 0.38);
+    animation: vlPulse 1.8s ease-in-out infinite;
+}
+
+.vl-title {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.36em;
+    color: var(--amber-bright, #f7e3b6);
+    padding-left: 0.36em;
+}
+
+.vl-sub {
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: #8b857a;
+    min-height: 16px;
+    text-align: center;
+    padding: 0 24px;
+}
+
+.vl-bar {
+    width: 176px;
+    height: 2px;
+    border-radius: 2px;
+    background: rgba(226, 190, 125, 0.14);
+    overflow: hidden;
+    margin-top: 4px;
+}
+
+.vl-bar i {
+    display: block;
+    height: 100%;
+    width: 42%;
+    background: linear-gradient(90deg, rgba(226, 190, 125, 0), #e2be7d 50%, rgba(226, 190, 125, 0));
+    animation: vlSlide 1.15s ease-in-out infinite;
+}
+
+@keyframes vlSpin { to { transform: rotate(360deg); } }
+@keyframes vlPulse {
+    0%, 100% { transform: scale(0.94); opacity: 0.85; }
+    50% { transform: scale(1.06); opacity: 1; }
+}
+@keyframes vlBreathe {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(226, 190, 125, 0.12); }
+    50% { box-shadow: 0 0 0 12px rgba(226, 190, 125, 0); }
+}
+@keyframes vlSlide {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(260%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vl-ring, .vl-ring::before, .vl-ring::after, .vl-bar i { animation: none; }
+    .vl-ring::before { border-top-color: var(--amber, #e2be7d); border-right-color: var(--amber, #e2be7d); }
+    .vl-bar i { transform: none; width: 70%; opacity: 0.7; }
+}

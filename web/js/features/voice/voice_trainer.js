@@ -9,25 +9,81 @@
     var DURATION = 30;
     var CARD_ID = "vpx-card";
     var ANALYZER = null;
+    var HISTORY_KEY = "synapse_voice_history_v1";
+    var HISTORY_MAX = 12;
 
+    /* Осмысленные речевые упражнения: каждое тренирует конкретный навык,
+       без искусственных запретов и «магических» чисел в задании. */
     var EXERCISES = [
         {
-            id: "hard-refusal",
-            chip: "Жёсткий отказ без оправданий",
-            short: "ЖЁСТКИЙ ОТКАЗ",
-            task: "Скажи «нет» одним предложением. Без «просто», «немного» и «я подумаю». Пауза после отказа — 0.7 секунды. Объяснений не добавляй: решение принято."
+            id: "explain-idea",
+            chip: "Объяснить идею за 30 секунд",
+            short: "ИДЕЯ ЗА 30 СЕКУНД",
+            focus: "ЯСНОСТЬ И СТРУКТУРА",
+            task: "Объясни одну идею так, чтобы её понял человек не из твоей сферы. Начни с сути в одном предложении, затем приведи пример или аналогию и закончи мыслью о том, зачем это слушателю. Старайся уложиться в 30 секунд."
         },
         {
-            id: "team-task",
-            chip: "Постановка задачи команде",
-            short: "ПОСТАНОВКА ЗАДАЧИ",
-            task: "Один результат, один срок, один ответственный. Скажи, что должно быть готово к конкретному часу. Кто не понял — переспросит; повторять дважды — терять время."
+            id: "confident-request",
+            chip: "Уверенная просьба",
+            short: "УВЕРЕННАЯ ПРОСЬБА",
+            focus: "ЯСНАЯ ФОРМУЛИРОВКА",
+            task: "Попроси о том, что тебе действительно нужно, у человека, который может это дать. Скажи, что именно нужно, к какому сроку и почему это важно. Говори спокойно и закончи фразу точкой, а не извинением."
         },
         {
-            id: "convincing-thesis",
-            chip: "Убедительный тезис за 30 секунд",
-            short: "ТЕЗИС ЗА 30 СЕКУНД",
-            task: "Тезис — в первые пять секунд. Дальше два аргумента и цифра. Закончи требованием, а не вопросом. Не укладываешься в 30 секунд — тезиса нет."
+            id: "convincing-argument",
+            chip: "Убедительный аргумент",
+            short: "УБЕДИТЕЛЬНЫЙ АРГУМЕНТ",
+            focus: "ЛОГИКА И ДОКАЗАТЕЛЬСТВА",
+            task: "Приведи один довод в пользу решения, которое тебе важно отстоять. Сформулируй тезис, подкрепи его фактом, примером или цифрой и объясни, что изменится, если к тебе прислушаются. Держи мысль в одном русле."
+        },
+        {
+            id: "story-arc",
+            chip: "Рассказ истории",
+            short: "ИСТОРИЯ",
+            focus: "ВОВЛЕЧЕНИЕ И ИНТОНАЦИЯ",
+            task: "Расскажи короткую историю из своей жизни: где всё началось, что пошло не так и чем закончилось. Меняй темп на напряжённых местах и выделяй голосом ключевую фразу. Слушатель должен почувствовать, а не только понять."
+        },
+        {
+            id: "product-pitch",
+            chip: "Питч продукта или проекта",
+            short: "ПИТЧ",
+            focus: "КОРОТКО О ГЛАВНОМ",
+            task: "Представь свой продукт, проект или навык. За 30 секунд скажи, какую проблему он решает, для кого он и чем отличается от альтернатив. Закончи приглашением к следующему шагу: попробовать, обсудить или назначить встречу."
+        },
+        {
+            id: "answer-objection",
+            chip: "Ответ на возражение",
+            short: "ОТВЕТ НА ВОЗРАЖЕНИЕ",
+            focus: "СПОКОЙСТВИЕ И АРГУМЕНТ",
+            task: "Тебе говорят: «Это слишком дорого» или «У нас уже есть другое решение». Признай возражение одной фразой, затем спокойно объясни, что стоит за твоим предложением на самом деле. Не оправдывайся и не повышай голос."
+        },
+        {
+            id: "public-speech",
+            chip: "Короткая публичная речь",
+            short: "ПУБЛИЧНАЯ РЕЧЬ",
+            focus: "ЭНЕРГИЯ И КОНТАКТ",
+            task: "Выступи с коротким обращением перед аудиторией: поприветствуй, назови тему, скажи главную мысль и закончи призывом. Представь, что тебя слушают десять человек в конце длинного рабочего дня. Держи темп и делай паузы после главного."
+        },
+        {
+            id: "read-aloud",
+            chip: "Чтение с выражением",
+            short: "ЧТЕНИЕ С ВЫРАЖЕНИЕМ",
+            focus: "ИНТОНАЦИЯ И РИТМ",
+            task: "Прочитай вслух отрывок: «Утро началось с тишины. Город ещё спал, а на кухне уже закипал чайник. Я открыл окно и понял, что сегодня всё будет иначе». Читай с выражением: выделяй голосом ключевые слова и делай паузы на знаках препинания."
+        },
+        {
+            id: "clear-diction",
+            chip: "Чёткая дикция",
+            short: "ДИКЦИЯ",
+            focus: "АРТИКУЛЯЦИЯ",
+            task: "Медленно и чётко проговори скороговорку: «Карл у Клары украл кораллы, а Клара у Карла украла кларнет». Затем повтори её в обычном темпе, сохраняя ясность каждого звука. Следи, чтобы к концу фразы голос не проседал."
+        },
+        {
+            id: "pace-and-pauses",
+            chip: "Управление паузами и темпом",
+            short: "ТЕМП И ПАУЗЫ",
+            focus: "РИТМ РЕЧИ",
+            task: "Расскажи о своём обычном дне. Начни в спокойном темпе, на середине сделай паузу перед главной мыслью и чуть ускорься к концу. Следи за дыханием: пауза — это часть фразы, а не потеря мысли."
         }
     ];
 
@@ -95,52 +151,130 @@
     }
 
     /* ------------------------------------------------------------------
-       Оценки 0..100 и жёсткие советы
+       Оценки 0..100 и конкретные советы
        ------------------------------------------------------------------ */
 
+    /* Четыре контрактные оценки (их принимает бэкенд) + две локальные
+       шкалы для разбора. В POST уходят только первые четыре. */
     function calcScores(m) {
         m = m || {};
         var f0 = Number(m.f0) || 0;
         var stability = clamp(Number(m.stability) || 0, 0, 1);
         var jitter = clamp(Number(m.jitter) || 0, 0, 1);
 
+        /* Тембр: близость к рабочему диапазону 85–155 Гц, ровность тона
+           и штраф за дрожание. Ориентир — середина диапазона 120 Гц. */
         var f0Score;
         if (f0 <= 0) f0Score = 0;
-        else if (f0 < 85) f0Score = clamp(55 + (f0 - 60) * 0.9, 20, 78);
-        else if (f0 <= 155) f0Score = clamp(100 - Math.abs(f0 - 120) * 0.6, 60, 100);
-        else f0Score = clamp(78 - (f0 - 155) * 0.55, 8, 78);
-        var timbre = Math.round(clamp(f0Score * 0.55 + stability * 100 * 0.45 - jitter * 40, 0, 100));
+        else if (f0 < 85) f0Score = clamp(55 + (f0 - 60) * 1.1, 15, 75);
+        else if (f0 <= 165) f0Score = clamp(100 - Math.abs(f0 - 120) * 0.45, 65, 100);
+        else f0Score = clamp(78 - (f0 - 165) * 0.5, 8, 78);
+        var timbre = Math.round(clamp(f0Score * 0.50 + stability * 100 * 0.35 - jitter * 50, 0, 100));
 
+        /* Паузы: считаем и количество, и среднюю длину, и долю пауз.
+           Оптимум для 30-секундной речи: 4–10 пауз по 0.5–1.1 с,
+           тишина занимает 10–35% времени. */
         var pausesN = Math.max(0, Math.round(Number(m.pauses) || 0));
-        var dist = pausesN < 4 ? 4 - pausesN : (pausesN > 8 ? pausesN - 8 : 0);
-        var pausesScore = 100 - dist * 16;
+        var dist = pausesN < 4 ? 4 - pausesN : (pausesN > 10 ? pausesN - 10 : 0);
+        var pausesScore = 100 - dist * 14;
         var avgPause = Number(m.avgPause) || 0;
         if (avgPause > 0) {
-            if (avgPause < 0.55) pausesScore -= (0.55 - avgPause) * 40;
-            else if (avgPause > 1.15) pausesScore -= (avgPause - 1.15) * 30;
+            if (avgPause < 0.5) pausesScore -= (0.5 - avgPause) * 50;
+            else if (avgPause > 1.1) pausesScore -= (avgPause - 1.1) * 35;
+        }
+        var pauseRatio = Number(m.pauseRatio) || 0;
+        if (pauseRatio > 0) {
+            if (pauseRatio < 0.10) pausesScore -= (0.10 - pauseRatio) * 120;
+            else if (pauseRatio > 0.38) pausesScore -= (pauseRatio - 0.38) * 120;
         }
         var pauses = Math.round(clamp(pausesScore, 10, 100));
 
+        /* Темп: слова/мин, если движок их посчитал, иначе слоги/с.
+           Комфортная речь — 110–160 слов/мин (≈4.0–5.5 слога/с). */
+        var wpm = Number(m.wordsPerMinute) || 0;
         var pace = Number(m.pace) || 0;
-        var paceDist = pace < 4.2 ? 4.2 - pace : (pace > 5.6 ? pace - 5.6 : 0);
-        var paceScore = pace <= 0 ? 20 : 100 - paceDist * 30;
+        var paceScore;
+        if (wpm > 0) {
+            var wpmDist = wpm < 110 ? 110 - wpm : (wpm > 160 ? wpm - 160 : 0);
+            paceScore = 100 - wpmDist * 0.45;
+        } else if (pace > 0) {
+            var paceDist = pace < 4.0 ? 4.0 - pace : (pace > 5.5 ? pace - 5.5 : 0);
+            paceScore = 100 - paceDist * 28;
+        } else {
+            paceScore = 20;
+        }
         var paceOut = Math.round(clamp(paceScore, 5, 100));
 
+        /* Уверенность — формула совпадает с бэкендом
+           confidence_from_metrics (32/28/20/20). */
         var speech = clamp(Number(m.speechRatio) || 0, 0, 1);
         var endings = clamp(Number(m.endingsSwallowed) || 0, 0, 1);
         var dynamics = Number(m.dynamicsDb) || 0;
-        if (speech <= 0) return { timbre: timbre, pauses: pauses, pace: paceOut, confidence: 0 };
-        var speechFit = speech < 0.55 ? speech / 0.55 : 1;
-        var dynFit = clamp(dynamics / 12, 0, 1);
-        if (dynamics > 30) dynFit = Math.max(0.7, dynFit - (dynamics - 30) / 60);
-        var confidence = Math.round(clamp(100 * (
-            0.32 * speechFit +
-            0.28 * (1 - endings) +
-            0.20 * dynFit +
-            0.20 * stability
-        ) - (jitter > 0.08 ? 8 : 0), 0, 100));
+        var confidence = 0;
+        if (speech > 0) {
+            var speechFit = speech < 0.55 ? speech / 0.55 : 1;
+            var dynFit = clamp(dynamics / 12, 0, 1);
+            if (dynamics > 30) dynFit = Math.max(0.7, dynFit - (dynamics - 30) / 60);
+            confidence = Math.round(clamp(100 * (
+                0.32 * speechFit +
+                0.28 * (1 - endings) +
+                0.20 * dynFit +
+                0.20 * stability
+            ) - (jitter > 0.08 ? 8 : 0), 0, 100));
+        }
 
-        return { timbre: timbre, pauses: pauses, pace: paceOut, confidence: confidence };
+        /* Выразительность: разброс высоты тона и громкости.
+           Живая речь — 1.5–5 полутонов и 10–24 дБ динамики. */
+        var pv = Number(m.pitchVariability) || 0;
+        var pvFit;
+        if (pv <= 0) pvFit = 0.5;
+        else if (pv < 1.5) pvFit = pv / 1.5;
+        else if (pv <= 5) pvFit = 1;
+        else pvFit = clamp(1 - (pv - 5) / 9, 0.4, 1);
+        var dynFit2;
+        if (dynamics <= 0) dynFit2 = 0.4;
+        else if (dynamics < 10) dynFit2 = dynamics / 10;
+        else if (dynamics <= 24) dynFit2 = 1;
+        else dynFit2 = clamp(1 - (dynamics - 24) / 40, 0.5, 1);
+        var expressiveness = Math.round(clamp(100 * (0.55 * pvFit + 0.45 * dynFit2), 0, 100));
+
+        /* Стабильность ритма: ровность интервалов между слогами. */
+        var rs = Number(m.rhythmStability) || 0;
+        var rhythm;
+        if (rs > 0) rhythm = Math.round(clamp(rs * 105, 0, 100));
+        else rhythm = Math.round(clamp(stability * 70 + (1 - jitter) * 30, 0, 100));
+
+        return {
+            timbre: timbre,
+            pauses: pauses,
+            pace: paceOut,
+            confidence: confidence,
+            expressiveness: expressiveness,
+            rhythm: rhythm
+        };
+    }
+
+    /* Общий балл и уровень — для шкалы и прогресса по сессиям. */
+    function overallOf(scores) {
+        scores = scores || {};
+        var overall = Math.round(clamp(
+            0.35 * numScore(scores.confidence) +
+            0.20 * numScore(scores.timbre) +
+            0.20 * numScore(scores.pace) +
+            0.15 * numScore(scores.pauses) +
+            0.10 * numScore(scores.expressiveness),
+            0, 100
+        ));
+        return overall;
+    }
+
+    function numScore(v) { v = Number(v); return isFinite(v) ? clamp(v, 0, 100) : 0; }
+
+    function levelOf(overall) {
+        if (overall >= 85) return { label: "ОТЛИЧНО", hint: "речь звучит уверенно и живо" };
+        if (overall >= 70) return { label: "УВЕРЕННО", hint: "хорошая база, есть куда расти" };
+        if (overall >= 50) return { label: "РАСТЁШЬ", hint: "слышны сильные стороны и зоны роста" };
+        return { label: "СТАРТ", hint: "первый шаг — уже результат" };
     }
 
     function buildTips(m, scores) {
@@ -150,46 +284,96 @@
         var n = Math.max(0, Math.round(Number(m.pauses) || 0));
         var jitterPct = pct(m.jitter);
         var pace = Number(m.pace) || 0;
+        var wpm = Number(m.wordsPerMinute) || 0;
         var f0 = Number(m.f0) || 0;
+        var speech = Number(m.speechRatio) || 0;
+        var dynamics = Number(m.dynamicsDb) || 0;
+        var endings = Number(m.endingsSwallowed) || 0;
+        var pv = Number(m.pitchVariability) || 0;
+        var rs = Number(m.rhythmStability) || 0;
 
-        if ((Number(m.endingsSwallowed) || 0) >= 0.3) {
-            tips.push("Концовки проглатываются в " + pct(m.endingsSwallowed) +
-                "% фраз. Держи громкость до последнего слова: последний слог — не тише первого.");
+        if (endings >= 0.3) {
+            tips.push("Концовки проглатываются в " + pct(endings) + "% фраз. Держи громкость до последнего слова: посмотри на запись — последний слог должен звучать так же ясно, как первый.");
+        }
+        if (wpm > 0 && wpm > 165) {
+            tips.push("Темп " + fmt1(wpm) + " слов/мин (≈" + fmt1(pace) + " сл/с) — быстрее комфортных 110–160. В твоей записи " + n + " пауз: добавь дыхание перед каждой новой мыслью, и скорость сама упадёт.");
+        } else if (wpm > 0 && wpm < 95) {
+            tips.push("Темп " + fmt1(wpm) + " слов/мин — медленнее разговорных 110–160. Сократи паузы между словами внутри фразы, а длинные паузы оставь только перед ключевой мыслью.");
+        } else if (wpm <= 0 && pace > 5.8) {
+            tips.push("Темп " + fmt1(pace) + " слога/с — тараторишь. Сбрось до 4–5 слогов/с: одна мысль — одна фраза, после неё короткая пауза.");
+        } else if (wpm <= 0 && pace > 0 && pace < 3.5) {
+            tips.push("Темп " + fmt1(pace) + " слога/с — вязнешь. Держи 4–5 слогов/с и не тяни гласные в конце слов.");
         }
         if (n < 3) {
-            tips.push("Пауз " + n + " — говоришь сплошным потоком. Добавь 4–6 пауз по 0.7 с: после тезиса, перед цифрой, перед требованием.");
-        } else if (n > 9) {
-            tips.push("Пауз " + n + " — речь рвётся. Держи паузу 0.6–0.8 с: пауза — ударение, а не остановка.");
+            tips.push("Пауз в записи " + n + " — речь идёт сплошным потоком (" + pct(speech) + "% времени). Отмечай паузой границу смысла: после тезиса и перед главным словом, длительностью 0.5–1.0 с.");
+        } else if (n > 11) {
+            tips.push("Пауз " + n + " — фраза дробится на куски. Оставь паузы только перед смысловыми ударами, остальные замени на короткое замедление.");
         }
-        if ((Number(m.jitter) || 0) > 0.06) {
-            tips.push("F0 нестабилен (jitter " + jitterPct +
-                "%). Включи опору на грудной резонатор: говори на выдохе, не сжимай горло.");
+        if (Number(m.pauseRatio) > 0.4 && speech > 0) {
+            tips.push("Тишина занимает " + pct(m.pauseRatio) + "% записи, речь — " + pct(speech) + "%. Заполняй время содержанием: одна пауза на границе мысли, а не после каждого слова.");
         }
-        if (pace > 5.8) {
-            tips.push("Темп " + fmt1(pace) + " слога/с — тараторишь. Сбрось до 5: одна мысль — одна фраза.");
-        } else if (pace > 0 && pace < 3.8) {
-            tips.push("Темп " + fmt1(pace) + " слога/с — вязнешь. Держи 4.5–5.5 и не тяни гласные.");
+        if (jitterPct > 6) {
+            tips.push("Дрожание тона " + jitterPct + "%. Опирайся на выдох: говори на выдохе, не сжимай горло, и к концу фразы не теряй опору.");
         }
-        if ((Number(m.dynamicsDb) || 0) < 10) {
-            tips.push("Динамика " + fmt1(m.dynamicsDb) + " дБ — монотонно. Поднимай громкость на главном слове и опускай на связках.");
+        if (dynamics > 0 && dynamics < 8) {
+            tips.push("Динамика " + fmt1(dynamics) + " дБ — голос звучит ровно на всём протяжении. Выделяй главное слово громче и чуть опускай голос на связках между фразами.");
         }
-        if ((Number(m.speechRatio) || 0) < 0.45) {
-            tips.push("Говорил " + pct(m.speechRatio) + "% времени — половину эфира молчал. Заполняй 30 секунд смыслом, а не добором воздуха.");
+        if (pv > 0 && pv < 1.2) {
+            tips.push("Интонация плоская: разброс высоты всего " + fmt1(pv) + " полутона. Подними тон на вопросе и на главном слове — слушатель начнёт различать смысл без напряжения.");
+        } else if (pv > 5.5) {
+            tips.push("Высота тона гуляет на " + fmt1(pv) + " полутона — голос звучит нестабильно. Держи 2–4 полутона разброса: выразительность без «качелей».");
+        }
+        if (rs > 0 && rs < 0.45) {
+            tips.push("Ритм неровный (стабильность " + pct(rs) + "%): интервалы между слогами скачут. Проговори фразу по слогам ровно, затем повтори в естественном темпе.");
+        }
+        if (speech > 0 && speech < 0.45) {
+            tips.push("Речь занимает " + pct(speech) + "% времени — половину записи молчал. Начинай говорить в первые секунды и заполняй паузы развитием мысли.");
         }
         if (f0 > 0 && f0 < 85) {
-            tips.push("Тембр " + Math.round(f0) + " Гц — слишком низко, звучит как рык. Держи 100–140 Гц и не дави горлом.");
+            tips.push("Тембр " + Math.round(f0) + " Гц — ниже рабочего диапазона 85–155 Гц. Не дави горлом: попробуй говорить на выдохе и чуть выше привычного.");
         } else if (f0 > 155) {
-            tips.push("Тембр " + Math.round(f0) + " Гц — высоко для власти. Опустись в 100–140 Гц: говори грудью, а не носом.");
+            tips.push("Тембр " + Math.round(f0) + " Гц — выше рабочего диапазона 85–155 Гц. Опустись к середине диапазона: голос из груди звучит устойчивее.");
         }
 
         if (tips.length < 2) {
-            tips.push("Держи уровень: " + n + " пауз, jitter " + jitterPct +
-                "%. Добавь цифру и срок — тезис станет жёстче.");
+            tips.push("Хороший баланс: " + n + " пауз, темп " + (wpm > 0 ? fmt1(wpm) + " слов/мин" : fmt1(pace) + " сл/с") + ", дрожание " + jitterPct + "%. Проверь себя на другом упражнении — уверенность растёт от повторения.");
         }
         if (tips.length < 2) {
-            tips.push("Паузы держишь. Переноси ударение на глаголы действия: «сделай», «отдай», «закрой».");
+            tips.push("Сохрани этот темп и паузы. В следующий раз перенеси ударение на глаголы действия — речь станет заметно энергичнее.");
         }
-        return tips.slice(0, 3);
+        return tips.slice(0, 4);
+    }
+
+    /* ------------------------------------------------------------------
+       История сессий (локально, только баллы)
+       ------------------------------------------------------------------ */
+
+    function loadHistory() {
+        try {
+            var raw = window.localStorage ? window.localStorage.getItem(HISTORY_KEY) : null;
+            if (!raw) return [];
+            var list = JSON.parse(raw);
+            if (!Array.isArray(list)) return [];
+            return list.filter(function (x) {
+                return x && typeof x === "object" && isFinite(Number(x.overall));
+            }).slice(-HISTORY_MAX);
+        } catch (e) { return []; }
+    }
+
+    function saveHistory(list) {
+        try {
+            if (window.localStorage) {
+                window.localStorage.setItem(HISTORY_KEY, JSON.stringify((list || []).slice(-HISTORY_MAX)));
+            }
+        } catch (e) { /* localStorage может быть закрыт */ }
+    }
+
+    function pushHistory(overall, exerciseId) {
+        var list = loadHistory();
+        list.push({ ts: Date.now(), overall: Math.round(clamp(overall, 0, 100)), ex: String(exerciseId || "") });
+        if (list.length > HISTORY_MAX) list = list.slice(-HISTORY_MAX);
+        saveHistory(list);
+        return list;
     }
 
     /* ------------------------------------------------------------------
@@ -233,7 +417,7 @@
             '</div>' +
             '<div class="vpx-chips" id="vpx-chips">' + chipsHtml() + '</div>' +
             '<div class="vpx-task">' +
-                '<div class="vpx-task-k">ЗАДАНИЕ // 30 СЕКУНД</div>' +
+                '<div class="vpx-task-k" id="vpx-task-k">ЗАДАНИЕ // 30 СЕКУНД</div>' +
                 '<p class="vpx-task-t" id="vpx-task"></p>' +
             '</div>' +
             '<div class="vpx-idle" id="vpx-idle">' +
@@ -246,6 +430,7 @@
                     '<span class="vpx-timer" id="vpx-timer">00:30</span>' +
                 '</div>' +
                 '<div class="vpx-eq" id="vpx-eq">' + eqHtml() + '</div>' +
+                '<div class="vpx-progress" aria-hidden="true"><i id="vpx-progress-i"></i></div>' +
                 '<div class="vpx-meters">' +
                     '<div class="vpx-meter">' +
                         '<div class="vpx-meter-k">ГЛУБИНА ТЕМБРА <b id="vpx-depth-v">—</b></div>' +
@@ -257,6 +442,11 @@
                         '<div class="vpx-pause-n" id="vpx-pauses">0</div>' +
                         '<div class="vpx-meter-s">0.4–1.6 с</div>' +
                     '</div>' +
+                    '<div class="vpx-meter vpx-meter-vol">' +
+                        '<div class="vpx-meter-k">УРОВЕНЬ ГОЛОСА <b id="vpx-vol-v">—</b></div>' +
+                        '<div class="vpx-depth"><i id="vpx-vol-i"></i></div>' +
+                        '<div class="vpx-meter-s" id="vpx-vol-s">тишина</div>' +
+                    '</div>' +
                 '</div>' +
                 '<button type="button" class="vpx-btn vpx-btn-stop" data-vpx-act="stop" id="vpx-stop">СТОП</button>' +
             '</div>' +
@@ -266,8 +456,11 @@
     }
 
     function updateTask() {
+        var ex = EXERCISES[state.ex] || EXERCISES[0];
         var el = byId("vpx-task");
-        if (el) el.textContent = EXERCISES[state.ex].task;
+        if (el) el.textContent = ex.task;
+        var k = byId("vpx-task-k");
+        if (k) k.textContent = "ЗАДАНИЕ // " + (ex.focus || "30 СЕКУНД") + " // 30 СЕКУНД";
     }
 
     function updateChips() {
@@ -311,11 +504,12 @@
        Результат
        ------------------------------------------------------------------ */
 
-    function scaleRow(label, value) {
+    function scaleRow(label, value, delayIdx) {
         value = Math.round(clamp(value, 0, 100));
+        var d = (delayIdx || 0) * 70;
         return '<div class="vpx-scale">' +
             '<div class="vpx-scale-k">' + esc(label) + '</div>' +
-            '<div class="vpx-scale-bar"><i style="width:' + value + '%"></i></div>' +
+            '<div class="vpx-scale-bar"><i style="width:' + value + '%;animation-delay:' + d + 'ms"></i></div>' +
             '<div class="vpx-scale-v">' + value + '</div>' +
             '</div>';
     }
@@ -326,10 +520,15 @@
         if (f0 > 0) chips.push("F0 " + Math.round(f0) + " Гц");
         chips.push("Паузы " + (Math.round(Number(m.pauses) || 0)) +
             (Number(m.avgPause) > 0 ? " × " + fmt1(m.avgPause) + " с" : ""));
-        chips.push("Темп " + fmt1(m.pace) + " сл/с");
+        if (Number(m.pauseRatio) > 0) chips.push("Паузы " + pct(m.pauseRatio) + "% времени");
+        var wpm = Number(m.wordsPerMinute) || 0;
+        chips.push("Темп " + (wpm > 0 ? fmt1(wpm) + " слов/мин" : fmt1(m.pace) + " сл/с"));
+        if (wpm > 0) chips.push("≈" + fmt1(m.pace) + " сл/с");
+        if (Number(m.pitchVariability) > 0) chips.push("Тон ±" + fmt1(m.pitchVariability) + " пт");
+        if (Number(m.rhythmStability) > 0) chips.push("Ритм " + pct(m.rhythmStability) + "%");
         chips.push("Речь " + pct(m.speechRatio) + "%");
         chips.push("Динамика " + Math.round(Number(m.dynamicsDb) || 0) + " дБ");
-        chips.push("Jitter " + fmt1((Number(m.jitter) || 0) * 100) + "%");
+        chips.push("Дрожание " + fmt1((Number(m.jitter) || 0) * 100) + "%");
         var out = [];
         for (var i = 0; i < chips.length; i++) {
             out.push('<span class="vpx-mchip">' + esc(chips[i]) + '</span>');
@@ -337,11 +536,59 @@
         return out.join("");
     }
 
-    function showResult(metrics, scoresOverride) {
+    /* Кольцо общего балла: SVG с анимацией заполнения. */
+    function overallRingHtml(overall, level) {
+        var R = 38;
+        var C = 2 * Math.PI * R;
+        var off = C * (1 - clamp(overall, 0, 100) / 100);
+        return '<div class="vpx-ov">' +
+            '<svg class="vpx-ring" viewBox="0 0 96 96" role="img" aria-label="Общий балл ' + overall + ' из 100">' +
+                '<circle class="vpx-ring-bg" cx="48" cy="48" r="' + R + '"></circle>' +
+                '<circle class="vpx-ring-fill" cx="48" cy="48" r="' + R + '" ' +
+                    'stroke-dasharray="' + fmt1(C) + '" stroke-dashoffset="' + fmt1(off) + '" ' +
+                    'style="--vpx-off:' + fmt1(off) + 'px;--vpx-circ:' + fmt1(C) + 'px"></circle>' +
+            '</svg>' +
+            '<div class="vpx-ov-n"><b>' + overall + '</b><small>ИЗ 100</small></div>' +
+            '<div class="vpx-ov-l"><span>' + esc(level.label) + '</span></div>' +
+        '</div>';
+    }
+
+    function progressHtml(history, delta) {
+        var list = (history || []).slice(-8);
+        if (!list.length) return "";
+        var bars = "";
+        for (var i = 0; i < list.length; i++) {
+            var v = Math.round(clamp(Number(list[i].overall) || 0, 0, 100));
+            bars += '<span class="vpx-pbar" title="' + v + '"><i style="height:' + Math.max(6, v) + '%;animation-delay:' + (i * 50) + 'ms"></i></span>';
+        }
+        var deltaTxt = "";
+        if (typeof delta === "number" && isFinite(delta)) {
+            var sign = delta > 0 ? "+" : "";
+            deltaTxt = '<span class="vpx-pdelta' + (delta > 0 ? " up" : (delta < 0 ? " down" : "")) + '">' +
+                (delta === 0 ? "= прошлый раз" : sign + delta + " к прошлой сессии") + '</span>';
+        }
+        return '<div class="vpx-progress-box">' +
+            '<div class="vpx-task-k">ПРОГРЕСС ПО СЕССИЯМ' + (deltaTxt ? " " + deltaTxt : "") + '</div>' +
+            '<div class="vpx-pbars">' + bars + '</div>' +
+        '</div>';
+    }
+
+    function showResult(metrics, scoresOverride, opts) {
+        opts = opts || {};
         var scores = scoresOverride || calcScores(metrics);
         var tips = buildTips(metrics, scores);
-        var ex = EXERCISES[state.ex];
-        state.last = { metrics: metrics, scores: scores, exercise: ex };
+        var ex = EXERCISES[state.ex] || EXERCISES[0];
+        var overall = overallOf(scores);
+        var level = levelOf(overall);
+        var prev = null;
+        var history = opts.history || loadHistory();
+        if (history.length) prev = history[history.length - 1].overall;
+        var delta = prev == null ? null : overall - prev;
+        if (!opts.demo) {
+            history = pushHistory(overall, ex.id);
+        }
+
+        state.last = { metrics: metrics, scores: scores, exercise: ex, overall: overall };
 
         var result = byId("vpx-result");
         if (!result) return;
@@ -356,15 +603,26 @@
                 '</div>' +
                 '<div class="vpx-res-dur">' + fmt1(metrics.durationSec) + ' С</div>' +
             '</div>' +
+            '<div class="vpx-summary">' +
+                overallRingHtml(overall, level) +
+                '<div class="vpx-sum-side">' +
+                    '<div class="vpx-sum-h">' + esc(level.label) + '</div>' +
+                    '<div class="vpx-sum-s">' + esc(level.hint) + '</div>' +
+                    '<div class="vpx-sum-k">УВЕРЕННОСТЬ ' + scores.confidence + ' · ТЕМБР ' + scores.timbre + ' · ТЕМП ' + scores.pace + '</div>' +
+                '</div>' +
+            '</div>' +
             '<div class="vpx-scales">' +
-                scaleRow("ТЕМБР", scores.timbre) +
-                scaleRow("ПАУЗЫ", scores.pauses) +
-                scaleRow("ТЕМП", scores.pace) +
-                scaleRow("УВЕРЕННОСТЬ", scores.confidence) +
+                scaleRow("ТЕМБР", scores.timbre, 0) +
+                scaleRow("ПАУЗЫ", scores.pauses, 1) +
+                scaleRow("ТЕМП", scores.pace, 2) +
+                scaleRow("РИТМ", scores.rhythm, 3) +
+                scaleRow("ИНТОНАЦИЯ", scores.expressiveness, 4) +
+                scaleRow("УВЕРЕННОСТЬ", scores.confidence, 5) +
             '</div>' +
             '<div class="vpx-mchips">' + metricsChips(metrics) + '</div>' +
+            progressHtml(history, delta) +
             '<div class="vpx-tips">' +
-                '<div class="vpx-task-k">ЧТО ИСПРАВИТЬ</div>' +
+                '<div class="vpx-task-k">ЧТО УЛУЧШИТЬ В ЭТОЙ ЗАПИСИ</div>' +
                 '<ul>' + tipsHtml.join("") + '</ul>' +
             '</div>' +
             '<div class="vpx-actions">' +
@@ -402,6 +660,14 @@
         if (depthS) depthS.textContent = "жду голос";
         var pauses = byId("vpx-pauses");
         if (pauses) pauses.textContent = "0";
+        var volI = byId("vpx-vol-i");
+        if (volI) volI.style.width = "0%";
+        var volV = byId("vpx-vol-v");
+        if (volV) volV.textContent = "—";
+        var volS = byId("vpx-vol-s");
+        if (volS) volS.textContent = "тишина";
+        var prog = byId("vpx-progress-i");
+        if (prog) prog.style.width = "0%";
     }
 
     function onFrame(frame) {
@@ -414,12 +680,15 @@
             bars[i].style.transform = "scaleY(" + value.toFixed(3) + ")";
         }
 
-        var remaining = Math.max(0, DURATION - (Number(frame.t) || 0));
+        var elapsed = Number(frame.t) || 0;
+        var remaining = Math.max(0, DURATION - elapsed);
         var timer = byId("vpx-timer");
         if (timer) {
             var sec = Math.ceil(remaining);
             timer.textContent = "00:" + (sec < 10 ? "0" : "") + sec;
         }
+        var prog = byId("vpx-progress-i");
+        if (prog) prog.style.width = clamp(elapsed / DURATION * 100, 0, 100) + "%";
 
         var f0 = Number(frame.f0) || 0;
         var depth = Number(frame.depth) || 0;
@@ -433,6 +702,20 @@
             else if (f0 < 85) depthS.textContent = "ниже рабочего диапазона";
             else if (f0 > 155) depthS.textContent = "выше рабочего диапазона";
             else depthS.textContent = "в рабочем диапазоне";
+        }
+
+        var volume = Number(frame.volume);
+        if (!isFinite(volume)) volume = clamp(((Number(frame.db) || -60) + 55) / 45, 0, 1);
+        var volI = byId("vpx-vol-i");
+        if (volI) volI.style.width = Math.round(clamp(volume, 0, 1) * 100) + "%";
+        var volV = byId("vpx-vol-v");
+        if (volV) volV.textContent = frame.voiced ? Math.round(clamp(volume, 0, 1) * 100) + "%" : "—";
+        var volS = byId("vpx-vol-s");
+        if (volS) {
+            if (!frame.voiced) volS.textContent = "тишина";
+            else if (volume < 0.35) volS.textContent = "тихо";
+            else if (volume > 0.85) volS.textContent = "громко";
+            else volS.textContent = "рабочий уровень";
         }
 
         var pauses = byId("vpx-pauses");
@@ -509,6 +792,17 @@
        Сохранение
        ------------------------------------------------------------------ */
 
+    /* Бэкенд принимает ровно 4 оценки 0..100; локальные шкалы не отправляем. */
+    function contractScores(scores) {
+        scores = scores || {};
+        return {
+            timbre: Math.round(clamp(Number(scores.timbre) || 0, 0, 100)),
+            pauses: Math.round(clamp(Number(scores.pauses) || 0, 0, 100)),
+            pace: Math.round(clamp(Number(scores.pace) || 0, 0, 100)),
+            confidence: Math.round(clamp(Number(scores.confidence) || 0, 0, 100))
+        };
+    }
+
     function saveSession() {
         var last = state.last;
         if (!last || state.saved) return;
@@ -522,16 +816,21 @@
         var metrics = last.metrics || {};
         var body = {
             exercise_id: last.exercise.id,
-            scores: last.scores,
+            scores: contractScores(last.scores),
             metrics: {
                 f0: Number(metrics.f0) || 0,
                 stability: Number(metrics.stability) || 0,
                 jitter: Number(metrics.jitter) || 0,
                 pauses: Number(metrics.pauses) || 0,
                 avg_pause: Number(metrics.avgPause) || 0,
+                pause_ratio: Number(metrics.pauseRatio) || 0,
                 long_pauses: Number(metrics.longPauses) || 0,
                 speech_ratio: Number(metrics.speechRatio) || 0,
+                speech_time_sec: Number(metrics.speechTimeSec) || 0,
                 pace: Number(metrics.pace) || 0,
+                words_per_minute: Number(metrics.wordsPerMinute) || 0,
+                pitch_variability: Number(metrics.pitchVariability) || 0,
+                rhythm_stability: Number(metrics.rhythmStability) || 0,
                 dynamics_db: Number(metrics.dynamicsDb) || 0,
                 endings_swallowed: Number(metrics.endingsSwallowed) || 0,
                 phrase_count: Number(metrics.phraseCount) || 0,
@@ -686,22 +985,34 @@
         if (!mount()) return false;
         var fake = {
             ok: true,
-            f0: 132,
-            stability: 0.61,
-            jitter: 0.071,
-            pauses: 1,
-            avgPause: 0.52,
-            longPauses: 2,
-            speechRatio: 0.86,
-            pace: 6.1,
-            dynamicsDb: 9.2,
-            endingsSwallowed: 0.42,
-            phraseCount: 7,
+            f0: 124,
+            stability: 0.68,
+            jitter: 0.052,
+            pauses: 6,
+            avgPause: 0.74,
+            pauseRatio: 0.22,
+            longPauses: 1,
+            speechRatio: 0.79,
+            speechTimeSec: 23.7,
+            pace: 4.8,
+            wordsPerMinute: 131,
+            pitchVariability: 2.6,
+            rhythmStability: 0.63,
+            dynamicsDb: 13.4,
+            endingsSwallowed: 0.18,
+            phraseCount: 8,
             durationSec: 30,
             voicedFrames: 1374,
             frameCount: 1798
         };
-        showResult(fake);
+        var history = [
+            { ts: 1, overall: 58, ex: "explain-idea" },
+            { ts: 2, overall: 63, ex: "confident-request" },
+            { ts: 3, overall: 61, ex: "story-arc" },
+            { ts: 4, overall: 67, ex: "product-pitch" },
+            { ts: 5, overall: 71, ex: "convincing-argument" }
+        ];
+        showResult(fake, null, { demo: true, history: history });
         try {
             var card = byId(CARD_ID);
             if (card && card.scrollIntoView) card.scrollIntoView({ block: "start" });
@@ -735,6 +1046,8 @@
         __demo: demo,
         _calcScores: calcScores,
         _buildTips: buildTips,
+        _overallOf: overallOf,
+        _levelOf: levelOf,
         _state: state,
         _exercises: EXERCISES
     };

@@ -248,6 +248,63 @@
             "</section>";
     }
 
+    /* =================================================================
+       СЦЕНА УРОКА + РАСШИРЕННЫЙ ТЕКСТ
+       -----------------------------------------------------------------
+       sceneHtml() — анимированная SVG-иллюстрация, генерируется в рантайме
+       по courseId (LessonDiagramBlocks.scene). deepHtml() — блоки
+       «Почему это работает / Пример из жизни / Частая ошибка / Как
+       применить сегодня / Мини-проверка» из lesson.deep. Оба блока
+       необязательны: если данных нет, разметка не добавляется.
+       ================================================================= */
+    function sceneHtml(course, lesson, opts) {
+        var D = window.LessonDiagramBlocks;
+        if (!D || typeof D.scene !== "function") return "";
+        try {
+            return D.scene(course, lesson, opts || {});
+        } catch (e) {
+            return "";
+        }
+    }
+
+    var DEEP_FIELDS = [
+        ["why", "ПОЧЕМУ ЭТО РАБОТАЕТ", "◇"],
+        ["life", "ПРИМЕР ИЗ ЖИЗНИ", "▸"],
+        ["mistake", "ЧАСТАЯ ОШИБКА", "!"],
+        ["apply", "КАК ПРИМЕНИТЬ СЕГОДНЯ", "▣"],
+        ["check", "МИНИ-ПРОВЕРКА", "?"]
+    ];
+
+    function deepHtml(lesson, escfn) {
+        var esc = escfn || escapeText;
+        var d = lesson && lesson.deep;
+        if (!d || typeof d !== "object") return "";
+        var rows = [];
+        for (var i = 0; i < DEEP_FIELDS.length; i++) {
+            var key = DEEP_FIELDS[i][0];
+            var val = d[key];
+            var body = "";
+            if (Array.isArray(val)) {
+                var items = safeBlockList(val);
+                if (items.length) {
+                    body = "<ul>" + items.map(function (x) { return `<li>${esc(x)}</li>`; }).join("") + "</ul>";
+                }
+            } else if (val != null && String(val).trim() !== "") {
+                body = `<p>${esc(String(val))}</p>`;
+            }
+            if (!body) continue;
+            rows.push(`<div class="lbr-deep-row lbr-deep-${key}" style="--di:${rows.length}">
+                <div class="lbr-deep-label"><span class="lbr-deep-ico" aria-hidden="true">${DEEP_FIELDS[i][2]}</span>${DEEP_FIELDS[i][1]}</div>
+                <div class="lbr-deep-text">${body}</div>
+            </div>`);
+        }
+        if (!rows.length) return "";
+        return `<section class="lbr-deep" aria-label="Разберём глубже">
+            <div class="lbr-deep-head"><span class="lbr-deep-head-line"></span><span>РАЗБЕРЁМ ГЛУБЖЕ</span><span class="lbr-deep-head-line"></span></div>
+            ${rows.join("")}
+        </section>`;
+    }
+
     /* ================= МОДУЛЬ (обычный курс) ================= */
     function renderModuleLesson(l, opts) {
         const H = (opts && opts.helpers) || {};
@@ -303,11 +360,13 @@
                     ${l.sub ? `<div class="module-sub">${l.sub}</div>` : ""}
                     <div style="font-weight:700; color:var(--amber); margin-bottom:6px;">${escHtml(l.title)}</div>
                     ${schemBlock(l.schema)}
+                    ${sceneHtml(c, l, { kind: "module", index: cur + 1, total: total })}
                     ${l.img ? `<img class="lesson-img" src="${l.img}" alt="${escHtml(l.title)}">` : ""}
                     ${l.text
                         ? `<div style="color:var(--text); line-height:1.6;">${l.text}</div>`
                         : (l.planDesc ? `<div style="color:var(--text); line-height:1.6;">${escHtml(l.planDesc)}.</div><div style="color:var(--ash); font-size:10px;">Практика. Внизу кнопка «Я ВЫПОЛНИЛ»: сделай шаг по теме модуля и разверни видео${l.tips && l.tips.length ? " и «КАК ПРИМЕНИТЬ»" : ""}.</div>` : "")}
                     ${renderBlocks(l, opts)}
+                    ${deepHtml(l, escHtml)}
                     ${l.tips ? `<div class="module-sub" style="margin-top:10px;">КАК ПРИМЕНИТЬ</div><ul class="tips-list">${l.tips.map(t => `<li>${t}</li>`).join("")}</ul>` : ""}
                     ${l.practice ? `<div class="module-sub" style="margin-top:10px;">УПРАЖНЕНИЕ</div><div style="color:var(--text); line-height:1.55; border-left:2px solid var(--amber-dim); padding-left:10px;">${l.practice}</div>` : ""}
                     ${videoHtml ? `<div data-module-slot="${cur}">${videoHtml}</div>` : ""}
@@ -389,9 +448,11 @@
                     <div class="module-sub">${week}</div>
                     <div style="font-weight:700; color:var(--amber); margin-bottom:2px;">День ${d.day}. ${d.title}</div>
                     ${d.en ? `<div style="font-size:12px; color:var(--amber-bright); font-weight:600; margin-bottom:6px; font-family:'Rajdhani',sans-serif;">${d.en}</div>` : ""}
+                    ${sceneHtml(c, d, { kind: "day", index: d.day || day, total: c.days.length })}
                     <img class="lesson-img" src="${lessonArt(d.art || "book", "ДЕНЬ " + d.day, d.en || d.title)}" alt="${d.title}">
                     <div style="color:var(--text); line-height:1.55;">${d.text}</div>
                     ${renderBlocks(d, opts)}
+                    ${deepHtml(d, escHtml)}
                     ${d.vocab && d.vocab.length ? `
                         <div class="module-sub" style="margin-top:10px;">СЛОВАРЬ ДНЯ</div>
                         <div class="vocab-grid">${d.vocab.map(v => `<div class="vocab-row"><span class="en">${v[0]}</span><span class="ru">${v[1]}</span></div>`).join("")}</div>
@@ -428,6 +489,8 @@
         renderModuleLesson: renderModuleLesson,
         renderDayLesson: renderDayLesson,
         renderBlocks: renderBlocks,
+        deepHtml: deepHtml,
+        sceneHtml: sceneHtml,
         normalizeYoutubeId: normalizeYoutubeId,
         youtubeEmbedUrl: youtubeEmbedUrl,
         youtubeFrame: youtubeFrame

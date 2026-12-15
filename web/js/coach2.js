@@ -1074,7 +1074,7 @@
         A.med = medEligibility(A, o.oldPlan || null);
         const plan = assemble(A, nm, hr);
         attachCourseTasks(plan, nm);
-        const enriched = enrichByHistory(plan, A);
+        const enriched = enrichByHistory(plan, A, { date: o.date });
         enriched.medSig = medSignature();
         return enriched;
     }
@@ -1083,20 +1083,79 @@
     /* Раньше план строился только из сегодняшних данных: при неизменных
        данных он выходил одинаковым изо дня в день, а вчерашние незакрытые
        пункты бесследно исчезали. Здесь коуч оглядывается на журнал отметок. */
+    /* Разнообразие: пул практик с форматом. Формат меняет характер задачи
+       (микро-шаг, челлендж, рефлексия, эксперимент, разбор), поэтому даже
+       одинаковые сферы не звучат изо дня в день одинаково. Форматы в пуле
+       идут циклом, чтобы соседние дни гарантированно различались. */
+    const VARIETY_FORMAT_RU = {
+        micro: "МИКРО",
+        challenge: "ЧЕЛЛЕНДЖ",
+        reflection: "РЕФЛЕКСИЯ",
+        experiment: "ЭКСПЕРИМЕНТ",
+        review: "РАЗБОР"
+    };
     const ROTATION_POOL = [
-        { kind: "mind", title: "Один модуль курса без спешки", detail: "Пройди один модуль и запиши три вывода своими словами: так знание закрепляется, а не просто просматривается.", goal: "модуль закреплён", xp: 20 },
-        { kind: "body", title: "20 минут ходьбы без телефона", detail: "Без наушников и ленты: ходьба выравнивает пульс и возвращает внимание.", goal: "ходьба записана", xp: 15 },
-        { kind: "inner_state", title: "Вечерняя запись в дневник", detail: "Три строки: что было, что почувствовал, что завтра сделаю иначе.", goal: "запись сделана", xp: 15 },
-        { kind: "career", title: "Один маленький шаг по цели", detail: "Самый маленький следующий шаг по месячной цели: 15 минут и стоп.", goal: "шаг по цели", xp: 20 },
-        { kind: "connections", title: "Написать человеку, с которым давно не говорил", detail: "Короткое сообщение без повода: связи поддерживаются действием, а не памятью.", goal: "сообщение отправлено", xp: 15 },
-        { kind: "body", title: "Разминка на 7 минут", detail: "Шея, плечи, спина. Короткая разминка лучше героической тренировки раз в неделю.", goal: "разминка сделана", xp: 10 },
-        { kind: "mind", title: "20 страниц книги с конспектом", detail: "Прочитай и запиши одну мысль, которую можно применить сегодня.", goal: "конспект готов", xp: 20 },
-        { kind: "inner_state", title: "5 минут тишины без экрана", detail: "Просто посиди и подыши ровно. Это не медитация ради галочки, а пауза для нервной системы.", goal: "пауза сделана", xp: 10 },
-        { kind: "career", title: "Разобрать один финансовый хвост", detail: "Одна запись расходов, один платёж или одна строчка бюджета. Порядок в деньгах собирается по частям.", goal: "финансы в порядке", xp: 15 },
-        { kind: "body", title: "Стакан воды и 10 приседаний", detail: "Микродействие, которое легко повторить даже в плохой день.", goal: "микродействие сделано", xp: 10 },
-        { kind: "mind", title: "Повторить вчерашний материал", detail: "Интервальное повторение даёт больше, чем новый материал: вернись к вчерашнему и проговори вслух.", goal: "повторение сделано", xp: 15 },
-        { kind: "connections", title: "Поблагодарить одного человека", detail: "Конкретное спасибо за конкретную вещь. Это дешёвый и честный вклад в отношения.", goal: "спасибо сказано", xp: 10 }
+        { kind: "mind", format: "review", title: "Один модуль курса без спешки", detail: "Пройди один модуль и запиши три вывода своими словами: так знание закрепляется, а не просто просматривается.", goal: "модуль закреплён", xp: 20 },
+        { kind: "body", format: "micro", title: "20 минут ходьбы без телефона", detail: "Без наушников и ленты: ходьба выравнивает пульс и возвращает внимание.", goal: "ходьба записана", xp: 15 },
+        { kind: "inner_state", format: "reflection", title: "Вечерняя запись в дневник", detail: "Три строки: что было, что почувствовал, что завтра сделаю иначе.", goal: "запись сделана", xp: 15 },
+        { kind: "career", format: "micro", title: "Один маленький шаг по цели", detail: "Самый маленький следующий шаг по месячной цели: 15 минут и стоп.", goal: "шаг по цели", xp: 20 },
+        { kind: "connections", format: "experiment", title: "Написать человеку, с которым давно не говорил", detail: "Короткое сообщение без повода: связи поддерживаются действием, а не памятью.", goal: "сообщение отправлено", xp: 15 },
+        { kind: "body", format: "challenge", title: "Челлендж: 6000 шагов за день", detail: "Считай шаги с телефона. Если день уже в разгаре, добирай прогулкой после ужина, а не силой воли.", goal: "6000 шагов набрано", xp: 20 },
+        { kind: "mind", format: "reflection", title: "20 страниц книги с конспектом", detail: "Прочитай и запиши одну мысль, которую можно применить сегодня.", goal: "конспект готов", xp: 20 },
+        { kind: "inner_state", format: "micro", title: "5 минут тишины без экрана", detail: "Просто посиди и подыши ровно. Это не медитация ради галочки, а пауза для нервной системы.", goal: "пауза сделана", xp: 10 },
+        { kind: "career", format: "review", title: "Разобрать один финансовый хвост", detail: "Одна запись расходов, один платёж или одна строчка бюджета. Порядок в деньгах собирается по частям.", goal: "финансы в порядке", xp: 15 },
+        { kind: "body", format: "micro", title: "Стакан воды и 10 приседаний", detail: "Микродействие, которое легко повторить даже в плохой день.", goal: "микродействие сделано", xp: 10 },
+        { kind: "mind", format: "challenge", title: "Челлендж: 25 минут глубокой работы", detail: "Телефон в другой комнате, одна задача, таймер на 25 минут. Перерыв — 5 минут без ленты.", goal: "25 минут без отвлечений", xp: 20 },
+        { kind: "connections", format: "micro", title: "Поблагодарить одного человека", detail: "Конкретное спасибо за конкретную вещь. Это дешёвый и честный вклад в отношения.", goal: "спасибо сказано", xp: 10 },
+        { kind: "mind", format: "experiment", title: "Эксперимент: учить слова иначе", detail: "Попробуй один новый способ запоминания: карточки, история или проговаривание вслух. 10 минут и вывод, что сработало.", goal: "вывод записан", xp: 15 },
+        { kind: "body", format: "challenge", title: "Челлендж: планка 3×30 секунд", detail: "Три подхода с отдыхом 30 секунд. Держи живот и дыши ровно; если тяжело — на коленях.", goal: "планка выполнена", xp: 15 },
+        { kind: "inner_state", format: "experiment", title: "Эксперимент: вечер без ленты", detail: "Час перед сном без коротких видео. Замени на книгу, душ или разговор; утром отметь, как спалось.", goal: "час без ленты", xp: 15 },
+        { kind: "career", format: "challenge", title: "Челлендж: один отказ от лишнего", detail: "Скажи «нет» одной необязательной просьбе или задаче и освободившееся время потрать на цель.", goal: "отказ сказан", xp: 15 },
+        { kind: "connections", format: "reflection", title: "Разбор: кто рядом поддерживает", detail: "Выпиши трёх людей, с кем после общения становится легче, и подумай, кому из них стоит написать первым.", goal: "список готов", xp: 10 },
+        { kind: "mind", format: "micro", title: "5 минут повторения вчерашнего", detail: "Интервальное повторение даёт больше, чем новый материал: вернись к вчерашнему и проговори вслух.", goal: "повторение сделано", xp: 10 },
+        { kind: "body", format: "reflection", title: "Разбор: как тело отвечает на день", detail: "Отметь, где копится напряжение — шея, плечи, поясница, — и что было до этого. Одна строка наблюдения важнее оценок.", goal: "наблюдение записано", xp: 10 },
+        { kind: "inner_state", format: "challenge", title: "Челлендж: 10 минут дыхания 4–6", detail: "Вдох на 4 счёта, выдох на 6. Десять минут подряд; если мысли убегают — просто возвращай внимание к счёту.", goal: "10 минут дыхания", xp: 15 },
+        { kind: "career", format: "experiment", title: "Эксперимент: день с записью расходов", detail: "Записывай каждую трату сразу, без итогов вечером. Цель — увидеть, куда уходят мелкие суммы.", goal: "расходы записаны", xp: 15 },
+        { kind: "connections", format: "challenge", title: "Челлендж: один честный комплимент", detail: "Скажи человеку конкретный комплимент о его работе или поступке. Не общее «молодец», а за что именно.", goal: "комплимент сказан", xp: 10 },
+        { kind: "mind", format: "review", title: "Разбор: что уже получается", detail: "Назови три вещи, которые за последнюю неделю стали проще. Это опора, а не самоуспокоение.", goal: "три вещи названы", xp: 10 },
+        { kind: "body", format: "experiment", title: "Эксперимент: другая тренировка", detail: "Замени привычное упражнение на незнакомое: растяжку, плавание, танцы или прогулку в темпе. 20 минут.", goal: "новая тренировка", xp: 15 },
+        { kind: "inner_state", format: "review", title: "Разбор недели: что забирало энергию", detail: "Вспомни два момента, после которых стало пусто, и одно, после которого стало легче. Без самокритики.", goal: "вывод записан", xp: 15 },
+        { kind: "career", format: "reflection", title: "Разбор: что далось легче всего", detail: "Выбери задачу, которая прошла без сопротивления, и пойми, почему. Это ключ к следующему шагу.", goal: "ключ найден", xp: 10 },
+        { kind: "connections", format: "review", title: "Разбор: кому ты давно не писал", detail: "Один человек, с которым связь остыла. Напиши коротко сейчас, пока не передумал.", goal: "сообщение отправлено", xp: 10 }
     ];
+
+    /* Недельные вызовы: обычно появляются в понедельник и держат одну тему
+       7 дней, чтобы неделя не была копией предыдущей. */
+    const WEEKLY_POOL = [
+        { kind: "body", format: "challenge", title: "Вызов недели: 7000 шагов каждый день", detail: "Семь дней подряд проходи минимум 7000 шагов. Отмечай факт вечером, а не планируй заранее.", goal: "неделя шагов", xp: 25 },
+        { kind: "mind", format: "experiment", title: "Вызов недели: 20 минут чтения без телефона", detail: "Каждый день 20 минут книги в одно и то же время. Телефон — в другой комнате.", goal: "неделя чтения", xp: 25 },
+        { kind: "inner_state", format: "reflection", title: "Вызов недели: 3 строки в дневник каждый вечер", detail: "Что было, что почувствовал, что завтра иначе. Три строки, не больше, чтобы не бросить.", goal: "неделя дневника", xp: 25 },
+        { kind: "career", format: "experiment", title: "Вызов недели: один шаг по цели в день", detail: "Каждый день 15 минут по месячной цели. Маленький шаг лучше рывка раз в неделю.", goal: "неделя шагов к цели", xp: 25 },
+        { kind: "connections", format: "challenge", title: "Вызов недели: три сообщения близким", detail: "На этой неделе напиши трём людям, с которыми давно не общался. Просто спроси, как дела.", goal: "три сообщения", xp: 20 },
+        { kind: "body", format: "challenge", title: "Вызов недели: зарядка каждое утро", detail: "5–7 минут растяжки или зарядки сразу после подъёма, до телефона.", goal: "неделя утренней зарядки", xp: 20 },
+        { kind: "mind", format: "experiment", title: "Вызов недели: 10 новых слов в день", detail: "Учи 10 слов или фраз ежедневно и повторяй вчерашние. В конце недели — проверка без подсказок.", goal: "70 новых слов", xp: 25 },
+        { kind: "inner_state", format: "challenge", title: "Вызов недели: 10 минут тишины утром", detail: "Начинай день с десяти минут без экрана и новостей. Дыхание или просто тишина.", goal: "неделя тихих утр", xp: 20 }
+    ];
+
+    /* Дата плана: 'ГГГГ-ММ-ДД'. В обычной работе — сегодня, в тестах/на
+       пересборке можно передать дату явно, чтобы ротация была стабильной. */
+    function planDateKey(v) {
+        const k = dayKeyOf(v);
+        return k || dayKey();
+    }
+    function dayIndexFromKey(key) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ""));
+        if (!m) return 0;
+        return Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / MS_DAY);
+    }
+    function seasonNote(key) {
+        const m = /^\d{4}-(\d{2})-\d{2}$/.exec(String(key || ""));
+        const month = m ? Number(m[1]) : (new Date().getMonth() + 1);
+        if (month === 12 || month <= 2) return " Сейчас зима: короткий световой день — делай ставку на короткие шаги, а не на длинные рывки.";
+        if (month <= 5) return " Сейчас весна: добавляй движение на улице, пока погода позволяет.";
+        if (month <= 8) return " Сейчас лето: вынеси практику на воздух и пей больше воды.";
+        return " Сейчас осень: возвращай ритм и вечерние ритуалы, пока темнеет рано.";
+    }
 
     function dayOfYear() {
         const d = new Date();
@@ -1104,13 +1163,15 @@
         return Math.floor((d - start) / 86400000);
     }
 
-    function enrichByHistory(plan, A) {
+    function enrichByHistory(plan, A, ctx) {
         if (!plan || !Array.isArray(plan.blocks)) return plan;
-        plan.planVersion = 3;
+        plan.planVersion = 4;
+        const rotKey = planDateKey(ctx && ctx.date);
+        const rotDay = dayIndexFromKey(rotKey);
         const blocks = plan.blocks;
         const titles = {};
         blocks.forEach(b => { titles[String(b.title || "").toLowerCase()] = true; });
-        const hist = historyLog(3);
+        const hist = historyLog(7, rotKey);
         const todayRow = todayLog();
 
         /* 1. Вчерашние незакрытые пункты: переносим 1–2, но не дублируем и
@@ -1147,32 +1208,101 @@
             }
         }
 
-        /* 2. Разнообразие: один «вращающийся» блок меняется каждый день и не
-              повторяет то, что уже было в последние три дня. */
+        /* 2. Разнообразие: два «вращающихся» блока разных форматов и сфер,
+              выбор детерминирован датой плана (один и тот же день при
+              одинаковых данных даёт тот же план) и не повторяет заголовки
+              последних 7 дней — ни из отметок, ни из журнала выданных задач.
+              В понедельник добавляется недельный вызов: неделя не повторяет
+              предыдущую. */
         const recent = {};
         hist.forEach(h => (h.blocks || []).forEach(b => { recent[String(b.title || "").toLowerCase()] = true; }));
+        const issued = coachIssueLog();
+        const fromKey = shiftDayKey(rotKey, -7);
+        Object.keys(issued).forEach(k => {
+            if (k === rotKey || k < fromKey || k > rotKey) return;
+            const row = issued[k];
+            (Array.isArray(row && row.titles) ? row.titles : []).forEach(t => { recent[String(t || "").toLowerCase()] = true; });
+        });
+        const blocked = (title) => {
+            const key = String(title || "").toLowerCase();
+            return !!titles[key] || !!recent[key];
+        };
         const pool = ROTATION_POOL.slice();
-        const start = dayOfYear() % pool.length;
+        const mod = (n, m) => ((n % m) + m) % m;
+        const season = seasonNote(rotKey);
+
+        function pushVariety(cand, at, whyTag, extraFormat) {
+            if (!cand) return;
+            blocks.push({
+                time: hhmm(at), min: at,
+                duration: cand.format === "micro" ? 10 : 15,
+                kind: cand.kind,
+                title: cand.title,
+                detail: cand.detail + season,
+                why: "разнообразие: формат «" + (VARIETY_FORMAT_RU[cand.format] || "ПРАКТИКА") + "», " + whyTag,
+                goal: cand.goal,
+                xp: cand.xp,
+                variety: true,
+                format: cand.format,
+                formatRu: extraFormat || VARIETY_FORMAT_RU[cand.format] || ""
+            });
+            titles[String(cand.title || "").toLowerCase()] = true;
+        }
+
+        /* Первый блок: seeded по дате, шаг +1 в сутки меняет кандидата. */
         let picked = null;
+        const start = mod(rotDay, pool.length);
         for (let i = 0; i < pool.length; i++) {
             const cand = pool[(start + i) % pool.length];
-            const key = cand.title.toLowerCase();
-            if (titles[key] || recent[key]) continue;
+            if (blocked(cand.title)) continue;
             picked = cand;
             break;
         }
-        if (picked && A.nowMin < 20 * 60) {
+        if (!picked) picked = pool[start];
+        if (picked && A.nowMin < 21 * 60) {
             const at = Math.min(20 * 60, Math.max(A.nowMin + 20, 10 * 60));
-            blocks.push({
-                time: hhmm(at), min: at, duration: 15,
-                kind: picked.kind,
-                title: picked.title,
-                detail: picked.detail,
-                why: "разнообразие: не повторяю последние дни",
-                goal: picked.goal,
-                xp: picked.xp,
-                variety: true
-            });
+            pushVariety(picked, at, "не повторяю последние 7 дней");
+        }
+
+        /* Второй блок: другой формат и другая сфера. */
+        let picked2 = null;
+        /* Сдвиг в другую половину пула: без истории выбор на соседних днях
+           всё равно не пересекается с первым блоком (диапазоны не налезают
+           друг на друга 7 дней подряд). */
+        const half = Math.max(1, Math.floor(pool.length / 2));
+        const start2 = mod(start + half, pool.length);
+        for (let i = 0; i < pool.length; i++) {
+            const cand = pool[(start2 + i) % pool.length];
+            if (blocked(cand.title)) continue;
+            if (picked && cand.format === picked.format) continue;
+            picked2 = cand;
+            break;
+        }
+        if (picked2 && A.nowMin < 20 * 60) {
+            const at = Math.min(19 * 60 + 30, Math.max(A.nowMin + 45, 15 * 60));
+            pushVariety(picked2, at, "другой формат и сфера");
+        }
+
+        /* Недельный вызов по понедельникам. */
+        const wd = (function () {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rotKey);
+            if (!m) return -1;
+            return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay();
+        })();
+        if (wd === 1 && A.nowMin < 20 * 60) {
+            const weekPool = WEEKLY_POOL;
+            const wStart = mod(Math.floor(rotDay / 7), weekPool.length);
+            let weekly = null;
+            for (let i = 0; i < weekPool.length; i++) {
+                const cand = weekPool[(wStart + i) % weekPool.length];
+                if (blocked(cand.title)) continue;
+                weekly = cand;
+                break;
+            }
+            if (weekly) {
+                const at = Math.min(19 * 60 + 45, Math.max(A.nowMin + 60, 18 * 60));
+                pushVariety(weekly, at, "недельный вызов");
+            }
         }
 
         /* 3. Порядок, «упущено» и прогноз пересчитываем после вставок. */
@@ -2468,7 +2598,7 @@
         if (c.date !== today() || !c.plan || typeof c.plan !== "object") return null;
         /* планы старого формата не содержали переносов/разнообразия —
            один раз пересобираем, чтобы изменения доехали до пользователя */
-        if (c.plan.planVersion !== 3) return null;
+        if (c.plan.planVersion !== 4) return null;
         /* новые данные (замер, вода, вес) снимают кэш: намерение «плана на
            весь день» важнее, но напоминание не должно переживать свежую запись */
         if (c.plan.medSig && c.plan.medSig !== medSignature()) return null;
@@ -2486,6 +2616,7 @@
         if (oldPlan) remapDone(oldPlan, plan);
         try {
             s.coachPlanCache = { date: today(), plan };
+            recordIssuedPlan(plan, dayKey());
             const sv = gv("saveState", null);
             if (typeof sv === "function") sv();
         } catch (e) { /* кэш не критичен */ }
@@ -2570,10 +2701,10 @@
 
     /* Отметки других дней читаем для «умного» плана: вчерашние хвосты и
        повторяющиеся изо дня в день задачи. */
-    function historyLog(days) {
+    function historyLog(days, baseKey) {
         const all = coachDoneLog();
         const out = [];
-        let key = dayKey();
+        let key = baseKey || dayKey();
         for (let i = 1; i <= (days || 3); i++) {
             key = shiftDayKey(key, -1);
             const row = all[key];
@@ -2582,6 +2713,37 @@
             }
         }
         return out;
+    }
+
+    /* Журнал выданных задач коуча: state.modules.coach2.issueLog[YYYY-MM-DD]
+       = { titles, formats, at }. Нужен, чтобы разнообразие не зависело от
+       того, отметил ли пользователь вчерашние пункты: даже если он ничего
+       не нажимал, выданное вчера не повторится сегодня. Модуль coach2
+       сохраняется на сервере (userstate.sanitize_state пропускает modules). */
+    function coachIssueLog() {
+        const s = st();
+        const mod = s.modules && typeof s.modules === "object" ? s.modules.coach2 : null;
+        const raw = mod && typeof mod === "object" ? mod.issueLog : null;
+        return (raw && typeof raw === "object" && !Array.isArray(raw)) ? raw : {};
+    }
+
+    function recordIssuedPlan(plan, key) {
+        if (!plan || !Array.isArray(plan.blocks)) return;
+        const s = st();
+        if (!s.modules || typeof s.modules !== "object") s.modules = {};
+        const mod = s.modules.coach2 && typeof s.modules.coach2 === "object" ? s.modules.coach2 : (s.modules.coach2 = {});
+        const log = coachIssueLog();
+        const titles = [];
+        const formats = [];
+        plan.blocks.forEach(b => {
+            const t = String(b && b.title || "").trim();
+            if (t) titles.push(t.slice(0, 90));
+            if (b && b.format) formats.push(String(b.format));
+        });
+        const dk = dayKeyOf(key) || dayKey();
+        log[dk] = { titles: titles.slice(0, 40), formats: formats.slice(0, 20), at: new Date().toISOString() };
+        Object.keys(log).sort().reverse().slice(21).forEach(k => { delete log[k]; });
+        mod.issueLog = log;
     }
 
     function remapDone(oldPlan, newPlan) {
@@ -2785,7 +2947,8 @@
         out += `<div class="c2-row1"><span class="c2-time">${esc(b.timeLabel || b.time)}</span>` +
             `<span class="c2-icon">${esc(blockIcon(b))}</span>` +
             `<span class="c2-title">${esc(b.title)}</span></div>`;
-        out += `<div class="c2-meta">${status}${xp}<span class="c2-kind" style="color:${color};">${esc(kindLabel(b.kind))}</span></div>`;
+        const fmt = b.formatRu ? `<span class="c2-fmt">${esc(b.formatRu)}</span>` : "";
+        out += `<div class="c2-meta">${status}${xp}<span class="c2-kind" style="color:${color};">${esc(kindLabel(b.kind))}</span>${fmt}</div>`;
         if (b.detail) out += clippedText(b.detail, "c2-detail", moreOpen, key, 110);
         const whyBtn = b.why
             ? `<button class="t-btn c2-mini" onclick="__coach2_whyone('${attrJs(key)}')">${whyOpen ? "СВЕРНУТЬ" : "ПОЧЕМУ ТАК"}</button>`
@@ -4321,6 +4484,10 @@
         render: function () { try { injectCss(); } catch (e) {} try { ensurePanel(); } catch (e) {} renderPanel(false); },
         onEnter: function () { window.Coach2Module.render(); },
         buildPlan: function (nowMinOverride) { return buildDayPlan({ nowMin: nowMinOverride }); },
+        /* Для проверок разнообразия: план на конкретную дату (ГГГГ-ММ-ДД или ДД.ММ.ГГГГ). */
+        buildPlanForDate: function (dateKey, nowMinOverride) { return buildDayPlan({ nowMin: nowMinOverride, date: dateKey }); },
+        varietyFormats: function () { return Object.keys(VARIETY_FORMAT_RU); },
+        varietyPool: function () { return ROTATION_POOL.map(function (x) { return { kind: x.kind, format: x.format, title: x.title }; }); },
         renderHtml: function (nowMinOverride) { return window.coach2RenderHtml(nowMinOverride); },
         normalizeState: normalizeState,
         /* Ручной режим и мед-напоминания: доступно и приложению, и проверкам. */

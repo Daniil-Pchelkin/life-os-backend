@@ -30,6 +30,7 @@
 
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import hmac
 import html
@@ -72,7 +73,22 @@ XP_PER_PARTNER = 40
 PAIR_XP_PER_TASK = XP_PER_PARTNER * 2  # +80
 
 #: Допустимые настроения (совпадают с контентом фронтенда).
-MOODS = ("miss", "hug", "drained", "fire", "food")
+MOODS = (
+    "miss",
+    "hug",
+    "drained",
+    "fire",
+    "food",
+    "calm",
+    "sad",
+    "anxious",
+    "tired",
+    "playful",
+    "romantic",
+    "sick",
+    "proud",
+    "grateful",
+)
 
 #: Во сколько по локальному времени сервера открываются «вечерние» записки.
 EVENING_UNLOCK_HOUR = 20
@@ -82,6 +98,16 @@ MAX_NOTE_LEN = 500
 MAX_CUSTOM_TITLE_LEN = 120
 MAX_CODE_INPUT = 16
 MAX_USERNAME_LEN = 64
+MAX_QUESTION_LEN = 300
+MAX_ANSWER_LEN = 1000
+MAX_DATE_TITLE_LEN = 120
+MAX_PAIR_DATES = 40
+MAX_PAIR_CUSTOM_QUESTIONS = 100
+
+#: Кэш аватарок из Telegram: как часто перезапрашивать Bot API и предел
+#: размера картинки (data URL хранится прямо в users.avatar_url).
+AVATAR_TTL_SEC = 6 * 3600
+AVATAR_MAX_BYTES = 200_000
 
 #: Код пары в payload deep-link: https://t.me/<bot>?start=pair_ABC123
 PAIR_PAYLOAD_PREFIX = "pair_"
@@ -164,6 +190,55 @@ CREATE TABLE IF NOT EXISTS pair_impulses (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS pair_impulses_pair_idx ON pair_impulses (pair_id, created_at DESC);
+-- RELATIONSHIPS V2: вопросы друг другу, милости и «наши даты».
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_checked_at TIMESTAMP WITH TIME ZONE NULL;
+CREATE TABLE IF NOT EXISTS pair_questions (
+    id SERIAL PRIMARY KEY,
+    pair_id INTEGER NOT NULL REFERENCES pairs(id) ON DELETE CASCADE,
+    text VARCHAR(300) NOT NULL,
+    category VARCHAR(32) NOT NULL DEFAULT 'deep',
+    author_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS pair_questions_pair_idx ON pair_questions (pair_id, id DESC);
+CREATE TABLE IF NOT EXISTS pair_question_cards (
+    id SERIAL PRIMARY KEY,
+    pair_id INTEGER NOT NULL REFERENCES pairs(id) ON DELETE CASCADE,
+    question_id VARCHAR(48) NOT NULL,
+    question_text VARCHAR(300) NOT NULL,
+    category VARCHAR(32) NOT NULL DEFAULT 'deep',
+    author_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    target_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    status VARCHAR(16) NOT NULL DEFAULT 'waiting',
+    answer TEXT NULL,
+    answered_at TIMESTAMP WITH TIME ZONE NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT pair_question_cards_status_check CHECK (status IN ('waiting', 'answered')),
+    CONSTRAINT pair_question_cards_target_check CHECK (target_id <> author_id)
+);
+CREATE INDEX IF NOT EXISTS pair_question_cards_pair_idx
+    ON pair_question_cards (pair_id, status, id DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS pair_question_cards_waiting_uniq
+    ON pair_question_cards (pair_id, question_id, target_id) WHERE status = 'waiting';
+CREATE TABLE IF NOT EXISTS pair_cares (
+    id SERIAL PRIMARY KEY,
+    pair_id INTEGER NOT NULL REFERENCES pairs(id) ON DELETE CASCADE,
+    from_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    care_id VARCHAR(32) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS pair_cares_pair_idx ON pair_cares (pair_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS pair_dates (
+    id SERIAL PRIMARY KEY,
+    pair_id INTEGER NOT NULL REFERENCES pairs(id) ON DELETE CASCADE,
+    title VARCHAR(120) NOT NULL,
+    date_value DATE NOT NULL,
+    repeat_yearly BOOLEAN NOT NULL DEFAULT TRUE,
+    author_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS pair_dates_pair_idx ON pair_dates (pair_id, date_value);
 """
 
 
@@ -443,6 +518,131 @@ _FALLBACK_CONTENT: Dict[str, Any] = {
     ],
 }
 
+#: Дополнительные настроения (v2). Старые пять остаются как есть.
+EXTRA_MOODS: List[Dict[str, Any]] = [
+    {"id": "calm", "emoji": "😌", "label": "Спокойно и тихо", "hint": "Хороший вечер, чтобы просто побыть рядом без спешки.", "partner_hint": "Спокойно и хорошо. Побудь рядом, не торопи и не грузи планами."},
+    {"id": "sad", "emoji": "🥺", "label": "Мне грустно", "hint": "Скажи, нужна ли поддержка или просто тишина рядом.", "partner_hint": "Грустно. Не решай за него/неё — спроси, чем помочь."},
+    {"id": "anxious", "emoji": "😟", "label": "Тревожно", "hint": "Подыши и напиши одним предложением, что тревожит.", "partner_hint": "Тревожно. Говори спокойно и без советов, просто будь рядом."},
+    {"id": "tired", "emoji": "😴", "label": "Устал(а)", "hint": "Сегодня можно меньше. Скажи, что снять с себя.", "partner_hint": "Устал(а). Возьми на себя одно дело и дай отдохнуть."},
+    {"id": "playful", "emoji": "😜", "label": "Хочется веселья", "hint": "Предложи что-то смешное или спонтанное.", "partner_hint": "Хочет веселья. Поддержи шалость — лучший момент для глупостей."},
+    {"id": "romantic", "emoji": "💞", "label": "Хочется романтики", "hint": "Придумай маленький романтический момент на сегодня.", "partner_hint": "Хочется романтики. Свечи, музыка или объятия — сделай что-то одно."},
+    {"id": "sick", "emoji": "🤒", "label": "Приболел(а)", "hint": "Скажи, что нужно: лекарства, еда, тишина.", "partner_hint": "Приболел(а). Забота конкретная: чай, таблетки, тишина."},
+    {"id": "proud", "emoji": "🌟", "label": "Горжусь тобой", "hint": "Скажи, за что именно ты гордишься партнёром.", "partner_hint": "Он(а) гордится тобой. Ответь взаимным тёплым словом."},
+    {"id": "grateful", "emoji": "🙏", "label": "Благодарен(на)", "hint": "Назови одну вещь, за которую ты благодарен(на) сегодня.", "partner_hint": "Благодарен(на). Скажи спасибо в ответ — за что-то конкретное."},
+]
+
+#: Милости — действия внимания, которые можно отправить партнёру.
+CARES: List[Dict[str, Any]] = [
+    {"id": "hug", "emoji": "🤗", "title": "Обнимашки", "desc": "20 секунд объятий без телефона"},
+    {"id": "breakfast", "emoji": "🍳", "title": "Завтрак в постель", "desc": "Простой завтрак с кофе — без спешки"},
+    {"id": "massage", "emoji": "💆", "title": "Массаж", "desc": "10 минут плеч или спины"},
+    {"id": "compliment", "emoji": "🌹", "title": "Комплимент", "desc": "Конкретное тёплое слово вслух или в чат"},
+    {"id": "walk", "emoji": "🚶", "title": "Прогулка", "desc": "15 минут вместе, телефоны в кармане"},
+    {"id": "date", "emoji": "🍷", "title": "Свидание", "desc": "Организуй маленькое свидание на этой неделе"},
+    {"id": "help", "emoji": "🧹", "title": "Помощь с делами", "desc": "Сделай одно дело партнёра без напоминания"},
+    {"id": "nearby", "emoji": "🫶", "title": "Просто рядом", "desc": "Посидите вместе без дел и экранов"},
+    {"id": "coffee", "emoji": "☕", "title": "Кофе или чай", "desc": "Принеси любимый напиток без просьбы"},
+    {"id": "note", "emoji": "✉️", "title": "Записка", "desc": "Тёплая записка в кармане или на зеркале"},
+    {"id": "snack", "emoji": "🍫", "title": "Вкусняшка", "desc": "Любимая шоколадка или фрукт без повода"},
+    {"id": "call", "emoji": "📞", "title": "Позвонить", "desc": "Позвони просто услышать голос"},
+    {"id": "cook", "emoji": "🍲", "title": "Ужин вдвоём", "desc": "Приготовь любимое блюдо"},
+    {"id": "praise", "emoji": "💫", "title": "Спасибо", "desc": "Поблагодари за то, что обычно незаметно"},
+    {"id": "movie", "emoji": "🎬", "title": "Фильм без телефонов", "desc": "Один фильм или серия — только вы двое"},
+    {"id": "surprise", "emoji": "🎁", "title": "Сюрприз", "desc": "Маленький неожиданный подарок или жест"},
+    {"id": "plan", "emoji": "🗺️", "title": "План на выходные", "desc": "Придумай, куда сходить вдвоём"},
+    {"id": "rest", "emoji": "🌙", "title": "Дать отдохнуть", "desc": "Возьми на себя дела, чтобы партнёр выспался"},
+]
+
+#: Категории вопросов v2. Первая — существующая «Глубокий разговор».
+QUESTION_CATEGORIES: List[Dict[str, str]] = [
+    {"id": "deep", "title": "Глубокий разговор"},
+    {"id": "closeness", "title": "Близость"},
+    {"id": "future", "title": "Будущее"},
+    {"id": "money", "title": "Деньги"},
+    {"id": "tenderness", "title": "Нежность"},
+    {"id": "conflicts", "title": "Конфликты"},
+    {"id": "childhood", "title": "Детство"},
+    {"id": "values", "title": "Ценности"},
+    {"id": "travel", "title": "Путешествия"},
+    {"id": "everyday", "title": "Повседневность"},
+    {"id": "hobbies", "title": "Увлечения"},
+    {"id": "gratitude", "title": "Благодарность"},
+    {"id": "dreams", "title": "Мечты"},
+    {"id": "boundaries", "title": "Границы"},
+]
+
+#: Дополнительные вопросы v2 (q35..q99): по пять на каждую новую категорию.
+EXTRA_QUESTIONS: List[Dict[str, str]] = [
+    {"id": "q35", "category": "closeness", "text": "Когда ты чувствуешь меня ближе всего — в каком моменте, слове или прикосновении?"},
+    {"id": "q36", "category": "closeness", "text": "Что делает близость с тобой безопаснее?"},
+    {"id": "q37", "category": "closeness", "text": "Что ты хочешь, чтобы я знал(а) о твоих потребностях в близости?"},
+    {"id": "q38", "category": "closeness", "text": "Когда ты в последний раз почувствовал(а), что мы — одна команда?"},
+    {"id": "q39", "category": "closeness", "text": "Что для тебя значит «быть по-настоящему увиденным» мной?"},
+    {"id": "q40", "category": "future", "text": "Где ты видишь нас через год — и что для этого нужно уже сейчас?"},
+    {"id": "q41", "category": "future", "text": "Что ты хочешь, чтобы мы попробовали вместе в ближайшие полгода?"},
+    {"id": "q42", "category": "future", "text": "Какие планы ты боишься строить и почему?"},
+    {"id": "q43", "category": "future", "text": "Что должно измениться в нашей жизни, чтобы ты чувствовал(а) себя ещё счастливее?"},
+    {"id": "q44", "category": "future", "text": "Какой наш общий шаг ты ждёшь от меня?"},
+    {"id": "q45", "category": "money", "text": "Что для тебя значит «разумно тратить деньги»?"},
+    {"id": "q46", "category": "money", "text": "Как ты хочешь делить общие расходы — сейчас и в будущем?"},
+    {"id": "q47", "category": "money", "text": "Какая финансовая цель у тебя есть, о которой я не знаю?"},
+    {"id": "q48", "category": "money", "text": "Что ты чувствуешь, когда я трачу деньги иначе, чем ты?"},
+    {"id": "q49", "category": "money", "text": "Как мы можем говорить о деньгах без стыда и упрёков?"},
+    {"id": "q50", "category": "tenderness", "text": "Какие прикосновения тебе нравятся больше всего?"},
+    {"id": "q51", "category": "tenderness", "text": "Что для тебя — «нежность»? Приведи конкретный пример."},
+    {"id": "q52", "category": "tenderness", "text": "Когда тебе хочется, чтобы я был(а) более ласковым(ой)?"},
+    {"id": "q53", "category": "tenderness", "text": "Что из романтического ты давно не получал(а), но хотел(а) бы?"},
+    {"id": "q54", "category": "tenderness", "text": "Как ты хочешь, чтобы я проявлял(а) интерес к тебе, когда мы устали?"},
+    {"id": "q55", "category": "conflicts", "text": "Как ты понимаешь, что нам пора остановиться в споре?"},
+    {"id": "q56", "category": "conflicts", "text": "Что помогает тебе остыть после ссоры?"},
+    {"id": "q57", "category": "conflicts", "text": "Какая фраза в ссоре ранит тебя сильнее всего?"},
+    {"id": "q58", "category": "conflicts", "text": "Что для тебя значит «помириться по-настоящему»?"},
+    {"id": "q59", "category": "conflicts", "text": "В каком споре последнего времени тебе было важно, чтобы я просто выслушал(а)?"},
+    {"id": "q60", "category": "childhood", "text": "Какое воспоминание из детства ты считаешь самым тёплым?"},
+    {"id": "q61", "category": "childhood", "text": "Чему тебя научили родители в отношениях — хорошему и не очень?"},
+    {"id": "q62", "category": "childhood", "text": "Что ты делал(а) ребёнком, когда тебе было грустно?"},
+    {"id": "q63", "category": "childhood", "text": "Какой семейный праздник ты хотел(а) бы повторить для нас?"},
+    {"id": "q64", "category": "childhood", "text": "Кем ты мечтал(а) стать в детстве и что из той мечты осталось?"},
+    {"id": "q65", "category": "values", "text": "Какие три вещи для тебя неприкосновенны?"},
+    {"id": "q66", "category": "values", "text": "Какая ценность у тебя выросла за последние годы?"},
+    {"id": "q67", "category": "values", "text": "За что ты готов(а) отстоять свою позицию, даже если это неудобно?"},
+    {"id": "q68", "category": "values", "text": "Что для тебя важнее в людях: честность или доброта? Почему?"},
+    {"id": "q69", "category": "values", "text": "Какой поступок человека сразу говорит тебе: «это мой человек»?"},
+    {"id": "q70", "category": "travel", "text": "Какое место ты хочешь показать мне в первую очередь?"},
+    {"id": "q71", "category": "travel", "text": "Какой отдых тебе нужен, чтобы реально восстановиться?"},
+    {"id": "q72", "category": "travel", "text": "Если бы у нас был один спонтанный отпуск завтра — куда?"},
+    {"id": "q73", "category": "travel", "text": "Что для тебя важнее в путешествии: план или свобода?"},
+    {"id": "q74", "category": "travel", "text": "Какое путешествие изменило тебя?"},
+    {"id": "q75", "category": "everyday", "text": "Какой твой идеальный обычный вечер без особых событий?"},
+    {"id": "q76", "category": "everyday", "text": "Что в домашних делах тебя раздражает и что успокаивает?"},
+    {"id": "q77", "category": "everyday", "text": "Какой маленький ритуал мог бы сделать твои будни лучше?"},
+    {"id": "q78", "category": "everyday", "text": "Что ты делаешь, когда устал(а), но не хочешь это говорить?"},
+    {"id": "q79", "category": "everyday", "text": "Какой мой бытовой поступок ты замечаешь и ценишь, даже если не говоришь?"},
+    {"id": "q80", "category": "hobbies", "text": "Какое хобби ты хотел(а) бы попробовать вместе?"},
+    {"id": "q81", "category": "hobbies", "text": "Какое увлечение у тебя есть, о котором я знаю мало?"},
+    {"id": "q82", "category": "hobbies", "text": "Что из моих увлечений тебе интересно понять получше?"},
+    {"id": "q83", "category": "hobbies", "text": "Что ты любишь делать в одиночестве такого, что не хочешь делить?"},
+    {"id": "q84", "category": "hobbies", "text": "Какие два увлечения могли бы стать нашими общими?"},
+    {"id": "q85", "category": "gratitude", "text": "За что ты чаще всего благодарен(на) мне?"},
+    {"id": "q86", "category": "gratitude", "text": "Кому ещё в своей жизни ты хочешь сказать спасибо?"},
+    {"id": "q87", "category": "gratitude", "text": "Какой маленький поступок человека стоит для тебя больше слов?"},
+    {"id": "q88", "category": "gratitude", "text": "Что хорошего случилось с тобой за эту неделю?"},
+    {"id": "q89", "category": "gratitude", "text": "Кого ты давно не благодарил(а), но хочешь?"},
+    {"id": "q90", "category": "dreams", "text": "Какая мечта у тебя есть, о которой ты редко говоришь?"},
+    {"id": "q91", "category": "dreams", "text": "Что бы ты сделал(а), если бы точно не мог(ла) провалиться?"},
+    {"id": "q92", "category": "dreams", "text": "Какая наша общая мечта кажется тебе самой реальной?"},
+    {"id": "q93", "category": "dreams", "text": "Какой сон ты видишь чаще: про будущее или про прошлое?"},
+    {"id": "q94", "category": "dreams", "text": "Чему ты хочешь научиться в этом году?"},
+    {"id": "q95", "category": "boundaries", "text": "Какое личное пространство тебе необходимо, чтобы чувствовать себя хорошо?"},
+    {"id": "q96", "category": "boundaries", "text": "Как ты хочешь, чтобы я спрашивал(а), если сомневаюсь в твоих границах?"},
+    {"id": "q97", "category": "boundaries", "text": "Что для тебя — пересечение границы даже в шутку?"},
+    {"id": "q98", "category": "boundaries", "text": "Какую просьбу тебе трудно отказать, даже когда хочется?"},
+    {"id": "q99", "category": "boundaries", "text": "О каких своих границах ты хочешь, чтобы я знал(а) с самого начала?"},
+]
+
+_FALLBACK_CONTENT["moods"] = list(_FALLBACK_CONTENT.get("moods") or []) + EXTRA_MOODS
+_FALLBACK_CONTENT["cares"] = CARES
+
 
 def _content_path() -> Optional[Path]:
     override = (os.getenv("RELATIONSHIP_CONTENT_PATH") or "").strip()
@@ -578,11 +778,81 @@ def _catalog_by_id() -> Dict[str, Dict[str, Any]]:
     return {item["id"]: item for item in _catalog()}
 
 
+def _mood_catalog() -> List[Dict[str, Any]]:
+    """Настроения: контент фронтенда + добавленные в v2 (без дублей id)."""
+    items: List[Dict[str, Any]] = []
+    seen: set = set()
+    for source in (_content().get("moods") or [], EXTRA_MOODS):
+        for item in source:
+            mood_id = item.get("id")
+            if not mood_id or mood_id in seen:
+                continue
+            seen.add(mood_id)
+            items.append({"emoji": "", **item})
+    return items
+
+
 def _mood_label(mood: str) -> str:
-    for item in _content().get("moods") or []:
+    for item in _mood_catalog():
         if item.get("id") == mood:
             return item.get("label", mood)
     return mood
+
+
+def _question_catalog() -> List[Dict[str, Any]]:
+    """Все вопросы: старые (категория deep) + новые v2, с категориями."""
+    items: List[Dict[str, Any]] = []
+    seen: set = set()
+    for question in _content().get("questions") or []:
+        question_id = question.get("id")
+        if not question_id or question_id in seen:
+            continue
+        seen.add(question_id)
+        items.append(
+            {
+                "id": question_id,
+                "text": question.get("text", ""),
+                "category": question.get("category") or "deep",
+            }
+        )
+    for question in EXTRA_QUESTIONS:
+        question_id = question.get("id")
+        if not question_id or question_id in seen:
+            continue
+        seen.add(question_id)
+        items.append(dict(question))
+    return items
+
+
+def _question_by_id(question_id: str) -> Optional[Dict[str, Any]]:
+    for question in _question_catalog():
+        if question.get("id") == question_id:
+            return question
+    return None
+
+
+def _question_categories() -> List[Dict[str, str]]:
+    return [dict(item) for item in QUESTION_CATEGORIES]
+
+
+def _category_title(category: str) -> str:
+    for item in QUESTION_CATEGORIES:
+        if item["id"] == category:
+            return item["title"]
+    return "Свой вопрос"
+
+
+def _care_catalog() -> List[Dict[str, Any]]:
+    """Милости: контент (если там есть cares) либо встроенный список v2."""
+    items = _content().get("cares") or CARES
+    return [dict(item) for item in items]
+
+
+def _care_by_id(care_id: str) -> Optional[Dict[str, Any]]:
+    for care in _care_catalog():
+        if care.get("id") == care_id:
+            return care
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -645,6 +915,75 @@ class CustomTaskRequest(Strict):
         if not cleaned:
             raise ValueError("empty title")
         return cleaned
+
+
+def _clean_question_text(value: str) -> str:
+    cleaned = _clean_text(value, MAX_QUESTION_LEN)
+    if not cleaned:
+        raise ValueError("empty question")
+    return cleaned
+
+
+def _clean_category(value: str) -> str:
+    category = (value or "").strip().lower()
+    if category not in {item["id"] for item in QUESTION_CATEGORIES}:
+        raise ValueError("unknown category")
+    return category
+
+
+class CustomQuestionRequest(Strict):
+    text: str = Field(min_length=1, max_length=MAX_QUESTION_LEN)
+    category: str = Field(default="deep", max_length=32)
+    ask_partner: bool = True
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, value: str) -> str:
+        return _clean_question_text(value)
+
+    @field_validator("category")
+    @classmethod
+    def _category(cls, value: str) -> str:
+        return _clean_category(value)
+
+
+class AskQuestionRequest(Strict):
+    question_id: str = Field(min_length=1, max_length=48)
+
+
+class AnswerQuestionRequest(Strict):
+    card_id: int = Field(gt=0)
+    answer: str = Field(min_length=1, max_length=MAX_ANSWER_LEN)
+
+    @field_validator("answer")
+    @classmethod
+    def _answer(cls, value: str) -> str:
+        cleaned = _clean_text(value, MAX_ANSWER_LEN)
+        if not cleaned:
+            raise ValueError("empty answer")
+        return cleaned
+
+
+class CareRequest(Strict):
+    care_id: str = Field(min_length=1, max_length=32)
+
+
+class DateRequest(Strict):
+    title: str = Field(min_length=1, max_length=MAX_DATE_TITLE_LEN)
+    date: str = Field(min_length=8, max_length=10)
+    repeat_yearly: bool = True
+
+    @field_validator("title")
+    @classmethod
+    def _date_title(cls, value: str) -> str:
+        cleaned = _clean_text(value, MAX_DATE_TITLE_LEN)
+        if not cleaned:
+            raise ValueError("empty title")
+        return cleaned
+
+
+class DateDeleteRequest(Strict):
+    id: int = Field(gt=0)
 
 
 # ---------------------------------------------------------------------------
@@ -753,13 +1092,17 @@ def _ensure_user(cur, telegram_id: int, username: str = "") -> None:
 
 
 def _public_user(cur, telegram_id: int, fallback_name: str = "") -> Dict[str, Any]:
-    cur.execute("SELECT username FROM users WHERE telegram_id = %s", (telegram_id,))
+    cur.execute(
+        "SELECT username, avatar_url FROM users WHERE telegram_id = %s",
+        (telegram_id,),
+    )
     row = cur.fetchone()
     username = (row or {}).get("username") or fallback_name or ""
     return {
         "telegram_id": telegram_id,
         "name": username,
         "username": username,
+        "avatar_url": (row or {}).get("avatar_url") or None,
     }
 
 
@@ -875,6 +1218,225 @@ def _task_payload(row: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _iso_value(value: Any) -> Optional[str]:
+    return value.isoformat() if hasattr(value, "isoformat") else value
+
+
+def _question_card_payload(row: Dict[str, Any], viewer_id: int) -> Dict[str, Any]:
+    """Карточка вопроса глазами одного из партнёров."""
+    status_value = row.get("status") or "waiting"
+    author = row.get("author_id")
+    target = row.get("target_id")
+    answered = status_value == "answered"
+    return {
+        "id": row["id"],
+        "question_id": row.get("question_id", ""),
+        "text": row.get("question_text", ""),
+        "category": row.get("category") or "deep",
+        "author_id": author,
+        "target_id": target,
+        "asked_by_me": author == viewer_id,
+        "for_me": target == viewer_id,
+        "status": status_value,
+        "waiting_for_me": status_value == "waiting" and target == viewer_id,
+        "waiting_for_partner": status_value == "waiting" and author == viewer_id,
+        "answer": row.get("answer") if answered else None,
+        "answered_at": _iso_value(row.get("answered_at")),
+        "created_at": _iso_value(row.get("created_at")),
+    }
+
+
+def _custom_question_payload(row: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "id": f"custom_{row['id']}",
+        "text": row.get("text", ""),
+        "category": row.get("category") or "deep",
+        "custom": True,
+        "author_id": row.get("author_id"),
+        "created_at": _iso_value(row.get("created_at")),
+    }
+
+
+def _parse_date_value(value: Any) -> Optional[dt.date]:
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    try:
+        return dt.date.fromisoformat(str(value).strip())
+    except (ValueError, TypeError):
+        return None
+
+
+def _next_occurrence(
+    value: Any, repeat_yearly: bool, today: Optional[dt.date] = None
+) -> Optional[dt.date]:
+    """Ближайшая дата (сегодня или позже); None — дата прошла и не повторяется."""
+    day = _parse_date_value(value)
+    if day is None:
+        return None
+    today = today or dt.date.today()
+    if day >= today:
+        return day
+    if not repeat_yearly:
+        return None
+    for year in (today.year, today.year + 1):
+        try:
+            candidate = day.replace(year=year)
+        except ValueError:
+            # 29 февраля в невисокосный год — празднуем 28-го.
+            candidate = dt.date(year, 2, 28)
+        if candidate >= today:
+            return candidate
+    return None
+
+
+def _date_days_left(
+    value: Any, repeat_yearly: bool, today: Optional[dt.date] = None
+) -> Optional[int]:
+    day = _parse_date_value(value)
+    if day is None:
+        return None
+    today = today or dt.date.today()
+    occurrence = _next_occurrence(day, repeat_yearly, today)
+    if occurrence is None:
+        return None
+    return (occurrence - today).days
+
+
+def _date_payload(row: Dict[str, Any], today: Optional[dt.date] = None) -> Dict[str, Any]:
+    day = _parse_date_value(row.get("date_value"))
+    repeat = bool(row.get("repeat_yearly", True))
+    today = today or dt.date.today()
+    occurrence = _next_occurrence(day, repeat, today) if day else None
+    return {
+        "id": row["id"],
+        "title": row.get("title", ""),
+        "date": day.isoformat() if day else "",
+        "repeat_yearly": repeat,
+        "author_id": row.get("author_id"),
+        "next_date": occurrence.isoformat() if occurrence else None,
+        "days_left": (occurrence - today).days if occurrence else None,
+        "passed": bool(day and day < today and not repeat),
+    }
+
+
+def _care_stats(cur, pair_id: int, viewer_id: int) -> Dict[str, int]:
+    """Счётчики милостей: за сегодня и всего, с разбивкой «я / партнёр»."""
+    cur.execute(
+        """
+        SELECT
+            COUNT(*) FILTER (WHERE created_at >= date_trunc('day', NOW())) AS today,
+            COUNT(*) FILTER (
+                WHERE created_at >= date_trunc('day', NOW()) AND from_id = %s
+            ) AS my_today,
+            COUNT(*) FILTER (
+                WHERE created_at >= date_trunc('day', NOW()) AND from_id <> %s
+            ) AS partner_today,
+            COUNT(*) AS total
+        FROM pair_cares
+        WHERE pair_id = %s
+        """,
+        (viewer_id, viewer_id, pair_id),
+    )
+    row = cur.fetchone() or {}
+    return {
+        "today": int(row.get("today") or 0),
+        "my_today": int(row.get("my_today") or 0),
+        "partner_today": int(row.get("partner_today") or 0),
+        "total": int(row.get("total") or 0),
+    }
+
+
+def _pick_photo_size(sizes: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Самый маленький размер аватарки (достаточно для кружка 64–96 px)."""
+    usable = [item for item in sizes or [] if item.get("file_id")]
+    if not usable:
+        return None
+    return min(
+        usable,
+        key=lambda item: int(item.get("width") or 0) * int(item.get("height") or 0),
+    )
+
+
+def _telegram_avatar_data_url(telegram_id: int, token: str) -> Optional[str]:
+    """Фото профиля из Telegram как data URL. Любая ошибка → None."""
+    base = f"https://api.telegram.org/bot{token}"
+    try:
+        with httpx.Client(timeout=4.0) as client:
+            response = client.get(
+                f"{base}/getUserProfilePhotos",
+                params={"user_id": int(telegram_id), "limit": 1},
+            )
+            if response.status_code != 200:
+                return None
+            payload = response.json() or {}
+            photos = (payload.get("result") or {}).get("photos") or []
+            if not photos:
+                return None
+            size = _pick_photo_size(photos[0])
+            if size is None:
+                return None
+            response = client.get(f"{base}/getFile", params={"file_id": size["file_id"]})
+            if response.status_code != 200:
+                return None
+            file_path = ((response.json() or {}).get("result") or {}).get("file_path")
+            if not file_path:
+                return None
+            response = client.get(f"https://api.telegram.org/file/bot{token}/{file_path}")
+            content = response.content if response.status_code == 200 else b""
+            if not content or len(content) > AVATAR_MAX_BYTES:
+                return None
+            mime = (response.headers.get("content-type") or "image/jpeg").split(";")[0].strip()
+            if not mime.startswith("image/"):
+                mime = "image/jpeg"
+            encoded = base64.b64encode(content).decode("ascii")
+            return f"data:{mime};base64,{encoded}"
+    except Exception:  # noqa: BLE001 — аватар не должен ломать state
+        logger.debug("Telegram avatar fetch failed for %s", telegram_id, exc_info=True)
+        return None
+
+
+def _refresh_avatar(cur, telegram_id: int, force: bool = False) -> Optional[str]:
+    """Обновляет закэшированное фото профиля (users.avatar_url) с TTL."""
+    token = (os.getenv("BOT_TOKEN") or "").strip()
+    if not token or not telegram_id:
+        return None
+    try:
+        cur.execute(
+            "SELECT avatar_url, avatar_checked_at FROM users WHERE telegram_id = %s",
+            (telegram_id,),
+        )
+        row = cur.fetchone() or {}
+        cached = row.get("avatar_url") or None
+        checked = row.get("avatar_checked_at")
+        if checked is not None and not force:
+            checked_dt = checked if isinstance(checked, dt.datetime) else None
+            if checked_dt is not None:
+                if checked_dt.tzinfo is None:
+                    checked_dt = checked_dt.replace(tzinfo=dt.timezone.utc)
+                age = (_now() - checked_dt).total_seconds()
+                if 0 <= age < AVATAR_TTL_SEC:
+                    return cached
+        data_url = _telegram_avatar_data_url(int(telegram_id), token)
+        cur.execute(
+            "UPDATE users SET avatar_url = %s, avatar_checked_at = NOW() WHERE telegram_id = %s",
+            (data_url, telegram_id),
+        )
+        return data_url
+    except Exception:  # noqa: BLE001 — аватар не должен ломать state
+        logger.debug("avatar refresh failed for %s", telegram_id, exc_info=True)
+        return None
+
+
+def _safe_refresh_avatar(cur, telegram_id: int) -> Optional[str]:
+    """Обёртка для state: сбой кэша не должен ронять ответ."""
+    try:
+        return _refresh_avatar(cur, telegram_id)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _pair_payload(cur, pair: Dict[str, Any], viewer_id: int) -> Dict[str, Any]:
     partner_id = _partner_id(pair, viewer_id)
     partner = _public_user(cur, partner_id)
@@ -909,6 +1471,7 @@ def _pair_payload(cur, pair: Dict[str, Any], viewer_id: int) -> Dict[str, Any]:
         "impulse_cooldown_sec": impulse_cooldown_remaining(
             (last or {}).get("created_at"), now
         ),
+        "cares": _care_stats(cur, pair["id"], viewer_id),
     }
 
 
@@ -996,6 +1559,7 @@ def relationship_state(identity: Tuple[int, str] = Depends(require_identity)) ->
     telegram_id, username = identity
     with _cursor() as cur:
         _ensure_user(cur, telegram_id, username)
+        _safe_refresh_avatar(cur, telegram_id)
         self_user = _public_user(cur, telegram_id, username)
         pair = _active_pair(cur, telegram_id)
         if pair is None:
@@ -1004,9 +1568,11 @@ def relationship_state(identity: Tuple[int, str] = Depends(require_identity)) ->
                 "pair": None,
                 "next_date": None,
                 "notes": {"total": 0, "available": 0, "secret_pending": 0},
+                "cares": {"today": 0, "my_today": 0, "partner_today": 0, "total": 0},
                 "notifications_on": True,
             }
 
+        _safe_refresh_avatar(cur, _partner_id(pair, telegram_id))
         pair_payload = _pair_payload(cur, pair, telegram_id)
         cur.execute(
             "SELECT * FROM warm_notes WHERE pair_id = %s ORDER BY created_at DESC",
@@ -1019,6 +1585,8 @@ def relationship_state(identity: Tuple[int, str] = Depends(require_identity)) ->
             "pair": pair_payload,
             "next_date": next_anniversary(pair.get("relationship_start_date")),
             "notes": _notes_summary(notes, now, telegram_id),
+            "cares": pair_payload.get("cares")
+            or {"today": 0, "my_today": 0, "partner_today": 0, "total": 0},
             "notifications_on": bool(pair.get("notifications_on", True)),
         }
 
@@ -1585,13 +2153,352 @@ async def create_custom_task(
     return {"task": _task_payload(task)}
 
 
+# ---------------------------------------------------------------------------
+# Вопросы друг другу (v2): колода, свои вопросы и очередь «жду ответа»
+# ---------------------------------------------------------------------------
+
+def _resolve_question(cur, pair: Dict[str, Any], question_id: str) -> Optional[Dict[str, Any]]:
+    """Вопрос из колоды или свой вопрос этой пары."""
+    if question_id.startswith("custom_"):
+        try:
+            row_id = int(question_id[len("custom_") :])
+        except ValueError:
+            return None
+        cur.execute(
+            "SELECT * FROM pair_questions WHERE id = %s AND pair_id = %s",
+            (row_id, pair["id"]),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return None
+        return _custom_question_payload(row)
+    return _question_by_id(question_id)
+
+
+def _ask_question_card(
+    cur,
+    pair: Dict[str, Any],
+    question: Dict[str, Any],
+    author_id: int,
+    target_id: int,
+) -> Tuple[Dict[str, Any], bool]:
+    """Создаёт карточку-вопрос; если такой же ждёт ответа — возвращает её."""
+    cur.execute(
+        """
+        SELECT * FROM pair_question_cards
+        WHERE pair_id = %s AND question_id = %s AND target_id = %s
+          AND status = 'waiting'
+        ORDER BY id DESC LIMIT 1
+        """,
+        (pair["id"], question["id"], target_id),
+    )
+    existing = cur.fetchone()
+    if existing is not None:
+        return existing, False
+    cur.execute(
+        """
+        INSERT INTO pair_question_cards
+            (pair_id, question_id, question_text, category, author_id, target_id)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        RETURNING *
+        """,
+        (
+            pair["id"],
+            question["id"],
+            question.get("text", ""),
+            question.get("category") or "deep",
+            author_id,
+            target_id,
+        ),
+    )
+    return cur.fetchone(), True
+
+
 @router.get("/questions")
-async def list_questions() -> Dict[str, Any]:
-    """Колода глубоких вопросов из контента."""
-    questions = _content().get("questions") or []
-    return {
-        "questions": [
-            {"id": item.get("id", ""), "text": item.get("text", "")}
-            for item in questions
-        ]
+def list_questions(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str, Any]:
+    """Колода с категориями, свои вопросы пары и очередь карточек."""
+    telegram_id, _username = identity
+    payload: Dict[str, Any] = {
+        "questions": _question_catalog(),
+        "categories": _question_categories(),
+        "custom": [],
+        "cards": {"inbox": [], "outgoing": [], "answered": []},
     }
+    with _cursor() as cur:
+        pair = _active_pair(cur, telegram_id)
+        if pair is None:
+            return payload
+        cur.execute(
+            "SELECT * FROM pair_questions WHERE pair_id = %s ORDER BY id DESC",
+            (pair["id"],),
+        )
+        payload["custom"] = [
+            _custom_question_payload(row) for row in (cur.fetchall() or [])
+        ]
+        cur.execute(
+            "SELECT * FROM pair_question_cards WHERE pair_id = %s ORDER BY id DESC LIMIT 200",
+            (pair["id"],),
+        )
+        rows = cur.fetchall() or []
+    inbox: List[Dict[str, Any]] = []
+    outgoing: List[Dict[str, Any]] = []
+    answered: List[Dict[str, Any]] = []
+    for row in rows:
+        card = _question_card_payload(row, telegram_id)
+        if card["status"] == "answered":
+            if len(answered) < 20:
+                answered.append(card)
+        elif card["waiting_for_me"]:
+            inbox.append(card)
+        elif card["waiting_for_partner"]:
+            outgoing.append(card)
+    payload["cards"] = {"inbox": inbox, "outgoing": outgoing, "answered": answered}
+    return payload
+
+
+@router.post("/questions/ask")
+async def ask_question(
+    body: AskQuestionRequest, identity: Tuple[int, str] = Depends(require_identity)
+) -> Dict[str, Any]:
+    """Задаёт вопрос партнёру. Повтор того же вопроса идемпотентен."""
+    telegram_id, username = identity
+    with _cursor() as cur:
+        pair = _active_pair(cur, telegram_id)
+        if pair is None:
+            raise HTTPException(status_code=404, detail="Pair not found")
+        cur.execute("SELECT * FROM pairs WHERE id = %s FOR UPDATE", (pair["id"],))
+        question = _resolve_question(cur, pair, body.question_id)
+        if question is None:
+            raise HTTPException(status_code=404, detail="Question not found")
+        target_id = _partner_id(pair, telegram_id)
+        row, created = _ask_question_card(cur, pair, question, telegram_id, target_id)
+        card = _question_card_payload(row, telegram_id)
+        notifications_on = bool(pair.get("notifications_on", True))
+        actor = (username or "Партнёр").strip()
+        text = question.get("text", "")
+    if created and notifications_on:
+        await send_telegram_message(
+            target_id,
+            f"💬 <b>{html.escape(actor)}</b> задал(а) тебе вопрос: «{html.escape(text)}». Ответь в Synapse.",
+        )
+    return {
+        "card": card,
+        "question": {
+            "id": question["id"],
+            "text": text,
+            "category": question.get("category") or "deep",
+        },
+        "idempotent": not created,
+    }
+
+
+@router.post("/questions/answer")
+async def answer_question(
+    body: AnswerQuestionRequest, identity: Tuple[int, str] = Depends(require_identity)
+) -> Dict[str, Any]:
+    """Ответить на вопрос может только тот, кому он задан."""
+    telegram_id, username = identity
+    with _cursor() as cur:
+        pair = _active_pair(cur, telegram_id)
+        if pair is None:
+            raise HTTPException(status_code=404, detail="Pair not found")
+        cur.execute(
+            "SELECT * FROM pair_question_cards WHERE id = %s AND pair_id = %s FOR UPDATE",
+            (body.card_id, pair["id"]),
+        )
+        card = cur.fetchone()
+        if card is None:
+            raise HTTPException(status_code=404, detail="Question card not found")
+        if int(card.get("target_id") or 0) != telegram_id:
+            raise HTTPException(status_code=403, detail="Only the asked partner can answer")
+        if card.get("status") == "answered":
+            return {"card": _question_card_payload(card, telegram_id), "idempotent": True}
+        cur.execute(
+            """
+            UPDATE pair_question_cards
+            SET status = 'answered', answer = %s, answered_at = NOW()
+            WHERE id = %s
+            RETURNING *
+            """,
+            (body.answer, card["id"]),
+        )
+        card = cur.fetchone()
+        author_id = int(card.get("author_id") or 0)
+        notifications_on = bool(pair.get("notifications_on", True))
+        actor = (username or "Партнёр").strip()
+        question_text = card.get("question_text", "")
+    if notifications_on and author_id:
+        await send_telegram_message(
+            author_id,
+            f"💌 <b>{html.escape(actor)}</b> ответил(а) на твой вопрос «{html.escape(question_text)}».",
+        )
+    return {"card": _question_card_payload(card, telegram_id), "idempotent": False}
+
+
+@router.post("/questions/custom")
+async def create_custom_question(
+    body: CustomQuestionRequest, identity: Tuple[int, str] = Depends(require_identity)
+) -> Dict[str, Any]:
+    """Свой вопрос пары (виден обоим). ``ask_partner`` сразу задаёт его партнёру."""
+    telegram_id, username = identity
+    with _cursor() as cur:
+        pair = _active_pair(cur, telegram_id)
+        if pair is None:
+            raise HTTPException(status_code=404, detail="Pair not found")
+        cur.execute("SELECT * FROM pairs WHERE id = %s FOR UPDATE", (pair["id"],))
+        cur.execute(
+            "SELECT COUNT(*) AS total FROM pair_questions WHERE pair_id = %s",
+            (pair["id"],),
+        )
+        total = int((cur.fetchone() or {}).get("total") or 0)
+        if total >= MAX_PAIR_CUSTOM_QUESTIONS:
+            raise HTTPException(status_code=409, detail="Too many custom questions")
+        cur.execute(
+            """
+            INSERT INTO pair_questions (pair_id, text, category, author_id)
+            VALUES (%s, %s, %s, %s)
+            RETURNING *
+            """,
+            (pair["id"], body.text, body.category, telegram_id),
+        )
+        question_row = cur.fetchone()
+        question = _custom_question_payload(question_row)
+        card = None
+        target_id = _partner_id(pair, telegram_id)
+        if body.ask_partner:
+            row, _created = _ask_question_card(cur, pair, question, telegram_id, target_id)
+            card = _question_card_payload(row, telegram_id)
+        notifications_on = bool(pair.get("notifications_on", True))
+        actor = (username or "Партнёр").strip()
+    if body.ask_partner and notifications_on:
+        await send_telegram_message(
+            target_id,
+            f"💬 <b>{html.escape(actor)}</b> задал(а) тебе свой вопрос: «{html.escape(body.text)}». Ответь в Synapse.",
+        )
+    return {"question": question, "card": card}
+
+
+# ---------------------------------------------------------------------------
+# Милости (v2)
+# ---------------------------------------------------------------------------
+
+@router.get("/cares")
+def list_cares(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str, Any]:
+    """Каталог милостей и счётчики пары."""
+    telegram_id, _username = identity
+    stats = {"today": 0, "my_today": 0, "partner_today": 0, "total": 0}
+    with _cursor() as cur:
+        pair = _active_pair(cur, telegram_id)
+        if pair is not None:
+            stats = _care_stats(cur, pair["id"], telegram_id)
+    return {"cares": _care_catalog(), "stats": stats}
+
+
+@router.post("/cares")
+async def send_care(
+    body: CareRequest, identity: Tuple[int, str] = Depends(require_identity)
+) -> Dict[str, Any]:
+    """Отправить партнёру милость. Возвращает обновлённые счётчики."""
+    care = _care_by_id(body.care_id)
+    if care is None:
+        raise HTTPException(status_code=404, detail="Care not found")
+    telegram_id, username = identity
+    with _cursor() as cur:
+        pair = _active_pair(cur, telegram_id)
+        if pair is None:
+            raise HTTPException(status_code=404, detail="Pair not found")
+        cur.execute("SELECT * FROM pairs WHERE id = %s FOR UPDATE", (pair["id"],))
+        cur.execute(
+            "INSERT INTO pair_cares (pair_id, from_id, care_id) VALUES (%s, %s, %s) RETURNING id",
+            (pair["id"], telegram_id, care["id"]),
+        )
+        cur.fetchone()
+        stats = _care_stats(cur, pair["id"], telegram_id)
+        target_id = _partner_id(pair, telegram_id)
+        notifications_on = bool(pair.get("notifications_on", True))
+        actor = (username or "Партнёр").strip()
+    if notifications_on:
+        await send_telegram_message(
+            target_id,
+            f"{care.get('emoji', '💛')} <b>{html.escape(actor)}</b> дарит тебе «{html.escape(care.get('title', ''))}»: {html.escape(care.get('desc', ''))}",
+        )
+    return {"care": care, "stats": stats, "ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Наши даты и традиции (v2)
+# ---------------------------------------------------------------------------
+
+def _fetch_dates(cur, pair_id: int) -> List[Dict[str, Any]]:
+    cur.execute(
+        "SELECT * FROM pair_dates WHERE pair_id = %s ORDER BY date_value, id",
+        (pair_id,),
+    )
+    today = dt.date.today()
+    return [_date_payload(row, today) for row in (cur.fetchall() or [])]
+
+
+@router.get("/dates")
+def list_dates(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str, Any]:
+    """Важные даты пары: ближайшие, с повтором или разовые."""
+    telegram_id, _username = identity
+    with _cursor() as cur:
+        pair = _active_pair(cur, telegram_id)
+        if pair is None:
+            raise HTTPException(status_code=404, detail="Pair not found")
+        dates = _fetch_dates(cur, pair["id"])
+    return {"dates": dates}
+
+
+@router.post("/dates")
+def add_date(
+    body: DateRequest, identity: Tuple[int, str] = Depends(require_identity)
+) -> Dict[str, Any]:
+    """Добавить дату/традицию пары."""
+    day = _parse_date_value(body.date)
+    if day is None:
+        raise HTTPException(status_code=400, detail="Invalid date")
+    telegram_id, _username = identity
+    with _cursor() as cur:
+        pair = _active_pair(cur, telegram_id)
+        if pair is None:
+            raise HTTPException(status_code=404, detail="Pair not found")
+        cur.execute("SELECT * FROM pairs WHERE id = %s FOR UPDATE", (pair["id"],))
+        cur.execute(
+            "SELECT COUNT(*) AS total FROM pair_dates WHERE pair_id = %s",
+            (pair["id"],),
+        )
+        total = int((cur.fetchone() or {}).get("total") or 0)
+        if total >= MAX_PAIR_DATES:
+            raise HTTPException(status_code=409, detail="Too many dates")
+        cur.execute(
+            """
+            INSERT INTO pair_dates (pair_id, title, date_value, repeat_yearly, author_id)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING *
+            """,
+            (pair["id"], body.title, day, body.repeat_yearly, telegram_id),
+        )
+        row = cur.fetchone()
+        dates = _fetch_dates(cur, pair["id"])
+    return {"date": _date_payload(row, dt.date.today()), "dates": dates}
+
+
+@router.post("/dates/delete")
+def delete_date(
+    body: DateDeleteRequest, identity: Tuple[int, str] = Depends(require_identity)
+) -> Dict[str, Any]:
+    """Удалить дату пары."""
+    telegram_id, _username = identity
+    with _cursor() as cur:
+        pair = _active_pair(cur, telegram_id)
+        if pair is None:
+            raise HTTPException(status_code=404, detail="Pair not found")
+        cur.execute(
+            "DELETE FROM pair_dates WHERE id = %s AND pair_id = %s RETURNING id",
+            (body.id, pair["id"]),
+        )
+        if cur.fetchone() is None:
+            raise HTTPException(status_code=404, detail="Date not found")
+        dates = _fetch_dates(cur, pair["id"])
+    return {"ok": True, "dates": dates}
