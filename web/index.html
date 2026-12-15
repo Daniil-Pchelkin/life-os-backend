@@ -72,7 +72,6 @@
       без CDN в рантайме: CSP script-src 'self' разрешает и сам движок, и его
       worker с того же origin. Подключается только к разделу «Книги».
     -->
-    <script src="js/vendor/pdfjs/pdf.min.js" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
@@ -12472,15 +12471,18 @@ const COURSE_QUIZ_FIX = {
             courses: ["course_deep_extra", "explain_topics.js?v=2026-12-07-437",
                       "explain", "course_quiz_extra", "course_quiz_8"],
             arena: ["arena"],
-            vocab: ["vocab_data", "vocab_extra", "vocab"],
+            vocab: ["vocab_data", "vocab_extra", "vocab",
+                    "features/voice/voice_analyzer", "features/voice/voice_trainer"],
             finance: ["finance"],
             reports: ["reports"],
             energy: ["energy"],
             profile: [],
-            health: ["calories", "health2"],
+            health: ["calories", "health2", "features/pulse/ui",
+                     "features/sleep/sleep_voice_store", "features/sleep/sleep_engine",
+                     "features/sleep/sleep_ui", "features/health/health_connect"],
             records: [],
             coach: ["coach2", "course_quiz_extra", "course_quiz_8"],
-            books: ["books"],
+            books: ["vendor/pdfjs/pdf.min", "books"],
             graph: ["graph"],
             friends: ["friends"],
             relationship: ["data/relationship_content", "relationship"],
@@ -12538,6 +12540,12 @@ const COURSE_QUIZ_FIX = {
                 return Promise.resolve(false);
             }
             if (document.querySelector && document.querySelector('script[data-app-module="' + name + '"]')) {
+                return __modLoads[name] = Promise.resolve(true);
+            }
+            /* Модуль уже загружен статическим тегом (например, доехавший из кэша):
+               повторно вставлять его нельзя — обработчики получились бы двойные. */
+            if (window.__MODULES && window.__MODULES[name]) {
+                addToRenderList(name);
                 return __modLoads[name] = Promise.resolve(true);
             }
             __modLoads[name] = new Promise((resolve) => {
@@ -12695,23 +12703,44 @@ const COURSE_QUIZ_FIX = {
 
     <!-- Данные курсов: индекс-манифест и собранный каталог. Собирается
          командой `npm run build:courses` из js/data/courses/<id>.js. -->
-    <script src="js/data/courses/manifest.js"></script>
-    <script src="js/data/courses/catalog.js"></script>
+    <!-- Каталог курсов (~2,3 МБ) грузится ПОСЛЕ первого кадра: главная и
+         шапка успевают отрисоваться без него, а когда данные придут —
+         список курсов и главная перерисовываются. -->
     <script>
-    /* Наполняем COURSES после загрузки данных. Главный скрипт выше объявил
-       массив пустым; здесь же перерисовываем список, если экран «Учёба» уже
-       успел отрисоваться пустым. */
     (function () {
-        var order = window.SYNAPSE_COURSE_ORDER || [];
-        var defs = window.SYNAPSE_COURSES || {};
-        for (var i = 0; i < order.length; i++) {
-            if (defs[order[i]]) COURSES.push(defs[order[i]]);
+        function loadCourseData() {
+            function inject(src, next) {
+                var s = document.createElement("script");
+                s.src = src;
+                s.async = false;
+                s.onload = next;
+                s.onerror = function () {
+                    if (window.console) console.warn("[courses] не загрузился:", src);
+                };
+                document.head.appendChild(s);
+            }
+            inject("js/data/courses/manifest.js", function () {
+                inject("js/data/courses/catalog.js", function () {
+                    var order = window.SYNAPSE_COURSE_ORDER || [];
+                    var defs = window.SYNAPSE_COURSES || {};
+                    for (var i = 0; i < order.length; i++) {
+                        if (defs[order[i]]) COURSES.push(defs[order[i]]);
+                    }
+                    try {
+                        if (typeof renderCourses === "function") renderCourses();
+                    } catch (e) { }
+                    try {
+                        if (typeof window.renderAll === "function") window.renderAll();
+                    } catch (e2) { }
+                });
+            });
         }
-        try {
-            if (typeof renderCourses === "function") renderCourses();
-        } catch (e) {
-            if (window.console) console.warn("[courses] render:", e);
-        }
+        var start = function () {
+            if (window.requestIdleCallback) window.requestIdleCallback(loadCourseData, { timeout: 1500 });
+            else setTimeout(loadCourseData, 400);
+        };
+        if (document.readyState === "complete") start();
+        else window.addEventListener("load", start);
     })();
     </script>
 
@@ -12847,17 +12876,9 @@ const COURSE_QUIZ_FIX = {
         ]).then(finish, finish);
     })();
     </script>
-    <script src="js/arena.js" defer></script>
-    <script src="js/features/pulse/ui.js" defer></script>
-    <script src="js/features/sleep/sleep_voice_store.js" defer></script>
-    <script src="js/features/sleep/sleep_engine.js" defer></script>
-    <script src="js/features/sleep/sleep_ui.js" defer></script>
-    <script src="js/features/voice/voice_analyzer.js" defer></script>
-    <script src="js/features/voice/voice_trainer.js" defer></script>
     <script src="js/features/widgets/widget_sync.js" defer></script>
     <script src="js/features/motion/haptics.js" defer></script>
     <script src="js/features/motion/motion.js" defer></script>
-    <script src="js/features/health/health_connect.js" defer></script>
     <script src="js/features/ritual/evening_ritual.js" defer></script>
     <script src="js/features/motion/ripple.js" defer></script>
     <script>

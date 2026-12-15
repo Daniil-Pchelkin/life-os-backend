@@ -52,13 +52,12 @@
         if (audioEl) return audioEl;
         try {
             audioEl = new Audio();
-            audioEl.preload = "auto";
+            audioEl.preload = "none";
             audioEl.src = DIR + TRACK_FILE;
             audioEl.loop = true;
             audioEl.volume = 0;
             try { audioEl.setAttribute("playsinline", ""); } catch (e0) { }
             try { audioEl.setAttribute("aria-hidden", "true"); } catch (e1) { }
-            try { audioEl.load(); } catch (e2) { }
         } catch (e3) { audioEl = null; }
         return audioEl;
     }
@@ -253,7 +252,7 @@
         document.addEventListener("visibilitychange", onVisibility);
     } catch (e) { }
 
-    ensureAudio();
+    /* Аудио создаётся лениво: при первом жесте или вызове play(). */
 
     /* Мягкая регистрация: Juice мог загрузиться раньше music.js. */
     try { document.dispatchEvent(new CustomEvent("music:ready", { detail: { music: Music } })); } catch (e) { }
