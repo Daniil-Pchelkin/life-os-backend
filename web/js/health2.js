@@ -3784,7 +3784,32 @@ var GROUPS = [
             '.h2w-ldl{font-size:9px;color:var(--ash);min-width:44px;text-align:right;white-space:nowrap}',
             '.h2w-del{width:24px;height:24px;flex:0 0 24px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ash-dim,#5b564d);font-family:inherit;font-size:14px;line-height:1;cursor:pointer}',
             '.h2w-del:hover{border-color:var(--line-bright,#464035);color:#ffb59b}',
-            '@media (max-width:380px){.h2w-st{padding-left:6px}.h2w-st .v{font-size:15px}.h2w-bmi b{font-size:17px}.h2w-lrow{gap:6px}}'
+             '@media (max-width:380px){.h2w-st{padding-left:6px}.h2w-st .v{font-size:15px}.h2w-bmi b{font-size:17px}.h2w-lrow{gap:6px}}',
+             /* Финальная полировка навигации и панелей всех четырёх вкладок. */
+             '.h2-hub{padding:14px 13px 13px;background:linear-gradient(145deg,rgba(226,190,125,.07),transparent 52%),var(--bg-panel);border-color:rgba(226,190,125,.28)}',
+             '.h2-hub .h2-head{align-items:center}',
+             '.h2-hub .h2-title{font-size:14px;letter-spacing:.16em}',
+             '.h2-hub .h2-privacy{margin-top:4px;max-width:38ch}',
+             '.h2-tabs{gap:7px;margin-top:13px}',
+             '.h2-tab{position:relative;min-height:126px;justify-content:flex-start;padding:11px 10px 10px;overflow:hidden;background:linear-gradient(160deg,rgba(255,255,255,.025),transparent 58%),var(--bg-panel)}',
+             '.h2-tab:focus-visible{outline:2px solid var(--amber);outline-offset:2px}',
+             '.h2-tab.on{box-shadow:inset 0 -2px 0 var(--amber),0 7px 20px rgba(0,0,0,.16)}',
+             '.h2-tab svg{width:42px;height:42px;color:var(--amber);opacity:.86;margin-bottom:1px}',
+             '.h2-tab.on svg{color:var(--amber-bright,#f5dfb0);opacity:1}',
+             '.h2-tab-n{font-size:8px;line-height:1}',
+             '.h2-tab-l{font-size:11px;letter-spacing:.09em;color:var(--text)}',
+             '.h2-tab-d{font-size:8px;line-height:1.35;margin-top:auto;max-width:16ch;color:var(--ash)}',
+             '.h2-subtab{animation:h2PaneIn .22s ease-out both}',
+             '.h2-subcard{margin-bottom:10px;border-color:rgba(226,190,125,.2);box-shadow:0 8px 22px rgba(0,0,0,.08)}',
+             '.h2-subcard>.h2-head{padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.05)}',
+             '.h2-subcard>.h2-head .h2-title{font-size:11px;letter-spacing:.14em}',
+             '.h2-subcard-body{padding-top:2px}',
+             '.h2-problem{padding:13px 13px 14px;background:linear-gradient(145deg,rgba(226,190,125,.1),transparent 60%),var(--bg-panel-2);border-color:rgba(226,190,125,.36)}',
+             '.h2-problem .h2-sub{font-size:10px;line-height:1.55}',
+             '.h2-row-wrap .h2-btn{min-height:40px}',
+             '@keyframes h2PaneIn{from{opacity:.45;transform:translateY(4px)}to{opacity:1;transform:none}}',
+             '@media (max-width:380px){.h2-tab{min-height:116px;padding:9px 8px}.h2-tab svg{width:36px;height:36px}.h2-tab-l{font-size:10px}.h2-tab-d{font-size:7px}}',
+             '@media (prefers-reduced-motion:reduce){.h2-subtab{animation:none}}'
         ];
         CSS_KB = A.concat([h2SubtabCss()]).join("\n");
         return CSS_KB;
