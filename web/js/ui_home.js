@@ -65,16 +65,23 @@
 "#view-home #u2-hero .u2-hero-wx:empty{display:none}",
 
 /* серия: кольцо + знак «серии пока нет» */
-"#view-home #u2-hero .u2-streak{--u2-ring:78px;position:relative;flex:0 0 auto;width:96px;display:flex;flex-direction:column;align-items:center;gap:7px}",
+ "#view-home #u2-hero .u2-streak{--u2-ring:78px;position:relative;flex:0 0 auto;width:96px;display:flex;flex-direction:column;align-items:center;gap:7px}",
+ "#view-home #u2-hero .u2-streak-creature{position:absolute;z-index:3;top:1px;left:50%;width:38px;height:38px;margin-left:-19px;transform:scale(var(--u2-creature-scale,1));transform-origin:center top;transition:transform .45s var(--u2-ease),filter .3s;animation:u2-creature-float 3s ease-in-out infinite;pointer-events:none}",
+ "#view-home #u2-hero .u2-streak-creature svg{display:block;width:100%;height:100%;overflow:visible}",
+ "#view-home #u2-hero .u2-streak-creature:before,#view-home #u2-hero .u2-streak-creature:after{content:'';position:absolute;top:9px;width:4px;height:5px;border-radius:50%;background:#352719}",
+ "#view-home #u2-hero .u2-streak-creature:before{left:8px}#view-home #u2-hero .u2-streak-creature:after{right:8px}",
+ "#view-home #u2-hero .u2-creature-face{display:none}",
+ "#view-home #u2-hero .u2-streak-creature[data-tier='1'] svg path:first-child{fill:#d49b57}#view-home #u2-hero .u2-streak-creature[data-tier='2'] svg path:first-child{fill:#5fae86}#view-home #u2-hero .u2-streak-creature[data-tier='3'] svg path:first-child{fill:#6c8edb}#view-home #u2-hero .u2-streak-creature[data-tier='4'] svg path:first-child{fill:#d86b43}#view-home #u2-hero .u2-streak-creature[data-tier='5'] svg path:first-child{fill:#9c67d7}",
 "#view-home #u2-hero .u2-ring{display:block;width:var(--u2-ring);height:var(--u2-ring);transform:rotate(-90deg)}",
 "#view-home #u2-hero .u2-ring-bg{fill:none;stroke:rgba(232,226,213,.1);stroke-width:4.5}",
 "#view-home #u2-hero .u2-ring-val{fill:none;stroke:url(#u2g-ring);stroke-width:4.5;stroke-linecap:round;" +
 "stroke-dasharray:157.1;stroke-dashoffset:var(--u2-off,157.1);" +
 "animation:u2-ring .72s var(--u2-ease) backwards;filter:drop-shadow(0 0 5px rgba(226,190,125,.35))}",
-"#view-home #u2-hero .u2-ring-num{position:absolute;left:0;right:0;top:calc(var(--u2-ring) / 2);transform:translateY(-50%);" +
+ "#view-home #u2-hero .u2-ring-num{position:absolute;left:0;right:0;top:calc(var(--u2-ring) / 2 + 9px);transform:translateY(-50%);z-index:5;" +
 "text-align:center;font:600 23px/1 var(--u2-mono);color:var(--u2-amber-hi);font-variant-numeric:tabular-nums}",
 "#view-home #u2-hero .u2-ring-cap{display:block;white-space:nowrap;text-align:center;font:11.5px/1.3 var(--u2-sans);" +
 "letter-spacing:.01em;text-transform:none;color:var(--u2-muted)}",
+"#view-home #u2-hero .u2-streak-reward{display:block;min-height:14px;max-width:110px;text-align:center;font:9px/1.25 var(--u2-sans);color:var(--u2-amber-dim)}",
 "#view-home #u2-hero .u2-streak-mark{position:absolute;top:-5px;right:-1px;z-index:2;width:24px;height:24px;display:none;" +
 "color:var(--u2-amber);pointer-events:none;filter:drop-shadow(0 0 6px rgba(226,190,125,.45))}",
 "#view-home #u2-hero .u2-streak-mark svg{display:block;width:100%;height:100%}",
@@ -114,7 +121,7 @@
 "min-width:0;margin:0;font:15.5px/1.45 var(--u2-sans);color:#f3eee3}",
 
 /* ---------- помощник: компактная строка-кнопка ---------- */
-"#view-home #u2-assist-open{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin:0 0 10px;padding:11px 14px;" +
+ "#view-home #u2-assist-open{position:fixed;right:18px;bottom:18px;z-index:1200;display:flex;align-items:center;gap:12px;width:auto;min-width:176px;min-height:56px;margin:0;padding:11px 14px;" +
 "border:1px solid var(--u2-line);border-radius:18px;text-align:left;font-family:var(--u2-sans);color:var(--u2-text);" +
 "background:linear-gradient(180deg,var(--u2-panel-2),var(--u2-panel));cursor:pointer;" +
 "box-shadow:0 8px 22px rgba(0,0,0,.26);transition:border-color .2s var(--u2-ease),transform .2s var(--u2-ease),box-shadow .2s}",
@@ -133,14 +140,15 @@
 "#view-home #u2-assist-open.is-open{border-color:rgba(226,190,125,.28)}",
 
 /* ---------- помощник: раскрытая панель ---------- */
-"#view-home #assistant-panel{position:relative;max-height:0;overflow:hidden;opacity:0;visibility:hidden;pointer-events:none;" +
-"margin:0;padding:0 16px;border-width:0;border-radius:18px;" +
+ "#view-home #assistant-panel{position:fixed;inset:0;z-index:1100;display:flex;flex-direction:column;max-height:none;overflow:auto;opacity:0;visibility:hidden;pointer-events:none;" +
+ "margin:0;padding:clamp(54px,8vh,96px) clamp(16px,5vw,72px) 28px;border-width:0;border-radius:0;" +
 "transition:max-height .4s var(--u2-ease),opacity .26s var(--u2-ease),padding-top .3s var(--u2-ease),padding-bottom .3s var(--u2-ease)," +
 "margin .3s var(--u2-ease),border-width .3s var(--u2-ease),visibility 0s linear .4s;}",
-"#view-home #assistant-panel.u2-open{opacity:1;visibility:visible;pointer-events:auto;" +
-"margin:0 0 10px;padding:16px;border-width:1px;border-color:var(--u2-line);" +
+ "#view-home #assistant-panel.u2-open{opacity:1;visibility:visible;pointer-events:auto;" +
+ "margin:0;padding:clamp(54px,8vh,96px) clamp(16px,5vw,72px) 28px;border-width:0;border-color:var(--u2-line);" +
 "background:linear-gradient(180deg,var(--u2-panel-2),var(--u2-panel));box-shadow:0 12px 30px rgba(0,0,0,.32);" +
-"transition-delay:0s;}",
+ "transition-delay:0s;background:rgba(10,10,12,.97);}",
+ "#view-home #assistant-panel.u2-open:before{content:'SYNAPSE // ИИ-ПОМОЩНИК';position:fixed;top:18px;left:clamp(16px,5vw,72px);font:600 12px/1 var(--u2-mono);letter-spacing:.12em;color:var(--u2-amber)}",
 "#view-home #assistant-panel .micro-row{display:none}",
 "#view-home #assistant-panel [hidden]{display:none !important}",
 "#view-home #assistant-panel .assist-hint{margin:0 0 12px;padding-right:32px;font:13px/1.55 var(--u2-sans);letter-spacing:0;text-transform:none;color:var(--u2-muted)}",
@@ -219,7 +227,7 @@
 "#view-home #home-panel .hm-sec{margin:0 0 10px;padding:17px 16px 16px;border:1px solid var(--u2-line);border-radius:20px;" +
 "background:linear-gradient(180deg,#15161a,#121317);border-top:1px solid var(--u2-line);border-bottom:1px solid var(--u2-line);" +
 "box-shadow:0 10px 26px rgba(0,0,0,.24)}",
-"#view-home #home-panel .hm-sec-pulse{background:linear-gradient(125deg,rgba(226,190,125,.075),#141519 58%);border-color:rgba(226,190,125,.16)}",
+ "#view-home #home-panel .hm-sec-pulse{display:none}",
 "#view-home #home-panel .hm-sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 12px;" +
 "font:600 17px/1.3 var(--u2-sans);letter-spacing:0;text-transform:none;color:var(--u2-text);border:0}",
 "#view-home #home-panel .hm-sec-h > *:first-child{font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}",
@@ -286,6 +294,7 @@
 "#view-home.u2-more-open #home-panel .u2-more-c i{transform:rotate(90deg)}",
 "#view-home:not(.u2-more-open) #home-panel .hm-sec.u2-extra{display:none}",
 "#view-home:not(.u2-more-open) #body-analytics-panel{display:none}",
+"#view-home #home-panel .u2-more,#view-home #home-panel .hm-sec.u2-extra,#view-home #body-analytics-panel{display:none!important}",
 "#view-home #body-analytics-panel{margin:0 0 10px;padding:16px;border-radius:18px;border:1px solid var(--u2-line);background:var(--u2-panel)}",
 "#view-home #body-analytics-panel::before,#view-home #body-analytics-panel::after{display:none}",
 "#view-home #body-analytics-panel .micro-row{display:none}",
@@ -318,7 +327,8 @@
 /* ---------- анимации ---------- */
 "@keyframes u2-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}" +
 "@keyframes u2-fade{from{opacity:0}to{opacity:1}}" +
-"@keyframes u2-ring{from{stroke-dashoffset:157.1}to{stroke-dashoffset:var(--u2-off,157.1)}}",
+ "@keyframes u2-ring{from{stroke-dashoffset:157.1}to{stroke-dashoffset:var(--u2-off,157.1)}}",
+ "@keyframes u2-creature-float{0%,100%{margin-top:0}50%{margin-top:-3px}}",
 
 /* ---------- узкие экраны ---------- */
 "@media (max-width:380px){" +
@@ -422,7 +432,7 @@
         return (s && typeof s === "object") ? s : {};
     }
 
-    function streakOf(s) {
+     function streakOf(s) {
         /* Серия привычек (с учётом заморозки) считается в home.js;
            state.streak — отдельный счётчик «все задания выполнены». */
         if (window.HomeModule && typeof window.HomeModule.snapshot === "function") {
@@ -440,8 +450,26 @@
             var m = /серия\s+(\d+)/i.exec(st.textContent || "");
             if (m) return parseInt(m[1], 10) || 0;
         }
-        return 0;
-    }
+         return 0;
+     }
+
+     /* Persistent milestone rewards live in state.home.streak_rewards. */
+     function streakRewards(streak, state) {
+         var home = state && state.home && typeof state.home === "object" ? state.home : null;
+         if (!home) return { unlocked: [], latest: 0 };
+         var r = home.streak_rewards;
+         if (!r || typeof r !== "object" || Array.isArray(r)) r = home.streak_rewards = { unlocked: [], latest: 0 };
+         if (!Array.isArray(r.unlocked)) r.unlocked = [];
+         var milestones = [3, 7, 14, 30, 60, 100];
+         var changed = false;
+         for (var i = 0; i < milestones.length; i++) {
+             if (streak >= milestones[i] && r.unlocked.indexOf(milestones[i]) < 0) { r.unlocked.push(milestones[i]); changed = true; }
+         }
+         r.unlocked.sort(function (a, b) { return a - b; });
+         r.latest = r.unlocked.length ? r.unlocked[r.unlocked.length - 1] : 0;
+         if (changed) { try { if (typeof saveState === "function") saveState(); } catch (e) {} }
+         return r;
+     }
 
     function focusOf(s) {
         var t = document.querySelector("#home-panel .hm-act .hm-act-t");
@@ -568,11 +596,13 @@
             '</div>' +
             '<div id="hero-weather" class="u2-hero-wx" aria-live="polite"></div>' +
             '</div>' +
-            '<div class="u2-streak" role="img" aria-label="Серия дней">' +
+         '<div class="u2-streak" role="img" aria-label="Серия дней">' +
+          '<span class="u2-streak-creature" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M10 19 9 7l10 7c3-1 7-1 10 0l10-7-1 12c2 3 2 8 0 12-3 7-9 10-15 10S11 38 8 31c-2-4-2-9 2-12Z" fill="#d49b57" stroke="#f7e3b6" stroke-width="1.5"/><path d="M17 25h.5M31 25h.5" stroke="#352719" stroke-width="3" stroke-linecap="round"/><path d="M21 31c2 2 4 2 6 0" stroke="#6b4524" stroke-width="1.5" stroke-linecap="round"/></svg></span>' +
             '<span class="u2-streak-mark" aria-hidden="true">' + STREAK_MARK_SVG + '</span>' +
             RING_SVG +
             '<span class="u2-ring-num">0</span>' +
             '<span class="u2-ring-cap">серия дней</span>' +
+            '<span class="u2-streak-reward" aria-live="polite"></span>' +
             '</div>' +
             '</div>' +
             '<div class="u2-focus">' +
@@ -593,7 +623,8 @@
         setText(hero.querySelector(".u2-date-sub"),
             WEEKDAYS[d.getDay()] + " · " + d.getFullYear());
 
-        var streak = streakOf(s);
+         var streak = streakOf(s);
+         var rewards = streakRewards(streak, s);
         var pct = Math.max(0, Math.min(30, streak)) / 30;
         var ring = hero.querySelector(".u2-ring-val");
         if (ring) {
@@ -602,7 +633,19 @@
                 ring.style.setProperty("--u2-off", off);
             }
         }
-        setText(hero.querySelector(".u2-ring-num"), String(streak));
+         setText(hero.querySelector(".u2-ring-num"), String(streak));
+         var creature = hero.querySelector(".u2-streak-creature");
+         if (creature) {
+             var tier = streak >= 60 ? 5 : (streak >= 30 ? 4 : (streak >= 14 ? 3 : (streak >= 7 ? 2 : (streak >= 3 ? 1 : 0))));
+             creature.style.setProperty("--u2-creature-scale", String(1 + tier * .12));
+             creature.setAttribute("data-tier", String(tier));
+             creature.setAttribute("title", rewards.latest ? "Лиса-спутник · открыто до " + rewards.latest + " дней" : "Лиса-спутник · награда на 3 дня");
+         }
+         var reward = hero.querySelector(".u2-streak-reward");
+         if (reward) {
+             var gift = rewards.latest >= 100 ? "аватар легенды" : (rewards.latest >= 60 ? "рамка силы" : (rewards.latest >= 30 ? "значок огня" : (rewards.latest >= 14 ? "цвет спутника" : (rewards.latest >= 7 ? "новая аватарка" : ""))));
+             setText(reward, gift ? "✦ " + gift : (streak > 0 ? "до подарка: " + (rewards.unlocked.length ? ([3,7,14,30,60,100].filter(function (m) { return rewards.unlocked.indexOf(m) < 0; })[0] || 100) - streak : 3 - streak) + " дн." : ""));
+         }
         var ringBox = hero.querySelector(".u2-streak");
         if (ringBox) {
             setCls(ringBox, "is-zero", streak <= 0);

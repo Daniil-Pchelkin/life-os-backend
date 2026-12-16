@@ -613,6 +613,37 @@
         renderExamples();
         render();
         fetchExamples();
+        consumeNativeAssistantShortcut();
+    }
+
+    /* A dynamic Android launcher shortcut stores its target in WidgetBridge.
+       The UI v2 trigger is created by a later module, so wait briefly for it
+       instead of coupling this assistant module to ui_home internals. */
+    function consumeNativeAssistantShortcut() {
+        var sync = window.WidgetSync;
+        if (!sync || typeof sync.consumeOpenTab !== 'function') {
+            // widget_sync.js is deferred; assistant init may run first.
+            if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function') {
+                setTimeout(consumeNativeAssistantShortcut, 120);
+            }
+            return;
+        }
+        try {
+            sync.consumeOpenTab().then(function (tab) {
+                if (tab !== 'assistant') return;
+                var tries = 0;
+                var open = function () {
+                    var trigger = document.getElementById('u2-assist-open');
+                    if (trigger) {
+                        try { trigger.click(); } catch (e) {}
+                        return;
+                    }
+                    tries += 1;
+                    if (tries < 30) setTimeout(open, 100);
+                };
+                open();
+            });
+        } catch (e) { /* browser/non-native bridge: no-op */ }
     }
 
     window.SynapseAIChat = {

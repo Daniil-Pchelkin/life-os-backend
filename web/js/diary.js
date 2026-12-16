@@ -378,15 +378,17 @@
         if (typeof document === "undefined" || !document.createElement) return;
         if (document.getElementById(STYLE_ID)) return;
         const css = [
-            "#" + VIEW_ID + " .d-nav { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 10px; }",
-            "#" + VIEW_ID + " .d-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }",
-            "#" + VIEW_ID + " .d-stat { border: 1px solid var(--line); background: var(--bg-panel-2); padding: 8px 10px; }",
+             "#" + VIEW_ID + " .d-nav { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; margin-bottom: 12px; }",
+             "#" + VIEW_ID + " .d-nav .t-btn { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }",
+             "#" + VIEW_ID + " .d-nav svg, #" + VIEW_ID + " .d-actions svg { width: 15px; height: 15px; flex: 0 0 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }",
+             "#" + VIEW_ID + " .d-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }",
+             "#" + VIEW_ID + " .d-stat { border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(145deg, rgba(226,190,125,.06), transparent 70%), var(--bg-panel-2); padding: 11px 12px; }",
             "#" + VIEW_ID + " .d-stat .l { font-size: 8px; letter-spacing: 0.1em; color: var(--ash); text-transform: uppercase; }",
             "#" + VIEW_ID + " .d-stat .v { font-family: 'Rajdhani', sans-serif; font-size: 22px; font-weight: 700; color: var(--amber-bright); line-height: 1.15; }",
             "#" + VIEW_ID + " .d-field-label { font-size: 8px; letter-spacing: 0.1em; color: var(--ash); text-transform: uppercase; margin-top: 8px; }",
             "#" + VIEW_ID + " .d-date input { color-scheme: dark; }",
-            "#" + VIEW_ID + " .d-textarea { width: 100%; min-height: 168px; resize: vertical; background: #08080a; border: 1px solid var(--line-bright); color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.6; padding: 9px 10px; outline: none; margin-top: 6px; }",
-            "#" + VIEW_ID + " .d-textarea:focus { border-color: var(--amber); }",
+             "#" + VIEW_ID + " .d-textarea { width: 100%; min-height: 168px; resize: vertical; background: #08080a; border: 1px solid var(--line-bright); border-radius: 11px; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.6; padding: 11px 12px; outline: none; margin-top: 6px; transition: border-color .18s, box-shadow .18s; }",
+             "#" + VIEW_ID + " .d-textarea:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(226,190,125,.08); }",
             "#" + VIEW_ID + " .d-textarea::placeholder { color: var(--ash-dark); }",
             "#" + VIEW_ID + " .d-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }",
             "#" + VIEW_ID + " .d-counter { font-size: 9px; letter-spacing: 0.06em; color: var(--ash); }",
@@ -396,7 +398,7 @@
             "#" + VIEW_ID + " .d-save-state.saved { color: #8fd6b4; }",
             "#" + VIEW_ID + " .d-save-state.error { color: var(--danger); }",
             "#" + VIEW_ID + " .d-mood { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 6px; }",
-            "#" + VIEW_ID + " .d-mood-btn { background: var(--bg-panel-2); border: 1px solid var(--line); color: var(--ash); font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 600; padding: 7px 0; cursor: pointer; transition: color 0.15s, border-color 0.15s, background 0.15s; }",
+             "#" + VIEW_ID + " .d-mood-btn { min-height: 36px; border-radius: 8px; background: var(--bg-panel-2); border: 1px solid var(--line); color: var(--ash); font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 600; padding: 7px 0; cursor: pointer; transition: color 0.15s, border-color 0.15s, background 0.15s, transform .15s; }",
             "#" + VIEW_ID + " .d-mood-btn:hover { border-color: var(--amber-dim); color: var(--text); }",
             "#" + VIEW_ID + " .d-mood-btn.sel { background: var(--amber); border-color: var(--amber); color: #0b0b0d; font-weight: 700; }",
             "#" + VIEW_ID + " .d-actions { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; margin-top: 10px; }",
@@ -404,7 +406,7 @@
             "#" + VIEW_ID + " .d-danger { color: var(--danger); border-color: var(--danger); }",
             "#" + VIEW_ID + " .d-danger:hover { border-color: var(--danger); background: rgba(217, 107, 67, 0.12); }",
             "#" + VIEW_ID + " .d-search { margin-bottom: 8px; }",
-            "#" + VIEW_ID + " .d-entry { border: 1px solid var(--line); border-left: 3px solid var(--amber-dim); background: var(--bg-panel-2); padding: 9px 10px; margin-bottom: 7px; cursor: pointer; transition: border-color 0.15s, background 0.15s; }",
+             "#" + VIEW_ID + " .d-entry { border: 1px solid var(--line); border-left: 3px solid var(--amber-dim); border-radius: 11px; background: var(--bg-panel-2); padding: 11px 12px; margin-bottom: 8px; cursor: pointer; transition: border-color 0.15s, background 0.15s, transform .15s; }",
             "#" + VIEW_ID + " .d-entry:hover { border-color: var(--line-bright); border-left-color: var(--amber); background: #17171c; }",
             "#" + VIEW_ID + " .d-entry.current { border-left-color: var(--amber); background: #17171c; }",
             "#" + VIEW_ID + " .d-entry-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }",
@@ -419,7 +421,8 @@
             "#" + VIEW_ID + " .d-entry-del:hover { color: var(--danger); border-color: var(--danger); }",
             "#" + VIEW_ID + " .d-empty { font-size: 10px; color: var(--ash); padding: 14px 10px; text-align: center; border: 1px dashed var(--line-bright); }",
             "#" + VIEW_ID + " .d-hint { font-size: 9px; color: var(--ash); line-height: 1.5; margin-top: 6px; }",
-            "@media (max-width: 380px) { #" + VIEW_ID + " .d-mood { grid-template-columns: repeat(5, 1fr); } #" + VIEW_ID + " .d-actions { grid-template-columns: 1fr 1fr; } #" + VIEW_ID + " .d-actions .d-primary { grid-column: 1 / -1; } }"
+             "@media (max-width: 520px) { #" + VIEW_ID + " .d-nav { grid-template-columns: 1fr; } #" + VIEW_ID + " .d-nav .t-btn { justify-content: flex-start; padding-left: 14px; } }",
+             "@media (max-width: 380px) { #" + VIEW_ID + " .d-mood { grid-template-columns: repeat(5, 1fr); } #" + VIEW_ID + " .d-actions { grid-template-columns: 1fr 1fr; } #" + VIEW_ID + " .d-actions .d-primary { grid-column: 1 / -1; } }"
         ].join("\n");
         const style = document.createElement("style");
         style.id = STYLE_ID;
@@ -470,10 +473,10 @@
                     '<div class="d-stat"><div class="l">Записей</div><div class="v" id="d-count">0</div></div>' +
                     '<div class="d-stat"><div class="l">Дней подряд</div><div class="v" id="d-streak">0</div></div>' +
                 '</div>' +
-                '<div class="d-nav">' +
-                    '<button class="t-btn" data-d="today" type="button">СЕГОДНЯ</button>' +
-                    '<button class="t-btn" data-d="prev" type="button">← РАНЬШЕ</button>' +
-                    '<button class="t-btn" data-d="next" type="button">ПОЗЖЕ →</button>' +
+                 '<div class="d-nav">' +
+                     '<button class="t-btn" data-d="today" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>СЕГОДНЯ</button>' +
+                     '<button class="t-btn" data-d="prev" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>РАНЬШЕ</button>' +
+                     '<button class="t-btn" data-d="next" type="button">ПОЗЖЕ<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>' +
                 '</div>' +
                 '<div class="d-field-label">Дата</div>' +
                 '<div class="d-date"><input class="t-input" type="date" id="d-date" min="1900-01-01" max="2100-12-31" autocomplete="off"></div>' +

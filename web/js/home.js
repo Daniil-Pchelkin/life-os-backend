@@ -1929,20 +1929,7 @@
             + '<span class="hm-brand-r">' + esc(s.today) + '</span>'
             + '</div>'
 
-            + '<div class="hm-sec hm-sec-pulse">'
-            + secHead("ПУЛЬС", '<span>фокус недели</span>')
-            + pulseHtml(s)
-            + '</div>'
-
-            + '<div class="hm-status">' + statusLine(s) + '</div>'
-
-            + '<div class="hm-sec">'
-            + secHead("СЕГОДНЯ", '<span>закрыто ' + s.goalsDone + '</span>')
-            + workStatus()
-            + actionsHtml(s)
-            + '</div>'
-
-            + '<div class="hm-sec">'
+             + '<div class="hm-sec">'
             + secHead("ТРИ КОЛЬЦА БАЛАНСА")
             + balanceHtml(s)
             + '</div>'

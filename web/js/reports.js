@@ -1062,15 +1062,29 @@
        ================================================================= */
 
     var TABS = [
-        { id: "overview", label: "Обзор" },
-        { id: "health", label: "Здоровье" },
-        { id: "study", label: "Учёба" },
-        { id: "money", label: "Деньги" },
-        { id: "rituals", label: "Ритуалы" },
-        { id: "relations", label: "Отношения" }
+        { id: "overview", label: "Обзор", icon: "grid" },
+        { id: "health", label: "Здоровье", icon: "heart" },
+        { id: "study", label: "Учёба", icon: "book" },
+        { id: "money", label: "Деньги", icon: "wallet" },
+        { id: "rituals", label: "Ритуалы", icon: "spark" },
+        { id: "relations", label: "Отношения", icon: "people" }
     ];
     var TAB_IDS = ["overview", "health", "study", "money", "rituals", "relations"];
     var CUR_TAB = "overview";
+
+    /* Небольшие inline-иконки не требуют внешнего шрифта и сохраняют
+       читаемость вкладок даже при узкой ширине экрана. */
+    function tabIcon(name) {
+        var paths = {
+            grid: '<rect x="2" y="2" width="3" height="3" rx=".5"></rect><rect x="7" y="2" width="3" height="3" rx=".5"></rect><rect x="2" y="7" width="3" height="3" rx=".5"></rect><rect x="7" y="7" width="3" height="3" rx=".5"></rect>',
+            heart: '<path d="M6 10S1.5 7.4 1.5 4.5A2.5 2.5 0 0 1 6 3.2a2.5 2.5 0 0 1 4.5 1.3C10.5 7.4 6 10 6 10Z"></path>',
+            book: '<path d="M2 2.5h2.8A1.7 1.7 0 0 1 6.5 4.2v5.3A1.7 1.7 0 0 0 4.8 7.8H2Z"></path><path d="M10 2.5H7.2a1.7 1.7 0 0 0-1.7 1.7v5.3a1.7 1.7 0 0 1 1.7-1.7H10Z"></path>',
+            wallet: '<path d="M2 3.5h7.2A1.8 1.8 0 0 1 11 5.3v4.2A1.5 1.5 0 0 1 9.5 11H2.5A1.5 1.5 0 0 1 1 9.5V4.8a1.3 1.3 0 0 1 1-1.3Z"></path><path d="M8 7h3"></path><circle cx="8" cy="7" r=".6" fill="currentColor" stroke="none"></circle>',
+            spark: '<path d="m6 1 1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3Z"></path><path d="m10 7 .5 1.5L12 9l-1.5.5L10 11l-.5-1.5L8 9l1.5-.5L10 7Z"></path>',
+            people: '<circle cx="4" cy="4" r="2"></circle><circle cx="9" cy="4.5" r="1.5"></circle><path d="M1.5 10a2.5 2.5 0 0 1 5 0M7.2 10a2 2 0 0 1 3.8 0"></path>'
+        };
+        return '<svg class="rp-tab-ic" viewBox="0 0 12 12" aria-hidden="true" focusable="false">' + (paths[name] || paths.grid) + '</svg>';
+    }
 
     var SPHERES = [
         { key: "mind", label: "Разум" },
@@ -2224,7 +2238,7 @@
             var on = TABS[i].id === tab;
             out += '<button type="button" role="tab" data-tab="' + TABS[i].id + '" aria-selected="' + (on ? "true" : "false") +
                 '" class="rp-tab' + (on ? " on" : "") + '" aria-current="' + (on ? "true" : "false") +
-                '" data-rp-act="tab">' + esc(TABS[i].label) + '</button>';
+                '" data-rp-act="tab">' + tabIcon(TABS[i].icon) + '<span>' + esc(TABS[i].label) + '</span></button>';
         }
         out += '</div>';
         out += summaryHtml(r);
@@ -2260,10 +2274,14 @@
             P + " .rp-sw{min-height:36px;background:transparent;border:none;border-right:1px solid var(--line);color:var(--ash);font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:.1em;cursor:pointer;transition:background .18s,color .18s;}" +
             P + " .rp-sw:last-child{border-right:none;}" +
             P + " .rp-sw.on{background:rgba(226,190,125,.14);color:var(--amber-bright);box-shadow:inset 0 -2px 0 var(--amber);}" +
-            P + " .rp-tabs{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:2px;margin-bottom:10px;}" +
+            P + " .rp-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:2px 1px 6px;margin-bottom:10px;}" +
             P + " .rp-tab{min-width:0;}" +
-            P + " .rp-tab{flex:0 0 auto;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ash);font-family:inherit;font-size:11px;cursor:pointer;transition:background .18s,color .18s,border-color .18s;}" +
-            P + " .rp-tab.on{background:rgba(226,190,125,.16);border-color:var(--amber-dim);color:var(--amber-bright);}" +
+            P + " .rp-tab{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.015);color:var(--ash);font-family:inherit;font-size:11px;cursor:pointer;transition:background .18s,color .18s,border-color .18s,transform .18s;white-space:nowrap;}" +
+            P + " .rp-tab:hover{border-color:var(--line-bright);color:var(--text);transform:translateY(-1px);}" +
+            P + " .rp-tab:focus-visible,.rp-sw:focus-visible,.rp-pdf:focus-visible{outline:2px solid var(--amber);outline-offset:2px;}" +
+            P + " .rp-tab.on{background:linear-gradient(135deg,rgba(226,190,125,.2),rgba(226,190,125,.08));border-color:var(--amber-dim);color:var(--amber-bright);box-shadow:0 5px 16px rgba(0,0,0,.16);}" +
+            P + " .rp-tab-ic{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round;opacity:.8;flex:0 0 auto;}" +
+            P + " .rp-tab.on .rp-tab-ic{opacity:1;}" +
             P + " .rp-summary{border:1px solid var(--line);background:var(--bg-panel-2);border-radius:14px;padding:10px 12px;margin-bottom:10px;}" +
             P + " .rp-sum-p{font-size:11px;line-height:1.5;color:var(--text);margin:0 0 4px;display:flex;gap:7px;}" +
             P + " .rp-sum-p:last-child{margin-bottom:0;}" +
@@ -2271,12 +2289,13 @@
             P + " .rp-pane{animation:rp-fade .35s ease both;}" +
             P + " .rp-pane[hidden]{display:none;}" +
             P + " .rp-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:10px;}" +
-            P + " .rp-kpi{display:flex;flex-direction:column;gap:2px;background:var(--bg-panel-2);border:1px solid var(--line);border-radius:14px;padding:10px 11px;min-width:0;}" +
+            P + " .rp-kpi{display:flex;flex-direction:column;gap:3px;background:linear-gradient(145deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border:1px solid var(--line);border-radius:14px;padding:11px 12px;min-width:0;box-shadow:0 8px 22px rgba(0,0,0,.12);}" +
             P + " .rp-kpi-k{font-family:'JetBrains Mono',monospace;font-size:8px;letter-spacing:.1em;color:var(--ash-dark);text-transform:uppercase;}" +
             P + " .rp-kpi-v{font-family:'JetBrains Mono',monospace;font-size:17px;font-weight:700;color:var(--amber-bright);overflow-wrap:anywhere;line-height:1.15;}" +
             P + " .rp-kpi-n{font-size:9px;color:var(--ash);display:flex;align-items:center;gap:5px;flex-wrap:wrap;}" +
             P + " .rp-grid2{display:grid;grid-template-columns:1fr;gap:8px;}" +
-            P + " .rp-card{background:var(--bg-panel-2);border:1px solid var(--line);border-radius:16px;padding:11px 12px 12px;min-width:0;}" +
+            P + " .rp-card{position:relative;overflow:hidden;background:linear-gradient(150deg,rgba(255,255,255,.04),rgba(255,255,255,.012) 52%,rgba(226,190,125,.025));border:1px solid var(--line);border-radius:16px;padding:13px 13px 14px;min-width:0;box-shadow:0 12px 28px rgba(0,0,0,.14);}" +
+            P + " .rp-card:before{content:\"\";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,rgba(226,190,125,.32),transparent);pointer-events:none;}" +
             P + " .rp-card-h{display:flex;justify-content:space-between;align-items:baseline;font-size:9px;font-weight:600;letter-spacing:.1em;color:var(--ash);text-transform:uppercase;margin-bottom:8px;}" +
             P + " .rp-card-b{min-width:0;}" +
             P + " .rp-empty{display:flex;flex-direction:column;align-items:flex-start;gap:3px;font-size:10.5px;line-height:1.5;color:var(--ash);border:1px dashed var(--line);border-radius:12px;padding:10px 11px;margin:2px 0;}" +
