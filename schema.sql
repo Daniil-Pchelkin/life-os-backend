@@ -1128,6 +1128,11 @@ CREATE TABLE IF NOT EXISTS arena_debates (
     guest_name TEXT NULL,
     host_topic TEXT NOT NULL,
     guest_topic TEXT NULL,
+    -- Поиск собеседника: 'topic' — со своей темой, 'general' — без темы.
+    -- topic_source — чья тема выбрана в матч: 'host' | 'guest' | NULL.
+    search_mode TEXT NOT NULL DEFAULT 'topic',
+    guest_search_mode TEXT NULL,
+    topic_source TEXT NULL,
     status TEXT NOT NULL DEFAULT 'waiting',
     host_pick TEXT NULL,
     guest_pick TEXT NULL,
@@ -1159,8 +1164,19 @@ CREATE TABLE IF NOT EXISTS arena_debates (
     ),
     CONSTRAINT arena_debates_self_check CHECK (
         guest_id IS NULL OR guest_id <> host_id
+    ),
+    CONSTRAINT arena_debates_search_mode_check CHECK (
+        search_mode IN ('topic', 'general')
     )
 );
+
+-- Миграция уже существующих таблиц (лениво то же делает arena.ensure_debate_schema).
+ALTER TABLE arena_debates
+    ADD COLUMN IF NOT EXISTS search_mode TEXT NOT NULL DEFAULT 'topic';
+ALTER TABLE arena_debates
+    ADD COLUMN IF NOT EXISTS guest_search_mode TEXT NULL;
+ALTER TABLE arena_debates
+    ADD COLUMN IF NOT EXISTS topic_source TEXT NULL;
 
 CREATE TABLE IF NOT EXISTS arena_debate_messages (
     id BIGSERIAL PRIMARY KEY,
@@ -1186,6 +1202,10 @@ CREATE TABLE IF NOT EXISTS arena_debate_votes (
 
 CREATE INDEX IF NOT EXISTS idx_arena_debates_waiting
     ON arena_debates (category, created_at)
+    WHERE status = 'waiting';
+
+CREATE INDEX IF NOT EXISTS idx_arena_debates_waiting_fifo
+    ON arena_debates (created_at, id)
     WHERE status = 'waiting';
 
 CREATE INDEX IF NOT EXISTS idx_arena_debates_host

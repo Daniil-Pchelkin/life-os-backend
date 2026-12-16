@@ -28,6 +28,10 @@ import urllib.request
 from pathlib import Path
 
 HTML = Path(__file__).parent.parent / "life-os-frontend" / "index.html"
+COURSES_DIR = HTML.parent / "js" / "data" / "courses"
+YT_IN_URL = re.compile(
+    r"(?:youtube(?:-nocookie)?\.com/(?:watch\?v=|embed/|shorts/|live/|v/)|youtu\.be/)([A-Za-z0-9_-]{11})"
+)
 # Прокси нужен, если api.telegram.org / youtube.com недоступны напрямую.
 # Явно задаём HTTPS_PROXY / HTTP_PROXY перед запуском (например
 # http://127.0.0.1:10809). Переменную TELEGRAM_PROXY (socks5) здесь
@@ -41,32 +45,31 @@ KNOWN_BLOCKED = {
 
 
 def extract_videos(text: str):
-    """Возвращает список (course_id, lesson_index, video_id)."""
+    """Возвращает список (course_id, lesson_index, video_id).
+
+    Данные курсов теперь лежат в js/data/courses/c_*.js (catalog.js — их
+    собранная копия, её не сканируем). Поле video: может быть как
+    11-символьным ID, так и ссылкой YouTube — нормализуем как renderer.
+    """
     out = []
-    m = re.search(r"const COURSES = \[[\s\S]*?\n        \];", text)
-    if not m:
-        raise SystemExit("НЕ НАЙДЕН массив COURSES")
-    body = m.group(0)
-
-    # идём по курсам, отслеживая id курса
-    for cm in re.finditer(r'id:\s*"(c_[a-z0-9_]+)"', body):
-        pass
-
-    # Простой понадёжный способ: разбить по началам курсов
-    parts = re.split(r'\n            \{\s*\n\s*id:\s*"', body)
-    for part in parts[1:]:
-        cid = re.match(r'(c_[a-z0-9_]+)"', part)
-        if not cid:
-            continue
-        cid = cid.group(1)
-        # уроки этого курса
-        lessons = re.split(r"\n                    \{ sub:", part)
+    files = sorted(p for p in COURSES_DIR.glob("c_*.js") if p.name != "catalog.js")
+    if not files:
+        raise SystemExit("НЕ НАЙДЕНЫ файлы курсов js/data/courses/c_*.js")
+    for path in files:
+        src = path.read_text(encoding="utf-8")
+        cm = re.search(r'\bid:\s*"(c_[a-z0-9_]+)"', src)
+        cid = cm.group(1) if cm else path.stem
         idx = 0
-        for lesson in lessons[1:]:
-            vm = re.search(r'\bvideo:\s*"([A-Za-z0-9_-]{11})"', lesson)
-            if vm:
-                out.append((cid, idx, vm.group(1)))
-            idx += 1
+        for vm in re.finditer(r'\bvideo:\s*"([^"]+)"', src):
+            raw = vm.group(1).strip()
+            vid = raw if re.fullmatch(r"[A-Za-z0-9_-]{11}", raw) else ""
+            if not vid:
+                um = YT_IN_URL.search(raw)
+                if um:
+                    vid = um.group(1)
+            if vid:
+                out.append((cid, idx, vid))
+                idx += 1
     return out
 
 

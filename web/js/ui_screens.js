@@ -55,8 +55,13 @@
         "/* ---- base ---- */",
         ".u2-root{font-family:var(--u2-sans);font-size:13px;line-height:1.55;color:var(--u2-text);",
         "  letter-spacing:0;text-transform:none;-webkit-font-smoothing:antialiased;}",
-        ".u2-root .u2-sc{text-transform:lowercase;}",
-        ".u2-root .u2-sc::first-letter{text-transform:uppercase;}",
+        /* !important: у части экранов (energy, finance, health…) собственные
+           правила с text-transform:uppercase и высокой специфичностью.
+           Без !important класс .u2-sc проигрывал им — и одна и та же подпись
+           выглядела капсом или обычным текстом в зависимости от того, успел
+           ли refine() переписать текстовый узел. */
+        ".u2-root .u2-sc{text-transform:lowercase!important;}",
+        ".u2-root .u2-sc::first-letter{text-transform:uppercase!important;}",
         ".u2-root .u2-hide{display:none!important;}",
 
         "/* ---- panels ---- */",
@@ -643,22 +648,31 @@
        Латиница (PDF, XP, S.O.) не трогается. Смысл и data-тексты сохраняются. */
     function refine(el) {
         if (!el || el.nodeType !== 1) return;
+        if (el.closest && el.closest("input,textarea,select,[contenteditable='true']")) return;
         var txt = (el.textContent || "").replace(/\s+/g, " ").trim();
         if (!txt || !isUpperRu(txt)) {
-            /* Текст перерисовали в обычном регистре — снимаем старую
-               CSS-нормализацию (.u2-sc), иначе она продолжила бы его
-               насильно ломать. Раньше data-u2t="1" навсегда блокировал
-               повторную обработку, и после renderAll() старые капсовые
-               подписи оставались капсом до следующей перерисовки. */
+            /* Текст уже в обычном регистре. Снимаем только наш класс —
+               и то лишь если он не изменит уже нормальный текст. */
             if (el.classList && el.classList.contains("u2-sc")) el.classList.remove("u2-sc");
             return;
         }
-        el.setAttribute("data-u2t", "1");
         var kids = el.childNodes;
         if (kids.length === 1 && kids[0].nodeType === 3) {
-            kids[0].data = sentenceCase(txt);
+            /* Чистый текстовый узел: нормализуем один раз в данных, чтобы
+               текст не зависел от каскада и не «мигал» при перерисовке.
+               data-u2t больше не блокирует повторную обработку: если модуль
+               перерисовал подпись капсом заново, её снова приведём к норме. */
+            var fixed = sentenceCase(txt);
+            if (kids[0].data !== fixed) kids[0].data = fixed;
+            if (el.classList && el.classList.contains("u2-sc")) el.classList.remove("u2-sc");
+            if (el.getAttribute("data-u2t") !== "1") el.setAttribute("data-u2t", "1");
         } else {
-            el.classList.add("u2-sc");
+            /* Смешанные дети (иконка + текст): текст не трогаем, работает
+               CSS-класс .u2-sc. Его правило помечено !important, чтобы
+               собственные text-transform:uppercase модулей не показывали
+               ту же подпись капсом в обход нормализации. */
+            if (el.getAttribute("data-u2t") !== "1") el.setAttribute("data-u2t", "1");
+            if (el.classList && !el.classList.contains("u2-sc")) el.classList.add("u2-sc");
         }
     }
 
@@ -951,6 +965,12 @@
     ].join(",");
 
     function addStagger(view) {
+        /* Анимацию появления вешаем только на СКРЫТЫЕ сейчас экраны: она
+           стартует в момент показа вкладки. Если навешивать её на активный
+           экран, то каждый renderAll() (а его зовут десятки действий)
+           пересоздаёт карточки и заново запускает въезд — UI «дёргается».
+           Сам показ вкладки уже анимирует .u2-root.view.active (u2In). */
+        if (view.classList && view.classList.contains("active")) return;
         var els = qsa(view, STAGGER_SEL);
         for (var i = 0; i < els.length; i++) {
             var el = els[i];
@@ -977,26 +997,38 @@
         }
     }
 
+    /* Каждый шаг украшения изолирован: ошибка в декоре (новый класс, иконка,
+       неожиданная разметка модуля) не должна оставлять экран с сырыми
+       КАПСОВЫМИ подписями — раньше один throw в enhanceX() отменял весь
+       refineAll() этого экрана, и регистр «прыгал» от перерисовки к
+       перерисовке. Нормализацию текста делаем самой первой. */
+    function safely(label, fn) {
+        try { fn(); } catch (err) {
+            if (window.console && console.warn) console.warn("[ui_screens]", label, err);
+        }
+    }
+
     function enhanceView(v) {
         if (!v) return;
         var name = VIEW_NAMES[v.id];
-        if (name === "reports") enhanceReports(v);
-        else if (name === "finance") enhanceFinance(v);
-        else if (name === "health") enhanceHealth(v);
-        else if (name === "energy") enhanceEnergy(v);
-        else if (name === "courses") enhanceCourses(v);
-        else if (name === "arena") enhanceArena(v);
-        else if (name === "coach") enhanceCoach(v);
-        else if (name === "records") enhanceRecords(v);
-        else if (name === "profile") enhanceProfile(v);
-        else if (name === "goals") enhanceSimple(v, "goals");
-        else if (name === "diary") enhanceSimple(v, "diary");
-        else if (name === "habits") enhanceSimple(v, "habits");
-
-        refineAll(v);
-        stripGlyphs(v);
-        compactEmpty(v);
-        addStagger(v);
+        safely("refineAll", function () { refineAll(v); });
+        safely("stripGlyphs", function () { stripGlyphs(v); });
+        safely("decor", function () {
+            if (name === "reports") enhanceReports(v);
+            else if (name === "finance") enhanceFinance(v);
+            else if (name === "health") enhanceHealth(v);
+            else if (name === "energy") enhanceEnergy(v);
+            else if (name === "courses") enhanceCourses(v);
+            else if (name === "arena") enhanceArena(v);
+            else if (name === "coach") enhanceCoach(v);
+            else if (name === "records") enhanceRecords(v);
+            else if (name === "profile") enhanceProfile(v);
+            else if (name === "goals") enhanceSimple(v, "goals");
+            else if (name === "diary") enhanceSimple(v, "diary");
+            else if (name === "habits") enhanceSimple(v, "habits");
+        });
+        safely("compactEmpty", function () { compactEmpty(v); });
+        safely("stagger", function () { addStagger(v); });
     }
 
     /* Пустые графики не должны занимать пол-экрана пустоты. */
@@ -1013,12 +1045,14 @@
         enhancing = true;
         if (observer) observer.disconnect();
         try {
-            ensureRoots();
+            safely("ensureRoots", ensureRoots);
             for (var i = 0; i < VIEW_IDS.length; i++) {
-                enhanceView(document.getElementById(VIEW_IDS[i]));
+                (function (id) {
+                    safely("enhanceView:" + id, function () {
+                        enhanceView(document.getElementById(id));
+                    });
+                })(VIEW_IDS[i]);
             }
-        } catch (err) {
-            if (window.console && console.warn) console.warn("[ui_screens]", err);
         } finally {
             enhancing = false;
             if (observer) {
@@ -1027,6 +1061,8 @@
         }
     }
 
+    /* Пока запланированный микрозадачный проход ещё не выполнен, его можно
+       «погасить»: flushSync() сделает ту же работу прямо сейчас. */
     function schedule() {
         if (scheduled) return;
         scheduled = true;
@@ -1035,6 +1071,7 @@
            модули на 1-3 кадра успевали показать старую разметку КАПСОМ
            (пользователь видел «то капсом, то нормально»). */
         var runNow = function () {
+            if (!scheduled) return; /* уже выполнено синхронно из flushSync */
             scheduled = false;
             run();
         };
@@ -1047,6 +1084,38 @@
         }
     }
 
+    /* Синхронный проход сразу после renderAll(): нормализация происходит в
+       том же вызове, до отрисовки кадра, а не в следующей микрозадаче.
+       Наблюдатель отключается внутри run(), поэтому его отложенные записи
+       не приводят ко второму проходу. */
+    function flushSync() {
+        if (enhancing) return;
+        scheduled = false;
+        run();
+    }
+
+    /* renderAll() — главный источник «сырых» капсов: модули перерисовывают
+       свои панели innerHTML'ом, и до нормализации старая разметка успевала
+       мелькнуть. Оборачиваем глобальную функцию один раз. */
+    var renderAllHookTries = 0;
+    function hookRenderAll() {
+        if (window.__u2RenderAllHook) return true;
+        if (typeof window.renderAll !== "function") return false;
+        var orig = window.renderAll;
+        var wrapped = function () {
+            var out = orig.apply(this, arguments);
+            flushSync();
+            return out;
+        };
+        try {
+            window.renderAll = wrapped;
+            window.__u2RenderAllHook = wrapped;
+            return window.renderAll === wrapped;
+        } catch (e) {
+            return false;
+        }
+    }
+
     function boot() {
         injectCSS();
         ensureRoots();
@@ -1056,12 +1125,19 @@
             observer.observe(document.body, { childList: true, subtree: true });
         }
         window.addEventListener("load", schedule);
+        /* renderAll мог ещё не существовать в момент DOMContentLoaded
+           (порядок загрузки модулей) — пробуем до 6 секунд. */
+        (function tryHook() {
+            if (hookRenderAll()) return;
+            if (++renderAllHookTries < 30) window.setTimeout(tryHook, 200);
+        })();
+        window.addEventListener("load", function () { hookRenderAll(); });
         window.addEventListener("resize", function () {
             /* пересчитать проценты курсов после смены ширины — без лишних мутаций */
         });
     }
 
-    window.__U2_SCREENS = { refresh: run };
+    window.__U2_SCREENS = { refresh: run, flush: flushSync };
 
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", boot);

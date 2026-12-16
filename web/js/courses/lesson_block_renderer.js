@@ -18,20 +18,14 @@
         return function () { return ""; };
     }
 
-    function explainThreshold(helpers) {
-        if (helpers && helpers.EXPLAIN_THRESHOLD != null) return helpers.EXPLAIN_THRESHOLD;
-        if (typeof window.EXPLAIN_THRESHOLD !== "undefined") return window.EXPLAIN_THRESHOLD;
-        return 60;
-    }
-
     /* =================================================================
        YOUTUBE — единый нормализатор и рендер iframe.
        -----------------------------------------------------------------
        Контент новых курсов может отдавать video как ID, как ссылку
        watch?v=, youtu.be/, shorts/, embed/ или live/. Раньше такие
-       строки не проходили safeYtId() и урок показывал «недоступно».
+       строки не проходили safeYtId() и урок показывал заглушку.
        Здесь всё приводится к 11-символьному ID, а битая ссылка даёт
-       аккуратную плашку вместо пустого прямоугольника.
+       короткое сообщение вместо пустого прямоугольника.
        ================================================================= */
     var YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
     var YT_ALLOW = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
@@ -51,7 +45,15 @@
     }
 
     function youtubeEmbedUrl(id) {
-        return "https://www.youtube.com/embed/" + id + "?rel=0&modestbranding=1&playsinline=1";
+        var origin = "";
+        try {
+            var o = String(window.location && window.location.origin || "");
+            /* origin=null (file://, локальные ассеты APK) YouTube не принимает:
+               параметр добавляем только для настоящего http(s)-origin. */
+            if (/^https?:\/\/[^/]+$/i.test(o)) origin = "&origin=" + encodeURIComponent(o);
+        } catch (e) {}
+        return "https://www.youtube-nocookie.com/embed/" + id +
+            "?rel=0&modestbranding=1&playsinline=1&enablejsapi=1" + origin;
     }
 
     function escapeText(value) {
@@ -79,20 +81,9 @@
 
     function videoUnavailable(escfn, raw) {
         var esc = escfn || escapeText;
-        var text = String(raw == null ? "" : raw).trim();
-        var href = "";
-        if (/^https?:\/\//i.test(text)) href = text;
-        else if (/^[A-Za-z0-9_-]{11}$/.test(text)) href = "https://www.youtube.com/watch?v=" + text;
-        var btn = href
-            ? '<a class="lbr-video-missing-btn" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" '
-              + 'style="display:inline-block;margin-top:8px;padding:7px 11px;border:1px solid rgba(226,190,125,.35);'
-              + 'border-radius:4px;color:#e2be7d;text-decoration:none;font-size:11px;letter-spacing:.08em">ОТКРЫТЬ В YOUTUBE</a>'
-            : "";
-        return `<div class="lbr-video-missing" role="note">
-            <span class="lbr-video-missing-icon" aria-hidden="true">▣</span>
-            <span><b>Видео недоступно</b><br>ссылка не распознана — проверь адрес ролика.</span>
-            ${btn}
-        </div>`;
+        return `<div class="lbr-video-missing" role="alert">` +
+            `<span class="lbr-video-missing-text">Видео не загрузилось. Проверь интернет или VPN и попробуй ещё раз.</span>` +
+            `</div>`;
     }
 
     /* Если главный скрипт не передал свой videoBlock (standalone-рендер,
@@ -101,7 +92,7 @@
         var id = normalizeYoutubeId(videoId);
         var html = id
             ? youtubeFrame(id, label || searchQ || "Видео-урок")
-            : videoUnavailable();
+            : "";
         if (Array.isArray(extra) && extra.length && !dayNum) {
             html += '<div class="lbr-video-more">';
             extra.slice(0, 3).forEach(function (v) {
@@ -241,7 +232,7 @@
 
     function blockVideo(b, esc) {
         var id = normalizeYoutubeId(b.youtubeId);
-        if (!id) return blockHead(b, esc, "lbr-block-video") + videoUnavailable(esc) + "</section>";
+        if (!id) return "";
         return blockHead(b, esc, "lbr-block-video") +
             youtubeFrame(id, b.title || "Видео-урок", esc) +
             (b.note ? `<div class="lbr-caption">${esc(b.note)}</div>` : "") +
@@ -330,21 +321,19 @@
             ? Math.max(0, Math.min(100, Number(opts.pct)))
             : (total ? Math.round((done / total) * 100) : 0);
         const partialNote = partial ? ` // БЕЗ ОБЪЯСНЕНИЯ: ${partial}` : "";
-        const TH = explainThreshold(H);
         const CI = window.CourseIcons || null;
-        const hasVideo = !!opts.hasVideo;
         const videoId = normalizeYoutubeId(l.video);
-        const videoBroken = typeof l.video === "string" && !!l.video.trim() && !videoId;
-        const videoHtml = videoBroken
-            ? videoUnavailable(escHtml)
-            : ((hasVideo || l.videoSearch || videoId)
-                ? videoBlock(videoId || l.video, l.videoSearch || l.videoLabel || l.title, l.videoLabel, l.videos)
-                : "");
+        const extraVideos = Array.isArray(l.videos) ? l.videos.filter(function (v) {
+            return v && normalizeYoutubeId(v.id);
+        }) : [];
+        const videoHtml = (videoId || extraVideos.length)
+            ? videoBlock(videoId, l.videoSearch || l.videoLabel || l.title, l.videoLabel, extraVideos, 0)
+            : "";
 
         return `
                 <div class="mod-lock-bar ${allDone ? 'open' : (unlocked ? 'open' : '')}" style="${allDone ? 'border-color:rgba(94,214,133,.6); background:rgba(94,214,133,.08); color:#8ce0a8;' : ''}">
                     <span style="font-size:15px;">${(CI && CI.forStatus) ? CI.forStatus(allDone ? 'done' : (unlocked ? 'current' : 'locked')) : (allDone ? "✓" : "▣")}</span>
-                    <span style="flex:1;">${allDone ? "КУРС ЗАВЕРШЁН // ВСЕ " + total + " МОДУЛЕЙ" : "МОДУЛЬ " + (cur + 1) + " ИЗ " + total + " // ПРОЙДЕНО " + done + " // ПОРОГ " + TH + "%" + partialNote}</span>
+                    <span style="flex:1;">${allDone ? "КУРС ЗАВЕРШЁН // ВСЕ " + total + " МОДУЛЕЙ" : "МОДУЛЬ " + (cur + 1) + " ИЗ " + total + " // ПРОЙДЕНО " + done + partialNote}</span>
                     <span style="color:${allDone ? '#5ed685' : 'var(--amber)'};">${pct}%</span>
                 </div>
                 <div class="day-progress"><div class="day-progress-fill" style="width:${pct}%; background:${allDone ? '#5ed685' : 'var(--amber)'};"></div></div>
@@ -364,7 +353,7 @@
                     ${l.img ? `<img class="lesson-img" src="${l.img}" alt="${escHtml(l.title)}">` : ""}
                     ${l.text
                         ? `<div style="color:var(--text); line-height:1.6;">${l.text}</div>`
-                        : (l.planDesc ? `<div style="color:var(--text); line-height:1.6;">${escHtml(l.planDesc)}.</div><div style="color:var(--ash); font-size:10px;">Практика. Внизу кнопка «Я ВЫПОЛНИЛ»: сделай шаг по теме модуля и разверни видео${l.tips && l.tips.length ? " и «КАК ПРИМЕНИТЬ»" : ""}.</div>` : "")}
+                        : (l.planDesc ? `<div style="color:var(--text); line-height:1.6;">${escHtml(l.planDesc)}.</div><div style="color:var(--ash); font-size:10px;">Практика. Сделай шаг по теме модуля и разверни видео${l.tips && l.tips.length ? " и «КАК ПРИМЕНИТЬ»" : ""}.</div>` : "")}
                     ${renderBlocks(l, opts)}
                     ${deepHtml(l, escHtml)}
                     ${l.tips ? `<div class="module-sub" style="margin-top:10px;">КАК ПРИМЕНИТЬ</div><ul class="tips-list">${l.tips.map(t => `<li>${t}</li>`).join("")}</ul>` : ""}
@@ -373,9 +362,7 @@
                     <div style="margin-top:12px; display:flex; flex-direction:column; gap:6px;">
                         ${courseModuleIsDone(c, cur)
                             ? `<button class="t-btn" style="width:100%; opacity:0.7;" onclick="moduleNext(${cur})">${cur + 1 < total ? "СЛЕДУЮЩИЙ МОДУЛЬ →" : "К ТЕСТУ →"}</button>`
-                            : (courseModuleQuizQuestions(c, cur + 1).length
-                                ? `<button class="t-btn t-btn-amber" style="width:100%;" onclick="moduleExplainNext(${cur})">ОБЪЯСНИТЬ СВОИМИ СЛОВАМИ → ОТКРЫТЬ МОДУЛЬ ${cur + 2 <= total ? cur + 2 : "ТЕСТ"}</button>`
-                                : `<button class="t-btn t-btn-amber" style="width:100%;" onclick="completeModule(${cur})">Я ВЫПОЛНИЛ // ОТКРЫТЬ МОДУЛЬ ${cur + 2 <= total ? cur + 2 : "ТЕСТ"}</button>`)}
+                            : `<button class="t-btn t-btn-amber" style="width:100%;" onclick="moduleExplainNext(${cur})">ОБЪЯСНИТЬ СВОИМИ СЛОВАМИ → ОТКРЫТЬ МОДУЛЬ ${cur + 2 <= total ? cur + 2 : "ТЕСТ"}</button>`}
                     </div>
                     ${(window.ExplainModule && ExplainModule.render)
                         ? `<div id="explain-slot" data-course="${escHtml(c.id)}" data-lesson="${cur}" style="margin-top:10px;"></div>`
@@ -418,10 +405,9 @@
             : (c.days.length ? Math.round((doneCount / c.days.length) * 100) : 0);
         const dayPartialNote = dayPartial ? ` // БЕЗ ОБЪЯСНЕНИЯ: ${dayPartial}` : "";
         const dayVideoId = normalizeYoutubeId(d.video);
-        const dayVideoBroken = typeof d.video === "string" && !!d.video.trim() && !dayVideoId;
-        const dayVideoHtml = dayVideoBroken
-            ? videoUnavailable(escHtml)
-            : videoBlock(dayVideoId || d.video, d.videoSearch || d.title, d.videoLabel, d.videos, day);
+        const dayVideoHtml = dayVideoId
+            ? videoBlock(dayVideoId, d.videoSearch || d.title, d.videoLabel, [], day)
+            : "";
 
         return `
                 <div class="day-nav">
@@ -463,7 +449,7 @@
                             ? `<span class="video-req-badge">✓ ДЕНЬ ПРОЙДЕН</span><span class="video-req-txt">Объяснение сохранено. Переходи к следующему дню.</span>`
                             : `<span class="video-req-badge">ЗАДАНИЕ ДНЯ</span><span class="video-req-txt">Видео — по желанию. День закрывает объяснение темы своими словами (панель ниже).</span>`}
                     </div>
-                    <div data-video-day="${day}">${(d.video || d.videos || d.videoSearch) ? dayVideoHtml : ""}</div>
+                    <div data-video-day="${day}">${dayVideoHtml}</div>
                     <div style="margin-top:12px;">
                         ${watched
                             ? (day >= c.days.length

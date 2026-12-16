@@ -1,0 +1,629 @@
+/* =====================================================================
+   SYNAPSE AI CHAT — ИИ-помощник на главной.
+   =====================================================================
+   Обычный (не модульный) скрипт: подключается ДО основного inline-скрипта
+   index.html, чтобы window.SynapseAIChat существовал в момент вызова
+   initAssistant(). Вся разметка сообщений собирается через createElement /
+   textContent — ответы сервера и пользовательские строки не попадают в
+   innerHTML.
+
+   Контракт бэкенда:
+     POST /api/ai/chat  { message, history: [{role, content}] }
+        -> { reply, actions: [{type, summary, ...}], rejected, source, notice }
+     POST /api/ai/apply { actions }
+        -> { applied, skipped, items: [summary...], state, updated_at }
+     GET  /api/ai/examples
+        -> { examples, greeting, max_len, daily_limit }
+
+   Ничего не сохраняется в данные приложения без нажатия «СОХРАНИТЬ»:
+   сервер возвращает только предложенные действия, а применяет их
+   /api/ai/apply после явного согласия пользователя.
+   ===================================================================== */
+(function () {
+    'use strict';
+
+    var STORAGE_KEY = 'synapse_ai_chat_v1';
+    var MAX_TEXT = 1200;
+    var MAX_STORED = 40;
+    var HISTORY_TURNS = 8;
+    var REPLY_LIMIT = 2000;
+    var MAX_ACTIONS = 12;
+
+    var DEFAULT_GREETING = 'Привет! Я Synapse — твой ИИ-помощник. Вижу твои записи в приложении: ' +
+        'сон, настроение, энергию, питание, привычки, финансы, план и цели. Спрашивай что угодно ' +
+        'о саморазвитии — отвечу по твоим данным. А ещё могу записать: просто попроси «добавь ' +
+        'задачу…», «запиши вес 78,5», «настроение 7».';
+
+    var DEFAULT_EXAMPLES = [
+        'Почему я не могу уснуть?',
+        'Как у меня с энергией и настроением за неделю?',
+        'Добавь задачу: английский 20 минут, в 19:00',
+        'Запиши: настроение 7, выпил 2 литра воды',
+        'Сколько я потратил за неделю и на что?',
+        'Отметь привычку «Чтение» и запиши вес 78,5'
+    ];
+
+    var CHAT = {
+        messages: [],
+        pending: [],
+        busy: false,
+        busyLabel: 'ПЕЧАТАЕТ',
+        examples: DEFAULT_EXAMPLES.slice(),
+        examplesHidden: false,
+        greeting: DEFAULT_GREETING,
+        rec: null,
+        bound: false
+    };
+
+    function el(id) {
+        return document.getElementById(id);
+    }
+
+    function toast(text) {
+        if (typeof window.showToast === 'function') {
+            try { window.showToast(text); } catch (e) { /* ignore */ }
+        }
+    }
+
+    /* ---------- маленькие утилиты ---------- */
+
+    function cleanReply(text) {
+        return String(text == null ? '' : text)
+            .replace(/\r\n/g, '\n')
+            .replace(/\*\*(.+?)\*\*/g, '$1')
+            .replace(/__(.+?)__/g, '$1')
+            .replace(/^#{1,6}\s+/gm, '')
+            .replace(/^\s*[-*]\s+/gm, '• ')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim()
+            .slice(0, 4000);
+    }
+
+    function cleanExample(text) {
+        return String(text == null ? '' : text)
+            .replace(/^[\s«»"']+|[\s«»"']+$/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 160);
+    }
+
+    function validAction(a) {
+        return !!(a && typeof a === 'object' && typeof a.type === 'string' && a.type &&
+            typeof a.summary === 'string' && a.summary);
+    }
+
+    function errText(res) {
+        var status = res && typeof res.status === 'number' ? res.status : 0;
+        if (res && res.reason === 'timeout') return 'Synapse долго думал и не успел ответить. Попробуй ещё раз.';
+        if (status === 0) return 'Нет связи с сервером. Попробуй ещё раз.';
+        if (status === 401) return 'Telegram не передаёт подпись. Открой приложение через бота.';
+        if (status === 402) return 'Пробный закончился — нужна подписка.';
+        if (status === 413) return 'Слишком много данных для сохранения. Попробуй короче.';
+        if (status === 429) return 'Слишком часто. Подожди немного и попробуй снова.';
+        if (status === 503) return 'Сервер на паузе (просыпается). Повтори через минуту.';
+        return 'Не получилось. Код ответа: ' + status + '.';
+    }
+
+    /* ---------- локальная история ---------- */
+
+    function trimMessages() {
+        if (CHAT.messages.length > MAX_STORED) CHAT.messages = CHAT.messages.slice(-MAX_STORED);
+    }
+
+    function loadStored() {
+        CHAT.messages = [];
+        CHAT.pending = [];
+        try {
+            var raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return;
+            var data = JSON.parse(raw);
+            if (!data || typeof data !== 'object') return;
+            var out = [];
+            if (Array.isArray(data.messages)) {
+                data.messages.forEach(function (m) {
+                    if (!m || typeof m !== 'object') return;
+                    if (m.role !== 'user' && m.role !== 'assistant') return;
+                    if (typeof m.text !== 'string' || !m.text.trim()) return;
+                    var msg = { role: m.role, text: m.text.slice(0, 4000), ts: Number(m.ts) || 0 };
+                    if (m.role === 'assistant') {
+                        if (m.error) msg.error = true;
+                        if (Array.isArray(m.actions)) {
+                            var acts = m.actions.filter(validAction).slice(0, MAX_ACTIONS);
+                            if (acts.length) msg.actions = acts;
+                        }
+                        if (typeof m.notice === 'string' && m.notice) msg.notice = m.notice.slice(0, 300);
+                        if (typeof m.source === 'string') msg.source = m.source;
+                    }
+                    out.push(msg);
+                });
+            }
+            CHAT.messages = out.slice(-MAX_STORED);
+            if (Array.isArray(data.pending)) {
+                CHAT.pending = data.pending.filter(validAction).slice(0, MAX_ACTIONS);
+            }
+        } catch (e) {
+            CHAT.messages = [];
+            CHAT.pending = [];
+        }
+    }
+
+    function persist() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                v: 1,
+                messages: CHAT.messages.slice(-MAX_STORED),
+                pending: CHAT.pending.slice(0, MAX_ACTIONS)
+            }));
+        } catch (e) { /* localStorage переполнен или недоступен — не критично */ }
+    }
+
+    /* ---------- отрисовка ---------- */
+
+    function baseBubble(role, extraClass) {
+        var wrap = document.createElement('div');
+        wrap.className = 'assist-msg ' + (role === 'user' ? 'assist-msg-user' : 'assist-msg-ai') +
+            (extraClass ? ' ' + extraClass : '');
+        var who = document.createElement('div');
+        who.className = 'assist-msg-who';
+        who.textContent = role === 'user' ? 'ТЫ' : 'SYNAPSE';
+        wrap.appendChild(who);
+        return wrap;
+    }
+
+    function textBlock(text) {
+        var body = document.createElement('div');
+        body.className = 'assist-msg-text';
+        body.textContent = text;
+        return body;
+    }
+
+    function welcomeBubble() {
+        var wrap = baseBubble('assistant', 'assist-msg-welcome');
+        wrap.appendChild(textBlock(CHAT.greeting));
+        return wrap;
+    }
+
+    function proposalCard(actions, isActive) {
+        var card = document.createElement('div');
+        card.className = 'assist-proposal' + (isActive ? '' : ' assist-proposal-stale');
+        var title = document.createElement('div');
+        title.className = 'assist-proposal-title';
+        title.textContent = isActive ? 'ПРЕДЛАГАЮ ЗАПИСАТЬ' : 'ПРЕДЛОЖЕНИЕ НЕ АКТИВНО';
+        card.appendChild(title);
+        var ul = document.createElement('ul');
+        ul.className = 'assist-proposal-list';
+        actions.forEach(function (a) {
+            if (!a || typeof a.summary !== 'string') return;
+            var li = document.createElement('li');
+            li.textContent = a.summary;
+            ul.appendChild(li);
+        });
+        card.appendChild(ul);
+        var hint = document.createElement('div');
+        hint.className = 'assist-proposal-hint';
+        hint.textContent = isActive
+            ? 'Без твоего согласия данные не изменятся. Нажми «СОХРАНИТЬ» или «ОТМЕНА».'
+            : 'Это предложение больше не ждёт подтверждения.';
+        card.appendChild(hint);
+        return card;
+    }
+
+    function messageBubble(m, isActive) {
+        var wrap = baseBubble(m.role, m.error ? 'assist-msg-error' : '');
+        wrap.appendChild(textBlock(m.text));
+        if (m.role === 'assistant' && Array.isArray(m.actions) && m.actions.length) {
+            wrap.appendChild(proposalCard(m.actions, isActive));
+        }
+        if (typeof m.notice === 'string' && m.notice) {
+            var meta = document.createElement('div');
+            meta.className = 'assist-msg-meta';
+            meta.textContent = m.notice;
+            wrap.appendChild(meta);
+        }
+        return wrap;
+    }
+
+    function typingBubble() {
+        var wrap = document.createElement('div');
+        wrap.className = 'assist-msg assist-msg-ai assist-msg-typing';
+        var who = document.createElement('div');
+        who.className = 'assist-msg-who';
+        who.textContent = 'SYNAPSE';
+        wrap.appendChild(who);
+        var body = document.createElement('div');
+        body.className = 'assist-msg-text';
+        var dots = document.createElement('span');
+        dots.className = 'assist-typing';
+        dots.setAttribute('aria-hidden', 'true');
+        for (var i = 0; i < 3; i++) {
+            var d = document.createElement('span');
+            d.className = 'assist-dot';
+            dots.appendChild(d);
+        }
+        body.appendChild(dots);
+        var label = document.createElement('span');
+        label.className = 'assist-typing-label';
+        label.textContent = CHAT.busyLabel === 'СОХРАНЯЮ' ? 'Сохраняю…' : 'Печатает…';
+        body.appendChild(label);
+        wrap.appendChild(body);
+        return wrap;
+    }
+
+    function activeProposalIndex() {
+        if (!CHAT.pending.length) return -1;
+        for (var i = CHAT.messages.length - 1; i >= 0; i--) {
+            var m = CHAT.messages[i];
+            if (m.role === 'assistant' && Array.isArray(m.actions) && m.actions.length) return i;
+        }
+        return -1;
+    }
+
+    function render() {
+        var log = el('assist-chat-log');
+        if (log) {
+            while (log.firstChild) log.removeChild(log.firstChild);
+            if (CHAT.greeting) log.appendChild(welcomeBubble());
+            var activeIdx = activeProposalIndex();
+            CHAT.messages.forEach(function (m, idx) {
+                log.appendChild(messageBubble(m, idx === activeIdx));
+            });
+            if (CHAT.busy) log.appendChild(typingBubble());
+            log.scrollTop = log.scrollHeight;
+        }
+        syncControls();
+    }
+
+    function syncControls() {
+        var sendBtn = el('assist-understand');
+        var saveBtn = el('assist-save');
+        var cancelBtn = el('assist-cancel');
+        var count = el('assist-count');
+        if (sendBtn) sendBtn.disabled = !!CHAT.busy;
+        var hasPending = CHAT.pending.length > 0 && !CHAT.busy;
+        if (saveBtn) saveBtn.hidden = !hasPending;
+        if (cancelBtn) cancelBtn.hidden = !hasPending;
+        if (count) {
+            count.textContent = CHAT.busy
+                ? (CHAT.busyLabel === 'СОХРАНЯЮ' ? 'СОХРАНЯЮ…' : 'ПЕЧАТАЕТ…')
+                : 'ИИ-ЧАТ';
+        }
+    }
+
+    function renderExamples() {
+        var list = el('assist-example-list');
+        if (!list) return;
+        while (list.firstChild) list.removeChild(list.firstChild);
+        CHAT.examples.forEach(function (text) {
+            var chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'assist-example-chip';
+            chip.setAttribute('data-assist-example', text);
+            chip.textContent = text;
+            chip.onclick = function () { send(text); };
+            list.appendChild(chip);
+        });
+        list.hidden = !CHAT.examples.length || CHAT.examplesHidden;
+    }
+
+    function resizeBox(box) {
+        try {
+            box.style.height = 'auto';
+            box.style.height = Math.min(132, Math.max(46, box.scrollHeight || 46)) + 'px';
+        } catch (e) { /* ignore */ }
+    }
+
+    /* ---------- сервер: подсказки ---------- */
+
+    async function fetchExamples() {
+        var res = null;
+        try { res = await window.apiFetch('/api/ai/examples'); } catch (e) { res = null; }
+        if (!res || !res.ok || !res.data || typeof res.data !== 'object') return;
+        var d = res.data;
+        if (Array.isArray(d.examples)) {
+            var cleaned = [];
+            d.examples.forEach(function (x) {
+                if (typeof x !== 'string') return;
+                var s = cleanExample(x);
+                if (s && cleaned.indexOf(s) === -1) cleaned.push(s);
+            });
+            if (cleaned.length) CHAT.examples = cleaned.slice(0, 8);
+        }
+        if (typeof d.greeting === 'string' && d.greeting.trim()) CHAT.greeting = d.greeting.trim().slice(0, 1500);
+        renderExamples();
+        render();
+    }
+
+    /* ---------- сервер: чат ---------- */
+
+    async function send(prefill) {
+        if (CHAT.busy) return;
+        var box = el('assist-text');
+        var raw = (prefill !== undefined && prefill !== null) ? String(prefill) : (box ? box.value : '');
+        var text = raw.replace(/\r\n/g, '\n').trim();
+        if (!text) {
+            toast('СКАЖИ ИЛИ НАПИШИ ВОПРОС');
+            if (box) box.focus();
+            return;
+        }
+        if (text.length > MAX_TEXT) {
+            toast('СЛИШКОМ ДЛИННО — ДО ' + MAX_TEXT + ' ЗНАКОВ');
+            return;
+        }
+        var history = [];
+        CHAT.messages.slice(-HISTORY_TURNS * 2).forEach(function (m) {
+            if (m.role !== 'user' && m.role !== 'assistant') return;
+            if (typeof m.text !== 'string' || !m.text) return;
+            history.push({ role: m.role, content: m.text.slice(0, REPLY_LIMIT) });
+        });
+
+        CHAT.messages.push({ role: 'user', text: text, ts: Date.now() });
+        CHAT.pending = [];
+        if (box) { box.value = ''; resizeBox(box); }
+        CHAT.busy = true;
+        CHAT.busyLabel = 'ПЕЧАТАЕТ';
+        // Подсказки нужны в пустом чате; когда разговор пошёл — прячем, но кнопка «ПОДСКАЗКИ» вернёт их.
+        if (!CHAT.examplesHidden) { CHAT.examplesHidden = true; renderExamples(); }
+        trimMessages();
+        render();
+        persist();
+
+        var res = null;
+        try {
+            res = await window.apiFetch('/api/ai/chat', {
+                method: 'POST',
+                body: { message: text, history: history }
+            });
+        } catch (e) { res = null; }
+        CHAT.busy = false;
+
+        var d = res && res.ok ? res.data : null;
+        if (!d || typeof d.reply !== 'string' || !d.reply.trim()) {
+            CHAT.messages.push({ role: 'assistant', text: errText(res), error: true, ts: Date.now() });
+            trimMessages();
+            render();
+            persist();
+            return;
+        }
+
+        var actions = Array.isArray(d.actions) ? d.actions.filter(validAction).slice(0, MAX_ACTIONS) : [];
+        var msg = {
+            role: 'assistant',
+            text: cleanReply(d.reply) || 'Готово.',
+            ts: Date.now(),
+            source: d.source === 'llm' ? 'llm' : 'fallback'
+        };
+        if (actions.length) msg.actions = actions;
+        if (typeof d.notice === 'string' && d.notice.trim()) msg.notice = d.notice.trim().slice(0, 300);
+        CHAT.messages.push(msg);
+        CHAT.pending = actions.slice();
+        trimMessages();
+        render();
+        persist();
+    }
+
+    /* ---------- сервер: применение действий ---------- */
+
+    function applyServerState(serverState) {
+        if (!serverState || typeof serverState !== 'object') return false;
+        try {
+            var merged = mergeServerState(serverState);
+            Object.keys(state).forEach(function (k) { delete state[k]; });
+            Object.assign(state, merged);
+            if (serverState.assistDay !== undefined) {
+                var day = typeof sanitizeDate === 'function' ? sanitizeDate(serverState.assistDay) : '';
+                if (day) state.assistDay = day;
+            }
+            if (serverState.assistCount !== undefined) {
+                var count = typeof sanitizeNumber === 'function'
+                    ? sanitizeNumber(serverState.assistCount, 0, 0, 100000)
+                    : (Number(serverState.assistCount) || 0);
+                state.assistCount = count;
+            }
+            if (typeof saveStateLocal === 'function') saveStateLocal();
+            if (typeof SYNC !== 'undefined' && SYNC) {
+                SYNC.lastSaved = new Date();
+                if (SYNC.failed > 0) SYNC.failed = 0;
+            }
+            if (typeof updateSyncIndicator === 'function') updateSyncIndicator();
+            if (typeof renderAll === 'function') renderAll();
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    async function apply() {
+        if (CHAT.busy) return;
+        if (!CHAT.pending.length) { toast('НЕЧЕГО СОХРАНЯТЬ'); return; }
+        var actions = CHAT.pending.slice(0, MAX_ACTIONS);
+        CHAT.busy = true;
+        CHAT.busyLabel = 'СОХРАНЯЮ';
+        render();
+
+        var res = null;
+        try {
+            res = await window.apiFetch('/api/ai/apply', { method: 'POST', body: { actions: actions } });
+        } catch (e) { res = null; }
+        CHAT.busy = false;
+
+        var d = res && res.ok ? res.data : null;
+        if (!d) {
+            CHAT.messages.push({
+                role: 'assistant',
+                text: 'Не получилось сохранить: ' + errText(res) + ' Предложение осталось активным — попробуй ещё раз.',
+                error: true,
+                ts: Date.now()
+            });
+            trimMessages();
+            render();
+            persist();
+            return;
+        }
+
+        var items = Array.isArray(d.items)
+            ? d.items.filter(function (x) { return typeof x === 'string' && x; })
+            : [];
+        var saved = applyServerState(d.state);
+        var lines = [];
+        if (items.length) {
+            lines.push('Готово, записал:');
+            items.forEach(function (x) { lines.push('• ' + x); });
+        } else {
+            lines.push('Ничего не изменил: не получилось применить действие. Данные остались прежними.');
+        }
+        if (Array.isArray(d.skipped) && d.skipped.length) {
+            var skipped = d.skipped.map(function (s) {
+                return s && typeof s.summary === 'string' && s.summary ? s.summary : 'действие';
+            });
+            lines.push('');
+            lines.push('Не удалось: ' + skipped.join('; '));
+        }
+        if (items.length && !saved) lines.push('Но обновить экран не получилось — обнови страницу.');
+        CHAT.messages.push({ role: 'assistant', text: lines.join('\n'), ts: Date.now(), source: 'local' });
+        CHAT.pending = [];
+        trimMessages();
+        render();
+        persist();
+        toast(items.length ? 'ЗАПИСАНО' : 'НЕ ЗАПИСАНО');
+    }
+
+    function cancel() {
+        if (CHAT.busy) return;
+        if (!CHAT.pending.length) return;
+        CHAT.pending = [];
+        render();
+        persist();
+        toast('ОТМЕНЕНО — НИЧЕГО НЕ ЗАПИСАЛ');
+    }
+
+    function clear() {
+        if (CHAT.busy) return;
+        CHAT.messages = [];
+        CHAT.pending = [];
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+        render();
+        toast('НОВЫЙ РАЗГОВОР');
+        var box = el('assist-text');
+        if (box) box.focus();
+    }
+
+    /* ---------- подсказки и голос ---------- */
+
+    function toggleExamples() {
+        CHAT.examplesHidden = !CHAT.examplesHidden;
+        renderExamples();
+    }
+
+    function micSupported() {
+        return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+    }
+
+    function listen() {
+        if (CHAT.busy) return;
+        var box = el('assist-text');
+        var mic = el('assist-mic');
+        if (!micSupported()) {
+            toast('ГОЛОС НЕДОСТУПЕН. НАПИШИ ТЕКСТОМ');
+            if (box) box.focus();
+            return;
+        }
+        if (CHAT.rec) {
+            try { CHAT.rec.stop(); } catch (e) { /* ignore */ }
+            CHAT.rec = null;
+            if (mic) mic.classList.remove('listening');
+            return;
+        }
+        try {
+            var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            var rec = new SR();
+            rec.lang = 'ru-RU';
+            rec.interimResults = false;
+            rec.maxAlternatives = 1;
+            rec.continuous = false;
+            rec.onresult = function (ev) {
+                var said = '';
+                try { said = ev.results[0][0].transcript || ''; } catch (e) { said = ''; }
+                said = String(said).trim();
+                if (said && box) {
+                    box.value = said.slice(0, MAX_TEXT);
+                    resizeBox(box);
+                }
+            };
+            rec.onerror = function (ev) {
+                var code = ev && ev.error ? ev.error : '';
+                if (code === 'not-allowed' || code === 'service-not-allowed') toast('МИКРОФОН НЕДОСТУПЕН');
+                else if (code !== 'aborted' && code !== 'no-speech') toast('НЕ РАССЛЫШАЛ — ПОПРОБУЙ ЕЩЁ РАЗ');
+            };
+            rec.onend = function () {
+                CHAT.rec = null;
+                if (mic) mic.classList.remove('listening');
+                var said = box ? box.value.trim() : '';
+                if (said && !CHAT.busy) send();
+            };
+            CHAT.rec = rec;
+            if (mic) mic.classList.add('listening');
+            rec.start();
+        } catch (e) {
+            CHAT.rec = null;
+            if (mic) mic.classList.remove('listening');
+            toast('ГОЛОС НЕДОСТУПЕН. НАПИШИ ТЕКСТОМ');
+        }
+    }
+
+    /* ---------- инициализация ---------- */
+
+    function init() {
+        if (CHAT.bound) return;
+        var panel = el('assistant-panel');
+        if (!panel) return;
+        CHAT.bound = true;
+        try { panel.classList.add('assist-chat-panel'); } catch (e) { /* ignore */ }
+
+        loadStored();
+
+        var box = el('assist-text');
+        if (box) {
+            box.addEventListener('input', function () { resizeBox(box); });
+            box.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+                    ev.preventDefault();
+                    send();
+                }
+            });
+        }
+
+        var bSend = el('assist-understand');
+        if (bSend) bSend.onclick = function () { send(); };
+        var bSave = el('assist-save');
+        if (bSave) bSave.onclick = function () { apply(); };
+        var bCancel = el('assist-cancel');
+        if (bCancel) bCancel.onclick = function () { cancel(); };
+        var bClear = el('assist-clear');
+        if (bClear) bClear.onclick = function () { clear(); };
+        var bEx = el('assist-examples');
+        if (bEx) bEx.onclick = function () { toggleExamples(); };
+        var mic = el('assist-mic');
+        if (mic) {
+            if (!micSupported()) mic.title = 'Голос здесь не работает. Напиши текстом';
+            mic.onclick = function () { listen(); };
+        }
+        var legacy = el('assist-result');
+        if (legacy) legacy.hidden = true;
+
+        renderExamples();
+        render();
+        fetchExamples();
+    }
+
+    window.SynapseAIChat = {
+        init: init,
+        send: send,
+        apply: apply,
+        cancel: cancel,
+        clear: clear,
+        examples: toggleExamples,
+        listen: listen,
+        state: CHAT,
+        storageKey: STORAGE_KEY
+    };
+})();

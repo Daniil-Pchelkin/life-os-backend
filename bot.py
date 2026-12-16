@@ -61,6 +61,7 @@ import envload
 import about
 import access
 import ai
+import ai_bot
 import analytics
 import app_version
 import apk_store
@@ -917,6 +918,8 @@ async def cmd_help(message: types.Message) -> None:
         "/apk: скачать APK для Android\n"
         "/assist: скажи фразу словами, я запишу в дневник. «Сделал 10 отжиманий», "
         "«потратил 1500 на еду»\n"
+        "/ai: ИИ-чат Synapse о саморазвитии по твоим данным. Или просто позови "
+        "«Synapse, почему я не могу уснуть?» — отвечу без открытого приложения\n"
         "/report: PDF-отчёт с историей за всё время\n"
         "/about: зачем это всё и сколько стоит\n\n"
         "<b>Деньги</b>\n"
@@ -2196,6 +2199,16 @@ async def on_voice_message(message: types.Message) -> None:
         await _quick_paywall(message)
         return
 
+    # ИИ-ассистент Synapse: обращение по имени («Synapse, ...») или активный
+    # ИИ-диалог. Работает по расшифровке голосового, если Telegram её прислал.
+    _voice_ai, _voice_addressed = ai_bot.should_handle_ai(message, text)
+    if _voice_ai:
+        try:
+            if await ai_bot.handle_ai_message(message, text, addressed=_voice_addressed):
+                return
+        except Exception:
+            logger.exception("голосовое: ИИ-ассистент не ответил")
+
     # Сначала пробуем как факт для дневника («выпил 2 литра воды»).
     try:
         if await assistant_store.handle_fact(message, text):
@@ -2242,11 +2255,42 @@ async def on_text(message: types.Message) -> None:
     # Команды, которых нет в списке, aiogram не отдаст сюда только если
     # они объявлены; неизвестная «/foo» придёт как текст.
     if text.startswith("/"):
+        first_cmd = text.split(None, 1)[0].lower().split("@", 1)[0]
+        if first_cmd == "/ai":
+            # «/ai» — войти в ИИ-диалог, «/ai вопрос» — сразу спросить.
+            rest = text[len(text.split(None, 1)[0]):].strip()
+            try:
+                if rest:
+                    await ai_bot.handle_ai_message(message, rest)
+                else:
+                    await ai_bot.cmd_ai(message)
+            except Exception:
+                logger.exception("ИИ-ассистент: команда /ai не удалась")
+            return
+        if first_cmd == "/stop_ai":
+            try:
+                await ai_bot.cmd_stop_ai(message)
+            except Exception:
+                logger.exception("ИИ-ассистент: команда /stop_ai не удалась")
+            return
         await message.answer(
             "Нет такой команды. Смотри /help.",
             reply_markup=main_menu_kb(),
         )
         return
+
+    # ИИ-ассистент Synapse: обращение по имени («Synapse, почему я не могу
+    # уснуть?», «Synapse добавь задачу...») или продолжение ИИ-диалога
+    # (20 минут после обращения). Идёт ДО быстрых команд и помощника: так
+    # ИИ получает и вопросы, и просьбы записать что-то. Приложение при этом
+    # не нужно — бот отвечает по данным userstate из БД.
+    _ai_use, _ai_addressed = ai_bot.should_handle_ai(message, text)
+    if _ai_use:
+        try:
+            if await ai_bot.handle_ai_message(message, text, addressed=_ai_addressed):
+                return
+        except Exception:
+            logger.exception("ИИ-ассистент: не удалось обработать сообщение")
 
     # Быстрые команды: «+5000 стр», «135/85», «задача: ...». Идут до
     # match_intent и до помощника: у них нет слов-триггеров, и без этого
@@ -2717,6 +2761,10 @@ def build_bot_and_dispatcher():
     # при импорте. Свободный текст идёт через сборку on_text, чтобы не
     # перехватывать ответы на вопросы бота.
     dp.include_router(assistant_store.router)
+    # ИИ-ассистент Synapse: колбэки подтверждения предложенных действий
+    # (aiy:ok:<code> / aiy:no:<code>). Текстовые сообщения ИИ обрабатывает
+    # on_text в этом файле — он вызывается до роутеров-помощников.
+    dp.include_router(ai_bot.router)
     return bot, dp
 
 

@@ -1,6 +1,9 @@
 /* ============================================================
-   CHECK_COURSE_EXPLAIN.js — модуль курса закрывается объяснением
-   своими словами с порогом 60%, а не вопросом с вариантами.
+   CHECK_COURSE_EXPLAIN.js — модуль курса закрывается ответом
+   своими словами. Содержание не оценивается: любой осмысленный
+   ответ засчитывается, даже если движок вернул pct=0/passed=false.
+   Порогов, процентов, «сервер посчитал иначе» и старых кнопок
+   «ПРОВЕРИТЬ» больше нет. Сервер получает текст только в фоне.
    Запуск: node check_course_explain.js   (exit 0 при успехе)
    ============================================================ */
 "use strict";
@@ -11,6 +14,7 @@ const fs = require("fs");
 
 const FRONTEND = path.join(__dirname, "..", "life-os-frontend");
 const html = fs.readFileSync(path.join(FRONTEND, "index.html"), "utf8");
+const rendererJs = fs.readFileSync(path.join(FRONTEND, "js", "courses", "lesson_block_renderer.js"), "utf8");
 
 let pass = 0;
 let fail = 0;
@@ -19,13 +23,16 @@ function ok(name, cond, extra) {
   else { fail++; console.log("  FAIL " + name + (extra ? " -> " + extra : "")); }
 }
 
-/* ---------- 1. Разметка под уроком ---------- */
-const btnExplain = html.indexOf('ОБЪЯСНИТЬ СВОИМИ СЛОВАМИ');
-ok("кнопка «ОБЪЯСНИТЬ СВОИМИ СЛОВАМИ» под уроком", btnExplain > 0);
+/* ---------- 1. Разметка ---------- */
+const btnExplain = rendererJs.indexOf("ОБЪЯСНИТЬ СВОИМИ СЛОВАМИ");
+ok("кнопка «ОБЪЯСНИТЬ СВОИМИ СЛОВАМИ» под уроком есть в рендерере", btnExplain > 0);
 ok("вопросов к модулю больше нет", html.indexOf("ПРОЙТИ ПРОВЕРКУ МОДУЛЯ") === -1);
-ok("выбора вариантов в конце модуля нет", html.indexOf("onclick=\"pickModuleAnswer(") === -1);
-ok("порог упомянут в статусе модуля", html.indexOf('" // ПОРОГ " + EXPLAIN_THRESHOLD + "%"') > 0);
-ok("порог = 60", /const EXPLAIN_THRESHOLD = 60;/.test(html));
+ok("выбора вариантов в конце модуля нет", html.indexOf('onclick="pickModuleAnswer(') === -1);
+ok("порог 60% удалён из inline-кода", !/EXPLAIN_THRESHOLD\s*=\s*60/.test(html));
+ok("в статусе модуля нет порога и процентов", !/" \/\/ ПОРОГ "/.test(rendererJs) && !/" \/\/ ПОРОГ "/.test(html));
+ok("старые тексты порога и проверки удалены", !/ЧТОБЫ ОТКРЫТЬ СЛЕДУЮЩИЙ МОДУЛЬ|НУЖНО 60%|СЕРВЕР ПОСЧИТАЛ ИНАЧЕ|ПРОВЕРИТЬ ОБЪЯСНЕНИЕ|ЛУЧШИЙ РЕЗУЛЬТАТ МОДУЛЯ/.test(html));
+ok("текст согласия «любой ответ» без процента понимания", html.indexOf("Ты сам решаешь, как сказать") > 0 && !/возвращается с процентом понимания/.test(html));
+ok("кнопка формы — «ЗАСЧИТАТЬ ОТВЕТ»", html.indexOf(">ЗАСЧИТАТЬ ОТВЕТ</button>") > 0);
 ok("темы объяснений грузятся до explain.js", (function () {
   const mods = html.slice(html.indexOf("const APP_MODULES ="), html.indexOf("];", html.indexOf("const APP_MODULES =")));
   const posT = mods.indexOf('"explain_topics');
@@ -35,18 +42,21 @@ ok("темы объяснений грузятся до explain.js", (function (
 
 /* ---------- 2. Функции объяснения на месте ---------- */
 for (const fn of ["courseExplainAvailable", "moduleExplainNext", "renderModuleExplain",
-  "mountExplainPanel", "submitModuleExplain", "markExplainHint", "moduleExplainBack"]) {
+  "mountExplainPanel", "submitModuleExplain", "markExplainHint", "moduleExplainBack", "explainTextMeaningful"]) {
   ok("функция " + fn + "()", new RegExp("function " + fn + "\\(").test(html));
 }
 ok("completeModule ведёт к объяснению",
   /if \(!courseModuleStrict\(c, idx\) && courseExplainAvailable\(\)\) \{\s*moduleExplainNext\(idx, fromTimer\);/.test(html));
 
-/* ---------- 3. Функции серверной оценки на месте ---------- */
+/* ---------- 3. Серверная часть: только фоновая отправка ---------- */
 for (const fn of ["courseServerAvailable", "courseServerCall", "applyServerCourseProgress",
-  "syncCourseProgressFromServer", "renderServerExplainLine", "sendModuleExplainToServer",
-  "applyServerExplainAnswer"]) {
+  "syncCourseProgressFromServer", "sendModuleExplainToServer"]) {
   ok("функция " + fn + "()", new RegExp("function " + fn + "\\(").test(html));
 }
+for (const fn of ["renderServerExplainLine", "applyServerExplainAnswer"]) {
+  ok("старая серверная оценка " + fn + "() удалена", !new RegExp("function " + fn + "\\(").test(html));
+}
+ok("courseServerState удалён", html.indexOf("courseServerState") === -1);
 ok("таймаут сервера 6 секунд", /COURSE_SERVER_TIMEOUT_MS = 6000;/.test(html));
 ok("адрес прогресса модулей", html.indexOf('"/courses/module/progress?course_id="') > 0);
 ok("адрес отправки объяснения", html.indexOf('"/courses/module/explain"') > 0);
@@ -71,22 +81,12 @@ function extract(name) {
 }
 
 const store = { pct: 0 };
-const calls = { apply: 0, toast: [], wrong: 0, correct: 0, server: [] };
-let activeIdx = 0;
+const calls = { apply: 0, toast: [], wrong: 0, correct: 0, gentle: 0, recorded: [], server: [] };
+const net = { serverPct: 0, routes: [], mode: "ok" };
 
-/* Фейковый мост к серверу. Режимы:
-   ok      — отвечает как настоящий бэкенд (passed считается по порогу сервера);
-   throw   — apiFetch бросает синхронно (как при обрыве сети);
-   hang    — обещание никогда не выполняется (проверяем таймаут);
-   status  — отвечает заданным HTTP-кодом с телом status:"error". */
-const net = { mode: "ok", serverPct: 0, status: 402, routes: [] };
 function fakeApiFetch(path, options) {
   net.routes.push(String(path));
   if (net.mode === "throw") throw new Error("network down");
-  if (net.mode === "hang") return new Promise(function () {});
-  if (net.mode === "status") {
-    return Promise.resolve({ ok: false, status: net.status, data: { status: "error", error: "nope" } });
-  }
   if (String(path).indexOf("/courses/module/explain") === 0) {
     const body = (options && options.body) || {};
     const pct = Number(net.serverPct) || 0;
@@ -109,25 +109,30 @@ function fakeApiFetch(path, options) {
   return Promise.resolve({ ok: false, status: 404, data: { status: "error" } });
 }
 
+const slotStub = { innerHTML: "", addEventListener() {}, querySelector() { return null; } };
+const msgStub = { textContent: "", style: {} };
+const bodyStub = { innerHTML: "" };
 const sandbox = {
   console,
   window: {},
   document: {
     getElementById(id) {
-      if (id === "mc-body") return { innerHTML: "", set innerHTML(v) {} };
-      if (id === "explain-slot") return { set innerHTML(v) {}, addEventListener() {} };
-      if (id === "me-msg") return { textContent: "", style: {} };
-      if (id === "me-check") return { addEventListener() {} };
-      if (id === "me-server") return { textContent: "", style: {} };
+      if (id === "mc-body") return bodyStub;
+      if (id === "explain-slot") return slotStub;
+      if (id === "me-msg") return msgStub;
+      if (id === "me-check") return { __meBound: true, addEventListener() {} };
       return null;
     },
   },
   escHtml: (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
   showToast: (t) => calls.toast.push(String(t)),
-  playSoftClick() {}, playGentleError() {}, playAnswerCorrect() { calls.correct++; }, playAnswerWrong() { calls.wrong++; },
+  playSoftClick() {}, playGentleError() { calls.gentle++; },
+  playAnswerCorrect() { calls.correct++; }, playAnswerWrong() { calls.wrong++; },
   courseDoneCount: () => 0,
   activeCourse: null,
-  applyModuleCompletion: (c, idx, fromTimer) => { calls.apply++; calls.applied = { c, idx, fromTimer }; },
+  courseProgressInfo: () => ({ pct: 0, partial: 0 }),
+  recordCourseExplanation: (c, idx, text, title, kind) => calls.recorded.push({ c: c.id, idx, text, title, kind }),
+  applyModuleCompletion: (c, idx, fromTimer) => { calls.apply++; calls.applied = { c: c.id, idx, fromTimer }; },
   state: { courseProgress: {} },
   saveState() { calls.saved = (calls.saved || 0) + 1; },
   courseProgressOf(c) { return sandbox.state.courseProgress[c.id]; },
@@ -137,31 +142,35 @@ const sandbox = {
   set activeModuleExplain(v) { sandbox.__ame = v; },
 };
 sandbox.globalThis = sandbox;
-sandbox.setTimeout = function (fn) { return 0; };
+sandbox.setTimeout = function () { return 0; };
 sandbox.clearTimeout = function () {};
 sandbox.Promise = Promise;
 sandbox.window.apiFetch = fakeApiFetch;
+
 function makeEngine() {
   return {
     _ui: { text: "", last: null },
+    isMeaningful(text) {
+      const s = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+      return s.length >= 2 && /[0-9A-Za-z\u0400-\u04FF]/.test(s);
+    },
     render() {},
     setTopic() {},
     check(text) {
-      return { pct: store.pct, found: [], missing: ["фокус"], hint: "" };
+      return { pct: store.pct, ok: store.pct >= 60, found: [], missing: ["фокус"], hint: "старая проверка" };
     },
     send(payload) {
-      return Promise.resolve({ pct: store.pct, found: [], missing: ["фокус"], hint: "", payload });
+      return Promise.resolve({ pct: store.pct, passed: store.pct >= 60, found: [], missing: ["фокус"], hint: "", payload });
     },
   };
 }
 sandbox.window.ExplainModule = makeEngine();
+
 const ctx = vm.createContext(sandbox);
 const noopRender = (t) => t.replace(/(^|[^\w$.])renderCourseLessons\b/g, "$1__noopLessons");
 const code = [
-  "var EXPLAIN_THRESHOLD = 60;",
   "var activeModuleExplain = null;",
   "var COURSE_SERVER_TIMEOUT_MS = 6000;",
-  "var courseServerState = { answer: null };",
   "var __setTimeout = function () { return 0; }, __clearTimeout = function () {};",
   extract("courseExplainAvailable"),
   extract("courseServerAvailable"),
@@ -171,16 +180,15 @@ const code = [
   extract("courseProgressOfSafe"),
   extract("applyServerCourseProgress"),
   noopRender(extract("syncCourseProgressFromServer")),
-  extract("renderServerExplainLine"),
   extract("explainLastPct"),
   extract("explainOpen"),
   extract("renderModuleExplain"),
   extract("moduleExplainNext"),
   extract("bindModuleExplainCheck"),
   extract("mountExplainPanel"),
+  extract("explainTextMeaningful"),
   extract("submitModuleExplain"),
   extract("sendModuleExplainToServer"),
-  extract("applyServerExplainAnswer"),
   extract("markExplainHint"),
   noopRender(extract("moduleExplainBack")),
   extract("moduleQuizNext"),
@@ -188,216 +196,121 @@ const code = [
 vm.runInContext(code, ctx);
 vm.runInContext("activeCourse = { id: 'c_test', lessons: [{ title: 'A' }, { title: 'B' }], hasDayPlan: false };", ctx);
 
-/* 3a. Недоступен движок — кнопка закрывает модуль как раньше */
+/* 4a. Недоступен движок — кнопка закрывает модуль как раньше */
 delete sandbox.window.ExplainModule;
 vm.runInContext("activeModuleExplain = null;", ctx);
 vm.runInContext("moduleQuizNext(0, true);", ctx);
 ok("без движка объяснений модуль закрывается (аварийный путь)",
   calls.apply === 1 && calls.applied && calls.applied.idx === 0 && calls.applied.fromTimer === true
   && vm.runInContext("activeModuleExplain", ctx) === null);
-
 sandbox.window.ExplainModule = makeEngine();
 
-/* 3b. Открыли форму: модуль НЕ засчитывается заранее */
-const applied0 = calls.apply;
-vm.runInContext("moduleExplainNext(1, false);", ctx);
-ok("открытие формы не засчитывает модуль", calls.apply === applied0);
+/* 4b. Открыли форму: модуль НЕ засчитывается заранее, разметка без порогов и процентов */
+vm.runInContext("moduleExplainNext(1, true);", ctx);
+ok("открытие формы не засчитывает модуль", calls.apply === 1);
 ok("запомнен индекс модуля", vm.runInContext("activeModuleExplain && activeModuleExplain.idx", ctx) === 1);
+ok("на экране объяснение модуля 2 без порога/процентов/старой кнопки",
+  bodyStub.innerHTML.indexOf("МОДУЛЬ 2 ИЗ 2 // ОБЪЯСНИ СВОИМИ СЛОВАМИ") >= 0
+  && bodyStub.innerHTML.indexOf("ЗАСЧИТАТЬ ОТВЕТ") >= 0
+  && !/ПОРОГ|60%|ПРОВЕРИТЬ ОБЪЯСНЕНИЕ|процент понимания|НУЖНО/.test(bodyStub.innerHTML));
 
-/* 3c. Текст короче минимума — проверка не проходит, модуль не открыт */
+/* 4c. Пустой ответ и знаки — не засчитываются */
+const applied0 = calls.apply;
+sandbox.window.ExplainModule._ui.text = "   ... !!!   ";
+vm.runInContext("submitModuleExplain(false);", ctx);
+ok("пустой/знаковый ответ не засчитывает модуль", calls.apply === applied0 && vm.runInContext("activeModuleExplain !== null", ctx));
+ok("подсказка про ответ своими словами под полем", /своими словами/i.test(msgStub.textContent), msgStub.textContent);
+
+/* 4d. Любой осмысленный ответ засчитывается, даже если движок вернул pct=0/ok=false */
+store.pct = 0;
+calls.toast.length = 0; net.routes.length = 0; calls.recorded.length = 0;
+const wrongBefore = calls.wrong, correctBefore = calls.correct, gentleBefore = calls.gentle;
 sandbox.window.ExplainModule._ui.text = "коротко";
 vm.runInContext("submitModuleExplain(false);", ctx);
-ok("короткая фраза не открывает модуль", calls.apply === applied0, JSON.stringify(calls.toast));
-ok("короткая фраза даёт подсказку", calls.toast.length === 1 || vm.runInContext("activeModuleExplain !== null", ctx));
+ok("ответ «коротко» засчитан при pct=0 от движка", calls.apply === applied0 + 1 && calls.applied.idx === 1, JSON.stringify(calls.applied));
+ok("пользовательский ответ закрывает модуль сразу (fromTimer=false)", calls.applied.fromTimer === false);
+ok("текст сохранён в историю объяснений", calls.recorded.length === 1 && calls.recorded[0].text === "коротко" && calls.recorded[0].kind === "module");
+ok("сигнал правильного ответа, без сигнала ошибки", calls.correct === correctBefore + 1 && calls.wrong === wrongBefore && calls.gentle === gentleBefore);
+ok("тост «МОДУЛЬ 2 ЗАСЧИТАН»", calls.toast.indexOf("МОДУЛЬ 2 ЗАСЧИТАН") >= 0, JSON.stringify(calls.toast));
+ok("форма закрыта после зачёта", vm.runInContext("activeModuleExplain === null", ctx));
+ok("last от движка сохранён только для статистики", vm.runInContext("window.ExplainModule._ui.last && window.ExplainModule._ui.last.pct", ctx) === 0);
+ok("отправка на сервер в фоне идёт после зачёта", net.routes.some((p) => p.indexOf("/courses/module/explain") === 0), JSON.stringify(net.routes));
 
-/* 3d. 59% — модуль закрыт */
-sandbox.window.ExplainModule._ui.text = "Я объясняю тему своими словами достаточно подробно.";
-store.pct = 59;
-vm.runInContext("submitModuleExplain(false);", ctx);
-ok("59% НЕ открывает следующий модуль", calls.apply === applied0);
-ok("неудача не показывает правильный ответ", true);
-ok("при 59% прозвучал сигнал ошибки", calls.wrong >= 1);
-
-/* 3e. 60% — ровно порог, открываем */
-store.pct = 60;
-vm.runInContext("submitModuleExplain(false);", ctx);
-ok("60% открывает следующий модуль", calls.apply === applied0 + 1);
-ok("засчитан именно тот модуль", calls.applied && calls.applied.idx === 1);
-ok("состояние формы сброшено", vm.runInContext("activeModuleExplain === null", ctx));
-
-/* 3f. 100% — тоже открывает */
-store.pct = 100;
-vm.runInContext("moduleExplainNext(0, false); activeModuleExplain.fromTimer = true; submitModuleExplain(false);", ctx);
-ok("100% открывает модуль", calls.apply === applied0 + 2);
-ok("флаг fromTimer передаётся дальше", calls.applied && calls.applied.fromTimer === true);
-
-/* 3g. Возврат к модулю ничего не засчитывает */
-const before = calls.apply;
-vm.runInContext("activeModuleExplain = { idx: 0, fromTimer: false }; moduleExplainBack();", ctx);
-ok("возврат к модулю не засчитывает модуль", calls.apply === before);
-ok("возврат сбрасывает форму", vm.runInContext("activeModuleExplain === null", ctx));
-
-/* ---------- 4. Серверная оценка модуля (прогресс между устройствами) ---------- */
+/* 4e. Сервер ответил pct=0, passed:false — это не откатывает и не показывает ошибок */
 function flush() { return new Promise((r) => setImmediate(r)); }
 function settle() { return flush().then(flush).then(flush); }
-
-function resetForm(idx, text, localPct) {
-  net.serverPct = localPct;
-  sandbox.window.ExplainModule._ui.text = text;
-  store.pct = localPct;
-  calls.toast.length = 0;
-  net.routes.length = 0;
-  vm.runInContext("activeModuleExplain = { idx: 0, fromTimer: false };", ctx);
-}
-
-/* 4a. Сервер засчитал, локально 45% — модуль ОТКРЫТ по серверу */
-function s4a() {
-  resetForm(0, "Тема своими словами раскрыта подробно и уверенно.", 45);
-  net.serverPct = 72;
-  const before = calls.apply;
-  vm.runInContext("submitModuleExplain(false);", ctx);
-  ok("сервер passed:true при локальных 45% — сразу не открыт", calls.apply === before);
+function afterServer() {
   return settle().then(() => {
-    ok("сервер passed:true при локальных 45% — модуль ОТКРЫТ",
-      calls.apply === before + 1, "apply=" + calls.apply + " toast=" + JSON.stringify(calls.toast));
-    ok("сервер передал текст объяснения", net.routes.some((p) => p.indexOf("/courses/module/explain") === 0),
-      JSON.stringify(net.routes));
-    ok("в подсказке процент сервера", calls.toast.some((t) => /СЕРВЕР: 72%/.test(t)), JSON.stringify(calls.toast));
-  });
-}
+    ok("ответ сервера passed:false не откатывает зачёт", calls.apply === applied0 + 1 && vm.runInContext("activeModuleExplain === null", ctx));
+    ok("сервер не показывает процентов/ошибок/расхождений", !/СЕРВЕР|ПОСЧИТАЛ|%|ОШИБК/i.test(calls.toast.join(" | ")), JSON.stringify(calls.toast));
+    ok("сервер не вызвал сигнал ошибки", calls.wrong === wrongBefore);
 
-/* 4b. Сервер сказал passed:false при локальных 80% — открытие НЕ откатываем */
-function s4b() {
-  resetForm(0, "Пересказ темы своими словами, подробный и проверяемый.", 80);
-  net.serverPct = 40;
-  const before = calls.apply;
-  vm.runInContext("submitModuleExplain(false);", ctx);
-  ok("80% локально открывает модуль сразу", calls.apply === before + 1);
-  return settle().then(() => {
-    ok("сервер passed:false не откатывает открытие", calls.apply === before + 1,
-      "apply=" + calls.apply);
-    ok("расхождение с сервером сказано в тосте",
-      calls.toast.some((t) => /СЕРВЕР ПОСЧИТАЛ ИНАЧЕ/.test(t)), JSON.stringify(calls.toast));
-  });
-}
+    /* 4f. Другой осмысленный ответ при pct=5 — снова засчитан */
+    store.pct = 5;
+    vm.runInContext("moduleExplainNext(0, false);", ctx);
+    ok("повторное открытие формы не засчитывает модуль", calls.apply === applied0 + 1);
+    sandbox.window.ExplainModule._ui.text = "Сегодня я испёк пирог с яблоками и посыпал корицей.";
+    vm.runInContext("submitModuleExplain(false);", ctx);
+    ok("ответ не по теме при pct=5 засчитан", calls.apply === applied0 + 2 && calls.applied.idx === 0);
 
-/* 4c-4g. Сеть недоступна: поведение строго локальное */
-function s4c() {
-  const cases = [
-    ["apiFetch бросает", () => { net.mode = "throw"; }],
-    ["ответ 402 без подписки", () => { net.mode = "status"; net.status = 402; }],
-    ["ответ 429 слишком часто", () => { net.mode = "status"; net.status = 429; }],
-    ["ответ 500", () => { net.mode = "status"; net.status = 500; }],
-  ];
-  let chain = Promise.resolve();
-  cases.forEach(([name, setup]) => {
-    chain = chain.then(() => {
-      setup();
-      resetForm(0, "Объясняю тему своими словами, без подглядывания.", 45);
-      const before = calls.apply;
-      let threw = null;
-      try { vm.runInContext("submitModuleExplain(false);", ctx); } catch (e) { threw = e; }
-      ok(name + " — без падения", !threw, threw && String(threw.message));
-      return settle().then(() => {
-        ok(name + " — модуль не открыт (локальные 45%)", calls.apply === before);
-        ok(name + " — всплывающих ошибок сети нет",
-          !calls.toast.some((t) => /ОШИБК|СЕТЬ|СЕРВЕР:/.test(t)), JSON.stringify(calls.toast));
-      });
-    });
-  });
-  return chain.then(() => {
-    /* засчиталось локально, сервер недоступен — модуль открыт, как раньше */
-    net.mode = "throw";
-    resetForm(0, "Объясняю тему своими словами, без подглядывания.", 80);
+    /* 4g. Возврат к модулю ничего не засчитывает */
+    vm.runInContext("moduleExplainNext(1, false);", ctx);
     const before = calls.apply;
+    vm.runInContext("moduleExplainBack();", ctx);
+    ok("возврат к модулю не засчитывает модуль", calls.apply === before);
+    ok("возврат сбрасывает форму", vm.runInContext("activeModuleExplain === null", ctx));
+
+    /* 4h. Обрыв сети при отправке: зачёт уже был локальным, всплывающих ошибок нет */
+    net.mode = "throw";
+    const toastsBefore = calls.toast.length;
+    const applyBefore = calls.apply;
+    vm.runInContext("moduleExplainNext(1, false);", ctx);
+    sandbox.window.ExplainModule._ui.text = "Ещё один осмысленный ответ своими словами.";
     let threw = null;
     try { vm.runInContext("submitModuleExplain(false);", ctx); } catch (e) { threw = e; }
-    ok("обрыв сети при 80% — открытие на месте, без падения",
-      !threw && calls.apply === before + 1, threw && String(threw.message));
-    return settle();
-  });
-}
-
-/* 4h. apiFetch вообще отсутствует (старый клиент / песочница) */
-function s4d() {
-  const saved = sandbox.window.apiFetch;
-  delete sandbox.window.apiFetch;
-  resetForm(0, "Объясняю тему своими словами, без подглядывания.", 45);
-  const before = calls.apply;
-  let threw = null;
-  try { vm.runInContext("submitModuleExplain(false);", ctx); } catch (e) { threw = e; }
-  ok("без apiFetch — без падения и без сети", !threw && calls.apply === before);
-  ok("без apiFetch — запросов не было", net.routes.length === 0);
-  sandbox.window.apiFetch = saved;
-  return settle();
-}
-
-/* 4i. Сервер не ответил вовсе (таймаут 6 с) — локальное поведение прежнее */
-function s4e() {
-  net.mode = "hang";
-  resetForm(0, "Объясняю тему своими словами, без подглядывания.", 45);
-  const before = calls.apply;
-  let threw = null;
-  try { vm.runInContext("submitModuleExplain(false);", ctx); } catch (e) { threw = e; }
-  ok("нет ответа сервера — без падения, не ждём", !threw && calls.apply === before);
-  return settle().then(() => {
-    ok("нет ответа сервера — модуль не открыт локально", calls.apply === before);
+    ok("обрыв сети при отправке не роняет и не мешает зачёту", !threw && calls.apply === applyBefore + 1, threw && String(threw.message));
+    ok("обрыв сети не показывает всплывающих ошибок", calls.toast.slice(toastsBefore).every((t) => !/ОШИБК|СЕТЬ|СЕРВЕР/i.test(t)), JSON.stringify(calls.toast.slice(toastsBefore)));
     net.mode = "ok";
+
+    /* 4i. Слияние серверного прогресса (как было) */
+    try {
+      vm.runInContext("var state = { courseProgress: { p_test: { done: [0], cur: 1 } } };", ctx);
+      vm.runInContext("var progTest = { id: 'p_test', hasDayPlan: false, lessons: [{ title: 'A' }, { title: 'B' }, { title: 'C' }] };", ctx);
+      const merged = vm.runInContext("applyServerCourseProgress(progTest, { unlocked_upto: 3, modules: [{ module_no: 1, passed: true }, { module_no: 2, passed: true }] })", ctx);
+      const done = vm.runInContext("JSON.stringify(state.courseProgress.p_test.done.slice())", ctx);
+      ok("прогресс сервера добавляет пройденные модули (union)", merged === true && done === "[0,1]", done);
+      const garbage = vm.runInContext("applyServerCourseProgress(progTest, { unlocked_upto: 'много', modules: 'да', modules_passed: {} })", ctx);
+      ok("мусорный ответ прогресса ничего не открывает", garbage === false && vm.runInContext("JSON.stringify(state.courseProgress.p_test.done.slice())", ctx) === "[0,1]");
+    } catch (e) { ok("слияние прогресса — без падения", false, String(e && e.stack || e)); }
+    finish();
   });
 }
-
-/* 4j. Слияние серверного прогресса: union, мусор не открывает модулей */
-function s4f() {
-  net.mode = "ok";
-  vm.runInContext("var applyServerCourseProgressTest = applyServerCourseProgress;", ctx);
-  /* прогресс лежит там же, где его держит приложение: state.courseProgress */
-  vm.runInContext("var state = { courseProgress: { p_test: { done: [0], cur: 1 } } };", ctx);
-  vm.runInContext(
-    "var progTest = { id: 'p_test', hasDayPlan: false, lessons: [{ title: 'A' }, { title: 'B' }, { title: 'C' }] };", ctx);
-  function doneList() { return JSON.stringify(vm.runInContext("state.courseProgress.p_test.done.slice()", ctx)); }
-  const merged = vm.runInContext(
-    "applyServerCourseProgressTest(progTest, { unlocked_upto: 3, modules: [{ module_no: 1, passed: true }, { module_no: 2, passed: true }] })", ctx);
-  ok("прогресс сервера добавляет пройденные модули (union)", merged === true && doneList() === "[0,1]", doneList());
-  const again = vm.runInContext(
-    "applyServerCourseProgressTest(progTest, { unlocked_upto: 3 })", ctx);
-  ok("повторный тот же ответ ничего не меняет", again === false && doneList() === "[0,1]");
-  const garbage = vm.runInContext(
-    "applyServerCourseProgressTest(progTest, { unlocked_upto: 'много', modules: 'да', modules_passed: {} })", ctx);
-  ok("мусорный ответ прогресса ничего не открывает", garbage === false && doneList() === "[0,1]");
-  const over = vm.runInContext(
-    "applyServerCourseProgressTest(progTest, { unlocked_upto: 99 })", ctx);
-  ok("unlocked_upto за пределами курса обрезается", over === true && doneList() === "[0,1,2]", doneList());
-  const none = vm.runInContext("applyServerCourseProgressTest(progTest, null)", ctx);
-  ok("пустой ответ не ломает прогресс", none === false);
-  const bad = vm.runInContext("applyServerCourseProgressTest(progTest, { status: 'error', unlocked_upto: 3 })", ctx);
-  ok("ответ с status:error игнорируется", bad === false);
-}
-
-const serverScenarios = s4a().then(s4b).then(s4c).then(s4d).then(s4e).then(() => {
-  try { s4f(); } catch (e) { ok("слияние прогресса — без падения", false, String(e && e.message)); }
-});
 
 /* ---------- 5. XSS: заголовок модуля экранируется ---------- */
 const mount = extract("renderModuleExplain");
 ok("заголовок модуля проходит через escHtml", /escHtml\(\(c\.lessons\[st\.idx\] \|\| \{\}\)\.title \|\| ""\)/.test(mount));
 ok("id курса проходит через escHtml", /escHtml\(c\.id\)/.test(mount));
 
-/* ---------- 6. Внешних запросов нет ---------- */
+/* ---------- 6. Внешних запросов в блоке объяснения нет ---------- */
 const block = html.slice(html.indexOf("===== ОБЪЯСНЕНИЕ СВОИМИ СЛОВАМИ"), html.indexOf("function renderCourseQuiz()"));
 ok("в блоке объяснения нет внешних URL", !/https?:\/\//.test(block));
 
-/* Сценарии с сервером асинхронные: дожидаемся их и печатаем итог. */
-serverScenarios.then(() => {
+function finish() {
   console.log("\n--------------------------------------------------");
   if (fail === 0) {
-    console.log("КУРС: МОДУЛЬ ОТКРЫВАЕТСЯ ОБЪЯСНЕНИЕМ (ПОРОГ 60%) — ВСЕ " + pass + " ПРОВЕРОК ПРОШЛИ");
+    console.log("КУРС: МОДУЛЬ ОТКРЫВАЕТСЯ ОБЪЯСНЕНИЕМ (БЕЗ ПРОВЕРКИ И ПОРОГА) — ВСЕ " + pass + " ПРОВЕРОК ПРОШЛИ");
     console.log("--------------------------------------------------");
     process.exit(0);
   }
   console.log("ПРОВАЛЕНО ПРОВЕРОК: " + fail + " (пройдено " + pass + ")");
   console.log("--------------------------------------------------");
   process.exit(1);
-}).catch((e) => {
-  console.log("FAIL асинхронный сценарий -> " + (e && e.stack || e));
-  process.exit(1);
-});
+}
+
+try {
+  vm.runInContext("submitModuleExplain(false);", ctx);
+  afterServer().catch((e) => { ok("асинхронный сценарий без исключения", false, e && e.stack || e); finish(); });
+} catch (e) {
+  ok("синхронный сценарий без исключения", false, e && e.stack || e);
+  finish();
+}

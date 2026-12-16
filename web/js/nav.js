@@ -2,8 +2,10 @@
    НАВИГАЦИЯ v2 — «тихий терминал»
    ----------------------------------------------------------------------------
    Нижний док: плавающая стеклянная панель с 5 равными вкладками
-   (Сегодня / Учёба / Практика / Здоровье / Ещё), inline-SVG, янтарный
-   pill-индикатор с плавным переездом.
+   (Сегодня / Учёба / Здоровье / Аналитика / Ещё), inline-SVG, янтарный
+   pill-индикатор с плавным переездом. «Практика» (view-id arena) и
+   «План дня» (view-id coach) живут в шторке «Ещё»; внутренний view-id
+   «reports» сохранён и показывается как «Аналитика».
 
    Шторка «Ещё»: сгруппированные плитки 2-в-ряд (Учёба / Ритм / Деньги),
    сверху — Профиль. Выезд снизу, затемнение, свайп вниз / тап / Esc.
@@ -22,13 +24,13 @@
     if (window.__NAV && window.__NAV.__installed) return;
 
     /* Главные разделы: остаются в доке. Порядок = порядок на экране. */
-    var PRIMARY = ["home", "courses", "arena", "health"];
+    var PRIMARY = ["home", "courses", "health", "reports"];
 
     var TABS = [
         { view: "home",    label: "Сегодня",  icon: "home" },
         { view: "courses", label: "Учёба",    icon: "book" },
-        { view: "arena",   label: "Практика", icon: "target" },
-        { view: "health",  label: "Здоровье", icon: "heart" }
+        { view: "health",  label: "Здоровье", icon: "heart" },
+        { view: "reports", label: "Аналитика", icon: "chart" }
     ];
 
     /* Шторка: группы плиток. view — data-view существующей кнопки. */
@@ -37,7 +39,13 @@
             title: "Учёба",
             items: [
                 { view: "vocab", name: "Речь",  hint: "слова и дикция",  icon: "speech" },
-                { view: "coach", name: "Коуч",  hint: "план на сегодня", icon: "compass" }
+                { view: "coach", name: "План дня", hint: "свой план и пресеты", icon: "compass" }
+            ]
+        },
+        {
+            title: "Практика",
+            items: [
+                { view: "arena", name: "Практика", hint: "дуэли и рейтинг", icon: "target" }
             ]
         },
         {
@@ -66,8 +74,7 @@
         {
             title: "Деньги",
             items: [
-                { view: "finance", name: "Финансы", hint: "траты и бюджет",     icon: "wallet" },
-                { view: "reports", name: "Отчёты",  hint: "день, месяц, год",   icon: "chart" }
+                { view: "finance", name: "Финансы", hint: "траты и бюджет",     icon: "wallet" }
             ]
         }
     ];

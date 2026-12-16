@@ -30,11 +30,13 @@ function grab(re, label) {
 
 console.log('=== 1) ложная ошибка загрузки ===\n');
 const loadVideo = grab(/function loadVideo\(el\)[\s\S]*?\r?\n        \}\r?\n/, 'loadVideo');
+const embedUrl = grab(/function videoEmbedUrl\(id\)[\s\S]*?\r?\n        \}\r?\n/, 'videoEmbedUrl');
+const showError = grab(/function showVideoError\(slot\)[\s\S]*?\r?\n        \}\r?\n/, 'showVideoError');
 check('нет жёсткого таймаута 12 секунд',
       !/setTimeout\(fallback,\s*12000\)/.test(loadVideo),
       /setTimeout\(fallback/.test(loadVideo) ? 'всё ещё есть' : '');
 check('ошибка показывается только при реальном сбое',
-      /addEventListener\("error",\s*showFail/.test(loadVideo));
+      /addEventListener\("error",\s*fail/.test(loadVideo) && /data\.event === "onError"[\s\S]*?fail\(\)/.test(loadVideo));
 check('медленная загрузка не считается ошибкой',
       /document\.body\.contains\(frame\)/.test(loadVideo));
 // Проверяем именно текст, который увидит пользователь: он внутри разметки
@@ -69,8 +71,11 @@ check('модуль всё равно засчитывается и сохран
       /saveState\(\)/.test(applyCompletion) && /p\.done\.push/.test(applyCompletion));
 
 console.log('\n=== 4) длительность ролика берётся из iframe API ===\n');
-check('enablejsapi в src плеера', /enablejsapi=1/.test(loadVideo));
+check('enablejsapi в src плеера', /enablejsapi=1/.test(embedUrl));
+check('origin в embed только для http(s), не для file://',
+      /location\.protocol/.test(embedUrl) || /https\?:\\\/\\\//.test(embedUrl));
 check('запрос getDuration отправляется', /func:\s*"getDuration"/.test(loadVideo));
+check('сообщения iframe API идут с channel:"widget"', /channel:\s*"widget"/.test(loadVideo));
 check('ответ YouTube слушается', /addEventListener\("message"/.test(loadVideo));
 check('таймер перезапускается на реальную длительность',
       /startWatchTimer\(target,\s*secs/.test(loadVideo));
@@ -83,6 +88,14 @@ const iframePolicy = (loadVideo.match(/referrerpolicy="[^"]*"/) || [''])[0];
 check('referrerpolicy не no-referrer', iframePolicy.indexOf('no-referrer') === -1, iframePolicy);
 check('модуль-обходной путь videofix удалён',
       !/videofix/.test(src), 'videofix всё ещё подключён');
+
+console.log('\n=== 6) короткая ошибка и повтор вместо старых заглушек ===\n');
+check('короткая ошибка «Видео не загрузилось…»', /Видео не загрузилось/.test(showError)
+      && /Проверь интернет или VPN и попробуй ещё раз\./.test(showError));
+check('кнопка «ПОВТОРИТЬ» заново запускает loadVideo', /onclick="loadVideo\(this\)"[^>]*>ПОВТОРИТЬ</.test(showError));
+check('старые тексты и ручной зачёт удалены', !/ВИДЕО НЕДОСТУПНО ДЛЯ ВСТРАИВАНИЯ|урок можно пройти без него|ЗАДАНИЕ СДЕЛАНО|finishLessonManual|noVideoFallback/.test(src));
+check('невалидный id показывает ошибку, а не заглушку',
+      /if \(!id\) \{ showVideoError\(slot\); return; \}/.test(loadVideo));
 
 console.log('\n' + '-'.repeat(54));
 if (failures) { console.log('ПРОБЛЕМ: ' + failures); process.exit(1); }

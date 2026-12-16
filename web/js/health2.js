@@ -1225,7 +1225,7 @@ var GROUPS = [
         if (!ID_RE.test(id)) id = makeId("s");
         var tmp = null;
         if (o.temp != null && o.temp !== "") {
-            var t = num(o.temp, null);
+            var t = numOrNull(o.temp);
             if (t !== null && t >= 30 && t <= 45) tmp = Math.round(t * 10) / 10;
         }
         return {
@@ -1252,21 +1252,22 @@ var GROUPS = [
     }
 
     var MAX_POINTS = 400;
+    var MAX_WEIGHT_LOG = 365;
 
     function freshProfile() {
-        return { sex: "", age: "", height: "", weight: "", temp: "", water: 0, steps: 0, waterDate: "", stepsDate: "" };
+        return { sex: "", age: "", height: "", weight: "", temp: "", water: 0, steps: 0, waterDate: "", stepsDate: "", weightGoal: "", weightLog: [] };
     }
 
     function normProfile(p) {
         var o = objOf(p), outP = freshProfile(), t;
         if (o.sex === "m" || o.sex === "f") outP.sex = o.sex;
-        t = num(o.age, null);
+        t = numOrNull(o.age);
         outP.age = t === null || t < 1 || t > 120 ? "" : String(Math.round(t));
-        t = num(o.height, null);
+        t = numOrNull(o.height);
         outP.height = t === null || t < 50 || t > 260 ? "" : String(Math.round(t));
-        t = num(o.weight, null);
+        t = numOrNull(o.weight);
         outP.weight = t === null || t < 20 || t > 350 ? "" : String(Math.round(t * 10) / 10);
-        t = num(o.temp, null);
+        t = numOrNull(o.temp);
         outP.temp = t === null || t < 30 || t > 45 ? "" : String(Math.round(t * 10) / 10);
         outP.water = Math.round(num(o.water, 0));
         if (outP.water < 0) outP.water = 0;
@@ -1276,6 +1277,26 @@ var GROUPS = [
         if (outP.steps > 100000) outP.steps = 100000;
         outP.waterDate = DATE_RE.test(String(o.waterDate || "")) ? String(o.waterDate) : "";
         outP.stepsDate = DATE_RE.test(String(o.stepsDate || "")) ? String(o.stepsDate) : "";
+        /* Цель по весу — необязательное число в тех же границах, что и вес. */
+        t = numOrNull(o.weightGoal);
+        outP.weightGoal = t === null || t < 20 || t > 350 ? "" : String(Math.round(t * 10) / 10);
+        /* История замеров веса: [{d:"YYYY-MM-DD", kg:Number}], по возрастанию
+           даты, без дублей (побеждает последняя запись за день). Чужие/битые
+           элементы отбрасываются, старые — обрезаются, чтобы state не пух. */
+        var wl = arrOf(o.weightLog), wseen = {}, wkey, wkeys = [], wi, we, wd, wk;
+        for (wi = 0; wi < wl.length; wi++) {
+            we = objOf(wl[wi]);
+            wd = String(we.d == null ? "" : we.d);
+            if (wd.length > 10) wd = wd.slice(0, 10);
+            wk = numOrNull(we.kg);
+            if (!DATE_RE.test(wd) || wk === null || wk < 20 || wk > 350) continue;
+            wseen[wd] = Math.round(wk * 10) / 10;
+        }
+        for (wkey in wseen) if (Object.prototype.hasOwnProperty.call(wseen, wkey)) wkeys.push(wkey);
+        wkeys.sort();
+        for (wi = Math.max(0, wkeys.length - MAX_WEIGHT_LOG); wi < wkeys.length; wi++) {
+            outP.weightLog.push({ d: wkeys[wi], kg: wseen[wkeys[wi]] });
+        }
         return outP;
     }
 
@@ -2637,7 +2658,7 @@ var GROUPS = [
     function kbRunNow() {
         var input = {
             symptoms: kbSelList(),
-            temp: KB_UI.temp === "" ? null : num(KB_UI.temp, null),
+            temp: KB_UI.temp === "" ? null : numOrNull(KB_UI.temp),
             memo: KB_UI.memo,
             duration: KB_UI.duration
         };
@@ -2854,7 +2875,7 @@ var GROUPS = [
             }
         }
         var t = null;
-        if (o.temp != null && o.temp !== "") { var tn = num(o.temp, null); if (tn !== null && tn >= 30 && tn <= 45) t = tn; }
+        if (o.temp != null && o.temp !== "") { var tn = numOrNull(o.temp); if (tn !== null && tn >= 30 && tn <= 45) t = tn; }
         return {
             ids: ids,
             has: function (sid) { return ids.indexOf(sid) >= 0; },
@@ -2863,7 +2884,7 @@ var GROUPS = [
             temp: t,
             memo: txt(o.memo, MAX_MEMO),
             duration: o.duration ? String(o.duration) : "",
-            age: o.age != null ? num(o.age, null) : null,
+            age: o.age != null ? numOrNull(o.age) : null,
             sex: o.sex === "m" || o.sex === "f" ? o.sex : ""
         };
     }
@@ -2961,7 +2982,7 @@ var GROUPS = [
     function kbAnalyzeImpl(input, history, profile) {
         var inp = kbNormalizeInput(input);
         var prof = objOf(profile) || {};
-        if (inp.age == null && prof.age != null) inp.age = num(prof.age, null);
+        if (inp.age == null && prof.age != null) inp.age = numOrNull(prof.age);
         if (!inp.sex && (prof.sex === "m" || prof.sex === "f")) inp.sex = prof.sex;
         var textF = kbTextsIn(inp.memo), textIds = {}, tf = [];
         for (var ti = 0; ti < textF.length; ti++) { textIds[textF[ti].id] = 1; tf.push(textF[ti].name); }
@@ -3708,7 +3729,62 @@ var GROUPS = [
             '.h2-lung-name{letter-spacing:0;text-transform:none}',
             '.h2-lung-state{font-size:9px;letter-spacing:.08em;color:var(--amber);text-transform:uppercase}',
             '.h2-lung[open]>summary{margin-bottom:4px}',
-            '.h2-lung>summary span:last-child{color:var(--amber)}'
+            '.h2-lung>summary span:last-child{color:var(--amber)}',
+            /* Профиль тела: развёрнутая карточка и бейдж ИМТ */
+            '.h2w-head{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:24px;margin:0 0 4px}',
+            '.h2w-title{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.14em;color:var(--amber-bright,#f5dfb0);text-transform:uppercase;white-space:nowrap}',
+            '.h2w-sub{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:9px;letter-spacing:.08em;color:var(--amber-dim,#7d6945);text-align:right;white-space:nowrap}',
+            '.h2w-bmi{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap;min-width:0}',
+            '.h2w-bmi .k{font-size:8px;letter-spacing:.12em;color:var(--ash)}',
+            '.h2w-bmi b{font-size:19px;line-height:1;font-weight:500;color:var(--amber-bright,#f5dfb0)}',
+            '.h2w-bmi .w{font-size:8px;color:var(--ash);white-space:nowrap}',
+            '.h2w-bmi.off b{font-size:16px;color:var(--ash-dim,#5b564d)}',
+            '.h2w-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}',
+            '.h2w-grid .h2-fld{margin-top:0;min-width:0}',
+            '.h2w-grid .h2-input{font-size:13px;padding:9px 10px;min-height:40px}',
+            '.h2w-wide{grid-column:1/-1;min-width:0}',
+            '.h2w-sex{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:11px}',
+            '.h2w-sex .lbl{font-size:9px;letter-spacing:.08em;color:var(--ash);margin-right:2px}',
+            '.h2w-sex .h2-grp{min-height:28px;padding:5px 9px;font-size:9px;flex:0 1 auto}',
+            '.h2w-save{display:block;width:100%;flex:none;min-height:42px;margin-top:12px;font-size:11px;letter-spacing:.12em}',
+            /* Динамика веса: статистика, график, запись */
+            '.h2w-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:11px}',
+            '.h2w-st{min-width:0;padding:0 1px 0 8px;border-left:1px solid var(--line)}',
+            '.h2w-st:first-child{border-left:0;padding-left:0}',
+            '.h2w-st .k{font-size:8px;letter-spacing:.1em;color:var(--ash)}',
+            '.h2w-st .v{font-size:17px;line-height:1.2;color:var(--amber-bright,#f5dfb0);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:clip}',
+            '.h2w-st .v .u{font-size:8px;color:var(--ash);margin-left:2px}',
+            '.h2w-st .s{font-size:8px;line-height:1.3;color:var(--ash-dim,#5b564d);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.h2w-chart{display:block;width:100%;height:auto;margin-top:10px;overflow:visible}',
+            '.h2w-chart text{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace}',
+            '.h2w-chart .ax{fill:var(--ash,#7c776e);font-size:9.5px}',
+            '.h2w-chart .gl{stroke:rgba(226,190,125,.10);stroke-width:1}',
+            '.h2w-chart .goalline{stroke:var(--amber-dim,#7d6945);stroke-width:1;stroke-dasharray:3 3}',
+            '.h2w-chart .goaltext{fill:var(--amber,#e2be7d);font-size:9px;letter-spacing:.04em}',
+            '.h2w-chart .glow{fill:none;stroke:#e2be7d;stroke-opacity:.14;stroke-width:6;stroke-linejoin:round;stroke-linecap:round}',
+            '.h2w-chart .ln{fill:none;stroke:var(--amber,#e2be7d);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}',
+            '.h2w-chart .pt{fill:#121216;stroke:var(--amber,#e2be7d);stroke-width:1.6}',
+            '.h2w-chart .pt.last{fill:var(--amber,#e2be7d);stroke:#f5dfb0;stroke-width:1.2}',
+            '.h2w-chart .halo{fill:var(--amber,#e2be7d);opacity:.16}',
+            '.h2w-chart .one{fill:var(--amber,#e2be7d);font-size:11px}',
+            '.h2w-note{font-size:9px;line-height:1.45;color:var(--ash);margin-top:8px}',
+            '.h2w-empty{padding:12px 8px;border:1px dashed var(--line);border-radius:9px;font-size:10px;line-height:1.5;color:var(--ash);text-align:center;margin-top:10px}',
+            '.h2w-rec{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}',
+            '.h2w-rec .h2-fld{margin-top:0;min-width:0}',
+            '.h2w-rec .h2-input{font-size:12px;padding:8px 9px;min-height:38px}',
+            '.h2w-add{display:block;width:100%;flex:none;min-height:40px;margin-top:8px;font-size:10px;letter-spacing:.12em}',
+            '.h2w-list{margin-top:12px}',
+            '.h2w-lcap{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:8px;letter-spacing:.12em;color:var(--amber-dim,#7d6945);margin-bottom:2px}',
+            '.h2w-lcap .c{color:var(--ash-dim,#5b564d);letter-spacing:.04em}',
+            '.h2w-lrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:10px}',
+            '.h2w-lrow:last-child{border-bottom:none;padding-bottom:0}',
+            '.h2w-ld{color:var(--ash);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.h2w-lv{color:var(--amber-bright,#f5dfb0);font-size:12px;white-space:nowrap}',
+            '.h2w-lv .u{font-size:8px;color:var(--ash);margin-left:2px}',
+            '.h2w-ldl{font-size:9px;color:var(--ash);min-width:44px;text-align:right;white-space:nowrap}',
+            '.h2w-del{width:24px;height:24px;flex:0 0 24px;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ash-dim,#5b564d);font-family:inherit;font-size:14px;line-height:1;cursor:pointer}',
+            '.h2w-del:hover{border-color:var(--line-bright,#464035);color:#ffb59b}',
+            '@media (max-width:380px){.h2w-st{padding-left:6px}.h2w-st .v{font-size:15px}.h2w-bmi b{font-size:17px}.h2w-lrow{gap:6px}}'
         ];
         CSS_KB = A.concat([h2SubtabCss()]).join("\n");
         return CSS_KB;
@@ -3746,9 +3822,10 @@ var GROUPS = [
         lastRender: "",
         htab: "DATA",
         hist: { kind: "all", from: "", to: "" },
-        /* Лист «Изменить»: постоянной формы на экране больше нет. */
-        profOpen: false,
+        /* Профиль тела теперь всегда развёрнут; лист «Изменить» больше не нужен. */
         profDraft: {},
+        /* Черновик формы «Записать вес»: кг и дата (пустая = сегодня). */
+        wlog: { kg: "", d: "" },
         /* Дневник питания раскрыт по ссылке из блока «Питание». */
         diaryOpen: false,
         /* Пошаговый опросник «Состояние» (живёт только в памяти). */
@@ -3920,7 +3997,7 @@ var GROUPS = [
     }
 
     function formatTemp(t) {
-        var n = num(t, null);
+        var n = numOrNull(t);
         if (n === null) return "—";
         return String(Math.round(n * 10) / 10).replace(".", ",");
     }
@@ -4080,33 +4157,316 @@ var GROUPS = [
         return '<div class="v">' + esc(val) + (unit ? '<span class="u">' + esc(unit) + '</span>' : "") + '</div>';
     }
 
-    /* Нижний лист «Изменить»: те же поля, что раньше жили на экране
-       постоянно. Сохранение — по кнопке, значения сразу на экране. */
-    function profileSheetHtml(weight, height, age, sex, temp) {
+    /* ===================== ПРОФИЛЬ ТЕЛА И ДИНАМИКА ВЕСА =====================
+       Профиль (вес, цель, рост, возраст, температура, пол, ИМТ) теперь
+       развёрнут прямо во вкладке «Данные» — без листа «Изменить».
+       Рядом живёт журнал веса: state.modules.health2.profile.weightLog =
+       [{ d: "YYYY-MM-DD", kg: Number }] и необязательная цель weightGoal
+       (строкой, как weight). Всё это нормализует normProfile(), поэтому
+       сохранение/загрузка/бэкапы state не меняются.
+       ======================================================================= */
+
+    function kgStr(n) {
+        return String(Math.round(num(n, 0) * 10) / 10).replace(".", ",");
+    }
+
+    /* В отличие от num(v, null) (при ошибке разбора он вернёт 0),
+       numOrNull возвращает null — для необязательных полей профиля. */
+    function numOrNull(v) {
+        var n = typeof v === "number" ? v : parseFloat(String(v == null ? "" : v).replace(",", "."));
+        return isFinite(n) ? n : null;
+    }
+
+    function bmiData(weight, height) {
+        var w = numOrNull(weight), hm = numOrNull(height);
+        if (w === null || hm === null || w <= 0 || hm <= 0) return null;
+        var m = hm / 100, v = Math.round((w / (m * m)) * 10) / 10;
+        if (!isFinite(v) || v <= 0) return null;
+        var s;
+        if (v < 18.5) s = "недостаточный вес";
+        else if (v < 25) s = "норма";
+        else if (v < 30) s = "избыточный вес";
+        else s = "ожирение";
+        return { v: v, s: s };
+    }
+
+    /* Точки для графика: журнал замеров; если журнал пуст (старые данные
+       или только что указанный вес) — одна точка из profile.weight. */
+    function weightSeries(p) {
+        var log = arrOf(p && p.weightLog), out = [], i;
+        for (i = 0; i < log.length; i++) out.push({ d: log[i].d, kg: log[i].kg });
+        if (!out.length) {
+            var cur = numOrNull(p && p.weight);
+            if (cur !== null) out.push({ d: todayStr(), kg: Math.round(cur * 10) / 10 });
+        }
+        return out;
+    }
+
+    function isoDayLabel(d) {
+        var s = String(d || "");
+        return s.length === 10 ? s.slice(8, 10) + "." + s.slice(5, 7) + "." + s.slice(2, 4) : s;
+    }
+
+    function diffKgText(delta) {
+        var d = Math.round(num(delta, 0) * 10) / 10;
+        if (Math.abs(d) < 0.05) return "0,0";
+        return (d < 0 ? "−" : "+") + kgStr(Math.abs(d));
+    }
+
+    function goalNote(nowKg, goalKg) {
+        var rem = Math.round((nowKg - goalKg) * 10) / 10;
+        if (Math.abs(rem) < 0.05) return "цель достигнута";
+        if (rem > 0) return "ещё −" + kgStr(rem) + " кг";
+        return "ниже цели на " + kgStr(-rem) + " кг";
+    }
+
+    /* SVG-график веса: янтарная линия, мягкая заливка, сетка, цель. */
+    function weightChartSvg(points, goalKg) {
+        if (!points || !points.length) return "";
+        var W = 340, H = 138, L = 38, R = 12, T = 14, B = 24, i;
+        var vals = [], mn, mx, midV, padV, t0, t1;
+        for (i = 0; i < points.length; i++) vals.push(points[i].kg);
+        if (goalKg !== null) vals.push(goalKg);
+        mn = Math.min.apply(null, vals);
+        mx = Math.max.apply(null, vals);
+        if (mx - mn < 1) { midV = (mx + mn) / 2; mn = midV - 0.5; mx = midV + 0.5; }
+        else { padV = (mx - mn) * 0.12; mn -= padV; mx += padV; }
+        mn = Math.floor(mn * 2) / 2;
+        mx = Math.ceil(mx * 2) / 2;
+        if (mx <= mn) mx = mn + 1;
+        t0 = Date.parse(points[0].d + "T00:00:00Z");
+        t1 = Date.parse(points[points.length - 1].d + "T00:00:00Z");
+        if (!isFinite(t0)) t0 = 0;
+        if (!isFinite(t1)) t1 = t0;
+        var px0 = L, px1 = W - R, py0 = T, py1 = H - B;
+        function xAt(s) {
+            if (points.length <= 1 || t1 <= t0) return (px0 + px1) / 2;
+            var ms = Date.parse(String(s) + "T00:00:00Z");
+            if (!isFinite(ms)) ms = t0;
+            return px0 + (ms - t0) / (t1 - t0) * (px1 - px0);
+        }
+        function yAt(v) { return py1 - (v - mn) / (mx - mn) * (py1 - py0); }
+        function r1(n) { return Math.round(n * 10) / 10; }
+        var aria = "График динамики веса: " + points.length + " " + pluralRu(points.length, "замер", "замера", "замеров") +
+            ", от " + kgStr(points[0].kg) + " до " + kgStr(points[points.length - 1].kg) + " кг";
+        var out = '<svg class="h2w-chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet" role="img" aria-label="' + esc(aria) + '">';
+        out += '<defs><linearGradient id="h2wGrad" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0" stop-color="#e2be7d" stop-opacity=".26"></stop>' +
+            '<stop offset="1" stop-color="#e2be7d" stop-opacity="0"></stop></linearGradient></defs>';
+        for (i = 0; i < 3; i++) {
+            var gv = mn + (mx - mn) * (i / 2), gy = r1(yAt(gv));
+            out += '<line class="gl" x1="' + px0 + '" y1="' + gy + '" x2="' + px1 + '" y2="' + gy + '"></line>';
+            out += '<text class="ax" x="' + (L - 6) + '" y="' + r1(gy + 3.2) + '" text-anchor="end">' + esc(kgStr(gv)) + '</text>';
+        }
+        if (goalKg !== null) {
+            var gyy = r1(yAt(goalKg));
+            out += '<line class="goalline" x1="' + px0 + '" y1="' + gyy + '" x2="' + px1 + '" y2="' + gyy + '"></line>';
+            out += '<text class="goaltext" x="' + (px1 - 2) + '" y="' + r1(gyy - 4) + '" text-anchor="end">ЦЕЛЬ ' + esc(kgStr(goalKg)) + '</text>';
+        }
+        var xy = [], dline = "", darea = "";
+        for (i = 0; i < points.length; i++) {
+            var px = r1(xAt(points[i].d)), py = r1(yAt(points[i].kg));
+            xy.push({ x: px, y: py, d: points[i].d, kg: points[i].kg });
+            dline += (i ? "L" : "M") + px + " " + py + " ";
+        }
+        dline = dline.replace(/\s+/g, " ").trim();
+        if (xy.length > 1) {
+            darea = "M" + xy[0].x + " " + py1 + " L" + xy[0].x + " " + xy[0].y;
+            for (i = 1; i < xy.length; i++) darea += " L" + xy[i].x + " " + xy[i].y;
+            darea += " L" + xy[xy.length - 1].x + " " + py1 + " Z";
+            out += '<path class="area" d="' + darea + '" fill="url(#h2wGrad)"></path>';
+            out += '<path class="glow" d="' + dline + '"></path>';
+            out += '<path class="ln" d="' + dline + '"></path>';
+        }
+        var step = xy.length > 30 ? Math.ceil(xy.length / 30) : 1;
+        for (i = 0; i < xy.length; i++) {
+            var isLast = i === xy.length - 1;
+            if (!isLast && xy.length > 30 && i % step !== 0) continue;
+            if (isLast && xy.length > 1) out += '<circle class="halo" cx="' + xy[i].x + '" cy="' + xy[i].y + '" r="7"></circle>';
+            out += '<circle class="pt' + (isLast ? " last" : "") + '" cx="' + xy[i].x + '" cy="' + xy[i].y + '" r="' +
+                (xy.length === 1 ? 4 : (isLast ? 3.8 : 2.5)) + '"><title>' +
+                esc(fmtDay(xy[i].d) + " · " + kgStr(xy[i].kg) + " кг") + '</title></circle>';
+        }
+        if (xy.length === 1) {
+            out += '<text class="one" x="' + xy[0].x + '" y="' + r1(Math.max(py0 + 10, xy[0].y - 11)) + '" text-anchor="middle">' +
+                esc(kgStr(xy[0].kg) + " кг") + '</text>';
+            out += '<text class="ax" x="' + r1((px0 + px1) / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(isoDayLabel(points[0].d)) + '</text>';
+        } else {
+            out += '<text class="ax" x="' + px0 + '" y="' + (H - 6) + '" text-anchor="start">' + esc(isoDayLabel(points[0].d)) + '</text>';
+            out += '<text class="ax" x="' + px1 + '" y="' + (H - 6) + '" text-anchor="end">' + esc(isoDayLabel(points[points.length - 1].d)) + '</text>';
+            if (t1 - t0 > 60 * 86400000) {
+                var tl = isoDayLabel(new Date((t0 + t1) / 2).toISOString().slice(0, 10));
+                out += '<text class="ax" x="' + r1((px0 + px1) / 2) + '" y="' + (H - 6) + '" text-anchor="middle">' + esc(tl) + '</text>';
+            }
+        }
+        out += '</svg>';
+        return out;
+    }
+
+    /* Профиль тела: всегда развёрнутая карточка с полями и кнопкой сохранения. */
+    function profileCardHtml(weight, height, age, sex, temp, goal) {
+        var b = bmiData(weight, height);
         var hh = [];
-        hh.push('<div class="h2-sheet" role="dialog" aria-modal="true" aria-label="Изменить данные здоровья">');
-        hh.push('<div class="h2-sheet-bg" data-act="hclose"></div>');
-        hh.push('<div class="h2-sheet-card">');
-        hh.push('<div class="h2-sheet-grab" aria-hidden="true"></div>');
-        hh.push('<div class="h2-sheet-head"><span class="h2-sheet-title">ИЗМЕНИТЬ ДАННЫЕ</span><span class="h2-sheet-sub">ВЕС · РОСТ · ВОЗРАСТ · ТЕМПЕРАТУРА</span></div>');
-        hh.push('<div class="h2-grid2">');
-        hh.push(dataRowHtml("ВЕС, КГ", "weight", weight, "кг"));
-        hh.push(dataRowHtml("РОСТ, СМ", "height", height, "см"));
-        hh.push(dataRowHtml("ВОЗРАСТ, ЛЕТ", "age", age, "лет"));
-        hh.push(dataRowHtml("ТЕМПЕРАТУРА, °C", "temp", temp, "36,6"));
+        hh.push('<div class="h2-card h2w-prof" data-hd="profile">');
+        hh.push('<div class="h2w-head"><span class="h2w-title">ПРОФИЛЬ ТЕЛА</span>' +
+            '<span class="h2w-bmi' + (b ? "" : " off") + '" data-h2bmi="1"><span class="k">ИМТ</span><b>' + (b ? esc(kgStr(b.v)) : "—") + '</b>' +
+            (b ? '<span class="w">' + esc(b.s) + '</span>' : "") + '</span></div>');
+        hh.push('<div class="h2w-grid">');
+        hh.push(dataRowHtml("ВЕС, КГ", "weight", weight, "кг", "72,5"));
+        hh.push(dataRowHtml("ЦЕЛЬ, КГ", "weightGoal", goal, "кг", "70"));
+        hh.push(dataRowHtml("РОСТ, СМ", "height", height, "см", "175"));
+        hh.push(dataRowHtml("ВОЗРАСТ, ЛЕТ", "age", age, "лет", "30"));
+        hh.push('<div class="h2w-wide">' + dataRowHtml("ТЕМПЕРАТУРА, °C", "temp", temp, "°C", "36,6") + '</div>');
         hh.push('</div>');
-        hh.push('<div class="h2-micro" style="margin-top:10px;">ПОЛ ДЛЯ РАСЧЁТОВ</div>');
-        hh.push('<div class="h2-groups">');
-        hh.push('<button type="button" class="h2-grp' + (sex === "m" ? " on" : "") + '" data-act="hsex" data-sex="m">МУЖ.</button>');
-        hh.push('<button type="button" class="h2-grp' + (sex === "f" ? " on" : "") + '" data-act="hsex" data-sex="f">ЖЕН.</button>');
-        hh.push('<button type="button" class="h2-grp' + (!sex ? " on" : "") + '" data-act="hsex" data-sex="">НЕ УКАЗЫВАТЬ</button>');
+        hh.push('<div class="h2w-sex"><span class="lbl">ПОЛ</span>');
+        hh.push('<button type="button" class="h2-grp' + (sex === "m" ? " on" : "") + '" data-act="hsex" data-sex="m" aria-pressed="' + (sex === "m" ? "true" : "false") + '">МУЖ.</button>');
+        hh.push('<button type="button" class="h2-grp' + (sex === "f" ? " on" : "") + '" data-act="hsex" data-sex="f" aria-pressed="' + (sex === "f" ? "true" : "false") + '">ЖЕН.</button>');
+        hh.push('<button type="button" class="h2-grp' + (!sex ? " on" : "") + '" data-act="hsex" data-sex="" aria-pressed="' + (!sex ? "true" : "false") + '">НЕ УКАЗЫВАТЬ</button>');
         hh.push('</div>');
-        hh.push('<div class="h2-row" style="margin-top:12px;">');
-        hh.push('<button type="button" class="h2-btn h2-btn-main" data-act="hsave">СОХРАНИТЬ</button>');
-        hh.push('<button type="button" class="h2-btn h2-btn-ghost" data-act="hclose">ОТМЕНА</button>');
+        hh.push('<button type="button" class="h2-btn h2-btn-main h2w-save" data-act="hsave">СОХРАНИТЬ</button>');
         hh.push('</div>');
-        hh.push('</div></div>');
         return hh.join("");
+    }
+
+    /* Динамика веса: старт / сейчас / Δ / цель, SVG-график, запись замера,
+       последние замеры. */
+    function weightCardHtml(p, pts, curKg, goalKg) {
+        var hh = [], i;
+        var log = arrOf(p && p.weightLog);
+        var subHeading = goalKg !== null ? "ЦЕЛЬ " + kgStr(goalKg) + " КГ" :
+            (log.length ? log.length + " " + String(pluralRu(log.length, "замер", "замера", "замеров")).toUpperCase() : "ЖУРНАЛ ЗАМЕРОВ");
+        hh.push('<div class="h2-card h2w-dyn" data-hd="weight">');
+        hh.push('<div class="h2w-head"><span class="h2w-title">ДИНАМИКА ВЕСА</span><span class="h2w-sub">' + esc(subHeading) + '</span></div>');
+        if (!pts.length) {
+            hh.push('<div class="h2w-empty">Вес пока не указан. Запишите первый замер — здесь появятся старт, график и изменение в килограммах.' +
+                (goalKg !== null ? ' Цель: ' + esc(kgStr(goalKg)) + ' кг.' : '') + '</div>');
+        } else {
+            var start = pts[0].kg, nowKg = curKg !== null ? curKg : pts[pts.length - 1].kg;
+            var diff = Math.round((nowKg - start) * 10) / 10;
+            var diffNote = Math.abs(diff) < 0.05 ? "без изменений" : (diff < 0 ? "снижение" : "набор");
+            var bmi = bmiData(nowKg, p.height);
+            hh.push('<div class="h2w-stats">');
+            hh.push('<div class="h2w-st"><div class="k">СТАРТ</div><div class="v">' + esc(kgStr(start)) + '<span class="u">кг</span></div><div class="s">' + esc(isoDayLabel(pts[0].d)) + '</div></div>');
+            hh.push('<div class="h2w-st"><div class="k">СЕЙЧАС</div><div class="v">' + esc(kgStr(nowKg)) + '<span class="u">кг</span></div><div class="s">' + (bmi ? "ИМТ " + esc(kgStr(bmi.v)) : "ИМТ —") + '</div></div>');
+            hh.push('<div class="h2w-st"><div class="k">Δ</div><div class="v">' + esc(diffKgText(diff)) + '<span class="u">кг</span></div><div class="s">' + esc(diffNote) + '</div></div>');
+            hh.push('<div class="h2w-st"><div class="k">ЦЕЛЬ</div>');
+            if (goalKg === null) {
+                hh.push('<div class="v">—</div><div class="s">не задана</div>');
+            } else {
+                hh.push('<div class="v">' + esc(kgStr(goalKg)) + '<span class="u">кг</span></div><div class="s">' + esc(goalNote(nowKg, goalKg)) + '</div>');
+            }
+            hh.push('</div></div>');
+            hh.push(weightChartSvg(pts, goalKg));
+            if (pts.length === 1) hh.push('<div class="h2w-note">Пока одна точка. Добавьте следующий замер — линия покажет динамику.</div>');
+        }
+        var wl = UI.wlog || {};
+        hh.push('<div class="h2w-rec">');
+        hh.push('<label class="h2-fld"><span>ЗАПИСАТЬ ВЕС, КГ</span><input class="h2-input" type="number" inputmode="decimal" step="0.1" min="20" max="350" data-hin="wlog" value="' +
+            esc(wl.kg || "") + '" placeholder="' + esc(curKg !== null ? kgStr(curKg) : "72,5") + '" aria-label="Новый замер веса, кг" autocomplete="off"></label>');
+        hh.push('<label class="h2-fld"><span>ДАТА ЗАМЕРА</span><input class="h2-input" type="date" data-hin="wlogdate" value="' +
+            esc(wl.d || todayStr()) + '" max="' + todayStr() + '" aria-label="Дата замера веса"></label>');
+        hh.push('</div>');
+        hh.push('<button type="button" class="h2-btn h2-btn-main h2w-add" data-act="wlogadd">ЗАПИСАТЬ ВЕС</button>');
+        if (log.length) {
+            hh.push('<div class="h2w-list">');
+            hh.push('<div class="h2w-lcap"><span>ПОСЛЕДНИЕ ЗАМЕРЫ</span><span class="c">' + log.length + ' ' + esc(pluralRu(log.length, "замер", "замера", "замеров")) + '</span></div>');
+            for (i = log.length - 1; i >= 0 && i >= log.length - 5; i--) {
+                var e = log[i];
+                var prev = i > 0 ? log[i - 1].kg : null;
+                hh.push('<div class="h2w-lrow">');
+                hh.push('<span class="h2w-ld">' + esc(fmtDay(e.d) + " " + e.d.slice(0, 4)) + '</span>');
+                hh.push('<span class="h2w-lv">' + esc(kgStr(e.kg)) + '<span class="u">кг</span></span>');
+                hh.push('<span class="h2w-ldl">' + (prev === null ? "старт" : esc(diffKgText(e.kg - prev))) + '</span>');
+                hh.push('<button type="button" class="h2w-del" data-act="wlogdel" data-d="' + esc(e.d) + '" title="Удалить замер" aria-label="Удалить замер за ' +
+                    esc(fmtDay(e.d)) + '">×</button>');
+                hh.push('</div>');
+            }
+            hh.push('</div>');
+        }
+        hh.push('</div>');
+        return hh.join("");
+    }
+
+    /* Живой пересчёт ИМТ в шапке профиля, пока пользователь печатает вес/рост. */
+    function refreshBmiPreview() {
+        try {
+            var panel = panelEl();
+            if (!panel || !panel.querySelector) return;
+            var box = panel.querySelector('[data-h2bmi="1"]');
+            if (!box) return;
+            var wEl = panel.querySelector('[data-hin="weight"]'), hEl = panel.querySelector('[data-hin="height"]');
+            var b = bmiData(wEl ? wEl.value : "", hEl ? hEl.value : "");
+            var bv = box.querySelector("b"), bw = box.querySelector(".w");
+            if (bv) bv.textContent = b ? kgStr(b.v) : "—";
+            if (bw) bw.textContent = b ? b.s : "";
+            if (b) box.className = "h2w-bmi"; else box.className = "h2w-bmi off";
+        } catch (e) {}
+    }
+
+    /* Записать замер веса (кнопка «Записать вес»). Дата — из формы,
+       по умолчанию сегодня; будущие даты не принимаем. */
+    function addWeightLog() {
+        var wl = UI.wlog || {};
+        var kg = num(String(wl.kg == null ? "" : wl.kg).replace(",", "."), null);
+        if (kg === null || kg < 20 || kg > 350) { toast("ВЕС: ОТ 20 ДО 350 КГ"); return; }
+        kg = Math.round(kg * 10) / 10;
+        var td = todayStr();
+        var d = DATE_RE.test(String(wl.d || "")) ? String(wl.d) : td;
+        if (d > td) { toast("ДАТА ЗАМЕРА — НЕ В БУДУЩЕМ"); return; }
+        var root = objOf(readRoot());
+        if (!root) return;
+        var mod = objOf(objOf(root).modules);
+        if (!mod) { mod = {}; root.modules = mod; }
+        var m = objOf(mod.health2);
+        var p = normProfile(m.profile);
+        var log = p.weightLog.slice(), i, prevLatest = "", hit = false;
+        for (i = 0; i < log.length; i++) if (log[i].d > prevLatest) prevLatest = log[i].d;
+        /* Если журнала ещё нет, а текущий вес указан — он «на сегодня». */
+        if (!prevLatest && p.weight !== "") prevLatest = td;
+        for (i = 0; i < log.length; i++) if (log[i].d === d) { log[i] = { d: d, kg: kg }; hit = true; }
+        if (!hit) log.push({ d: d, kg: kg });
+        log.sort(function (a, b) { return a.d < b.d ? -1 : (a.d > b.d ? 1 : 0); });
+        p.weightLog = log;
+        if (d >= prevLatest) p.weight = String(kg);
+        p = normProfile(p);
+        var health = objOf(root.health);
+        if (!health) health = {};
+        if (p.weight) health.weight = p.weight; else delete health.weight;
+        root.health = health;
+        m.profile = p;
+        m.ver = STATE_VERSION;
+        mod.health2 = m;
+        try { if (typeof window.saveState === "function") window.saveState(); } catch (e) {}
+        UI.wlog = { kg: "", d: td };
+        click(480);
+        toast("ВЕС ЗАПИСАН: " + kgStr(kg) + " КГ");
+        DOM.lastHtml = "";
+        render();
+    }
+
+    /* Убрать ошибочный замер (крестик в списке). Текущий вес не меняем. */
+    function removeWeightLog(d) {
+        d = String(d || "");
+        if (!DATE_RE.test(d)) return;
+        var root = objOf(readRoot());
+        if (!root) return;
+        var mod = objOf(objOf(root).modules);
+        var m = objOf(mod.health2);
+        var p = normProfile(m.profile);
+        var log = p.weightLog.slice(), i, idx = -1;
+        for (i = 0; i < log.length; i++) if (log[i].d === d) { idx = i; break; }
+        if (idx < 0) return;
+        log.splice(idx, 1);
+        p.weightLog = log;
+        p = normProfile(p);
+        m.profile = p;
+        m.ver = STATE_VERSION;
+        mod.health2 = m;
+        try { if (typeof window.saveState === "function") window.saveState(); } catch (e) {}
+        click(320);
+        toast("ЗАМЕР УДАЛЁН");
+        DOM.lastHtml = "";
+        render();
     }
 
     function dataTabHtml(st) {
@@ -4115,23 +4475,29 @@ var GROUPS = [
         var p = todayProfile(root);
         var hh = [];
         var dr = UI.profDraft || {};
-        var weight = dr.weight != null && dr.weight !== "" ? dr.weight : (p.weight || (h && h.weight != null ? String(h.weight) : ""));
-        var height = dr.height != null && dr.height !== "" ? dr.height : (p.height || (h && h.height != null ? String(h.height) : ""));
-        var age = dr.age != null && dr.age !== "" ? dr.age : (p.age || (h && h.age != null ? String(h.age) : ""));
-        var temp = dr.temp != null && dr.temp !== "" ? dr.temp : p.temp;
+        function pick(key, fallback) {
+            return Object.prototype.hasOwnProperty.call(dr, key) ? dr[key] : fallback;
+        }
+        var weight = pick("weight", p.weight || (h && h.weight != null ? String(h.weight) : ""));
+        var height = pick("height", p.height || (h && h.height != null ? String(h.height) : ""));
+        var age = pick("age", p.age || (h && h.age != null ? String(h.age) : ""));
+        var temp = pick("temp", p.temp);
+        var goal = pick("weightGoal", p.weightGoal || "");
         var sex = p.sex || (h && (h.sex === "m" || h.sex === "f") ? h.sex : "");
         var steps = p.steps;
         /* вода считается из общего источника с калориями (см. waterGlasses) */
         var water = waterGlasses(root, p.water);
 
-        /* 1. Профиль тела — только строка «Изменить»: цифры и ИМТ
-              переехали в «Отчёты», лист правки остаётся здесь. */
-        hh.push('<div class="h2-card h2-hero h2-body">');
-        hh.push('<div class="h2-sum-top"><span class="h2-sum-cap">профиль тела</span>' +
-            '<button type="button" class="h2-sum-edit" data-act="hopen">Изменить</button></div>');
-        hh.push('</div>');
+        /* 1. Профиль тела — развёрнут сразу, без кнопки «Изменить» и листа. */
+        hh.push(profileCardHtml(weight, height, age, sex, temp, goal));
 
-        /* 2. Быстрые действия: вода и шаги. Сон/давление — на своей вкладке,
+        /* 2. Динамика веса: статистика, график, запись замера. */
+        var pts = weightSeries(p);
+        var curKg = numOrNull(p.weight);
+        var goalKg = numOrNull(p.weightGoal);
+        hh.push(weightCardHtml(p, pts, curKg, goalKg));
+
+        /* 3. Быстрые действия: вода и шаги. Сон/давление — на своей вкладке,
               их статистика — в «Отчётах». */
         hh.push('<div class="h2-card h2-quickcard">');
         hh.push('<div class="h2-quick">');
@@ -4158,8 +4524,6 @@ var GROUPS = [
         hh.push('<span class="h2-diary-go">' + (UI.diaryOpen ? "Свернуть" : "Открыть") + ' →</span>');
         hh.push('</button>');
 
-        /* Лист редактирования поверх экрана, а не постоянная форма. */
-        if (UI.profOpen) hh.push(profileSheetHtml(weight, height, age, sex, temp));
         return hh.join("");
     }
 
@@ -6117,7 +6481,7 @@ var GROUPS = [
         var date = DATE_RE.test(UI.draft.date) && dayNum(UI.draft.date) !== null ? UI.draft.date : todayStr();
         var tempRaw = String(UI.draft.temp || "").replace(",", ".").trim();
         if (tempRaw !== "") {
-            var t = num(tempRaw, null);
+            var t = numOrNull(tempRaw);
             if (t === null || t < 30 || t > 45) { toast("ТЕМПЕРАТУРА: ОТ 30 ДО 45"); sound("error"); return; }
             temp = Math.round(t * 10) / 10;
         }
@@ -6238,22 +6602,6 @@ var GROUPS = [
                 hvar("sex", attr(t, "data-sex"));
                 return;
             }
-            if (act === "hopen") {
-                UI.profDraft = {};
-                UI.profOpen = true;
-                click(480);
-                DOM.lastHtml = "";
-                render();
-                return;
-            }
-            if (act === "hclose") {
-                UI.profOpen = false;
-                UI.profDraft = {};
-                click(440);
-                DOM.lastHtml = "";
-                render();
-                return;
-            }
             if (act === "hcal") {
                 try {
                     var calCard = panelEl() && panelEl().querySelector ? panelEl().querySelector('[data-hd-card="calories"]') : null;
@@ -6263,6 +6611,14 @@ var GROUPS = [
             }
             if (act === "hsave") {
                 saveProfileForm();
+                return;
+            }
+            if (act === "wlogadd") {
+                addWeightLog();
+                return;
+            }
+            if (act === "wlogdel") {
+                removeWeightLog(attr(t, "data-d"));
                 return;
             }
             if (act === "hwater") {
@@ -6422,15 +6778,48 @@ var GROUPS = [
             root.modules = mod;
         }
         var m = objOf(mod.health2);
+        var oldP = normProfile(m.profile);
         var p = normProfile(m.profile);
         var drv = UI.profDraft || {}, dk;
-        for (dk in drv) {
+        /* Проверяем только те поля, которые пользователь реально менял:
+           пустое поле — это «не указано», а не ошибка. */
+        var limits = {
+            weight: [20, 350, "ВЕС: ОТ 20 ДО 350 КГ"],
+            height: [50, 260, "РОСТ: ОТ 50 ДО 260 СМ"],
+            age: [1, 120, "ВОЗРАСТ: ОТ 1 ДО 120 ЛЕТ"],
+            temp: [30, 45, "ТЕМПЕРАТУРА: ОТ 30 ДО 45 °C"],
+            weightGoal: [20, 350, "ЦЕЛЬ: ОТ 20 ДО 350 КГ"]
+        };
+        for (dk in limits) {
+            if (!Object.prototype.hasOwnProperty.call(limits, dk)) continue;
             if (!Object.prototype.hasOwnProperty.call(drv, dk)) continue;
-            if (dk === "weight" || dk === "height" || dk === "age" || dk === "temp") p[dk] = drv[dk];
+            var raw = String(drv[dk] == null ? "" : drv[dk]).trim();
+            if (raw === "") continue;
+            var vv = numOrNull(raw);
+            if (vv === null || vv < limits[dk][0] || vv > limits[dk][1]) { toast(limits[dk][2]); return; }
+        }
+        for (dk in limits) {
+            if (!Object.prototype.hasOwnProperty.call(limits, dk)) continue;
+            if (!Object.prototype.hasOwnProperty.call(drv, dk)) continue;
+            p[dk] = drv[dk] === "" || drv[dk] == null ? "" : num(drv[dk], "");
         }
         p = normProfile(p);
+        /* Ведём историю веса: сохранение с изменённым весом (или первый вес
+           при пустом журнале) добавляет замер на сегодня. */
+        if (p.weight !== "" && (String(oldP.weight) !== String(p.weight) || !p.weightLog.length)) {
+            var kgNow = numOrNull(p.weight);
+            if (kgNow !== null) {
+                var wl = p.weightLog.slice(), td = todayStr(), wi, wHit = false;
+                for (wi = 0; wi < wl.length; wi++) {
+                    if (wl[wi].d === td) { wl[wi] = { d: td, kg: Math.round(kgNow * 10) / 10 }; wHit = true; }
+                }
+                if (!wHit) wl.push({ d: td, kg: Math.round(kgNow * 10) / 10 });
+                wl.sort(function (a, b) { return a.d < b.d ? -1 : (a.d > b.d ? 1 : 0); });
+                p.weightLog = wl;
+                p = normProfile(p);
+            }
+        }
         UI.profDraft = {};
-        UI.profOpen = false;
         var health = objOf(root.health);
         if (!health) {
             health = {};
@@ -6477,9 +6866,22 @@ var GROUPS = [
             /* Поля профиля. Раньше этот случай перехватывался веткой steps
                и безусловным return ниже: UI.profDraft оставался пустым,
                поэтому «СОХРАНИТЬ» записывал старые значения. */
-            if (hKey === "weight" || hKey === "height" || hKey === "age" || hKey === "temp") {
+            if (hKey === "weight" || hKey === "height" || hKey === "age" || hKey === "temp" || hKey === "weightGoal") {
                 UI.profDraft = UI.profDraft || {};
                 UI.profDraft[hKey] = txt(v, 10);
+                if (hKey === "weight" || hKey === "height") refreshBmiPreview();
+                return;
+            }
+            /* Форма записи замера: черновик живёт в UI.wlog, состояние
+               меняется только по кнопке «ЗАПИСАТЬ ВЕС». */
+            if (hKey === "wlog") {
+                UI.wlog = UI.wlog || { kg: "", d: "" };
+                UI.wlog.kg = txt(v, 10);
+                return;
+            }
+            if (hKey === "wlogdate") {
+                UI.wlog = UI.wlog || { kg: "", d: "" };
+                UI.wlog.d = DATE_RE.test(v) ? v : "";
                 return;
             }
             var rootIn = objOf(readRoot());

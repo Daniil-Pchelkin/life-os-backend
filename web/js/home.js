@@ -386,50 +386,33 @@
         return out;
     }
 
-    /* План дня из коуча (planCache в state.coachPlanCache кэширует план). */
+    /* Ручной план дня (js/coach2.js): state.modules.coach2. Автопланов и
+       авто-коуча больше нет — берём только то, что человек сам записал
+       на сегодня. Прошлые дни и пустой план сюда не попадают. */
     function coachPlan(st) {
-        var cache = obj(st ? st.coachPlanCache : null);
-        var plan = cache ? obj(cache.plan) : null;
-        return plan;
+        var mods = obj(st ? st.modules : null);
+        return obj(mods ? mods.coach2 : null);
     }
 
-    /* Следующие невыполненные блоки плана коуча. */
+    /* Следующие невыполненные дела ручного плана дня. */
     function coachNextBlocks(st, limit) {
-        var plan = coachPlan(st);
-        if (!plan) return [];
-        var out = [], blocks = arr(plan.blocks);
-        for (var i = 0; i < blocks.length && out.length < limit; i++) {
-            var b = obj(blocks[i]);
-            if (!b || b.passed === true) continue;
-            var title = cut(str(b.title).trim(), 60);
+        var box = coachPlan(st);
+        if (!box) return [];
+        if (str(box.date).trim() !== todayIsoSafe()) return [];
+        var out = [], list = arr(box.manual);
+        for (var i = 0; i < list.length && out.length < limit; i++) {
+            var t = obj(list[i]);
+            if (!t || t.done === true) continue;
+            var title = cut(str(t.title).trim(), 60);
             if (!title) continue;
             out.push({
                 title: title,
-                time: cut(str(b.time).trim(), 12),
-                kind: str(b.kind),
-                goal: cut(str(b.goal).trim(), 40)
+                time: cut(str(t.time).trim(), 12),
+                kind: "plan",
+                goal: cut(str(t.note).trim(), 40) || cut(str(box.focus).trim(), 40)
             });
         }
         return out;
-    }
-
-    /* Сообщения коуча — касаются здоровья (давление, сон, настроение). */
-    function coachHealthWarning(st) {
-        var plan = coachPlan(st);
-        if (!plan) return null;
-        var warns = arr(plan.warnings);
-        for (var i = 0; i < warns.length; i++) {
-            var w = obj(warns[i]);
-            if (!w) continue;
-            var kind = str(w.kind);
-            if (kind.indexOf("bp") === 0) {
-                return { kind: "bp", text: cut(str(w.text).trim(), 160) };
-            }
-            if (kind === "mood" || kind === "sleep") {
-                return { kind: kind, text: cut(str(w.text).trim(), 160) };
-            }
-        }
-        return null;
     }
 
     /* =================================================================
@@ -1667,11 +1650,11 @@
             out.push({ title: title, hint: hint, action: action, label: label });
         };
 
-        /* 1. Ближайшие блоки плана коуча (если это не начало дня). */
+        /* 1. Ближайшие дела из ручного плана дня (не больше одного). */
         var nb = coachNextBlocks(s.st, 1)[0];
         if (nb) {
             var th = nb.time ? nb.time + " · " : "";
-            push(nb.title, th + (nb.goal || "из плана дня"), 'switchView("coach")', "ПЛАН");
+            push(nb.title, th + (nb.goal || "из плана дня"), 'switchView("coach")', "ПЛАН ДНЯ");
         }
 
         /* 2. Целевое действие: просроченная цель, затем цель дня/месяца. */
@@ -1868,17 +1851,7 @@
                 label: "К ПРИВЫЧКАМ", action: "habits"
             };
         }
-        /* Правило 5: коуч просит обратить внимание на здоровье. */
-        var warn = coachHealthWarning(s.st);
-        if (warn) {
-            return {
-                why: "коуч отметил состояние организма",
-                title: warn.kind === "bp" ? "Измерить давление повторно" : "Сверить состояние с коучем",
-                text: warn.text,
-                label: "ЗДОРОВЬЕ", action: "health"
-            };
-        }
-        /* Правило 6: курс ещё не начат. */
+        /* Правило 5: курс ещё не начат. */
         var nx = s.nextCourse;
         if (nx) {
             return {
@@ -1888,12 +1861,12 @@
                 label: "К КУРСАМ", action: "courses"
             };
         }
-        /* Правило 7: всё закрыто. */
+        /* Правило 6: всё закрыто. */
         return {
             why: "все базовые направления закрыты",
-            title: "Заглянуть в план коуча",
-            text: "База закрыта. Коуч соберёт следующий шаг по твоим данным.",
-            label: "КОУЧ", action: "coach"
+            title: "Заглянуть в план дня",
+            text: "База закрыта. Откройте «План дня» и наметьте следующий шаг сами — приложение план за вас не составит.",
+            label: "ПЛАН ДНЯ", action: "coach"
         };
     }
 

@@ -293,6 +293,11 @@ app.include_router(analytics.router)
 
 from widgets_api import router as widgets_router; app.include_router(widgets_router)
 
+# ИИ-ассистент Synapse: чат по данным приложения и подтверждаемые действия.
+# Роутер сам берёт авторизацию из current_identity/require_active_access этого файла.
+import ai_chat as ai_chat_module
+app.include_router(ai_chat_module.router)
+
 
 # ---------------------------------------------------------------------------
 # Telegram webhook (вместо отдельного воркера polling)
@@ -1713,8 +1718,25 @@ async def check_explain(
     threshold = courses_explain.DEFAULT_THRESHOLD
     total = course_explain_models.module_count(data.modules)
     keys = courses_explain.keys_for(data.course_id, data.module_no, data.module_title)
+    # По продукту зачёт — за сам факт пересказа своими словами, без
+    # проверки совпадения с ключевыми понятиями. Пустой/бессмысленный
+    # ввод (меньше двух символов или без букв/цифр) не засчитываем.
+    import re as _re
+    _raw = "" if data.text is None else str(data.text)
+    _clean = _raw.strip()
+    _meaningful = len(_clean) >= 2 and bool(_re.search(r"[0-9A-Za-zА-Яа-яЁё]", _clean))
     result = courses_explain.evaluate(data.text, keys, threshold)
-    passed = bool(result["passed"])
+    if _meaningful:
+        result["pct"] = 100
+        result["passed"] = True
+        result["verdict"] = "Зачтено"
+        result["hint"] = ""
+    else:
+        result["pct"] = 0
+        result["passed"] = False
+        result["verdict"] = "Мало"
+        result["hint"] = "Напиши ответ своими словами — хотя бы пару слов."
+    passed = bool(_meaningful)
 
     # Модуль за пределами курса — ошибка запроса, а не повод писать прогресс.
     if data.module_no > total:
@@ -2083,10 +2105,15 @@ class ArenaModerateBody(Strict):
 
 
 class ArenaDebateQueueBody(Strict):
-    """Встать в очередь: тема + категория. Тема сопернику не показывается."""
+    """Встать в очередь: поиск со своей темой или общий — без выбора темы.
 
-    category: str = Field(min_length=2, max_length=32)
-    topic: str = Field(min_length=2, max_length=120)
+    mode="topic" (по умолчанию — старые клиенты) требует category и topic;
+    mode="general" их не требует: собеседника ищем без темы и категории.
+    """
+
+    mode: Literal["topic", "general"] = "topic"
+    category: Optional[str] = Field(default=None, max_length=32)
+    topic: Optional[str] = Field(default=None, max_length=120)
 
 
 class ArenaDebateCancelBody(Strict):
@@ -2767,11 +2794,13 @@ async def arena_debate_queue(
     try:
         with arena_transaction() as cur:
             result = arena.debate_queue(
-                cur, tg_id, username, data.category, data.topic)
+                cur, tg_id, username, data.category, data.topic, mode=data.mode)
     except arena.ArenaError as exc:
         raise arena_error(exc) from exc
+    debate = result.get("debate") or {}
     return {"status": "success", "ok": True, **result,
-            "category": data.category, "server_ms": arena_now_ms()}
+            "category": debate.get("category", data.category),
+            "mode": data.mode, "server_ms": arena_now_ms()}
 
 
 @app.post("/arena/debates/cancel")

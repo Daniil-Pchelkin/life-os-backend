@@ -858,7 +858,7 @@ class TestExplainRoute(_ExplainRouteBase):
         body = response.json()
         self.assertEqual(body["status"], "success")
         self.assertTrue(body["ok"])
-        self.assertEqual(body["pct"], 67)
+        self.assertEqual(body["pct"], 100)
         self.assertTrue(body["passed"])
         self.assertTrue(body["first_pass"])
         self.assertEqual(body["xp_awarded"], 10)
@@ -866,12 +866,12 @@ class TestExplainRoute(_ExplainRouteBase):
         self.assertEqual(body["threshold"], 60)
         self.assertEqual(body["found"], ["внимание", "мысль"])
         self.assertEqual(body["missing"], ["фокус"])
-        self.assertEqual(body["best_pct"], 67)
+        self.assertEqual(body["best_pct"], 100)
 
     def test_failing_answer_awards_nothing(self):
         self.cursor.put({"pillar_name": "inner_state"})
         self.cursor.put([])
-        response = self._post(dict(self.BODY, text="Спокойствие и отдых полезны вечером."))
+        response = self._post(dict(self.BODY, text="!!"))
         body = response.json()
         self.assertFalse(body["passed"])
         self.assertEqual(body["xp_awarded"], 0)
@@ -898,8 +898,8 @@ class TestExplainRoute(_ExplainRouteBase):
         self.cursor.put({"pillar_name": "inner_state"})
         self.cursor.put([{"module_no": 1, "best_pct": 90, "passed_at": "2026-01-01"}])
         body = self._post().json()
-        self.assertEqual(body["pct"], 67)
-        self.assertEqual(body["best_pct"], 90)
+        self.assertEqual(body["pct"], 100)
+        self.assertEqual(body["best_pct"], 100)
 
     def test_unknown_course_uses_default_pillar(self):
         self.cursor.put(None)    # courses: курса нет
@@ -919,12 +919,12 @@ class TestExplainRoute(_ExplainRouteBase):
         self.cursor.put([])
         self._post()
         params = self.cursor.params_of("INSERT INTO course_module_progress")
-        self.assertEqual(params[:5], (TG_ID, "c_meditation", 1, 67, "NOW()"))
+        self.assertEqual(params[:5], (TG_ID, "c_meditation", 1, 100, "NOW()"))
 
     def test_failed_attempt_does_not_stamp_passed_at(self):
         self.cursor.put({"pillar_name": "inner_state"})
         self.cursor.put([])
-        self._post(dict(self.BODY, text="Спокойствие и отдых полезны вечером."))
+        self._post(dict(self.BODY, text="!!"))
         params = self.cursor.params_of("INSERT INTO course_module_progress")
         self.assertIsNone(params[4])
 
@@ -945,7 +945,7 @@ class TestExplainRoute(_ExplainRouteBase):
     def test_short_text_scores_zero(self):
         self.cursor.put({"pillar_name": "inner_state"})
         self.cursor.put([])
-        body = self._post(dict(self.BODY, text="ну да")).json()
+        body = self._post(dict(self.BODY, text="!!")).json()
         self.assertEqual(body["pct"], 0)
         self.assertFalse(body["passed"])
 
@@ -964,7 +964,7 @@ class TestExplainRoute(_ExplainRouteBase):
         self.cursor.put([])
         body = self._post(dict(self.BODY, module_title="Фокус и внимание")).json()
         self.assertEqual(body["keys_used"], 3)   # c_meditation/1 — ровно три своих
-        self.assertEqual(body["pct"], 67)
+        self.assertEqual(body["pct"], 100)
         self.assertIn("фокус", body["missing"])
 
     def test_invalid_course_id_is_422(self):

@@ -1355,10 +1355,27 @@
 
         /* Вес и ИМТ из профиля здоровья */
         var hp = oobj(st.health);
+        var h2p = oobj(h2 && h2.profile);
         d.weight = num(hp.weight, 1, 500);
+        if (d.weight === null) d.weight = num(h2p.weight, 1, 500);
         d.height = num(hp.height, 50, 300);
+        if (d.height === null) d.height = num(h2p.height, 50, 300);
         d.bmi = (d.weight !== null && d.height !== null && d.height > 0)
             ? Math.round((d.weight / ((d.height / 100) * (d.height / 100))) * 10) / 10 : null;
+        /* Журнал веса из раздела Здоровье (modules.health2.profile.weightLog) */
+        var wlRaw = oarr(h2p.weightLog);
+        var wlog = [];
+        for (i = 0; i < wlRaw.length; i++) {
+            var we = wlRaw[i];
+            if (!we || typeof we !== "object") continue;
+            var wiso = toIso(we.d);
+            var wkg = num(we.kg, 1, 500);
+            if (!wiso || wkg === null) continue;
+            wlog.push({ iso: wiso, kg: wkg });
+        }
+        wlog.sort(function (a, b) { return a.iso < b.iso ? -1 : (a.iso > b.iso ? 1 : 0); });
+        d.weightLog = wlog;
+        d.weightGoal = num(h2p.weightGoal, 1, 500);
 
         /* Привычки */
         var habitMeta = [];
@@ -1771,10 +1788,26 @@
         out += card("Калории", kcalBody);
 
         /* Вес и ИМТ */
-        var weightBody = d.weight !== null
-            ? '<div class="rp-big">' + esc(fmt1(d.weight)) + ' кг</div>'
-                + (d.bmi !== null ? '<div class="rp-chart-note">ИМТ ' + esc(fmt1(d.bmi)) + ' — ' + esc(bmiWord(d.bmi)) + '. Данные из профиля здоровья.</div>' : '<div class="rp-chart-note">Укажи рост в профиле, чтобы посчитать ИМТ.</div>')
-            : emptyBox("Вес пока не указан…", "Заполни рост и вес в профиле здоровья.");
+        var weightBody, wl = d.weightLog || [];
+        var curW = d.weight !== null ? d.weight : (wl.length ? wl[wl.length - 1].kg : null);
+        if (curW !== null) {
+            weightBody = '<div class="rp-big">' + esc(fmt1(curW)) + ' кг</div>'
+                + (d.bmi !== null ? '<div class="rp-chart-note">ИМТ ' + esc(fmt1(d.bmi)) + ' — ' + esc(bmiWord(d.bmi)) + '. Данные из профиля здоровья.</div>' : '<div class="rp-chart-note">Укажи рост в профиле, чтобы посчитать ИМТ.</div>');
+            if (wl.length > 1) {
+                var wPts = [], wStart = wl[0].kg, wDelta = Math.round((curW - wStart) * 10) / 10;
+                for (i = 0; i < wl.length; i++) wPts.push({ v: wl[i].kg, label: fmtDate(wl[i].iso) });
+                var wDeltaTxt = (wDelta > 0 ? "+" : (wDelta < 0 ? "−" : "")) + fmt1(Math.abs(wDelta)) + " кг";
+                weightBody += lineChart(wPts, { unit: "кг", aria: "Динамика веса", fill: true, h: 88 })
+                    + '<div class="rp-chart-note">старт ' + esc(fmt1(wStart)) + ' кг (' + esc(fmtDate(wl[0].iso)) + ') · изменение ' + esc(wDeltaTxt)
+                    + (d.weightGoal !== null ? ' · цель ' + esc(fmt1(d.weightGoal)) + ' кг' : '') + '</div>';
+            } else if (wl.length === 1) {
+                weightBody += '<div class="rp-chart-note">Пока один замер веса (' + esc(fmt1(wl[0].kg)) + ' кг, ' + esc(fmtDate(wl[0].iso)) + '). Записывай новые — здесь появится динамика.</div>';
+            } else {
+                weightBody += '<div class="rp-chart-note">Журнал замеров пока пуст — запиши вес в разделе Здоровье, и здесь появится динамика.</div>';
+            }
+        } else {
+            weightBody = emptyBox("Вес пока не указан…", "Заполни рост и вес в профиле здоровья.");
+        }
         out += card("Вес и ИМТ", weightBody);
 
         /* Настроение, энергия и тревога */
@@ -2182,7 +2215,7 @@
         var i, p;
         var out = ''
             + '<div class="rp-head">'
-            + '<div><span class="rp-brand">ОТЧЁТЫ</span><span class="rp-sub">все сферы на одном экране</span></div>'
+            + '<div><span class="rp-brand">АНАЛИТИКА</span><span class="rp-sub">все сферы на одном экране</span></div>'
             + '<span class="rp-brand-r">' + esc(tx(r.label)) + '</span>'
             + '</div>'
             + periodSwitch(r.period);
@@ -2386,7 +2419,7 @@
             try {
                 built = buildHtml(r, root);
             } catch (eBuild) {
-                built = { html: '<div class="rp-head"><span class="rp-brand">ОТЧЁТЫ</span></div>'
+                built = { html: '<div class="rp-head"><span class="rp-brand">АНАЛИТИКА</span></div>'
                     + '<div class="rp-empty">Отчёт по этим данным не собрался. Данные целы.</div>' };
             }
             var contentHtml = (typeof built === "string") ? built : (built && built.html) || "";

@@ -5428,6 +5428,10 @@ DEBATE_CATEGORY_RU: Dict[str, str] = {
     "connections": "СОЦИУМ",
     "mind": "РАЗУМ",
 }
+#: Режим поиска собеседника: со своей темой или «общий» — без выбора темы.
+DEBATE_SEARCH_TOPIC = "topic"
+DEBATE_SEARCH_GENERAL = "general"
+DEBATE_SEARCH_MODES: Tuple[str, ...] = (DEBATE_SEARCH_TOPIC, DEBATE_SEARCH_GENERAL)
 
 #: Идемпотентный DDL. Выполняется лениво из ensure_debate_schema(), а также
 #: лежит в schema.sql блоком -- ARENA DEBATE V2. Один и тот же набор.
@@ -5443,6 +5447,9 @@ DEBATE_SCHEMA_DDL: Tuple[str, ...] = (
         guest_name TEXT NULL,
         host_topic TEXT NOT NULL,
         guest_topic TEXT NULL,
+        search_mode TEXT NOT NULL DEFAULT 'topic',
+        guest_search_mode TEXT NULL,
+        topic_source TEXT NULL,
         status TEXT NOT NULL DEFAULT 'waiting',
         host_pick TEXT NULL,
         guest_pick TEXT NULL,
@@ -5474,8 +5481,25 @@ DEBATE_SCHEMA_DDL: Tuple[str, ...] = (
         ),
         CONSTRAINT arena_debates_self_check CHECK (
             guest_id IS NULL OR guest_id <> host_id
+        ),
+        CONSTRAINT arena_debates_search_mode_check CHECK (
+            search_mode IN ('topic', 'general')
         )
     )
+    """,
+    # Миграция уже существующих таблиц: колонки появляются безопасно и
+    # идемпотентно. Старые заявки считаются поиском «со своей темой».
+    """
+    ALTER TABLE arena_debates
+        ADD COLUMN IF NOT EXISTS search_mode TEXT NOT NULL DEFAULT 'topic'
+    """,
+    """
+    ALTER TABLE arena_debates
+        ADD COLUMN IF NOT EXISTS guest_search_mode TEXT NULL
+    """,
+    """
+    ALTER TABLE arena_debates
+        ADD COLUMN IF NOT EXISTS topic_source TEXT NULL
     """,
     """
     CREATE TABLE IF NOT EXISTS arena_debate_messages (
@@ -5507,6 +5531,11 @@ DEBATE_SCHEMA_DDL: Tuple[str, ...] = (
         WHERE status = 'waiting'
     """,
     """
+    CREATE INDEX IF NOT EXISTS idx_arena_debates_waiting_fifo
+        ON arena_debates (created_at, id)
+        WHERE status = 'waiting'
+    """,
+    """
     CREATE INDEX IF NOT EXISTS idx_arena_debates_host
         ON arena_debates (host_id, status)
     """,
@@ -5526,8 +5555,8 @@ DEBATE_SCHEMA_DDL: Tuple[str, ...] = (
 
 DEBATE_SQL_INSERT = """
 INSERT INTO arena_debates
-    (category, topic, host_id, host_name, host_topic, status, created_at)
-VALUES (%s, %s, %s, %s, %s, 'waiting', NOW())
+    (category, topic, host_id, host_name, host_topic, search_mode, status, created_at)
+VALUES (%s, %s, %s, %s, %s, %s, 'waiting', NOW())
 RETURNING id, created_at
 """
 
@@ -5538,25 +5567,29 @@ SELECT * FROM arena_debates
  LIMIT 1
 """
 
-#: Матчмейкинг сериализуем по категории: два человека, одновременно
-#: снимающие свои заявки и забирающие чужие, иначе взяли бы друг друга
-#: дважды или поймали дедлок на блокировках строк.
-DEBATE_SQL_LOCK_CATEGORY = """
-SELECT pg_advisory_xact_lock(hashtext('arena_debate:' || %s))
+#: Матчмейкинг сериализуем целиком (одна очередь на все категории и общий
+#: поиск): два человека, одновременно снимающие свои заявки и забирающие
+#: чужие, иначе взяли бы друг друга дважды или поймали дедлок на строках.
+DEBATE_SQL_LOCK_QUEUE = """
+SELECT pg_advisory_xact_lock(hashtext('arena_debate:queue'))
 """
 
 DEBATE_SQL_FIND_WAITING = """
 SELECT * FROM arena_debates AS d
  WHERE d.status = 'waiting'
    AND d.guest_id IS NULL
-   AND d.category = %s
    AND d.host_id IS DISTINCT FROM %s
+   AND (
+        %s = 'general'
+        OR COALESCE(d.search_mode, 'topic') = 'general'
+        OR d.category = %s
+   )
    AND NOT EXISTS (
         SELECT 1 FROM arena_blocks b
          WHERE b.a_id = LEAST(d.host_id, %s)
            AND b.b_id = GREATEST(d.host_id, %s)
    )
- ORDER BY d.created_at ASC
+ ORDER BY d.created_at ASC, d.id ASC
  LIMIT 1
  FOR UPDATE OF d SKIP LOCKED
 """
@@ -5564,7 +5597,8 @@ SELECT * FROM arena_debates AS d
 DEBATE_SQL_CLAIM = """
 UPDATE arena_debates
    SET status = 'active', guest_id = %s, guest_name = %s,
-       guest_topic = %s, topic = %s, matched_at = NOW()
+       guest_topic = %s, topic = %s, topic_source = %s,
+       guest_search_mode = %s, matched_at = NOW()
  WHERE id = %s
    AND status = 'waiting'
    AND guest_id IS NULL
@@ -5774,15 +5808,86 @@ def _debate_clean_topic(topic: Any) -> str:
     return text
 
 
-def _debate_pick_topic(host_topic: str, guest_topic: str,
-                       host_id: int, guest_id: int) -> str:
-    """Детерминированно выбирает одну из двух тем для общего чата.
+def _debate_normalize_mode(mode: Any) -> str:
+    """Режим поиска собеседника: 'topic' (со своей темой) или 'general' (без темы).
 
-    Обе темы скрыты до матча; после соединения стороны видят ровно ту тему,
-    которая выпала, и обсуждают её. Чётность суммы id — без случайности,
-    чтобы один и тот же матч не менял тему при повторном чтении.
+    Пустое/отсутствующее значение — старый клиент, который всегда искал
+    с темой. Неизвестный режим — 400, а не тихий fallback.
     """
-    return host_topic if (int(host_id) + int(guest_id)) % 2 == 0 else guest_topic
+    text = str(mode or DEBATE_SEARCH_TOPIC).strip().lower()
+    if text not in DEBATE_SEARCH_MODES:
+        raise ArenaError(400, "Unknown search mode")
+    return text
+
+
+def _debate_topic_owner(host_topic: Any, guest_topic: Any,
+                        host_rating: Any, guest_rating: Any,
+                        host_first: bool = True) -> Optional[str]:
+    """Чья тема попадёт в общий чат: 'host', 'guest' или None (тем нет).
+
+    Правило продукта: если тему выбрали оба, побеждает тема игрока с большим
+    рейтингом НА МОМЕНТ МАТЧА. При равенстве рейтингов — детерминированно:
+    тему забирает тот, кто встал в очередь раньше (host_first). Если тему
+    выбрал только один — идёт она: «общий» поиск тему не навязывает и ничего
+    не выбирает. Чистая функция, без БД.
+    """
+    has_host = bool(str(host_topic or "").strip())
+    has_guest = bool(str(guest_topic or "").strip())
+    if not has_host and not has_guest:
+        return None
+    if has_host and not has_guest:
+        return "host"
+    if has_guest and not has_host:
+        return "guest"
+    hr = int(START_RATING if host_rating is None else host_rating)
+    gr = int(START_RATING if guest_rating is None else guest_rating)
+    if hr != gr:
+        return "host" if hr > gr else "guest"
+    return "host" if host_first else "guest"
+
+
+def _debate_queued_first(host_created_at: Any, host_row_id: Any,
+                         guest_created_at: Any, guest_row_id: Any) -> bool:
+    """Кто встал в очередь раньше: True — хозяин уже стоящей заявки.
+
+    Сначала сравниваем created_at (при равенстве или отсутствии — по id
+    заявки). У гостя заявки может ещё не быть (он встаёт сейчас) — тогда
+    он точно позже. При полном отсутствии данных о гостей — False.
+    """
+    if host_created_at is not None and guest_created_at is not None:
+        if host_created_at != guest_created_at:
+            try:
+                return bool(host_created_at < guest_created_at)
+            except TypeError:
+                return str(host_created_at) < str(guest_created_at)
+    if host_row_id is None and guest_row_id is None:
+        return False
+    if guest_row_id is None:
+        return True
+    if host_row_id is None:
+        return False
+    return int(host_row_id) < int(guest_row_id)
+
+
+def _debate_pick_topic(host_topic: str, guest_topic: str,
+                       host_id: Any = None, guest_id: Any = None, *,
+                       host_rating: Optional[int] = None,
+                       guest_rating: Optional[int] = None,
+                       host_first: bool = True) -> str:
+    """Тема общего чата по правилу рейтинга (см. _debate_topic_owner).
+
+    host_id/guest_id оставлены для совместимости сигнатуры: раньше выбор
+    зависел от их чётности, теперь id на исход не влияет — только рейтинг
+    и (при равенстве) порядок входа в очередь. Без рейтинга при равенстве
+    тему забирает хозяин заявки. Ничего не выбрано — пустая строка.
+    """
+    owner = _debate_topic_owner(host_topic, guest_topic, host_rating,
+                                guest_rating, host_first)
+    if owner == "host":
+        return str(host_topic or "")
+    if owner == "guest":
+        return str(guest_topic or "")
+    return ""
 
 
 def _debate_vote_counts(cur, debate_ids: Sequence[int]) -> Dict[int, Dict[str, int]]:
@@ -5828,14 +5933,36 @@ def _debate_summary(debate: Dict[str, Any], telegram_id: int,
         delta = int(debate.get("host_delta") or 0)
     elif role == "guest":
         delta = int(debate.get("guest_delta") or 0)
+    search_mode = str(debate.get("search_mode") or DEBATE_SEARCH_TOPIC)
+    topic_source = debate.get("topic_source")
+    if topic_source not in ("host", "guest"):
+        topic_source = None
+    if status not in ("waiting", "cancelled"):
+        topic = debate.get("topic")
+    elif role == "host" and search_mode != DEBATE_SEARCH_GENERAL:
+        # Отменённая заявка (status='cancelled') — это ещё не матч: у хоста
+        # в поиске по теме показываем его тему, как и в ожидании.
+        topic = debate.get("host_topic")
+    else:
+        # В «общем» поиске темы нет вовсе; сопернику своя тема не видна.
+        topic = None
+    topic_owner_name = None
+    if topic_source == "host":
+        topic_owner_name = debate.get("host_name")
+    elif topic_source == "guest":
+        topic_owner_name = debate.get("guest_name")
     return {
         "id": int(debate["id"]),
         "category": debate.get("category"),
         "category_label": debate_category_label(debate.get("category")),
-        "topic": debate.get("topic") if status != "waiting" else (
-            debate.get("host_topic") if role == "host" else None
-        ),
+        "topic": topic,
         "topic_hidden": status == "waiting",
+        # Режим, с которым искал хозяин заявки, и режим гостя (после матча).
+        "search_mode": search_mode,
+        "guest_search_mode": debate.get("guest_search_mode"),
+        # Чья тема выбрана: 'host' | 'guest' | None (свободный разговор).
+        "topic_source": topic_source,
+        "topic_owner_name": topic_owner_name,
         "status": status,
         "host_name": debate.get("host_name"),
         "guest_name": debate.get("guest_name"),
@@ -5955,49 +6082,93 @@ def _debate_finish(cur, debate: Dict[str, Any], outcome: str,
 
 
 def _debate_try_match_waiter(cur, telegram_id: int, username: Any,
-                             category: str, topic: str) -> Optional[Dict[str, Any]]:
+                             mode: Any = DEBATE_SEARCH_TOPIC,
+                             category: Any = "", topic: Any = "") -> Optional[Dict[str, Any]]:
     """Пытается свести ожидающего с чужой заявкой.
 
     Вызывается и из постановки в очередь, и из чтения состояния: если два
     человека встали в очередь одновременно, второй увидит первого уже на
     следующем опросе, без фонового процесса.
+
+    Под общим advisory-замком перечитывает свою заявку: её могли забрать,
+    пока мы не держали замок. Параметры mode/category/topic — намерение
+    звонящего; если своя заявка уже стоит, авторитетны её поля.
+
+    Тема матча: если темы есть у обоих — тема игрока с большим рейтингом
+    (при равенстве — раньше вставшего в очередь); если тема только у одного —
+    его тема; если оба искали без темы — темы нет (общий разговор).
     """
-    cur.execute(DEBATE_SQL_LOCK_CATEGORY, (category,))
+    tid = int(telegram_id)
+    my_mode = _debate_normalize_mode(mode)
+    my_category = str(category or "")
+    my_topic = str(topic or "")
+    cur.execute(DEBATE_SQL_LOCK_QUEUE)
+    cur.execute(DEBATE_SQL_GET_MY_WAITING, (tid,))
+    mine = cur.fetchone()
+    mine_id = None
+    if mine:
+        mine_id = int(_row_get(mine, "id"))
+        my_mode = _debate_normalize_mode(_row_get(mine, "search_mode"))
+        my_category = str(_row_get(mine, "category") or "")
+        my_topic = str(_row_get(mine, "host_topic") or "")
+    if my_mode == DEBATE_SEARCH_GENERAL:
+        my_category = ""
+        my_topic = ""
     cur.execute(DEBATE_SQL_FIND_WAITING,
-                (category, int(telegram_id), int(telegram_id), int(telegram_id)))
+                (tid, my_mode, my_category, tid, tid))
     opponent = cur.fetchone()
     if not opponent:
         return None
+    host_id = int(_row_get(opponent, "host_id"))
+    host_mode = _debate_normalize_mode(_row_get(opponent, "search_mode"))
+    host_category = str(_row_get(opponent, "category") or "")
     host_topic = str(_row_get(opponent, "host_topic") or "")
-    chosen = _debate_pick_topic(
-        host_topic, topic, int(_row_get(opponent, "host_id")),
-        int(telegram_id),
+    if host_mode == DEBATE_SEARCH_GENERAL:
+        host_topic = ""
+    host_first = _debate_queued_first(
+        _row_get(opponent, "created_at"), _row_get(opponent, "id"),
+        _row_get(mine, "created_at") if mine else None, mine_id,
     )
+    host_rating = int(get_rating(cur, host_id)["rating"])
+    guest_rating = int(get_rating(cur, tid)["rating"])
+    owner = _debate_topic_owner(host_topic, my_topic, host_rating,
+                                guest_rating, host_first)
+    if owner == "host":
+        chosen = host_topic
+        chosen_category = host_category
+    elif owner == "guest":
+        chosen = my_topic
+        chosen_category = my_category
+    else:
+        chosen = ""
+        chosen_category = ""
     cur.execute(DEBATE_SQL_CLAIM, (
-        int(telegram_id), clean_name(username), topic, chosen,
-        int(_row_get(opponent, "id")), int(telegram_id),
+        tid, clean_name(username), my_topic, chosen, owner, my_mode,
+        int(_row_get(opponent, "id")), tid,
     ))
     claimed = cur.fetchone()
     if not claimed:
         return None
     # Свою заявку снимаем: человек уже нашёл соперника, висеть в очереди
     # второй раз нельзя (иначе его заберут в два матча).
-    cur.execute(DEBATE_SQL_GET_MY_WAITING, (int(telegram_id),))
-    mine = cur.fetchone()
-    if mine:
-        cur.execute(DEBATE_SQL_CANCEL_WAITING,
-                    (int(_row_get(mine, "id")), int(telegram_id)))
+    if mine_id is not None:
+        cur.execute(DEBATE_SQL_CANCEL_WAITING, (mine_id, tid))
     cur.execute(DEBATE_SQL_GET, (int(_row_get(claimed, "id")),))
-    return dict(cur.fetchone() or {})
+    row = cur.fetchone()
+    return dict(row) if row else None
 
 
-def debate_queue(cur, telegram_id: int, username: Any, category: Any,
-                 topic: Any) -> Dict[str, Any]:
-    """Встать в очередь дебатов. Тема до матча не раскрывается сопернику.
+def debate_queue(cur, telegram_id: int, username: Any, category: Any = None,
+                 topic: Any = None, mode: Any = DEBATE_SEARCH_TOPIC) -> Dict[str, Any]:
+    """Встать в очередь дебатов: со своей темой или в общий поиск без темы.
+
+    mode='topic' (по умолчанию, как у старых клиентов) — нужны category и
+    topic; mode='general' — категория и тема не требуются и не сохраняются.
+    Тема до матча не раскрывается сопернику.
 
     Возвращает:
       * matched=True  — соперник найден, `debate` уже активен;
-      * matched=False — стоим в очереди, `debate` — своя заявка (тема своя).
+      * matched=False — стоим в очереди, `debate` — своя заявка.
     """
     try:
         ensure_debate_schema(cur)
@@ -6005,32 +6176,36 @@ def debate_queue(cur, telegram_id: int, username: Any, category: Any,
         # Схема может отсутствовать только из-за прав/сети; честно 503.
         logger.exception("arena debates schema failed")
         raise ArenaError(503, "Debates unavailable")
-    ensure_valid_pillar(category)
-    category = str(category)
-    text = _debate_clean_topic(topic)
-    ensure_user(cur, int(telegram_id), username)
-
-    cur.execute(DEBATE_SQL_GET_MY_WAITING, (int(telegram_id),))
-    mine = cur.fetchone()
-    my_category = str(_row_get(mine, "category")) if mine else category
-    my_topic = str(_row_get(mine, "host_topic")) if mine else text
+    tid = int(telegram_id)
+    search_mode = _debate_normalize_mode(mode)
+    if search_mode == DEBATE_SEARCH_GENERAL:
+        # Общий поиск: собеседника ищем без выбора темы и категории.
+        category = ""
+        text = ""
+    else:
+        ensure_valid_pillar(category)
+        category = str(category)
+        text = _debate_clean_topic(topic)
+    ensure_user(cur, tid, username)
 
     matched = _debate_try_match_waiter(
-        cur, int(telegram_id), username, my_category, my_topic)
+        cur, tid, username, search_mode, category, text)
     if matched:
         return {
             "matched": True,
-            "debate": _debate_summary(matched, int(telegram_id)),
+            "debate": _debate_summary(matched, tid),
         }
 
+    cur.execute(DEBATE_SQL_GET_MY_WAITING, (tid,))
+    mine = cur.fetchone()
     if mine:
         return {
             "matched": False,
-            "debate": _debate_summary(dict(mine), int(telegram_id)),
+            "debate": _debate_summary(dict(mine), tid),
         }
 
     cur.execute(DEBATE_SQL_INSERT, (
-        category, text, int(telegram_id), clean_name(username), text,
+        category, text, tid, clean_name(username), text, search_mode,
     ))
     row = cur.fetchone()
     if not row:
@@ -6039,7 +6214,7 @@ def debate_queue(cur, telegram_id: int, username: Any, category: Any,
     created = dict(cur.fetchone() or {})
     return {
         "matched": False,
-        "debate": _debate_summary(created, int(telegram_id)),
+        "debate": _debate_summary(created, tid),
     }
 
 
@@ -6066,6 +6241,7 @@ def debate_overview(cur, telegram_id: int, username: Any) -> Dict[str, Any]:
     if waiting:
         _debate_try_match_waiter(
             cur, int(telegram_id), username,
+            _row_get(waiting, "search_mode"),
             str(_row_get(waiting, "category")),
             str(_row_get(waiting, "host_topic")),
         )

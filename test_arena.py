@@ -2042,5 +2042,436 @@ class TestDebateFlowRules(unittest.TestCase):
             self.assertNotRegex(statement, r"CREATE INDEX(?! IF NOT EXISTS)")
 
 
+_DT1 = dt.datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+_DT2 = dt.datetime(2026, 6, 1, 12, 1, 0, tzinfo=UTC)
+
+
+def _full_debate_row(**overrides):
+    """Строка arena_debates со всеми полями, которые читает _debate_summary."""
+    row = {
+        "id": 900, "category": "", "topic": None,
+        "host_id": 100, "host_name": "Анна", "guest_id": None, "guest_name": None,
+        "host_topic": None, "guest_topic": None,
+        "search_mode": "topic", "guest_search_mode": None, "topic_source": None,
+        "status": "waiting",
+        "host_pick": None, "guest_pick": None,
+        "result": None, "resolution": None, "winner_id": None,
+        "host_delta": 0, "guest_delta": 0,
+        "created_at": _DT1, "matched_at": None, "finished_at": None,
+    }
+    row.update(overrides)
+    return row
+
+
+class TestDebateGeneralSearch(unittest.TestCase):
+    """Пункт 6: обычный поиск без темы и выбор темы по рейтингу при матче.
+
+    Правила выбора темы — чистые функции; очередь/матчмейкинг проверяем на
+    FakeCursor (без Postgres): он отдаёт заранее подготовленные строки-ответы
+    на каждый fetchone и записывает SQL с параметрами.
+    """
+
+    def setUp(self):
+        # Схема создаётся лениво; сбрасываем флаг, чтобы DDL тоже проверялся.
+        self._schema_flag = arena._debate_schema_ready
+        arena._debate_schema_ready = False
+
+    def tearDown(self):
+        arena._debate_schema_ready = self._schema_flag
+
+    # --- чистые правила -------------------------------------------------
+
+    def test_normalize_mode(self):
+        self.assertEqual(arena._debate_normalize_mode(None), "topic")
+        self.assertEqual(arena._debate_normalize_mode(""), "topic")
+        self.assertEqual(arena._debate_normalize_mode("topic"), "topic")
+        self.assertEqual(arena._debate_normalize_mode("General"), "general")
+        self.assertEqual(arena._debate_normalize_mode("  GENERAL  "), "general")
+        with self.assertRaises(arena.ArenaError):
+            arena._debate_normalize_mode("random")
+
+    def test_topic_owner_higher_rating_wins(self):
+        self.assertEqual(
+            arena._debate_topic_owner("Тема хоста", "Тема гостя", 1300, 1250, True),
+            "host")
+        # Хост раньше в очереди, но рейтинг ниже — тема гостя.
+        self.assertEqual(
+            arena._debate_topic_owner("Тема хоста", "Тема гостя", 1250, 1300, True),
+            "guest")
+        # Право первого в очереди не перебивает разницу рейтингов.
+        self.assertEqual(
+            arena._debate_topic_owner("Тема хоста", "Тема гостя", 1300, 1250, False),
+            "host")
+        self.assertEqual(
+            arena._debate_topic_owner("Тема хоста", "Тема гостя", 1250, 1300, False),
+            "guest")
+
+    def test_topic_owner_equal_rating_is_deterministic(self):
+        # При равенстве рейтинга тема того, кто раньше встал в очередь.
+        self.assertEqual(
+            arena._debate_topic_owner("Тема хоста", "Тема гостя", 1250, 1250, True),
+            "host")
+        self.assertEqual(
+            arena._debate_topic_owner("Тема хоста", "Тема гостя", 1250, 1250, False),
+            "guest")
+        # Тот же вход — тот же ответ (нет случайности).
+        for _ in range(5):
+            self.assertEqual(
+                arena._debate_topic_owner("Х", "Г", 1250, 1250, host_first=False),
+                "guest")
+
+    def test_topic_owner_single_or_no_topic(self):
+        self.assertIsNone(arena._debate_topic_owner("", "", 1400, 1200, True))
+        self.assertIsNone(arena._debate_topic_owner(None, "   ", 1400, 1200, True))
+        # Тема только у одного (в т.ч. у общего поиска её нет) — идёт она.
+        self.assertEqual(
+            arena._debate_topic_owner("Тема хоста", "", 1000, 1900, False), "host")
+        self.assertEqual(
+            arena._debate_topic_owner("", "Тема гостя", 1900, 1000, True), "guest")
+
+    def test_topic_owner_none_rating_is_start_rating(self):
+        self.assertEqual(
+            arena._debate_topic_owner("Х", "Г", None, arena.START_RATING, True),
+            "host")
+        self.assertEqual(
+            arena._debate_topic_owner("Х", "Г", None, arena.START_RATING + 1, True),
+            "guest")
+        self.assertEqual(
+            arena._debate_topic_owner("Х", "Г", arena.START_RATING + 1, None, False),
+            "host")
+
+    def test_queued_first_uses_created_at_then_id(self):
+        self.assertTrue(arena._debate_queued_first(_DT1, 9, _DT2, 1))
+        self.assertFalse(arena._debate_queued_first(_DT2, 1, _DT1, 9))
+        # Одинаковое время — детерминированно по id заявки.
+        self.assertTrue(arena._debate_queued_first(_DT1, 3, _DT1, 5))
+        self.assertFalse(arena._debate_queued_first(_DT1, 7, _DT1, 3))
+        # У гостя своей заявки ещё нет — хозяин раньше.
+        self.assertTrue(arena._debate_queued_first(_DT1, 5, None, None))
+        # Нет никаких данных — не отдаём победу хозяину наугад.
+        self.assertFalse(arena._debate_queued_first(None, None, None, None))
+
+    def test_pick_topic_wrapper(self):
+        self.assertEqual(
+            arena._debate_pick_topic("Х", "Г", 1, 2,
+                                     host_rating=1300, guest_rating=1200), "Х")
+        self.assertEqual(
+            arena._debate_pick_topic("Х", "Г", 1, 2,
+                                     host_rating=1100, guest_rating=1200), "Г")
+        self.assertEqual(
+            arena._debate_pick_topic("Х", "Г", 1, 2,
+                                     host_rating=1200, guest_rating=1200,
+                                     host_first=False), "Г")
+        self.assertEqual(arena._debate_pick_topic("", "", 1, 2), "")
+
+    def test_schema_ddl_migrates_search_mode_columns(self):
+        joined = "\n".join(arena.DEBATE_SCHEMA_DDL)
+        self.assertIn("search_mode TEXT NOT NULL DEFAULT 'topic'", joined)
+        self.assertIn("guest_search_mode TEXT NULL", joined)
+        self.assertIn("topic_source TEXT NULL", joined)
+        self.assertIn("ADD COLUMN IF NOT EXISTS search_mode", joined)
+        self.assertIn("ADD COLUMN IF NOT EXISTS guest_search_mode", joined)
+        self.assertIn("ADD COLUMN IF NOT EXISTS topic_source", joined)
+        self.assertIn("search_mode IN ('topic', 'general')", joined)
+
+    def test_schema_sql_has_general_search_columns(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "schema.sql"),
+                  encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("search_mode TEXT NOT NULL DEFAULT 'topic'", text)
+        self.assertIn("guest_search_mode TEXT NULL", text)
+        self.assertIn("topic_source TEXT NULL", text)
+        self.assertIn("ADD COLUMN IF NOT EXISTS search_mode", text)
+        self.assertIn("ADD COLUMN IF NOT EXISTS guest_search_mode", text)
+        self.assertIn("ADD COLUMN IF NOT EXISTS topic_source", text)
+
+    # --- сводка дебата ---------------------------------------------------
+
+    def test_waiting_topic_summary_shows_own_topic_only_to_host(self):
+        row = _full_debate_row(id=1, host_id=100, host_topic="Тема Анны",
+                               search_mode="topic", status="waiting")
+        host_view = arena._debate_summary(row, 100)
+        self.assertEqual(host_view["topic"], "Тема Анны")
+        self.assertTrue(host_view["topic_hidden"])
+        other_view = arena._debate_summary(row, 555)
+        self.assertIsNone(other_view["topic"])
+
+    def test_waiting_general_summary_has_no_topic(self):
+        row = _full_debate_row(id=2, search_mode="general", host_topic="",
+                               category="", status="waiting")
+        view = arena._debate_summary(row, 100)
+        self.assertIsNone(view["topic"])
+        self.assertEqual(view["search_mode"], "general")
+        self.assertEqual(view["category"], "")
+        self.assertEqual(view["category_label"], "")
+        self.assertIsNone(view["topic_source"])
+        self.assertIsNone(view["guest_search_mode"])
+        self.assertTrue(view["topic_hidden"])
+
+    def test_cancelled_topic_request_keeps_host_topic(self):
+        row = _full_debate_row(id=3, host_id=100, host_topic="Тема Анны",
+                               search_mode="topic", status="cancelled",
+                               resolution="cancelled")
+        view = arena._debate_summary(row, 100)
+        self.assertEqual(view["topic"], "Тема Анны")
+        self.assertFalse(view["topic_hidden"])
+
+    def test_cancelled_general_request_has_no_topic(self):
+        row = _full_debate_row(id=4, search_mode="general", host_topic="",
+                               category="", status="cancelled",
+                               resolution="cancelled")
+        view = arena._debate_summary(row, 100)
+        self.assertIsNone(view["topic"])
+        self.assertEqual(view["search_mode"], "general")
+
+    # --- очередь и матчмейкинг (FakeCursor) ------------------------------
+
+    def test_general_queue_ignores_category_and_topic(self):
+        cur = FakeCursor()
+        created = _full_debate_row(id=501, host_id=100, host_name="Анна",
+                                   host_topic="", topic=None, category="",
+                                   search_mode="general", status="waiting")
+        # GET_MY_WAITING → None; FIND_WAITING → None; GET_MY_WAITING → None;
+        # INSERT → {id}; GET → строка заявки.
+        cur.put(None, None, None, {"id": 501}, created)
+        result = arena.debate_queue(cur, 100, "Анна", category="career",
+                                    topic="Тема, которую нельзя брать",
+                                    mode="general")
+        self.assertFalse(result["matched"])
+        debate = result["debate"]
+        self.assertEqual(debate["id"], 501)
+        self.assertEqual(debate["search_mode"], "general")
+        self.assertIsNone(debate["topic"])
+        self.assertTrue(debate["topic_hidden"])
+        self.assertEqual(debate["category"], "")
+        self.assertEqual(debate["category_label"], "")
+        self.assertIsNone(debate["topic_source"])
+        # В INSERT не попали ни тема, ни категория; режим general сохранён.
+        insert_params = tuple(cur.params_of("INSERT INTO arena_debates"))
+        self.assertEqual(insert_params, ("", "", 100, "Анна", "", "general"))
+        # Ищем по general-режиму; категория в поиск не уходит.
+        self.assertEqual(
+            tuple(cur.params_of("d.host_id IS DISTINCT FROM %s")),
+            (100, "general", "", 100, 100))
+        # Схема дебатов поднимается лениво (DDL выполнен).
+        self.assertTrue(any("CREATE TABLE IF NOT EXISTS arena_debates" in sql
+                            for sql in cur.sql_calls()))
+
+    def test_general_queue_does_not_validate_pillar(self):
+        # В общем поиске категории нет — валидатор категорий не должен звать 400.
+        cur = FakeCursor()
+        created = _full_debate_row(id=511, host_topic="", category="",
+                                   search_mode="general", status="waiting")
+        cur.put(None, None, None, {"id": 511}, created)
+        result = arena.debate_queue(cur, 100, "Анна", category="not-a-pillar",
+                                    topic=None, mode="general")
+        self.assertEqual(result["debate"]["search_mode"], "general")
+        self.assertEqual(tuple(cur.params_of("INSERT INTO arena_debates")),
+                         ("", "", 100, "Анна", "", "general"))
+
+    def test_topic_queue_is_default_for_old_clients(self):
+        cur = FakeCursor()
+        created = _full_debate_row(id=502, host_id=100, host_name="Анна",
+                                   host_topic="Тема Анны", topic="Тема Анны",
+                                   category="mind", search_mode="topic",
+                                   status="waiting")
+        cur.put(None, None, None, {"id": 502}, created)
+        result = arena.debate_queue(cur, 100, "Анна", category="mind",
+                                    topic="Тема Анны")
+        self.assertFalse(result["matched"])
+        self.assertEqual(tuple(cur.params_of("INSERT INTO arena_debates")),
+                         ("mind", "Тема Анны", 100, "Анна", "Тема Анны", "topic"))
+        self.assertEqual(result["debate"]["topic"], "Тема Анны")
+        self.assertTrue(result["debate"]["topic_hidden"])
+        self.assertEqual(result["debate"]["search_mode"], "topic")
+
+    def test_unknown_mode_rejected_before_any_waiting_write(self):
+        cur = FakeCursor()
+        with self.assertRaises(arena.ArenaError):
+            arena.debate_queue(cur, 100, "Анна", category="mind",
+                               topic="Тема Анны", mode="random")
+        self.assertEqual(cur.executed_with("INSERT INTO arena_debates"), [])
+        self.assertEqual(cur.executed_with("UPDATE arena_debates"), [])
+
+    def test_general_seeker_matches_topic_host_and_uses_host_topic(self):
+        cur = FakeCursor()
+        host = {"id": 600, "host_id": 200, "host_name": "Борис",
+                "category": "career", "host_topic": "Тема Бориса",
+                "search_mode": "topic", "status": "waiting",
+                "created_at": _DT1}
+        active = _full_debate_row(
+            id=600, host_id=200, guest_id=100, host_name="Борис",
+            guest_name="Анна", category="career", host_topic="Тема Бориса",
+            guest_topic="", topic="Тема Бориса", search_mode="topic",
+            guest_search_mode="general", topic_source="host",
+            status="active", matched_at=_DT2)
+        cur.put(None, host, {"arena_rating": 1320}, {"arena_rating": 1240},
+                {"id": 600}, active)
+        result = arena.debate_queue(cur, 100, "Анна", category="mind",
+                                    topic="Моя тема", mode="general")
+        self.assertTrue(result["matched"])
+        debate = result["debate"]
+        self.assertEqual(debate["topic"], "Тема Бориса")
+        self.assertEqual(debate["category"], "career")
+        self.assertEqual(debate["category_label"],
+                         arena.debate_category_label("career"))
+        self.assertEqual(debate["topic_source"], "host")
+        self.assertEqual(debate["topic_owner_name"], "Борис")
+        self.assertFalse(debate["topic_hidden"])
+        self.assertEqual(debate["search_mode"], "topic")
+        self.assertEqual(debate["guest_search_mode"], "general")
+        self.assertEqual(debate["my_role"], "guest")
+        self.assertEqual(debate["opponent_name"], "Борис")
+        # UPDATE-claim: гость без темы, тема и категория — хозяина.
+        claim = tuple(cur.params_of("SET status = 'active'"))
+        self.assertEqual(claim, (100, "Анна", "", "Тема Бориса", "host",
+                                 "general", 600, 100))
+
+    def test_two_general_seekers_match_without_topic(self):
+        cur = FakeCursor()
+        host = {"id": 800, "host_id": 200, "host_name": "Борис",
+                "category": "", "host_topic": "", "search_mode": "general",
+                "status": "waiting", "created_at": _DT1}
+        active = _full_debate_row(
+            id=800, host_id=200, guest_id=100, host_name="Борис",
+            guest_name="Анна", category="", host_topic="", guest_topic="",
+            topic="", search_mode="general", guest_search_mode="general",
+            topic_source=None, status="active", matched_at=_DT2)
+        cur.put(None, host, {"arena_rating": 1210}, {"arena_rating": 1190},
+                {"id": 800}, active)
+        result = arena.debate_queue(cur, 100, "Анна", category="bogus",
+                                    topic="", mode="general")
+        self.assertTrue(result["matched"])
+        debate = result["debate"]
+        self.assertEqual(debate["status"], "active")
+        self.assertEqual(debate["search_mode"], "general")
+        self.assertEqual(debate["guest_search_mode"], "general")
+        self.assertIsNone(debate["topic_source"])
+        self.assertIsNone(debate["topic_owner_name"])
+        self.assertIn(debate["topic"], (None, ""))
+        self.assertEqual(debate["category"], "")
+        self.assertEqual(debate["category_label"], "")
+        self.assertEqual(tuple(cur.params_of("SET status = 'active'")),
+                         (100, "Анна", "", "", None, "general", 800, 100))
+
+    def _match_two_topic_requests(self, host_rating, guest_rating,
+                                   host_created, guest_created, chosen,
+                                   owner, chosen_category):
+        """Анна (100) уже стоит в очереди со своей темой, и её забирает матч."""
+        cur = FakeCursor()
+        mine = {"id": 701, "host_id": 100, "host_name": "Анна",
+                "category": "mind", "host_topic": "Тема Анны",
+                "search_mode": "topic", "status": "waiting",
+                "created_at": guest_created}
+        host = {"id": 702, "host_id": 200, "host_name": "Борис",
+                "category": "career", "host_topic": "Тема Бориса",
+                "search_mode": "topic", "status": "waiting",
+                "created_at": host_created}
+        active = _full_debate_row(
+            id=702, host_id=200, guest_id=100, host_name="Борис",
+            guest_name="Анна", category=chosen_category,
+            host_topic="Тема Бориса", guest_topic="Тема Анны", topic=chosen,
+            search_mode="topic", guest_search_mode="topic",
+            topic_source=owner, status="active", matched_at=_DT2)
+        cur.put(mine, host, {"arena_rating": host_rating},
+                {"arena_rating": guest_rating}, {"id": 702}, active)
+        result = arena.debate_queue(cur, 100, "Анна", category="mind",
+                                    topic="Тема Анны", mode="topic")
+        self.assertTrue(result["matched"])
+        # В claim уходят тема/категория победителя и гостевая тема Анны.
+        self.assertEqual(
+            tuple(cur.params_of("SET status = 'active'")),
+            (100, "Анна", "Тема Анны", chosen, owner, "topic", 702, 100))
+        # Своя ожидающая заявка снимается, чтобы Анна не попала в два матча.
+        self.assertEqual(tuple(cur.params_of("SET status = 'cancelled'")),
+                         (701, 100))
+        return result["debate"]
+
+    def test_two_topic_requests_higher_rating_host_wins(self):
+        debate = self._match_two_topic_requests(
+            1500, 1300, _DT1, _DT2, "Тема Бориса", "host", "career")
+        self.assertEqual(debate["topic"], "Тема Бориса")
+        self.assertEqual(debate["category"], "career")
+        self.assertEqual(debate["topic_source"], "host")
+        self.assertEqual(debate["topic_owner_name"], "Борис")
+        self.assertEqual(debate["opponent_name"], "Борис")
+        self.assertEqual(debate["my_role"], "guest")
+        self.assertEqual(debate["search_mode"], "topic")
+        self.assertEqual(debate["guest_search_mode"], "topic")
+        self.assertFalse(debate["topic_hidden"])
+
+    def test_two_topic_requests_higher_rating_guest_wins_even_if_later(self):
+        # Анна встала в очередь позже (T2), но её рейтинг выше — её тема.
+        debate = self._match_two_topic_requests(
+            1300, 1500, _DT1, _DT2, "Тема Анны", "guest", "mind")
+        self.assertEqual(debate["topic"], "Тема Анны")
+        self.assertEqual(debate["category"], "mind")
+        self.assertEqual(debate["topic_source"], "guest")
+        self.assertEqual(debate["topic_owner_name"], "Анна")
+
+    def test_two_topic_requests_equal_rating_earlier_host_wins(self):
+        debate = self._match_two_topic_requests(
+            1300, 1300, _DT1, _DT2, "Тема Бориса", "host", "career")
+        self.assertEqual(debate["topic"], "Тема Бориса")
+        self.assertEqual(debate["topic_source"], "host")
+        self.assertEqual(debate["category"], "career")
+
+    def test_two_topic_requests_equal_rating_earlier_guest_wins(self):
+        debate = self._match_two_topic_requests(
+            1300, 1300, _DT2, _DT1, "Тема Анны", "guest", "mind")
+        self.assertEqual(debate["topic"], "Тема Анны")
+        self.assertEqual(debate["topic_source"], "guest")
+        self.assertEqual(debate["category"], "mind")
+
+
+class TestArenaDebateQueueRoute(_ArenaRouteBase):
+    """POST /arena/debates/queue: general-режим без темы и категории."""
+
+    def _post(self, body):
+        return self.client.post("/arena/debates/queue", json=body,
+                                headers=self.headers())
+
+    def test_general_body_without_topic_or_category_accepted(self):
+        fake = mock.MagicMock(return_value={
+            "matched": False,
+            "debate": {"id": 1, "category": "", "search_mode": "general"},
+        })
+        with mock.patch.object(self.main.arena, "debate_queue", fake):
+            response = self._post({"mode": "general"})
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["mode"], "general")
+        self.assertFalse(payload["matched"])
+        self.assertEqual(payload["debate"]["search_mode"], "general")
+        self.assertEqual(fake.call_count, 1)
+        args, kwargs = fake.call_args
+        self.assertIsNone(args[3])          # category
+        self.assertIsNone(args[4])          # topic
+        self.assertEqual(kwargs.get("mode"), "general")
+
+    def test_empty_body_defaults_to_topic_mode(self):
+        fake = mock.MagicMock(return_value={
+            "matched": False,
+            "debate": {"id": 1, "category": None, "search_mode": "topic"},
+        })
+        with mock.patch.object(self.main.arena, "debate_queue", fake):
+            response = self._post({})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["mode"], "topic")
+        args, kwargs = fake.call_args
+        self.assertIsNone(args[3])
+        self.assertIsNone(args[4])
+        self.assertEqual(kwargs.get("mode"), "topic")
+
+    def test_unknown_mode_rejected_with_422(self):
+        response = self._post({"mode": "random"})
+        self.assertEqual(response.status_code, 422)
+
+    def test_general_body_rejects_extra_fields(self):
+        response = self._post({"mode": "general", "telegram_id": 1})
+        self.assertEqual(response.status_code, 422)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

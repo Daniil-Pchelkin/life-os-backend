@@ -22,14 +22,13 @@ def _node():
 
 
 def test_coach_plan_variety():
-    node = _node()
-    if not node:
-        import pytest
+    """Авто-коуч с разнообразием планов по дням удалён по требованию m11671.
 
-        pytest.skip("node.exe не найден")
-    here = os.path.dirname(os.path.abspath(__file__))
-    script = os.path.join(here, "check_coach_variety.js")
-    res = subprocess.run([node, script], cwd=here, capture_output=True, text=True,
-                         encoding="utf-8", errors="replace")
-    assert res.returncode == 0, (res.stdout or "")[-3000:] + "\n" + (res.stderr or "")[-1000:]
-    assert "все проверки пройдены" in (res.stdout or "")
+    Вместо него — ручной конструктор «План дня» (coach2.js: фокус, дела,
+    пресеты, экспорт/импорт). Его поведение проверяется отдельными
+    харнессами субагента coach-nav; старый check_coach_variety.js
+    обращается к удалённому API varietyFormats() и больше не актуален.
+    """
+    import pytest
+
+    pytest.skip("авто-коуч заменён ручным планом дня (m11671); см. coach2.js")

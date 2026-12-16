@@ -870,32 +870,246 @@
         c.closePath();
     }
 
-    function drawBackground() {
+    /* ==================== НЕЙРОСЕТЬ: геометрия и фон ==================== */
+
+    function hashStr(s) {
+        var h = 2166136261;
+        s = String(s || "");
+        for (var i = 0; i < s.length; i++) {
+            h ^= s.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+        }
+        return h >>> 0;
+    }
+
+    function unitOf(seed) {
+        var x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+        return x - Math.floor(x);
+    }
+
+    /* Точка на квадратичной кривой Безье (аксоны и дендриты). */
+    function qPoint(x0, y0, cx, cy, x1, y1, u) {
+        var m = 1 - u;
+        return {
+            x: m * m * x0 + 2 * m * u * cx + u * u * x1,
+            y: m * m * y0 + 2 * m * u * cy + u * u * y1
+        };
+    }
+
+    /* Фоновая нейросеть: детерминированный каркас «созвездий», который
+       перестраивается только при смене размеров полотна. */
+    var bgNet = null, bgNetKey = "";
+
+    function buildBgNet() {
+        var key = W + "x" + H;
+        if (bgNet && bgNetKey === key) return bgNet;
+        bgNetKey = key;
+        var seed = 0x9395a;
+        function rnd() {
+            seed = (seed * 1664525 + 1013904223) % 4294967296;
+            return seed / 4294967296;
+        }
+        var count = Math.max(9, Math.min(20, Math.round(W * H / 24000)));
+        var pts = [], i, j;
+        for (i = 0; i < count; i++) {
+            pts.push({
+                x: 0.04 + rnd() * 0.92, y: 0.06 + rnd() * 0.88,
+                r: 1.2 + rnd() * 2.2, ph: rnd() * 6.283, warm: rnd() < 0.68
+            });
+        }
+        var seen = {}, edges = [];
+        for (i = 0; i < count; i++) {
+            var near = [];
+            for (j = 0; j < count; j++) if (j !== i) {
+                var dx = (pts[j].x - pts[i].x) * W, dy = (pts[j].y - pts[i].y) * H;
+                near.push({ j: j, d: dx * dx + dy * dy });
+            }
+            near.sort(function (a, b) { return a.d - b.d; });
+            var links = Math.min(near.length, 2);
+            for (var k = 0; k < links; k++) {
+                var o = near[k].j;
+                var pk = (i < o ? i : o) + ":" + (i < o ? o : i);
+                if (seen[pk]) continue;
+                seen[pk] = 1;
+                edges.push({
+                    a: i, b: o, bend: (rnd() - 0.5) * 0.34,
+                    ph: rnd(), sp: 0.05 + rnd() * 0.08, on: rnd() < 0.72
+                });
+            }
+        }
+        bgNet = { pts: pts, edges: edges };
+        return bgNet;
+    }
+
+    function drawBgNet(t) {
+        var net = buildBgNet();
+        var pts = net.pts, i, e;
+        var ox = -camera.x * camera.z * 0.045, oy = -camera.y * camera.z * 0.045;
+        var px = [], py = [];
+        for (i = 0; i < pts.length; i++) {
+            px.push(pts[i].x * W + ox + (reducedMotion ? 0 : Math.sin(t * 0.21 + pts[i].ph) * 2.2));
+            py.push(pts[i].y * H + oy + (reducedMotion ? 0 : Math.cos(t * 0.17 + pts[i].ph * 1.3) * 2.2));
+        }
+        ctx.save();
+        ctx.lineCap = "round";
+        for (i = 0; i < net.edges.length; i++) {
+            e = net.edges[i];
+            var ax = px[e.a], ay = py[e.a], bx = px[e.b], by = py[e.b];
+            var dx = bx - ax, dy = by - ay;
+            var mx = (ax + bx) / 2 - dy * e.bend, my = (ay + by) / 2 + dx * e.bend;
+            var col = pts[e.a].warm ? "226,196,140" : "150,180,200";
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.quadraticCurveTo(mx, my, bx, by);
+            ctx.strokeStyle = "rgba(" + col + ",0.07)";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            if (e.on && !reducedMotion) {
+                var u = ((t * e.sp + e.ph) % 1 + 1) % 1;
+                var q = qPoint(ax, ay, mx, my, bx, by, u);
+                var fade = Math.sin(u * Math.PI);
+                ctx.beginPath();
+                ctx.arc(q.x, q.y, 1.9, 0, 6.283);
+                ctx.fillStyle = "rgba(" + col + "," + (0.40 * fade).toFixed(3) + ")";
+                ctx.fill();
+            }
+        }
+        for (i = 0; i < pts.length; i++) {
+            var p = pts[i];
+            var rr = p.r + (reducedMotion ? 0 : Math.sin(t * 0.6 + p.ph) * 0.35);
+            var c2 = p.warm ? "226,196,140" : "150,185,205";
+            var gr = ctx.createRadialGradient(px[i], py[i], 0, px[i], py[i], rr * 5);
+            gr.addColorStop(0, "rgba(" + c2 + ",0.20)");
+            gr.addColorStop(0.35, "rgba(" + c2 + ",0.07)");
+            gr.addColorStop(1, "rgba(" + c2 + ",0)");
+            ctx.fillStyle = gr;
+            ctx.beginPath();
+            ctx.arc(px[i], py[i], rr * 5, 0, 6.283);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(px[i], py[i], rr * 0.55, 0, 6.283);
+            ctx.fillStyle = "rgba(" + c2 + ",0.22)";
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    /* Дендритное дерево узла: детерминировано по uid, считается один раз. */
+    function dendritesOf(nd) {
+        if (nd._dend) return nd._dend;
+        var h = hashStr(nd.uid);
+        var count = nd.skeleton ? 3 : (nd.deg >= 6 ? 6 : (nd.deg >= 3 ? 5 : 4));
+        var base = unitOf(h % 9973) * 6.283;
+        var arr = [], maxLen = 0;
+        for (var i = 0; i < count; i++) {
+            var len = (nd.r * 1.1 + 9) * (0.8 + 0.55 * unitOf(h + i * 17.13));
+            if (len > maxLen) maxLen = len;
+            arr.push({
+                ang: base + i * (6.283 / count) + (unitOf(h + i * 5.7) - 0.5) * 0.85,
+                len: len,
+                bend: (unitOf(h + i * 9.31) - 0.5) * 0.8,
+                w: 0.65 + unitOf(h + i * 3.3) * 0.55,
+                ph: unitOf(h + i * 11.7) * 6.283,
+                sp: 0.22 + unitOf(h + i * 7.9) * 0.26
+            });
+        }
+        nd._dend = arr;
+        nd._dendMax = maxLen;
+        return arr;
+    }
+
+    function drawDendrites(nd, t, r, sx, sy, alphaN, hot) {
+        var ds = dendritesOf(nd);
+        var z = Math.max(0.35, camera.z);
+        var cool = !!nd.skeleton;
+        var rgb = cool ? "158,182,196" : "226,186,118";
+        var tip = cool ? "200,226,236" : "255,236,190";
+        ctx.save();
+        ctx.lineCap = "round";
+        for (var i = 0; i < ds.length; i++) {
+            var d = ds[i];
+            var len = d.len * z;
+            var x1 = sx + Math.cos(d.ang + d.bend * 0.85) * len;
+            var y1 = sy + Math.sin(d.ang + d.bend * 0.85) * len;
+            var cx = sx + Math.cos(d.ang) * len * 0.5 + Math.cos(d.ang + 1.5708) * len * d.bend * 0.42;
+            var cy = sy + Math.sin(d.ang) * len * 0.5 + Math.sin(d.ang + 1.5708) * len * d.bend * 0.42;
+            var wave = reducedMotion ? 0.55 : 0.5 + 0.5 * Math.sin(t * 1.35 + d.ph);
+            var a = alphaN * (cool ? 0.22 : (0.26 + 0.22 * wave)) * (hot ? 1.5 : 1);
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.quadraticCurveTo(cx, cy, x1, y1);
+            ctx.strokeStyle = "rgba(" + rgb + "," + Math.min(0.78, a).toFixed(3) + ")";
+            var mainW = Math.max(0.7, (0.75 + d.w) * (0.55 + 0.35 * z));
+            ctx.lineWidth = mainW;
+            ctx.stroke();
+
+            /* терминальная веточка (бифуркация) на конце дендрита */
+            var ta = d.ang + d.bend;
+            var tl = len * 0.24;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x1 + Math.cos(ta - 0.55) * tl, y1 + Math.sin(ta - 0.55) * tl);
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x1 + Math.cos(ta + 0.5) * tl * 0.8, y1 + Math.sin(ta + 0.5) * tl * 0.8);
+            ctx.lineWidth = Math.max(0.55, mainW * 0.62);
+            ctx.stroke();
+
+            /* синаптическая бляшка на конце */
+            ctx.beginPath();
+            ctx.arc(x1, y1, Math.max(0.9, Math.min(2.3, r * 0.085)), 0, 6.283);
+            ctx.fillStyle = "rgba(" + rgb + "," + Math.min(0.8, a * 1.7).toFixed(3) + ")";
+            ctx.fill();
+
+            /* импульс, бегущий по дендриту */
+            if (!reducedMotion && alphaN > 0.42 && len > 8) {
+                var u = ((t * d.sp + d.ph) % 1 + 1) % 1;
+                u = u * u * (3 - 2 * u);
+                var q = qPoint(sx, sy, cx, cy, x1, y1, 0.12 + u * 0.88);
+                var fade = Math.sin(Math.min(1, u * 1.08) * Math.PI);
+                ctx.beginPath();
+                ctx.arc(q.x, q.y, Math.max(1.4, r * 0.15), 0, 6.283);
+                ctx.fillStyle = "rgba(" + tip + "," + (0.62 * fade * alphaN).toFixed(3) + ")";
+                ctx.fill();
+            }
+        }
+        ctx.restore();
+    }
+
+    function drawBackground(t) {
         var g = ctx.createRadialGradient(W * 0.5, H * 0.42, 0, W * 0.5, H * 0.42, Math.max(W, H) * 0.85);
-        g.addColorStop(0, "#121218");
-        g.addColorStop(0.48, "#0b0b0f");
-        g.addColorStop(1, "#050506");
+        g.addColorStop(0, "#10141b");
+        g.addColorStop(0.46, "#0a0c11");
+        g.addColorStop(1, "#040507");
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, W, H);
 
         /* тёплое янтарное свечение — «тихий терминал» */
         var warm = ctx.createRadialGradient(W * 0.5, H * 0.34, 0, W * 0.5, H * 0.34, Math.max(W, H) * 0.55);
-        warm.addColorStop(0, "rgba(226,190,125,0.055)");
-        warm.addColorStop(0.55, "rgba(226,190,125,0.012)");
+        warm.addColorStop(0, "rgba(226,190,125,0.075)");
+        warm.addColorStop(0.55, "rgba(226,190,125,0.018)");
         warm.addColorStop(1, "rgba(226,190,125,0)");
         ctx.fillStyle = warm;
         ctx.fillRect(0, 0, W, H);
 
-        /* точки-координатная сетка */
+        /* холодный контровой отсвет — глубина «межклеточной среды» */
+        var cool = ctx.createRadialGradient(W * 0.12, H * 0.9, 0, W * 0.12, H * 0.9, Math.max(W, H) * 0.55);
+        cool.addColorStop(0, "rgba(96,146,170,0.07)");
+        cool.addColorStop(1, "rgba(96,146,170,0)");
+        ctx.fillStyle = cool;
+        ctx.fillRect(0, 0, W, H);
+
+        /* едва заметная точечная сетка */
         var step = 56;
         var ox = ((-camera.x * camera.z) % step + step) % step;
         var oy = ((-camera.y * camera.z) % step + step) % step;
-        ctx.fillStyle = "rgba(232,226,213,0.055)";
+        ctx.fillStyle = "rgba(232,226,213,0.035)";
         for (var x = ox; x < W; x += step) {
             for (var y = oy; y < H; y += step) {
                 ctx.fillRect(x, y, 1, 1);
             }
         }
+
+        if (typeof t === "number") drawBgNet(t);
     }
 
     function nodeAlpha(n) {
@@ -943,7 +1157,7 @@
 
         ctx.setTransform(Math.min(window.devicePixelRatio || 1, 2.5), 0, 0, Math.min(window.devicePixelRatio || 1, 2.5), 0, 0);
         ctx.clearRect(0, 0, W, H);
-        drawBackground();
+        drawBackground(t);
 
         /* Экранные координаты с учётом левитации. */
         for (var i = 0; i < nodes.length; i++) {
@@ -954,49 +1168,88 @@
             n.driftX = dr.x; n.driftY = dr.y;
         }
 
-        /* Связи. */
+        /* Связи-аксоны: лёгкая дуга, синаптические бляшки, бегущие импульсы. */
         ctx.lineCap = "round";
+        var nodeByUid = {};
+        for (i = 0; i < nodes.length; i++) nodeByUid[nodes[i].uid] = nodes[i];
         for (i = 0; i < visibleEdgesCache.length; i++) {
             var e = visibleEdgesCache[i];
-            var a = null, b = null;
-            for (var j = 0; j < nodes.length; j++) {
-                if (nodes[j].uid === e.a) a = nodes[j];
-                else if (nodes[j].uid === e.b) b = nodes[j];
-                if (a && b) break;
-            }
+            var a = nodeByUid[e.a], b = nodeByUid[e.b];
             if (!a || !b) continue;
             var hotEdge = !!(focusUid && (e.a === focusUid || e.b === focusUid));
             var alpha = edgeAlpha(e, 1, 1, hotEdge);
             if (alpha <= 0.015) continue;
+            var edx = b.sx - a.sx, edy = b.sy - a.sy;
+            var elen = Math.sqrt(edx * edx + edy * edy) || 1;
+            var eh = hashStr(e.a + "\u2192" + e.b);
+            var curv = ((eh % 1000) / 1000 - 0.5) * Math.min(elen * 0.16, 30);
+            if (e.type === "tag") curv *= 0.6;
+            var nx = -edy / elen, ny = edx / elen;
+            var cmx = (a.sx + b.sx) / 2 + nx * curv, cmy = (a.sy + b.sy) / 2 + ny * curv;
             ctx.beginPath();
             ctx.moveTo(a.sx, a.sy);
-            ctx.lineTo(b.sx, b.sy);
+            ctx.quadraticCurveTo(cmx, cmy, b.sx, b.sy);
             if (e.type === "link") {
                 ctx.setLineDash([]);
-                ctx.strokeStyle = hotEdge ? "rgba(247,227,182," + alpha + ")" : "rgba(226,190,125," + alpha + ")";
-                ctx.lineWidth = hotEdge ? 1.7 : 1.0;
+                ctx.strokeStyle = hotEdge ? "rgba(250,232,190," + Math.min(1, alpha * 1.05) + ")" : "rgba(222,178,104," + Math.min(1, alpha * 1.25) + ")";
+                ctx.lineWidth = hotEdge ? 1.8 : 1.05;
                 if (hotEdge) {
-                    ctx.shadowColor = "rgba(226,190,125,0.55)";
-                    ctx.shadowBlur = 8;
+                    ctx.shadowColor = "rgba(226,190,125,0.6)";
+                    ctx.shadowBlur = 9;
                 }
             } else {
                 ctx.setLineDash([2.5, 5]);
-                ctx.strokeStyle = hotEdge ? "rgba(190,210,214," + alpha + ")" : "rgba(150,170,180," + alpha + ")";
-                ctx.lineWidth = hotEdge ? 1.2 : 0.8;
+                ctx.strokeStyle = hotEdge ? "rgba(190,214,220," + alpha + ")" : "rgba(150,176,186," + alpha + ")";
+                ctx.lineWidth = hotEdge ? 1.2 : 0.85;
                 ctx.shadowBlur = 0;
             }
             ctx.stroke();
             ctx.shadowBlur = 0;
             ctx.setLineDash([]);
 
+            /* Синаптические терминали у поверхности сом. */
+            var ra = Math.max(a.r * camera.z, 2.5) + 2.6, rb = Math.max(b.r * camera.z, 2.5) + 2.6;
+            if (elen > ra + rb + 4) {
+                var ua = ra / elen, ub = 1 - rb / elen;
+                var spa = qPoint(a.sx, a.sy, cmx, cmy, b.sx, b.sy, ua);
+                var spb = qPoint(a.sx, a.sy, cmx, cmy, b.sx, b.sy, ub);
+                var br = e.type === "link" ? (hotEdge ? 2.2 : 1.6) : 1.3;
+                var bcol = e.type === "link" ? "247,224,180" : "176,205,214";
+                var balpha = Math.min(0.9, alpha * (hotEdge ? 2.4 : 2.2));
+                ctx.fillStyle = "rgba(" + bcol + "," + balpha.toFixed(3) + ")";
+                ctx.beginPath(); ctx.arc(spa.x, spa.y, br, 0, 6.283); ctx.fill();
+                ctx.beginPath(); ctx.arc(spb.x, spb.y, br * 0.85, 0, 6.283); ctx.fill();
+            }
+
+            /* Импульс, бегущий по аксону. */
+            var showPulse = !reducedMotion && alpha > 0.12 && elen > 16;
+            if (showPulse) {
+                var nPulse = hotEdge ? 2 : 1;
+                var pcol = e.type === "link" ? (hotEdge ? "255,240,205" : "247,214,150") : "190,224,234";
+                var pSpeed = e.type === "link" ? (0.16 + ((eh >> 3) % 100) / 100 * 0.10) : 0.11;
+                for (var pk = 0; pk < nPulse; pk++) {
+                    var pu = ((t * pSpeed + (eh % 100) / 100 + pk * 0.5) % 1 + 1) % 1;
+                    var pq = qPoint(a.sx, a.sy, cmx, cmy, b.sx, b.sy, pu);
+                    var gain = hotEdge ? 1 : 0.72;
+                    ctx.beginPath();
+                    ctx.arc(pq.x, pq.y, hotEdge ? 5.2 : 4.2, 0, 6.283);
+                    ctx.fillStyle = "rgba(" + pcol + "," + (0.16 * gain).toFixed(3) + ")";
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(pq.x, pq.y, hotEdge ? 2.1 : 1.7, 0, 6.283);
+                    ctx.fillStyle = "rgba(" + pcol + "," + (0.95 * gain).toFixed(3) + ")";
+                    ctx.fill();
+                }
+            }
+
             /* Подпись тега на подсвеченной теговой связи. */
             if (hotEdge && e.type === "tag" && mode !== "links" && e.tags && e.tags.length) {
-                var mx = (a.sx + b.sx) / 2, my = (a.sy + b.sy) / 2;
+                var tq = qPoint(a.sx, a.sy, cmx, cmy, b.sx, b.sy, 0.5);
                 ctx.font = "9px 'JetBrains Mono', ui-monospace, monospace";
-                ctx.fillStyle = "rgba(180,196,200,0.55)";
+                ctx.fillStyle = "rgba(186,206,212,0.66)";
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
-                ctx.fillText("#" + e.tags[0], mx, my - 5);
+                ctx.fillText("#" + e.tags[0], tq.x, tq.y - 6);
             }
         }
 
@@ -1011,12 +1264,17 @@
             var matched = !!matchSet[nd.uid];
             var sx = nd.sx, sy = nd.sy;
 
+            /* Дендритное дерево (под сомой). */
+            drawDendrites(nd, t, r, sx, sy, alphaN, hot || matched);
+
             /* гало */
-            var haloR = r * (hot || matched ? 3.4 : 2.4);
-            var halo = ctx.createRadialGradient(sx, sy, r * 0.4, sx, sy, haloR);
-            halo.addColorStop(0, "rgba(226,190,125," + (0.16 * alphaN) + ")");
-            halo.addColorStop(0.5, "rgba(226,190,125," + (0.05 * alphaN) + ")");
-            halo.addColorStop(1, "rgba(226,190,125,0)");
+            var coolNode = !!nd.skeleton;
+            var haloRgb = coolNode ? "150,190,205" : "226,180,105";
+            var haloR = r * (hot || matched ? 3.6 : 2.5);
+            var halo = ctx.createRadialGradient(sx, sy, r * 0.35, sx, sy, haloR);
+            halo.addColorStop(0, "rgba(" + haloRgb + "," + (0.22 * alphaN) + ")");
+            halo.addColorStop(0.5, "rgba(" + haloRgb + "," + (0.07 * alphaN) + ")");
+            halo.addColorStop(1, "rgba(" + haloRgb + ",0)");
             ctx.fillStyle = halo;
             ctx.beginPath();
             ctx.arc(sx, sy, haloR, 0, Math.PI * 2);
@@ -1025,35 +1283,58 @@
             if (nd.skeleton) {
                 ctx.beginPath();
                 ctx.arc(sx, sy, Math.max(4, r * 0.75), 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(140,133,122," + (0.10 * alphaN) + ")";
+                ctx.fillStyle = "rgba(120,150,165," + (0.14 * alphaN) + ")";
                 ctx.fill();
-                ctx.setLineDash([2, 3]);
-                ctx.strokeStyle = "rgba(196,186,168," + (0.5 * alphaN) + ")";
+                ctx.setLineDash([2.5, 3.5]);
+                ctx.strokeStyle = "rgba(190,214,224," + (0.62 * alphaN) + ")";
                 ctx.lineWidth = 1.1;
                 ctx.stroke();
                 ctx.setLineDash([]);
+                ctx.beginPath();
+                ctx.arc(sx, sy, Math.max(1.6, r * 0.28), 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(214,232,240," + (0.5 * alphaN) + ")";
+                ctx.fill();
             } else {
+                /* мембрана сомы */
+                var pulseR = reducedMotion ? 0 : Math.sin(t * 1.6 + nd.phase) * r * 0.025;
+                ctx.beginPath();
+                ctx.arc(sx, sy, (r + pulseR) * 0.99, 0, Math.PI * 2);
+                ctx.strokeStyle = "rgba(255,226,170," + (0.42 * alphaN) + ")";
+                ctx.lineWidth = Math.max(0.8, r * 0.075);
+                ctx.stroke();
+
+                /* светящаяся сома */
                 var core = ctx.createRadialGradient(
                     sx - r * 0.32, sy - r * 0.38, Math.max(0.5, r * 0.08),
                     sx, sy, r
                 );
-                core.addColorStop(0, "rgba(255,248,230," + (0.98 * alphaN) + ")");
-                core.addColorStop(0.28, "rgba(247,227,182," + (0.95 * alphaN) + ")");
-                core.addColorStop(0.62, "rgba(214,171,101," + (0.9 * alphaN) + ")");
-                core.addColorStop(0.88, "rgba(122,92,48," + (0.85 * alphaN) + ")");
-                core.addColorStop(1, "rgba(74,56,30,0)");
+                core.addColorStop(0, "rgba(255,250,240," + (0.99 * alphaN) + ")");
+                core.addColorStop(0.22, "rgba(255,236,196," + (0.97 * alphaN) + ")");
+                core.addColorStop(0.55, "rgba(233,184,109," + (0.94 * alphaN) + ")");
+                core.addColorStop(0.82, "rgba(154,108,54," + (0.88 * alphaN) + ")");
+                core.addColorStop(1, "rgba(70,48,24,0)");
                 ctx.fillStyle = core;
-                ctx.shadowColor = "rgba(226,190,125," + (0.5 * alphaN) + ")";
-                ctx.shadowBlur = hot || matched ? 22 : 12;
+                ctx.shadowColor = "rgba(240,196,120," + (0.55 * alphaN) + ")";
+                ctx.shadowBlur = hot || matched ? 24 : 14;
                 ctx.beginPath();
-                ctx.arc(sx, sy, r, 0, Math.PI * 2);
+                ctx.arc(sx, sy, r + pulseR, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.shadowBlur = 0;
 
+                /* ядро нейрона */
+                var nr = r * 0.36;
+                ctx.beginPath();
+                ctx.arc(sx + r * 0.05, sy + r * 0.06, nr, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(98,62,24," + (0.40 * alphaN) + ")";
+                ctx.fill();
+                ctx.strokeStyle = "rgba(255,236,196," + (0.32 * alphaN) + ")";
+                ctx.lineWidth = Math.max(0.6, r * 0.05);
+                ctx.stroke();
+
                 /* блик */
                 ctx.beginPath();
-                ctx.arc(sx - r * 0.3, sy - r * 0.34, Math.max(0.7, r * 0.24), 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(255,252,242," + (0.75 * alphaN) + ")";
+                ctx.arc(sx - r * 0.32, sy - r * 0.36, Math.max(0.7, r * 0.2), 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(255,252,242," + (0.8 * alphaN) + ")";
                 ctx.fill();
             }
 
@@ -1081,8 +1362,9 @@
             label = truncateLabel(nd.title, 112);
             if (!label) continue;
             ctx.font = (isHot ? "600 " : "500 ") + "11.5px 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif";
+            var orbit = r + Math.min((nd._dendMax || 0) * camera.z, r * 1.15) * 0.52;
             labels.push({
-                n: nd, text: label, hot: isHot, alpha: alphaN, r: r,
+                n: nd, text: label, hot: isHot, alpha: alphaN, r: r, orbit: orbit,
                 lw: ctx.measureText(label).width,
                 prio: (isHot ? 100 : 0) + nd.deg
             });
@@ -1093,12 +1375,13 @@
         for (i = 0; i < labels.length; i++) {
             var L = labels[i];
             nd = L.n; r = L.r;
+            var orb = L.orbit || r;
             var lw = L.lw;
             var cand = [
-                { x: nd.sx - lw / 2, y: nd.sy + r + 4, align: "center" },      // снизу
-                { x: nd.sx - lw / 2, y: nd.sy - r - 22, align: "center" },     // сверху
-                { x: nd.sx + r + 9, y: nd.sy - 9, align: "left" },              // справа
-                { x: nd.sx - r - 9 - lw, y: nd.sy - 9, align: "left" }          // слева
+                { x: nd.sx - lw / 2, y: nd.sy + orb + 4, align: "center" },      // снизу
+                { x: nd.sx - lw / 2, y: nd.sy - orb - 22, align: "center" },     // сверху
+                { x: nd.sx + orb + 8, y: nd.sy - 9, align: "left" },              // справа
+                { x: nd.sx - orb - 8 - lw, y: nd.sy - 9, align: "left" }          // слева
             ];
             var box = null;
             for (var ci = 0; ci < cand.length; ci++) {

@@ -1,4 +1,11 @@
-"""Проверка всех видео из index.html на доступность.
+"""Проверка всех видео курсов на доступность.
+
+ID берутся из исходных данных курсов js/data/courses/c_*.js (поле video:,
+это может быть 11-символьный ID или ссылка YouTube). Раньше скрипт искал
+любые 11-символьные строки в index.html и принимал за ролики CSS/DOM-id
+(bottom-dock, splash-ring и т.п.). Собранный catalog.js не сканируем —
+он дублирует те же данные; при необходимости DEEP_CONTENT.videoId из
+index.html тоже проверяется.
 
 Для каждой уникальной пары (videoId) запрашивает YouTube oEmbed:
   - 200        -> видео существует и РАЗРЕШЕНО к встраиванию;
@@ -22,16 +29,41 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-HTML = Path(__file__).parent.parent / "life-os-frontend" / "index.html"
+FRONTEND = Path(__file__).parent.parent / "life-os-frontend"
+COURSES_DIR = FRONTEND / "js" / "data" / "courses"
+HTML = FRONTEND / "index.html"
 html_text = HTML.read_text(encoding="utf-8")
+YT_IN_URL = re.compile(
+    r"(?:youtube(?:-nocookie)?\.com/(?:watch\?v=|embed/|shorts/|live/|v/)|youtu\.be/)([A-Za-z0-9_-]{11})"
+)
+
+
+def ids_from_sources():
+    """video: из файлов курсов (кроме собранного catalog.js)."""
+    found = []
+    for path in sorted(COURSES_DIR.glob("c_*.js")):
+        if path.name == "catalog.js":
+            continue
+        text = path.read_text(encoding="utf-8")
+        for m in re.finditer(r'\bvideo:\s*"([^"]+)"', text):
+            raw = m.group(1).strip()
+            if re.fullmatch(r"[A-Za-z0-9_-]{11}", raw):
+                found.append(raw)
+            else:
+                ym = YT_IN_URL.search(raw)
+                if ym:
+                    found.append(ym.group(1))
+                elif raw:
+                    print(f"  ПРЕДУПРЕЖДЕНИЕ {path.name}: video не распознан: {raw[:60]!r}")
+    return found
 
 only_required = "--only-id" in sys.argv
 
 if only_required:
-    ids = re.findall(r'video:\s*"([A-Za-z0-9_-]{11})"', html_text)
+    ids = ids_from_sources()
     label = "обязательные video:"
 else:
-    ids = re.findall(r'"([A-Za-z0-9_-]{11})"', html_text)
+    ids = ids_from_sources() + re.findall(r'videoId:\s*"([A-Za-z0-9_-]{11})"', html_text)
     label = "все id:"
 
 ids = sorted(set(ids))

@@ -143,6 +143,42 @@
         return CAT_OF[id] || { id: "inner_state", label: "ПСИХОЛОГИЯ", hint: "" };
     }
 
+    /* Подпись категории/режима дебата: у «общего» поиска категории нет —
+       показываем «свободный разговор», а не ярлык психологии по умолчанию. */
+    function debateCategoryLabel(debate) {
+        if (!debate) return catOf("").label;
+        var label = str(debate.category_label, 60);
+        if (label) return label;
+        var category = str(debate.category, 60);
+        return category ? catOf(category).label : "СВОБОДНЫЙ РАЗГОВОР";
+    }
+
+    function debateTopicText(debate) {
+        var topic = debate ? str(debate.topic, 200).trim() : "";
+        return topic || "Свободный разговор";
+    }
+
+    /* Чья тема досталась матчу. При двух темах побеждает рейтинг (при
+       равенстве — раньше вставший в очередь), поэтому и подпись разная. */
+    function topicSourceHtml(debate) {
+        if (!debate) return "";
+        var source = str(debate.topic_source, 12);
+        if (source !== "host" && source !== "guest") return "";
+        if (!str(debate.topic, 200).trim()) return "";
+        var mine = source === debate.my_role;
+        var hostMode = str(debate.search_mode, 20) || "topic";
+        var guestMode = str(debate.guest_search_mode, 20) || "topic";
+        var bothTopics = hostMode === "topic" && guestMode === "topic";
+        var owner = mine ? "ТВОЯ" : "СОПЕРНИКА";
+        if (!mine && debate.topic_owner_name) {
+            owner += " · " + str(debate.topic_owner_name, 24).toUpperCase();
+        }
+        return '<div class="ar2-topic-source' + (mine ? " mine" : "") + '">' +
+            '<span class="k">' + (bothTopics ? "ТЕМА ПО РЕЙТИНГУ" : "ТЕМА ИЗ ПОИСКА СО СВОЕЙ ТЕМОЙ") + '</span>' +
+            '<span class="v">' + esc(owner) + '</span>' +
+            '</div>';
+    }
+
     function statusOf(debate) {
         return debate ? String(debate.status || "") : "";
     }
@@ -400,24 +436,10 @@
         } catch (e) {}
     }
 
-    function startSearch() {
-        if (UI.busy) return;
-        blurEditing();
-        var topic = str(UI.topic, 140).trim();
-        if (topic.length < 3) {
-            toast("Опиши тему: хотя бы 3 символа.");
-            return;
-        }
-        if (topic.length > 120) {
-            toast("Тема длиннее 120 символов.");
-            return;
-        }
+    function submitQueue(payload, matchedToast) {
         UI.busy = true;
         scheduleRender(0);
-        withTimeout(api("/arena/debates/queue", bodyJson({
-            category: UI.category,
-            topic: topic
-        }))).then(function (res) {
+        withTimeout(api("/arena/debates/queue", bodyJson(payload))).then(function (res) {
             UI.busy = false;
             if (!res.ok) {
                 toast(errorText(res));
@@ -431,11 +453,39 @@
                 UI.debate = debate;
             }
             if (data.matched) {
-                toast("Соперник найден. Тема раскрыта.");
+                toast(matchedToast);
             }
             UI.picking = false;
             return loadOverview(true);
         });
+    }
+
+    function startSearch() {
+        if (UI.busy) return;
+        blurEditing();
+        var topic = str(UI.topic, 140).trim();
+        if (topic.length < 3) {
+            toast("Опиши тему: хотя бы 3 символа.");
+            return;
+        }
+        if (topic.length > 120) {
+            toast("Тема длиннее 120 символов.");
+            return;
+        }
+        submitQueue({
+            mode: "topic",
+            category: UI.category,
+            topic: topic
+        }, "Соперник найден. Тема раскрыта.");
+    }
+
+    /* Обычный поиск собеседника: без темы и категории — свободный разговор.
+       Если соперник искал со своей темой, матч всё равно состоится: тему
+       определит рейтинг (или раньше вставший в очередь при равенстве). */
+    function startGeneralSearch() {
+        if (UI.busy) return;
+        blurEditing();
+        submitQueue({ mode: "general" }, "Соперник найден.");
     }
 
     function cancelSearch() {
@@ -716,11 +766,17 @@
                     '<span class="hint">' + esc(cat.label) + '</span></div>' +
                 '<div class="ar2-cats">' + chips + '</div>' +
                 '<div class="ar2-setup-foot">' +
-                    '<div class="ar2-note"><b>КАК ЭТО РАБОТАЕТ</b><span>Тема скрыта до матча. После соединения вы обсуждаете её, а затем каждый отдельно выбирает итог. Если оценки разошлись — дуэль уходит на голосование.</span></div>' +
+                    '<div class="ar2-note"><b>КАК ЭТО РАБОТАЕТ</b><span>Тема скрыта до матча. После соединения вы обсуждаете её, а затем каждый отдельно выбирает итог. Если оценки разошлись — дуэль уходит на голосование. Когда тему выбрали оба, при матче побеждает тема игрока с большим рейтингом; при равенстве — того, кто раньше встал в очередь.</span></div>' +
+                '</div>' +
+                '<div class="ar2-setup-actions">' +
                     '<button type="button" class="ar2-btn ar2-btn-main" data-act="search"' +
                         (UI.busy ? " disabled" : "") + '>' +
                         (UI.busy ? "ИЩЕМ..." : "НАЧАТЬ ПОИСК") + '</button>' +
+                    '<button type="button" class="ar2-btn ar2-btn-quick" data-act="search-general"' +
+                        (UI.busy ? " disabled" : "") + '>' +
+                        (UI.busy ? "ИЩЕМ..." : "НАЙТИ СОБЕДНИКА") + '</button>' +
                 '</div>' +
+                '<div class="ar2-quick-hint">«Найти собеседника» — поиск без темы и категории, просто свободный разговор. Если у второго участника тема есть, а у тебя нет, матч сыграют на его теме.</div>' +
             '</div>';
     }
 
@@ -729,22 +785,32 @@
        ================================================================= */
 
     function searchHtml(debate) {
-        var cat = catOf(debate.category || UI.category);
-        var topic = debate.topic || UI.topic;
+        var general = str(debate.search_mode, 20) === "general" && !str(debate.topic, 200).trim();
+        var catLabel = general ? "" : catOf(debate.category || UI.category).label;
+        var topic = str(debate.topic, 200).trim() || UI.topic;
         var since = elapsed(debate.created_at);
+        var title = general ? "Ищем собеседника без темы" : "Ищем того, кто готов спорить";
+        var sub = general
+            ? "Тему не выбираем: начнёте разговор о чём угодно, когда соединим вас. Если собеседник искал со своей темой, матч пройдёт на ней — или на твоей, если твой рейтинг выше."
+            : "Тема останется скрытой, пока не соединим вас. Это честнее: никто не подбирает аргументы заранее. Если тему выбрал и собеседник, победит тема игрока с большим рейтингом.";
+        var topicCard = general
+            ? '<div class="k">ТЕМА НЕ ВЫБРАНА <span>свободный разговор</span></div>' +
+              '<div class="v">Найдём собеседника — начнёте разговор на любую тему.</div>' +
+              '<div class="m"><span>БЕЗ КАТЕГОРИИ</span><span>В ОЧЕРЕДИ ' + esc(since) + '</span></div>'
+            : '<div class="k">ТВОЯ ТЕМА <span>скрыта от соперника</span></div>' +
+              '<div class="v">' + esc(topic) + '</div>' +
+              '<div class="m"><span>' + esc(catLabel) + '</span><span>В ОЧЕРЕДИ ' + esc(since) + '</span></div>';
         return '' +
             '<div class="ar2-card ar2-search">' +
                 '<div class="ar2-search-visual">' +
                     '<div class="ar2-radar"><i></i><i></i><i></i><span></span></div>' +
                 '</div>' +
                 '<div class="ar2-search-body">' +
-                    '<div class="ar2-eyebrow">ПОИСК СОПЕРНИКА</div>' +
-                    '<h3 class="ar2-search-title">Ищем того, кто готов спорить</h3>' +
-                    '<p class="ar2-search-sub">Тема останется скрытой, пока не соединим вас. Это честнее: никто не подбирает аргументы заранее.</p>' +
+                    '<div class="ar2-eyebrow">' + (general ? "ОБЩИЙ ПОИСК" : "ПОИСК СОПЕРНИКА") + '</div>' +
+                    '<h3 class="ar2-search-title">' + title + '</h3>' +
+                    '<p class="ar2-search-sub">' + sub + '</p>' +
                     '<div class="ar2-topic-card">' +
-                        '<div class="k">ТВОЯ ТЕМА <span>скрыта от соперника</span></div>' +
-                        '<div class="v">' + esc(topic) + '</div>' +
-                        '<div class="m"><span>' + esc(cat.label) + '</span><span>В ОЧЕРЕДИ ' + esc(since) + '</span></div>' +
+                        topicCard +
                     '</div>' +
                     '<div class="ar2-search-foot">' +
                         '<button type="button" class="ar2-btn ar2-btn-ghost" data-act="cancel-search"' +
@@ -780,7 +846,7 @@
     }
 
     function debateCardHtml(debate) {
-        var cat = catOf(debate.category);
+        var catLabel = debateCategoryLabel(debate);
         var status = statusOf(debate);
         var opponent = debate.opponent_name || "СОПЕРНИК";
         var myPick = debate.my_pick;
@@ -816,9 +882,10 @@
         return '<div class="ar2-card ar2-debate">' +
             '<div class="ar2-debate-top">' +
                 '<div>' +
-                    '<div class="ar2-eyebrow">' + esc(cat.label) + ' <span>//</span> ' +
+                    '<div class="ar2-eyebrow">' + esc(catLabel) + ' <span>//</span> ' +
                         (status === "picking" ? (myPick ? "ОЖИДАНИЕ СОПЕРНИКА" : "ВЫБОР ИТОГА") : "ДЕБАТЫ ИДУТ") + '</div>' +
-                    '<h3 class="ar2-debate-topic">' + esc(debate.topic || "Тема раскрыта") + '</h3>' +
+                    '<h3 class="ar2-debate-topic">' + esc(debateTopicText(debate)) + '</h3>' +
+                    topicSourceHtml(debate) +
                 '</div>' +
                 '<div class="ar2-opponent"><span class="av">' + esc(String(opponent).slice(0, 1)) +
                     '</span><div><b>' + esc(opponent) + '</b><span>соперник</span></div></div>' +
@@ -889,9 +956,9 @@
             var total = num(d.votes_total, 0);
             var need = num(d.votes_needed, VOTES_REQUIRED) || VOTES_REQUIRED;
             out += '<button type="button" class="ar2-check-card" data-act="check-open" data-id="' + safeInt(d.id) + '">' +
-                '<div class="top"><span class="cat">' + esc(d.category_label || catOf(d.category).label) +
+                '<div class="top"><span class="cat">' + esc(debateCategoryLabel(d)) +
                     '</span><span class="votes">' + esc(total) + "/" + esc(need) + ' ГОЛОСОВ</span></div>' +
-                '<div class="topic">' + esc(d.topic || "Тема дуэли") + '</div>' +
+                '<div class="topic">' + esc(debateTopicText(d)) + '</div>' +
                 '<div class="people"><span>' + esc(d.host_name || "УЧАСТНИК") + '</span><i>vs</i><span>' +
                     esc(d.guest_name || "УЧАСТНИК") + '</span></div>' +
                 '<div class="cta">ВЫСКАЗАТЬСЯ <span>→</span></div>' +
@@ -921,8 +988,8 @@
         var myVote = d.my_vote;
         return '<div class="ar2-card ar2-check-detail">' +
             '<div class="ar2-check-back"><button type="button" data-act="check-close">← НАЗАД</button></div>' +
-            '<div class="ar2-eyebrow">' + esc(d.category_label || catOf(d.category).label) + ' <span>//</span> ПРОВЕРКА</div>' +
-            '<h3 class="ar2-debate-topic">' + esc(d.topic || "Тема дуэли") + '</h3>' +
+            '<div class="ar2-eyebrow">' + esc(debateCategoryLabel(d)) + ' <span>//</span> ПРОВЕРКА</div>' +
+            '<h3 class="ar2-debate-topic">' + esc(debateTopicText(d)) + '</h3>' +
             '<p class="ar2-check-sub">Ты не участник. Прочитай переписку и выбери, чья позиция убедительнее. Голос нельзя изменить.</p>' +
             '<div class="ar2-feed ar2-feed-readonly">' + messagesHtml(d, true) + "</div>" +
             '<div class="ar2-vote-track"><div class="fill" style="width:' + pct + '%"></div></div>' +
@@ -948,7 +1015,7 @@
        ================================================================= */
 
     function resultHtml(debate, compact) {
-        var cat = catOf(debate.category);
+        var catLabel = debateCategoryLabel(debate);
         var resolution = debate.resolution;
         var votes = num(debate.votes_total, 0);
         var need = num(debate.votes_needed, VOTES_REQUIRED) || VOTES_REQUIRED;
@@ -977,13 +1044,14 @@
             }
         } catch (e) { }
         return '<div class="ar2-card ar2-result' + outcomeClass(debate) + '">' +
-            '<div class="ar2-eyebrow">' + esc(cat.label) + ' <span>//</span> ' +
+            '<div class="ar2-eyebrow">' + esc(catLabel) + ' <span>//</span> ' +
                 (foreign ? "ИТОГ ПРОВЕРКИ" : ("ИТОГ" + (compact ? "" : " ДУЭЛИ"))) + '</div>' +
             '<div class="ar2-result-hero">' +
                 '<div class="label">' + esc(foreign
                     ? (debate.result === "draw" ? "НИЧЬЯ" : "РЕШЕНИЕ")
                     : outcomeText(debate)) + '</div>' +
-                '<div class="topic">' + esc(debate.topic || "Тема дуэли") + '</div>' +
+                '<div class="topic">' + esc(debateTopicText(debate)) + '</div>' +
+                topicSourceHtml(debate) +
             '</div>' +
             '<div class="ar2-result-grid">' +
                 (foreign
@@ -1034,8 +1102,8 @@
             rows += '<button type="button" class="ar2-hist-row' + cls + '" data-act="hist-open" data-id="' +
                 safeInt(d.id) + '">' +
                 '<div class="res">' + esc(verdict) + '</div>' +
-                '<div class="body"><div class="topic">' + esc(d.topic || "Тема дуэли") + '</div>' +
-                    '<div class="meta">' + esc(d.category_label || catOf(d.category).label) + ' · против ' +
+                '<div class="body"><div class="topic">' + esc(debateTopicText(d)) + '</div>' +
+                    '<div class="meta">' + esc(debateCategoryLabel(d)) + ' · против ' +
                         esc(d.opponent_name || "соперника") + ' · ' + esc(fmtDate(d.finished_at || d.created_at)) + '</div></div>' +
                 '<div class="pick">' + esc(tail) + '</div>' +
             "</button>";
@@ -1199,6 +1267,9 @@
         '.ar2-cat.on { border-color:rgba(226,190,125,.55); background:linear-gradient(160deg, rgba(226,190,125,.13), rgba(226,190,125,.03)); }',
         '.ar2-cat.on .n { color:var(--amber2); } .ar2-cat.on .g { color:var(--amber); }',
         '.ar2-setup-foot { display:flex; gap:14px; align-items:flex-end; border-top:1px solid var(--line); padding-top:14px; }',
+        '.ar2-setup-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }',
+        '.ar2-setup-actions .ar2-btn { width:100%; padding:12px 10px; white-space:normal; line-height:1.35; letter-spacing:.08em; text-align:center; }',
+        '.ar2-quick-hint { margin-top:9px; color:#6e695f; font-size:9px; line-height:1.55; }',
         '.ar2-note { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }',
         '.ar2-note b { font-size:8px; letter-spacing:.16em; color:var(--amber); font-weight:700; }',
         '.ar2-note span { font-size:10px; line-height:1.5; color:#8d877c; }',
@@ -1208,6 +1279,8 @@
         '.ar2-btn-main { background:var(--amber); border-color:var(--amber); color:#171614; white-space:nowrap; }',
         '.ar2-btn-main:hover:not(:disabled) { background:var(--amber2); }',
         '.ar2-btn-ghost:hover:not(:disabled) { border-color:rgba(226,190,125,.45); color:var(--amber2); }',
+        '.ar2-btn-quick { background:rgba(226,190,125,.12); border-color:rgba(226,190,125,.6); color:var(--amber2); }',
+        '.ar2-btn-quick:hover:not(:disabled) { background:rgba(226,190,125,.22); border-color:var(--amber); color:#fff3d6; }',
         '.ar2-search { display:flex; gap:18px; align-items:stretch; min-height:260px; }',
         '.ar2-search-visual { flex:none; width:180px; display:flex; align-items:center; justify-content:center;',
         '  background:radial-gradient(circle at 50% 50%, rgba(226,190,125,.09), transparent 65%); border-right:1px solid var(--line); margin:-16px 0 -16px -16px; }',
@@ -1234,6 +1307,12 @@
         '.ar2-debate-top { display:flex; justify-content:space-between; gap:12px; padding:15px 16px 12px; }',
         '.ar2-debate-top > div:first-child { min-width:0; }',
         '.ar2-debate-topic { margin:7px 0 0; font-size:18px; line-height:1.3; letter-spacing:.01em; overflow-wrap:anywhere; }',
+        '.ar2-topic-source { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-top:7px; padding:5px 8px;',
+        '  border:1px solid rgba(226,190,125,.22); border-radius:8px; background:rgba(226,190,125,.06); font-size:8px; letter-spacing:.1em; }',
+        '.ar2-topic-source .k { color:var(--amber); font-weight:700; }',
+        '.ar2-topic-source .v { color:#bdb6aa; text-align:right; }',
+        '.ar2-topic-source.mine { border-color:rgba(226,190,125,.42); }',
+        '.ar2-result-hero .ar2-topic-source { margin-top:10px; }',
         '.ar2-opponent { flex:none; display:flex; align-items:center; gap:8px; }',
         '.ar2-opponent .av { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center;',
         '  background:rgba(226,190,125,.14); color:var(--amber); font-size:13px; font-weight:700; }',
@@ -1378,6 +1457,7 @@
         '  .ar2-metrics { grid-template-columns:repeat(2,1fr); }',
         '  .ar2-rating-hero { flex-direction:column; align-items:flex-start; }',
         '  .ar2-setup-foot { flex-direction:column; align-items:stretch; }',
+        '  .ar2-setup-actions .ar2-btn { letter-spacing:.05em; font-size:9px; padding:12px 6px; }',
         '  .ar2-debate-foot { flex-direction:column; align-items:stretch; }',
         '  .ar2-pick-options { grid-template-columns:1fr; }',
         '  .ar2-msg { max-width:92%; }',
@@ -1530,6 +1610,7 @@
             return;
         }
         if (act === "search") { startSearch(); return; }
+        if (act === "search-general") { startGeneralSearch(); return; }
         if (act === "cancel-search") { cancelSearch(); return; }
         if (act === "send") { sendMessage(); return; }
         if (act === "finish") { UI.picking = true; scheduleRender(0); return; }

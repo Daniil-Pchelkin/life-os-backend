@@ -8,6 +8,14 @@
   4) хендлер бота зарегистрирован, команда /assist в меню есть;
   5) в исходниках бота нет «сырой» вставки пользовательского текста в HTML.
 
+ИИ-ассистент (Synapse) появился в 1.3.0: к детерминированному помощнику
+добавлены ai_chat.py (контракт/валидация действий/фолбэк), llm.py (единственное
+место с сетевым клиентом к LLM) и ai_bot.py (обращение «Synapse» в Telegram).
+Проверка «нет внешних ИИ» осознанно сужена: детерминированный разбор (ai.py) и
+assistant_store.py по-прежнему не ходят в сеть и не знают про LLM; сеть живёт
+только в llm.py, а без ключа/при недоступности LLM отвечает детерминированный
+фолбэк (это проверяют test_ai_chat.py и test_ai_bot.py).
+
 Запуск: python check_assistant.py
 """
 
@@ -189,9 +197,18 @@ def check_bot_source() -> None:
     # Пользовательский текст не должен попадать в HTML без экранирования.
     ok("html.escape" in src, "bot.py нигде не экранирует текст")
 
+    # ИИ-ассистент: обращение «Synapse» идёт в ИИ до старых помощников.
+    for marker in ("ai_bot.should_handle_ai", "ai_bot.handle_ai_message",
+                   "ai_bot.router", "ai_bot.cmd_ai", "ai_bot.cmd_stop_ai"):
+        ok(marker in src, "нет подключения ИИ-ассистента в bot.py: %s" % marker)
+    ok(src.index("ai_bot.should_handle_ai") < src.index("_try_quick_commands(message, text)"),
+       "ИИ-обращение должно обрабатываться до быстрых команд")
+    ok(src.index("ai_bot.should_handle_ai") < src.index("match_intent(text)"),
+       "ИИ-обращение должно обрабатываться до match_intent")
+
 
 # ---------------------------------------------------------------------------
-# 5. Нет вызовов LLM/внешних API
+# 5. Детерминированные модули — без внешних ИИ и сети; сеть только в llm.py
 # ---------------------------------------------------------------------------
 
 FORBIDDEN = re.compile(
@@ -200,13 +217,46 @@ FORBIDDEN = re.compile(
 
 
 def check_no_llm() -> None:
+    # Детерминированное ядро и старый помощник не должны знать про LLM/сеть:
+    # без LLM приложение обязано работать как раньше.
     for name in ("ai.py", "assistant_store.py"):
         with open(name, encoding="utf-8") as f:
             src = f.read()
         ok(not FORBIDDEN.search(src),
-           "%s содержит обращение к внешнему ИИ (фразы не должны покидать сервер)" % name)
+           "%s содержит обращение к внешнему ИИ (детерминированный слой не должен зависеть от LLM)" % name)
         ok("requests" not in src and "httpx" not in src and "aiohttp" not in src,
            "%s делает сетевые запросы" % name)
+
+    # Единственный сетевой клиент к LLM — llm.py; ai_chat.py и ai_bot.py
+    # работают через него (и через подменяемые в тестах функции llm.chat/llm.achat).
+    import llm  # noqa: F401  — импорт не должен требовать ключа/сети
+    for name in ("ai_chat.py", "ai_bot.py"):
+        with open(name, encoding="utf-8") as f:
+            src = f.read()
+        ok("httpx" not in src and "requests" not in src and "aiohttp" not in src,
+           "%s не должен сам ходить в сеть — только через llm.py" % name)
+
+    import llm
+    ok(hasattr(llm, "chat") and hasattr(llm, "achat") and hasattr(llm, "LLMError"),
+       "llm.py не предоставляет chat/achat/LLMError")
+    s = llm.settings()
+    ok(not ("key" in s and s.get("key")), "llm.settings() не должен раскрывать ключ")
+
+    import ai_chat
+    for name in ("answer", "answer_async", "normalize_action", "normalize_actions",
+                 "apply_actions", "build_context", "router"):
+        ok(hasattr(ai_chat, name), "нет ai_chat.%s" % name)
+    # Действия валидируются: мусор и произвольные поля отбрасываются.
+    bad, rejected = ai_chat.normalize_actions([
+        {"type": "mood", "value": 99, "admin": True},
+        {"type": "hack", "x": 1},
+        {"type": "mood", "value": 7, "admin": True},
+    ])
+    ok(len(bad) == 1 and len(rejected) == 2, "normalize_actions не отсекает мусор")
+    ok(bad and bad[0].get("value") == 7 and "admin" not in bad[0],
+       "normalize_actions пропускает лишние поля")
+    ok(ai_chat.fallback_answer({}, "почему я не могу уснуть?")["source"] == "fallback",
+       "без LLM нет детерминированного ответа")
 
 
 def main() -> int:

@@ -1,19 +1,16 @@
 /* ============================================================
-   EXPLAIN.JS — «объясни как ребёнку» (SYNAPSE)
-   После урока человек пишет 2-3 предложения своими словами.
-   Система сравнивает их с ключевыми понятиями урока (без ИИ:
-   нормализация, основы слов, усечение окончаний) и честно говорит,
-   каких понятий не хватило. Внешних запросов нет.
+   EXPLAIN.JS — «объясни своими словами» (SYNAPSE)
+   После урока человек пишет ответ своими словами.
+   Правильность текста не оценивается: любой осмысленный
+   (непустой) ответ засчитывается. Внешних запросов нет.
    ============================================================ */
 (function () {
     "use strict";
 
     var MOD = "explain";
-    var MIN_LEN = 15;
+    var MIN_LEN = 2;
     var MAX_TEXT = 600;
-    var TH_LOW = 30;
-    var TH_GOOD = 70;
-    var UI = { text: "", last: null, topic: null, showSample: false, msg: "" };
+    var UI = { text: "", last: null, topic: null, showSample: false, msg: "", msgOk: false };
 
     /* ---------- темы по реальным курсам index.html ---------- */
     var EXPLAIN_TOPICS = {
@@ -159,44 +156,6 @@
         return s ? s.split(/\s+/) : [];
     }
 
-    /* Усечение окончаний: основа без последних 1-3 букв */
-    /* Усечение окончаний: -а, -я, -ы, -и, -е, -й, -ом, -ем, -ой, -ей, -ыми, -ими */
-    function stem(w) {
-        var s = low(w).replace(/[^a-z\u0430-\u044f0-9]/g, "");
-        if (s.length <= 4) return s;
-        var ends = ["ыми", "ими", "ать", "ять", "ить", "еть", "ого", "его", "ому", "ему", "ами", "ями", "ов", "ев", "ий", "ый", "ая", "яя", "ое", "ее", "ом", "ем", "ах", "ях", "ам", "ям", "ой", "ей", "ую", "юю", "ии", "ь", "а", "я", "ы", "и", "е", "о", "у", "ю", "й"];
-        for (var i = 0; i < ends.length; i++) {
-            var e = ends[i];
-            if (s.length - e.length >= 4 && s.slice(s.length - e.length) === e) return s.slice(0, s.length - e.length);
-        }
-        return s;
-    }
-
-    function words(t) {
-        return norm(t);
-    }
-
-    /* Найдено ли понятие в тексте (по основе слова) */
-    function found(textWords, key) {
-        function hitWord(w) {
-            if (!w) return false;
-            var st = stem(w);
-            if (!st) return false;
-            var exact = low(w);
-            for (var i = 0; i < textWords.length; i++) {
-                var tw = textWords[i];
-                if (tw.indexOf(st) === 0) return true;
-                if (st.length === 3 && tw.indexOf(exact) === 0) return true;
-                if (st.length >= 4 && tw.indexOf(st) >= 0 && Math.abs(tw.length - st.length) <= 6) return true;
-            }
-            return false;
-        }
-        var parts = String(key || "").split(/\s+/);
-        if (!parts.length || !parts[0]) return false;
-        for (var p2 = 0; p2 < parts.length; p2++) if (parts[p2] && !hitWord(parts[p2])) return false;
-        return true;
-    }
-
     /* слова, которые не несут смысла в названии урока */
     var STOPS = ["это", "как", "для", "что", "без", "чем", "при", "про", "над", "или", "его", "она", "они", "наш", "свой", "всех", "всё", "такой", "такая", "себе", "себя", "чужие", "первый", "день", "дня", "дней", "урок", "модуль", "часть", "между", "против", "понимание", "основы", "основа", "база"];
 
@@ -245,10 +204,9 @@
            один вопрос на весь курс, и в каждом модуле было одно и то же. */
         var q = "";
         if (t.title) {
-            q = "Объясни своими словами: «" + String(t.title).replace(/^\s+|\s+$/g, "") + "». " +
-                "Зацепи в ответе понятия: " + keys.join(", ") + ".";
+            q = "Объясни своими словами: «" + String(t.title).replace(/^\s+|\s+$/g, "") + "».";
         } else {
-            q = "Объясни своими словами понятия этого модуля: " + keys.join(", ") + ", и зачем они нужны.";
+            q = "Объясни своими словами, о чём этот модуль и зачем он нужен.";
         }
         return { courseId: course, lessonId: ls, title: t.title ? String(t.title) : "", keys: keys, question: q };
     }
@@ -267,63 +225,39 @@
     }
 
 
-    function verdict(pct) {
-        if (pct > TH_GOOD) return { id: "good", word: "Толково", tone: "good" };
-        if (pct >= TH_LOW) return { id: "part", word: "Наполовину", tone: "part" };
-        return { id: "low", word: "Слабо", tone: "low" };
+    /* Осмысленный ответ: непустой текст с буквой или цифрой (не только
+       пробелы/знаки препинания). Содержание не оценивается. */
+    function isMeaningful(text) {
+        var s = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+        if (s.length < MIN_LEN) return false;
+        return /[0-9A-Za-z\u0400-\u04FF]/.test(s);
     }
 
-    function sampleFor(topic, keys) {
-        var t = topicOf(topic);
-        return "Вот как это звучит: «Главное здесь: " + keys.join(", ") + ". Проще говоря, " + keys.join(" и ") + " держатся вместе, и это видно в обычной жизни.»";
-    }
-
-    /* check(text, topic) -> { pct, verdict, tone, found, missing, keys, question, hint, sample, ok, words } */
+    /* check(text, topic) -> { ok, pct, hint, question, ... }
+       Любой осмысленный ответ засчитывается. pct=100 для совместимости
+       со старыми вызовами; пустой/неосмысленный ответ не засчитывается. */
     function check(text, topic) {
         var t = topicOf(topic);
         var raw = String(text == null ? "" : text);
         var body = raw.length > MAX_TEXT ? raw.slice(0, MAX_TEXT) : raw;
-        var ws = words(body);
-        var keys = t.keys;
-        var hit = [], miss = [];
-        keys.forEach(function (k) { (found(ws, k) ? hit : miss).push(k); });
-        var pct = keys.length ? Math.round((hit.length / keys.length) * 100) : 0;
-        var ok = ws.length >= 3 && raw.trim().length >= MIN_LEN;
-        if (!ok) pct = 0;
-        var v = verdict(pct);
-        var hint;
-        if (!raw.trim()) hint = "Напиши пару предложений своими словами, сверю с понятиями урока.";
-        else if (!ok) hint = "Маловато. Дай хотя бы " + MIN_LEN + " символов и три слова.";
-        else if (v.id === "good") hint = "Главные понятия на месте. Сможешь повторить это другу без подсказки?";
-        else if (v.id === "part") hint = "Часть понятий есть. Допиши: " + (miss.join(", ") || "пример из жизни") + ".";
-        else hint = "Главные понятия не прозвучали. Начни с: " + (miss.slice(0, 2).join(" / ") || "главной мысли");
-        var praise = v.id === "good" ? "Отлично: главные понятия ты передал своими словами." : "";
+        var ok = isMeaningful(body);
         return {
-            pct: pct,
-            verdict: v.word,
-            tone: v.tone,
-            keys: keys.slice(),
-            found: hit,
-            missing: miss,
+            pct: ok ? 100 : 0,
+            verdict: ok ? "Засчитано" : "",
+            tone: ok ? "good" : "neutral",
+            keys: [],
+            found: [],
+            missing: [],
             question: t.question,
-            hint: hint,
-            praise: praise,
-            sample: sampleFor(topic, keys),
+            hint: ok ? "" : "Напиши ответ своими словами — хотя бы пару слов.",
+            praise: ok ? "Ответ записан." : "",
+            sample: "",
             ok: ok,
-            words: ws.length,
+            accepted: ok,
+            words: norm(body).length,
             courseId: t.courseId,
             lessonId: t.lessonId
         };
-    }
-
-    function ringSvg(pct) {
-        var size = 76, r = 30, c = 2 * Math.PI * r;
-        var off = c * (1 - Math.max(0, Math.min(100, pct)) / 100);
-        return '<svg class="ex-ring" width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '" role="img" aria-label="Покрытие понятий: ' + pct + '%">' +
-            '<circle cx="38" cy="38" r="' + r + '" fill="none" stroke="var(--line)" stroke-width="6"/>' +
-            '<circle class="ex-ring-arc" cx="38" cy="38" r="' + r + '" fill="none" stroke="var(--amber)" stroke-width="6" stroke-linecap="round" ' +
-            'stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '" transform="rotate(-90 38 38)"/>' +
-            '<text x="38" y="43" text-anchor="middle" fill="var(--amber-bright)" font-size="16" font-weight="700">' + pct + '%</text></svg>';
     }
 
     function css() {
@@ -334,18 +268,8 @@
             ".ex-q{font-size:12px;color:var(--text);line-height:1.5;margin-bottom:8px}",
             ".ex-in{width:100%;min-height:74px;resize:vertical;background:var(--bg-panel-2);border:1px solid var(--line);border-radius:8px;color:var(--text);font:12px/1.5 inherit;padding:8px}",
             ".ex-btn{border:1px solid var(--amber-dim);border-radius:8px;background:var(--bg-panel-2);color:var(--amber);font:600 11px/1 inherit;padding:9px 12px;cursor:pointer;margin-top:6px;margin-right:6px}",
-            ".ex-res{display:flex;gap:10px;align-items:center;margin-top:8px}",
-            ".ex-pct{font-size:24px;font-weight:700;color:var(--amber-bright)}",
-            ".ex-word{font-size:12px;color:var(--text)}",
-            ".ex-pill{display:inline-block;border-radius:999px;padding:2px 8px;font-size:9px;letter-spacing:.08em;border:1px solid var(--line);margin:2px 4px 2px 0}",
-            ".ex-pill.on{color:#8ce0a8;border-color:rgba(94,214,133,.6);background:rgba(94,214,133,.08)}",
-            ".ex-pill.off{color:var(--ash);border-color:var(--line)}",
-            ".ex-tip{font-size:10px;color:var(--ash);line-height:1.55;margin-top:6px}",
-            ".ex-sample{font-size:10px;color:var(--ash-dark);line-height:1.55;border-left:2px solid var(--amber-dim);padding-left:8px;margin-top:6px}",
-            ".ex-ring-arc{stroke-dashoffset:188.5;animation:exRing 1.2s ease forwards}",
-            "@keyframes exRing{to{stroke-dashoffset:var(--ex-off,60)}}",
-            "@media (prefers-reduced-motion:reduce){.ex-ring-arc{animation:none}}",
-            ".ex-one{display:block}"
+            ".ex-tip{font-size:11px;color:var(--ash);line-height:1.55;margin-top:6px}",
+            ".ex-tip.ok{color:#8ce0a8}"
         ].join("\n");
     }
 
@@ -361,34 +285,6 @@
         } catch (e) {}
     }
 
-    function bestOf(res) {
-        try {
-            var m = normalizeState(sb().state || {});
-            var key = (res.courseId || "?") + "#" + res.lessonId;
-            var b = m.bestBy[key] || 0;
-            return b > res.pct ? b : res.pct;
-        } catch (e) { return res.pct; }
-    }
-
-    function resultHtml(res) {
-        if (!res) return "";
-        var h = [];
-        h.push('<div class="ex-card ex-result"><div class="ex-h">ЧЕК: ОБЪЯСНИ ПРОСТЫМИ СЛОВАМИ</div>');
-        h.push('<div class="ex-res">' + ringSvg(res.pct) + '<div><div class="ex-pct">' + res.pct + '%</div><div class="ex-word">' + esc(res.verdict) + '</div></div></div>');
-        h.push('<div class="ex-tip">' + esc(res.hint) + "</div>");
-        h.push('<div style="margin-top:6px">');
-        res.found.forEach(function (k) { h.push('<span class="ex-pill on">' + esc(k) + "</span>"); });
-        res.missing.forEach(function (k) { h.push('<span class="ex-pill off">' + esc(k) + "</span>"); });
-        h.push("</div>");
-        if (res.missing.length) h.push('<div class="ex-tip">Не прозвучало: ' + esc(res.missing.join(", ")) + ". Без этого картина неполная.</div>");
-        else h.push('<div class="ex-tip">Все ключевые понятия на месте.</div>');
-        h.push('<div class="ex-sample">Как это может звучать: ' + esc(res.sample) + "</div>");
-        h.push('<div class="ex-tip">Курс: ' + esc(res.courseId || "без курса") + ', урок: ' + esc(String(Number(res.lessonId || 0) + 1)) + ". Лучший результат за этот урок: " + bestOf(res) + "%.</div>");
-        h.push('<div class="ex-tip">Проверка формальная: система ищет основы слов из понятий урока. Знания она не измеряет.</div>');
-        h.push("</div>");
-        return h.join("");
-    }
-
     /* стили модуля идут в разметку: так работает и в приложении, и в проверке */
     function styleTag() {
         return '<style>' + css() + '</style>';
@@ -400,17 +296,12 @@
         var h = [];
         h.push(styleTag());
         h.push('<div class="ex-card"><div class="ex-h">ОБЪЯСНИ ПРОСТЫМИ СЛОВАМИ</div>');
-        h.push('<div class="ex-count">ПОНЯТИЙ: ' + t.keys.length + ': СВЕРКА ПО СЛОВАМ, БЕЗ ИИ</div>');
-        h.push(ringSvg(0));
+        if (t.title) h.push('<div class="ex-subj">МОДУЛЬ: ' + esc(t.title) + "</div>");
         h.push('<div class="ex-q">' + esc(t.question) + "</div>");
         h.push('<textarea class="ex-in" data-exin="text" maxlength="' + MAX_TEXT + '" placeholder="Своими словами, 2-3 предложения...">' + esc(UI.text) + "</textarea>");
-        h.push('<button type="button" class="ex-btn" data-exact="check">ПРОВЕРИТЬ</button>');
-        h.push('<button type="button" class="ex-btn" data-exact="clear">ОЧИСТИТЬ</button>');
-        if (t.title) h.push('<div class="ex-subj">МОДУЛЬ: ' + esc(t.title) + "</div>");
-        h.push('<div class="ex-tip">Понятия модуля: ' + esc(t.keys.join(", ")) + "</div>");
-        if (UI.msg) h.push('<div class="ex-tip" style="color:var(--amber)">' + esc(UI.msg) + "</div>");
+        h.push('<button type="button" class="ex-btn" data-exact="submit">ЗАСЧИТАТЬ</button>');
+        if (UI.msg) h.push('<div class="ex-tip' + (UI.msgOk ? " ok" : "") + '">' + esc(UI.msg) + "</div>");
         h.push("</div>");
-        h.push(resultHtml(UI.last));
         return h.join("");
     }
 
@@ -439,8 +330,8 @@
             var t = ev && ev.target;
             if (!t || !t.getAttribute) return;
             var act = t.getAttribute("data-exact");
-            if (act === "check") { runCheck(host); }
-            else if (act === "clear") { UI.text = ""; UI.last = null; UI.msg = ""; render(host); }
+            if (act === "submit" || act === "check") { runCheck(host); }
+            else if (act === "clear") { UI.text = ""; UI.last = null; UI.msg = ""; UI.msgOk = false; render(host); }
         });
     }
 
@@ -462,8 +353,14 @@
     function runCheck(host) {
         var res = check(UI.text, UI.topic);
         UI.last = res;
-        if (res.ok) saveBest(res);
-        UI.msg = res.ok ? "" : "Маловато для проверки.";
+        if (res.ok) {
+            saveBest(res);
+            UI.msg = "ОТВЕТ ЗАСЧИТАН.";
+            UI.msgOk = true;
+        } else {
+            UI.msg = res.hint;
+            UI.msgOk = false;
+        }
         render(host);
         return res;
     }
@@ -481,6 +378,7 @@
 
     function onEnter(target) {
         UI.msg = "";
+        UI.msgOk = false;
         return render(target);
     }
 
@@ -509,6 +407,8 @@
         UI.topic = topic && typeof topic === "object" ? topic : null;
         UI.last = null;
         UI.text = "";
+        UI.msg = "";
+        UI.msgOk = false;
         return topicOf(UI.topic);
     }
 
@@ -527,15 +427,12 @@
         render: render,
         onEnter: onEnter,
         check: check,
+        isMeaningful: isMeaningful,
         normalizeState: normalizeState,
         setTopic: setTopic,
         guessTopic: guessTopic,
         QUESTIONS: QUESTIONS,
         EXPLAIN_TOPICS: EXPLAIN_TOPICS,
-        THRESHOLDS: { low: TH_LOW, good: TH_GOOD },
-        stem: stem,
-        _verdict: verdict,
-        norm: norm,
         css: css,
         _ui: UI
     };

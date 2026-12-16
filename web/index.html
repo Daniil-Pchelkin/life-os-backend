@@ -1597,6 +1597,7 @@
     <link rel="stylesheet" href="css/backgrounds.css">
   <link rel="stylesheet" href="css/reports.css">
     <link rel="stylesheet" href="css/visuals.css">
+    <link rel="stylesheet" href="css/assistant_ai.css">
 
     <!-- ===== ЗАСТАВКА ЗАГРУЗКИ =====
          Стили заставки живут в <head> и подключаются раньше body: иначе
@@ -1818,29 +1819,37 @@
                  уровень» по сфере, а «ПОМОЩНИК» скроллит к помощнику ниже. -->
             <div id="hudbar-panel"></div>
 
-            <!-- ПОМОЩНИК: скажи фразу — запишется в нужный раздел -->
-            <div class="t-panel assistant-panel" id="assistant-panel">
+            <!-- ПОМОЩНИК: ИИ-чат Synapse (js/features/assistant/ai_chat.js) -->
+            <div class="t-panel assistant-panel assist-chat-panel" id="assistant-panel">
                 <div class="micro-row">
-                    <span>ПОМОЩНИК // ГОВОРИ КАК ЕСТЬ</span>
-                    <span id="assist-count">ПРИМЕРЫ</span>
+                    <span>SYNAPSE // ИИ-ПОМОЩНИК</span>
+                    <span class="assist-head-actions">
+                        <span id="assist-count">ИИ-ЧАТ</span>
+                        <button type="button" class="assist-clear" id="assist-clear"
+                                title="Начать новый разговор" aria-label="Очистить историю чата">↺</button>
+                    </span>
                 </div>
                 <div class="assist-hint" id="assist-hint">
-                    Скажи одной фразой. Разложу сам:
-                    здоровье, деньги, калории, привычки, цели, дневник.
+                    Спроси о том, что мешает, или попроси записать. Отвечу по твоим данным —
+                    сон, энергия, привычки, деньги, цели. Запишу только после твоего «Сохранить».
                 </div>
+                <div class="assist-chat" id="assist-chat-log" role="log" aria-live="polite"
+                     aria-label="История переписки с Synapse"></div>
                 <div class="assist-input-row">
-                    <textarea id="assist-text" class="assist-input" rows="2"
-                              placeholder="голова болит и температура 38,5" maxlength="1200"></textarea>
+                    <textarea id="assist-text" class="assist-input" rows="2" maxlength="1200"
+                              aria-label="Сообщение для Synapse"
+                              placeholder="Почему я не могу уснуть? / Запиши настроение 7"></textarea>
                     <button type="button" class="assist-mic" id="assist-mic"
-                            title="Сказать голосом">🎙</button>
+                            title="Сказать голосом" aria-label="Сказать голосом">🎙</button>
                 </div>
                 <div class="assist-actions">
-                    <button type="button" class="t-btn assist-btn" id="assist-understand">ПОНЯТЬ</button>
-                    <button type="button" class="t-btn assist-btn assist-btn-ghost" id="assist-save" hidden>СОХРАНИТЬ</button>
-                    <button type="button" class="t-btn assist-btn assist-btn-ghost" id="assist-examples">ПРИМЕРЫ</button>
+                    <button type="button" class="t-btn assist-btn assist-btn-send" id="assist-understand">ОТПРАВИТЬ</button>
+                    <button type="button" class="t-btn assist-btn" id="assist-save" hidden>СОХРАНИТЬ</button>
+                    <button type="button" class="t-btn assist-btn assist-btn-ghost" id="assist-cancel" hidden>ОТМЕНА</button>
+                    <button type="button" class="t-btn assist-btn assist-btn-ghost" id="assist-examples">ПОДСКАЗКИ</button>
                 </div>
                 <div class="assist-result" id="assist-result" hidden></div>
-                <div class="assist-examples" id="assist-example-list" hidden></div>
+                <div class="assist-examples" id="assist-example-list"></div>
             </div>
 
             <!-- АНАЛИТИКА ОРГАНИЗМА: переехала из профиля на главную
@@ -2076,14 +2085,11 @@
             <div id="vocab-panel"></div>
         </section>
 
-        <!-- ВКЛАДКА: ИИ-КОУЧ -->
-        <!-- js/coach2.js раскладывает содержимое по вкладкам (ПЛАН ДНЯ /
-             СОВЕТЫ / ПРАКТИКИ / ИТОГИ) и переносит узлы ниже в слоты
-             data-c2tab-slot, поэтому сами панели видимы на всех вкладках. -->
+        <!-- ВКЛАДКА: ПЛАН ДНЯ (ручной конструктор; прежняя разметка ниже скрыта модулем) -->
         <section id="view-coach" class="view">
             <div class="t-panel">
                 <div class="micro-row">
-                    <span>КОУЧ // ПЛАН НА ДЕНЬ</span>
+                    <span>ПЛАН ДНЯ // ВАШ КОНСТРУКТОР</span>
                     <span style="color:var(--amber);" id="coach-date">нет</span>
                 </div>
                 <div id="coach-plan"></div>
@@ -2171,9 +2177,9 @@
         <button class="dock-btn" data-view="profile" onclick="switchView('profile')"><span class="dock-num">05</span>ПРОФИЛЬ</button>
         <button class="dock-btn" data-view="health" onclick="switchView('health')"><span class="dock-num">06</span>ЗДОРОВЬЕ</button>
         <button class="dock-btn" data-view="records" onclick="switchView('records')"><span class="dock-num">07</span>РЕКОРДЫ</button>
-        <button class="dock-btn" data-view="coach" onclick="switchView('coach')"><span class="dock-num">08</span>КОУЧ</button>
+<button class="dock-btn" data-view="coach" onclick="switchView('coach')"><span class="dock-num">08</span>ПЛАН ДНЯ</button>
         <button class="dock-btn" data-view="finance" onclick="switchView('finance')"><span class="dock-num">09</span>ФИНАНСЫ</button>
-        <button class="dock-btn" data-view="reports" onclick="switchView('reports')"><span class="dock-num">10</span>ОТЧЁТЫ</button>
+<button class="dock-btn" data-view="reports" onclick="switchView('reports')"><span class="dock-num">10</span>АНАЛИТИКА</button>
         <button class="dock-btn" data-view="energy" onclick="switchView('energy')"><span class="dock-num">11</span>ЭНЕРГИЯ</button>
 
     </nav>
@@ -2275,6 +2281,7 @@
 
     <script src="js/native/telegram_link.js"></script>
     <script src="js/native/background.js"></script>
+    <script src="js/features/assistant/ai_chat.js"></script>
     <script>
         const PILLARS = [
             { id: "mind", code: "CL-1", short: "РАЗУМ", ru: "Разум и Интеллект", archetype: "СТРАТЕГ РАЗУМА", nx: 52, ny: 92, tx: 162, ty: 82 },
@@ -3282,12 +3289,31 @@
 
         /* =====================================================================
            ВИДЕО-УРОК
-           Принцип: НИКОГДА не уводим пользователя в YouTube. Плеер всегда
-           раскрывается внутри приложения (inline iframe). Если ролик
-           запретил встраивание — показываем понятное сообщение и кнопку
-           «ОТВЕТИЛ НА ВОПРОС» вместо «выполнил», чтобы занятие
-           не блокировалось из-за чужого ограничения.
+           Плеер всегда раскрывается внутри приложения (inline iframe).
+           Если ролика нет в данных урока — блока видео просто нет; если
+           загрузка реально сорвалась, показываем короткую ошибку и кнопку
+           «ПОВТОРИТЬ». Ручного зачёта «задание сделано» нет: урок и день
+           закрывает объяснение своими словами (панель ниже).
            ===================================================================== */
+
+        /* URL встроенного плеера. origin передаём только для настоящего
+           http(s)-origin: в file:// (превью, локальные ассеты APK) origin
+           равен "null", и YouTube отклоняет такой embed. */
+        function videoEmbedUrl(id) {
+            const vid = safeYtId(id);
+            if (!vid) return "";
+            try {
+                const R = window.LessonBlockRenderer;
+                if (R && typeof R.youtubeEmbedUrl === "function") return R.youtubeEmbedUrl(vid);
+            } catch (e) {}
+            let origin = "";
+            try {
+                const o = String(location.origin || "");
+                if (/^https?:\/\/[^/]+$/i.test(o)) origin = "&origin=" + encodeURIComponent(o);
+            } catch (e) {}
+            return "https://www.youtube-nocookie.com/embed/" + vid +
+                "?rel=0&modestbranding=1&playsinline=1&enablejsapi=1" + origin;
+        }
 
         function videoCard(videoId, searchQ, label, dayNum, isGameRequired) {
             const vid = safeYtId(videoId);
@@ -3296,23 +3322,19 @@
             const inner = `${playIcon}<span>ВИДЕО-УРОК</span>${label ? `<small>${escHtml(label)}</small>` : ""}`;
 
             if (dayNum) {
-                /* Старый таймер просмотра убран: день закрывается объяснением
-                   темы (панель ниже), видео — по желанию. Таймер больше не
-                   засчитывает день сам и не рвёт ролик на середине. */
+                /* День закрывается объяснением темы (панель ниже), видео — по
+                   желанию. Таймер больше не засчитывает день сам. */
                 if (watched) {
                     return `<div class="video-wrap is-watched" data-day="${escHtml(dayNum)}"><div class="video-ph"><span class="video-done-mark">✓ ДЕНЬ ПРОЙДЕН</span>${label ? `<small>${escHtml(label)}</small>` : ""}</div></div>`;
                 }
-                const playerSlot = vid
-                    ? `<div class="video-slot" data-vid="${vid}" data-day="${escHtml(dayNum)}" data-search="${escHtml(searchQ || label || "")}"><div class="video-ph" onclick="loadVideo(this)">${inner}<small style="color:var(--amber);">нажми, откроется здесь же</small></div></div>`
-                    : `<div class="video-slot" data-day="${escHtml(dayNum)}"><div class="video-ph">${inner}<small>видео не подобрано — день засчитывается объяснением ниже</small></div></div>`;
+                if (!vid) return "";
+                const playerSlot = `<div class="video-slot" data-vid="${vid}" data-day="${escHtml(dayNum)}" data-search="${escHtml(searchQ || label || "")}"><div class="video-ph" onclick="loadVideo(this)">${inner}<small style="color:var(--amber);">нажми, откроется здесь же</small></div></div>`;
                 return `<div class="video-wrap" data-day="${escHtml(dayNum)}">${playerSlot}</div>`;
             }
 
             // обычный модуль (не дневной план)
-            if (vid) {
-                return `<div class="video-wrap" data-vid="${vid}" data-search="${escHtml(searchQ || label || "")}"><div class="video-slot" data-vid="${vid}" data-search="${escHtml(searchQ || label || "")}"><div class="video-ph" onclick="loadVideo(this)">${inner}<small style="color:var(--amber);">нажми, откроется здесь же</small></div></div></div>`;
-            }
-            return `<div class="video-wrap"><div class="video-slot"><div class="video-ph" onclick="noVideoFallback(this)">${inner}<small style="color:var(--amber);">видео нет — нажми, чтобы засчитать модуль без видео</small></div></div></div>`;
+            if (!vid) return "";
+            return `<div class="video-wrap" data-vid="${vid}" data-search="${escHtml(searchQ || label || "")}"><div class="video-slot" data-vid="${vid}" data-search="${escHtml(searchQ || label || "")}"><div class="video-ph" onclick="loadVideo(this)">${inner}<small style="color:var(--amber);">нажми, откроется здесь же</small></div></div></div>`;
         }
 
         function videoBlock(videoId, searchQ, label, extra, dayNum) {
@@ -3332,6 +3354,7 @@
         const WATCH_DEFAULT_SEC = 45;      // если длительность неизвестна
         let watchTimer = null;             // { key, total, left, tick }
         let watchCallback = null;
+        let watchHolderSeq = 0;            // уникальный id для таймера каждого слота
 
         function watchKey(courseId, idx) { return courseId + "#" + idx; }
 
@@ -3399,23 +3422,15 @@
             if (typeof cb === "function") cb();
         }
 
-        /* Ролик не встроился — даём засчитать модуль вручную */
-        function noVideoFallback(el) {
-            const slot = el.closest(".video-slot");
+        /* Короткая ошибка реальной загрузки с кнопкой «ПОВТОРИТЬ». */
+        function showVideoError(slot) {
             if (!slot) return;
-            playSoftClick(520);
-            slot.innerHTML = `<div class="video-ph" style="border-style:solid; border-color:var(--amber-dim);">
-                <span style="color:var(--amber-bright);">ВИДЕО НЕДОСТУПНО ДЛЯ ВСТРАИВАНИЯ</span>
-                <small>урок можно пройти без него</small>
-                <button class="t-btn t-btn-amber" style="margin-top:6px;" onclick="finishLessonManual()">ЗАДАНИЕ СДЕЛАНО →</button>
+            slot.innerHTML = `<div class="video-ph video-error" role="alert" style="border-style:solid; border-color:var(--amber-dim);">
+                <svg viewBox="0 0 60 60" width="34" height="34"><circle cx="30" cy="30" r="28" fill="none" stroke="#e2be7d" stroke-width="2"/><path d="M30 18 L30 34" stroke="#e2be7d" stroke-width="3"/><circle cx="30" cy="42" r="2.5" fill="#e2be7d"/></svg>
+                <span style="color:var(--amber-bright);">Видео не загрузилось</span>
+                <small>Проверь интернет или VPN и попробуй ещё раз.</small>
+                <button type="button" class="t-btn t-btn-amber" style="margin-top:6px;" onclick="loadVideo(this)">ПОВТОРИТЬ</button>
             </div>`;
-        }
-
-        function finishLessonManual() {
-            playDayUnlock();
-            const cb = watchCallback;
-            watchCallback = null;
-            if (typeof cb === "function") cb();
         }
 
         /* Отметка просмотра обязательного видео дня */
@@ -3437,70 +3452,110 @@
             const slot = el.closest(".video-slot") || el.closest(".video-wrap");
             if (!slot) return;
             const id = safeYtId(slot.dataset.vid);
-            if (!id) { noVideoFallback(el); return; }
+            if (!id) { showVideoError(slot); return; }
             playSoftClick(660);
 
+            // Прошлая попытка (если была): снимаем её таймеры и слушатель.
+            try { if (typeof slot.__videoCleanup === "function") slot.__videoCleanup(); } catch (e) {}
+            slot.__videoCleanup = null;
+
+            // Сеть заведомо недоступна (авиарежим): не ждём пустой iframe.
+            if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                showVideoError(slot);
+                return;
+            }
+
             // ВАЖНО: sandbox НЕ ставим, referrerpolicy НЕ no-referrer
-            // (иначе YouTube отдаёт Error 153).
+            // (иначе YouTube отдаёт Error 153). origin — только http(s).
             slot.innerHTML = `<iframe class="video-frame"
-                src="https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}"
+                src="${videoEmbedUrl(id)}"
                 title="Видео-урок" frameborder="0"
                 referrerpolicy="strict-origin-when-cross-origin"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowfullscreen></iframe>`;
             const frame = slot.querySelector(".video-frame");
+            if (!frame) { showVideoError(slot); return; }
 
-            /* Узнаём реальную длительность ролика.
-               Раньше таймер всегда считал 45 секунд (половина от дефолтных 90),
-               независимо от длины видео: для часовой лекции он срабатывал
-               почти сразу. Через iframe API спрашиваем длительность и
-               перезапускаем таймер на половину реального времени.
-               Если API не ответил (например, ролик ещё грузится) — остаётся
-               прежний таймер, то есть ничего не ломается. */
-            const askDuration = (attempt) => {
-                if (!frame || !document.body.contains(frame)) return;
-                if (!frame.contentWindow) return;
+            const dayNum = slot.dataset.day;
+            let settled = false;      // плеер ответил (onReady/infoDelivery/onStateChange)
+            let failed = false;
+            let loadTimer = null, handshakeTimer = null, pingTimer = null;
+            let gotDuration = false;
+
+            const cleanup = () => {
+                try { window.removeEventListener("message", onVideoMessage); } catch (e) {}
+                if (loadTimer) clearTimeout(loadTimer);
+                if (handshakeTimer) clearTimeout(handshakeTimer);
+                if (pingTimer) clearTimeout(pingTimer);
+                loadTimer = handshakeTimer = pingTimer = null;
+            };
+            slot.__videoCleanup = cleanup;
+
+            const fail = () => {
+                if (settled || failed) return;
+                failed = true;
+                cleanup();
+                slot.__videoCleanup = null;
+                stopWatchTimer(false);
                 try {
-                    frame.contentWindow.postMessage(
-                        JSON.stringify({ event: "listening", id: 1 }), "*");
-                    frame.contentWindow.postMessage(
-                        JSON.stringify({ event: "command", func: "getDuration",
-                                         args: [], id: 2 }), "*");
-                } catch (e) { /* cross-origin — просто не узнаем длительность */ }
-                if ((attempt || 0) < 6) {
-                    setTimeout(() => askDuration((attempt || 0) + 1), 1500);
-                }
+                    const holder = slot.dataset.timer && document.getElementById(slot.dataset.timer);
+                    if (holder && holder.parentNode) holder.parentNode.removeChild(holder);
+                    delete slot.dataset.timer;
+                } catch (e) {}
+                showVideoError(slot);
             };
 
-            /* Слушаем ответ YouTube: infoDelivery -> duration <=> секунды. */
-            const onVideoDuration = (ev) => {
+            /* Слушаем ответ YouTube: onReady/infoDelivery/onStateChange означают,
+               что плеер реально поднялся; infoDelivery -> duration <=> секунды. */
+            const onVideoMessage = (ev) => {
                 if (!frame || ev.source !== frame.contentWindow) return;
                 let data = ev.data;
                 if (typeof data === "string") {
                     try { data = JSON.parse(data); } catch (e) { return; }
                 }
-                const info = data && data.info;
+                if (!data || typeof data !== "object") return;
+                if (data.event === "onError") { fail(); return; }
+                const isPlayerMsg = !!data.event || !!data.info || data.channel === "widget";
+                if (!isPlayerMsg) return;
+                settled = true;
+                if (loadTimer) { clearTimeout(loadTimer); loadTimer = null; }
+                if (handshakeTimer) { clearTimeout(handshakeTimer); handshakeTimer = null; }
+                const info = data.info;
                 const secs = info && Number(info.duration);
                 if (!isFinite(secs) || secs <= 0) return;
+                gotDuration = true;
                 // Перезапускаем таймер на половину реальной длительности
-                const dayNum = slot.dataset.day;
                 const target = dayNum ? "watch-timer-" + dayNum : slot.dataset.timer;
                 if (target && watchTimer) {
                     const onDone = watchCallback;
                     startWatchTimer(target, secs, onDone);
                 }
             };
-            window.addEventListener("message", onVideoDuration);
-            setTimeout(() => askDuration(0), 800);
+            window.addEventListener("message", onVideoMessage);
+
+            /* Спрашиваем длительность через iframe API. Формат сообщений —
+               с channel:"widget": без него YouTube не отвечает на команды. */
+            const askDuration = (attempt) => {
+                if (!frame || failed || !document.body.contains(frame) || gotDuration) return;
+                if (!frame.contentWindow) return;
+                try {
+                    frame.contentWindow.postMessage(
+                        JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
+                    frame.contentWindow.postMessage(
+                        JSON.stringify({ event: "command", func: "getDuration",
+                                         args: [], id: 2, channel: "widget" }), "*");
+                } catch (e) { /* cross-origin — просто не узнаем длительность */ }
+                if ((attempt || 0) < 8) pingTimer = setTimeout(() => askDuration((attempt || 0) + 1), 1500);
+            };
+            pingTimer = setTimeout(() => askDuration(0), 800);
 
             // Таймер. У дневного плана (английский) его больше нет: день
             // закрывается объяснением темы, а не отсчётом просмотра.
             const dur = Number(slot.dataset.duration) || 0;
-            const dayNum = slot.dataset.day;
             const onDone = dayNum
                 ? () => markVideoWatched(Number(dayNum))
                 : () => {
-                    // обычный модуль: засчитываем и открываем следующий
+                    // обычный модуль: открываем объяснение темы
                     const idx = Number(slot.dataset.idx);
                     if (isFinite(idx)) completeModule(idx, true);
                 };
@@ -3509,56 +3564,27 @@
                 // таймер живёт рядом со слотом
                 const holder = document.createElement("div");
                 holder.className = "watch-timer";
-                holder.id = "watch-timer-m" + slot.dataset.idx;
+                holder.id = "watch-timer-m" + slot.dataset.idx + "-" + (++watchHolderSeq);
                 slot.parentNode.appendChild(holder);
                 slot.dataset.timer = holder.id;
                 startWatchTimer(holder.id, dur, onDone);
             }
 
-            // Если iframe не загрузился — даём пройти урок без видео.
-            //
-            // ВАЖНО про таймаут. Раньше здесь стояло жёсткое 12 секунд, и на
-            // мобильном интернете или в Telegram-WebView плеер показывал
-            // «ВИДЕО НЕ ЗАГРУЗИЛОСЬ: возможно, автор ограничил встраивание»,
-            // хотя автор ничего не ограничивал — страница embed просто не
-            // успевала загрузиться. Мы не можем отличить «медленно грузится»
-            // от «не загрузится никогда», поэтому:
-            //   * ошибку НЕ показываем, пока плеер жив;
-            //   * если сработал таймаут, но iframe всё ещё в документе,
-            //     значит сеть просто медленная — плеер оставляем;
-            //   * показываем сообщение только когда iframe реально упал
-            //     (событие error) или был удалён из документа.
-            let settled = false;      // плеер загрузился
-            let failed = false;       // точно сломался
-
-            const showFail = () => {
-                if (settled || failed) return;
-                failed = true;
-                slot.innerHTML = `<div class="video-ph" style="border-style:solid; border-color:var(--danger);">
-                    <svg viewBox="0 0 60 60" width="34" height="34"><circle cx="30" cy="30" r="28" fill="none" stroke="#d96b43" stroke-width="2"/><path d="M30 18 L30 34" stroke="#d96b43" stroke-width="3"/><circle cx="30" cy="42" r="2.5" fill="#d96b43"/></svg>
-                    <span style="color:var(--danger);">ВИДЕО НЕ ЗАГРУЗИЛОСЬ</span>
-                    <small>проверь интернет и попробуй ещё раз</small>
-                    <button class="t-btn t-btn-amber" style="margin-top:6px;" onclick="finishLessonManual()">ЗАДАНИЕ СДЕЛАНО →</button>
-                </div>`;
-            };
-
+            /* Реальная ошибка = понятный сигнал плеера, а не «долго грузится»:
+               * onError от YouTube / error iframe — сразу;
+               * iframe загрузился, но за 6 с не прислал ни одного сообщения
+                 плеера (например, вместо плеера страница-ошибка/заглушка сети);
+               * iframe вообще не загрузился за 25 с (нет сети/VPN, соединение
+                 висит). Раньше в этом случае ошибку скрывали навсегда. */
             if (frame) {
-                frame.addEventListener("load", () => { settled = true; }, { once: true });
-                frame.addEventListener("error", showFail, { once: true });
+                frame.addEventListener("load", () => {
+                    if (settled || failed) return;
+                    if (handshakeTimer) clearTimeout(handshakeTimer);
+                    handshakeTimer = setTimeout(() => { if (!settled) fail(); }, 6000);
+                }, { once: true });
+                frame.addEventListener("error", fail, { once: true });
             }
-
-            // Мягкая проверка вместо жёсткого срока: если за 20 секунд плеер
-            // так и не поднялся, смотрим — а он вообще ещё в документе?
-            // Если да, просто ждём дальше (медленный интернет).
-            setTimeout(() => {
-                if (settled || failed) return;
-                if (!frame || !document.body.contains(frame)) {
-                    showFail();
-                } else if (!settled) {
-                    // медленно, но живой: даём ещё время, ошибку не показываем
-                    settled = true;
-                }
-            }, 20000);
+            loadTimer = setTimeout(() => { if (!settled && !failed) fail(); }, 25000);
         }
 
 // === DEEP_CONTENT_START ===
@@ -8639,10 +8665,10 @@ const COURSE_QUIZ_FIX = {
                 showToast("СНАЧАЛА ПРОЙДИ ПРЕДЫДУЩИЙ МОДУЛЬ");
                 return;
             }
-            /* Модуль закрывается объяснением темы своими словами (порог 60%).
+            /* Модуль закрывается объяснением темы своими словами.
                Вопросов с выбором варианта больше нет: человек сам
-               пересказывает, что понял, а порог решает, открыт следующий
-               модуль или нет. */
+               пересказывает, что понял; любой осмысленный ответ
+               засчитывается и открывает следующий модуль. */
             if (!courseModuleStrict(c, idx) && courseExplainAvailable()) {
                 moduleExplainNext(idx, fromTimer);
                 return;
@@ -8804,15 +8830,17 @@ const COURSE_QUIZ_FIX = {
                     isLessonUnlocked: isLessonUnlocked,
                     courseModuleIsDone: courseModuleIsDone,
                     courseModuleQuizQuestions: courseModuleQuizQuestions,
-                    courseQuizCount: courseQuizCount,
-                    EXPLAIN_THRESHOLD: EXPLAIN_THRESHOLD
+                    courseQuizCount: courseQuizCount
                 }
             });
-            // прокидываем длительность видео в слот, чтобы таймер знал половину ролика
-            if (durAttr) {
-                const slot = document.querySelector('[data-module-slot="' + cur + '"] .video-slot');
-                if (slot) slot.dataset.duration = String(Number(l.videoDuration));
-            }
+            // Прокидываем индекс модуля и длительность видео в слоты: по
+            // окончании таймера просмотра модуль открывает объяснение темы.
+            try {
+                document.querySelectorAll('[data-module-slot="' + cur + '"] .video-slot').forEach(function (slot) {
+                    slot.dataset.idx = String(cur);
+                    if (durAttr) slot.dataset.duration = String(Number(l.videoDuration));
+                });
+            } catch (e) {}
             // «Объясни как ребёнку»: модуль сам ставит тему и рисуется в слот
             try {
                 if (window.ExplainModule && typeof window.ExplainModule.render === "function") {
@@ -8969,13 +8997,22 @@ const COURSE_QUIZ_FIX = {
 
         /* =====================================================================
            ОБЪЯСНЕНИЕ ТЕМЫ ДНЯ (английский)
-           Раньше день закрывал таймер просмотра: 45 секунд — и «день
-           пройден», даже если человек не понял тему. Теперь как у модулей:
-           пересказ своими словами, порог EXPLAIN_THRESHOLD процентов.
-           Объяснение сохраняется в state.courseExplanations и уходит
-           заметкой в граф связей (все объяснения, не только зачётные).
+           День закрывает пересказ своими словами. Содержание не оцениваем:
+           любой осмысленный ответ засчитывается. Объяснение сохраняется в
+           state.courseExplanations и уходит заметкой в граф связей.
            ===================================================================== */
         let dayExplainCtx = null;
+
+        /* Осмысленный ответ: непустой текст с буквой или цифрой (не только
+           пробелы/знаки). Содержание и «правильность» не оцениваются. */
+        function explainTextMeaningful(text) {
+            try {
+                const m = window.ExplainModule;
+                if (m && typeof m.isMeaningful === "function") return !!m.isMeaningful(text);
+            } catch (e) {}
+            const s = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+            return s.length >= 2 && /[0-9A-Za-z\u0400-\u04FF]/.test(s);
+        }
 
         /* Модуль объяснений грузится вместе с разделом «Учёба» (VIEW_MODULES),
            а модалка дня может открыться раньше: дорисовываем панель, как только
@@ -8991,10 +9028,9 @@ const COURSE_QUIZ_FIX = {
                         m.setTopic({ courseId: ctx.c.id, lessonId: ctx.day, title: (ctx.c.days[ctx.day - 1] || {}).title || "" });
                     }
                     m.render(slot);
-                    if (typeof m._setThreshold === "function") m._setThreshold(EXPLAIN_THRESHOLD);
-                    /* У модуля своя кнопка «ПРОВЕРИТЬ», но она не закрывает день
-                       и не пишет в граф. В дне проверку ведёт панель ниже. */
-                    const own = slot.querySelector('button[data-exact="check"]');
+                    /* У ExplainModule своя кнопка зачёта, но она не закрывает
+                       день и не пишет в граф. В дне ответ отправляет панель ниже. */
+                    const own = slot.querySelector('button[data-exact="submit"]');
                     if (own) own.style.display = "none";
                 } catch (e) {}
                 return;
@@ -9016,7 +9052,7 @@ const COURSE_QUIZ_FIX = {
                 <div id="day-explain-slot"></div>
                 <div id="day-explain-msg" class="me-msg"></div>
                 <div style="margin-top:10px; display:flex; flex-direction:column; gap:6px;">
-                    <button class="t-btn t-btn-amber" id="day-explain-check" style="width:100%;">${done ? "ПЕРЕПРОВЕРИТЬ ОБЪЯСНЕНИЕ" : "ПРОВЕРИТЬ ОБЪЯСНЕНИЕ"}</button>
+                    <button class="t-btn t-btn-amber" id="day-explain-check" style="width:100%;">${done ? "СОХРАНИТЬ ОТВЕТ" : "ЗАСЧИТАТЬ ДЕНЬ"}</button>
                     ${done ? "" : `<button class="t-btn" id="day-explain-skip" style="width:100%;">ЗАСЧИТАТЬ ДЕНЬ БЕЗ ОБЪЯСНЕНИЯ</button>`}
                 </div>`;
             body.appendChild(wrap);
@@ -9041,37 +9077,36 @@ const COURSE_QUIZ_FIX = {
             const m = window.ExplainModule;
             const ui = (m && m._ui) || {};
             const text = String(ui.text || "").trim();
-            if (text.length < 15) {
-                dayExplainHint("НАПИШИ ПРЕДЛОЖЕНИЕ ЦЕЛИКОМ. ОДНОЙ ФРАЗЫ МАЛО", true);
+            if (!explainTextMeaningful(text)) {
+                dayExplainHint("НАПИШИ ОТВЕТ СВОИМИ СЛОВАМИ — ХОТЯ БЫ ПАРУ СЛОВ", true);
                 try { playGentleError(); } catch (e) {}
                 return;
             }
+            /* Содержание не оцениваем: осмысленный пересказ уже достаточен
+               для зачёта дня. m.check и серверные проценты решение не меняют. */
             let res = null;
             try { if (m && typeof m.check === "function") res = m.check(text, { courseId: ctx.c.id, lessonId: ctx.day }); } catch (e) { res = null; }
-            const pct = res && isFinite(Number(res.pct)) ? Number(res.pct) : 0;
+            try { if (m && m._ui && res) m._ui.last = res; } catch (e) {}
             const d = ctx.c.days[ctx.day - 1] || {};
-            // В граф уходит любой пересказ, а не только зачётный.
+            // В граф уходит любой пересказ.
             recordCourseExplanation(ctx.c, ctx.day - 1, text, d.title, "day");
-            if (pct >= EXPLAIN_THRESHOLD) {
-                try { playAnswerCorrect(); } catch (e) {}
-                const newly = ctx.done ? false : markDayVideoWatched(ctx.c, ctx.day);
-                ctx.done = true;
-                const next = ctx.day + 1;
-                if (newly && next <= ctx.c.days.length) {
-                    state.englishDay = next;
-                    saveState();
-                    showToast("ДЕНЬ " + ctx.day + " ПРОЙДЕН // ДЕНЬ " + next + " ОТКРЫТ");
-                } else {
-                    showToast("ДЕНЬ " + ctx.day + " ПРОЙДЕН // " + pct + "%");
-                }
-                try { renderCourses(); } catch (e) {}
-                renderDayPlan(ctx.c);
-                return;
+            try { playAnswerCorrect(); } catch (e) {}
+            dayExplainHint("", false);
+            const wasDone = !!ctx.done;
+            const newly = wasDone ? false : markDayVideoWatched(ctx.c, ctx.day);
+            ctx.done = true;
+            const next = ctx.day + 1;
+            if (newly && next <= ctx.c.days.length) {
+                state.englishDay = next;
+                saveState();
+                showToast("ДЕНЬ " + ctx.day + " ПРОЙДЕН // ДЕНЬ " + next + " ОТКРЫТ");
+            } else if (newly) {
+                showToast("ДЕНЬ " + ctx.day + " ПРОЙДЕН");
+            } else {
+                showToast("ОТВЕТ СОХРАНЁН");
             }
-            try { playAnswerWrong(); } catch (e) {}
-            const missing = (res && res.missing || []).slice(0, 3).join(", ");
-            dayExplainHint("СЕЙЧАС " + pct + "% — НУЖНО " + EXPLAIN_THRESHOLD +
-                (missing ? ". ПЕРЕСКАЗ НЕ УПОМЯНУЛ: " + missing : ". РАСКРОЙ ТЕМУ ПОЛНЕЕ"), true);
+            try { renderCourses(); } catch (e) {}
+            renderDayPlan(ctx.c);
         }
 
         function skipDayExplain() {
@@ -9642,12 +9677,9 @@ const COURSE_QUIZ_FIX = {
         }
 
         /* ===== ОБЪЯСНЕНИЕ СВОИМИ СЛОВАМИ =====
-           Порог прохождения модуля — 60% ключевых понятий темы.
-           Вопросов с выбором варианта нет: человек пересказывает тему
-           своими словами, система сравнивает пересказ с ключевыми
-           понятиями модуля. Следующий модуль открывается только когда
-           пересказ перешагнул порог. */
-        const EXPLAIN_THRESHOLD = 60;
+           Модуль закрывается пересказом темы своими словами. Содержание не
+           оцениваем: любой осмысленный ответ засчитывается и открывает
+           следующий модуль. Вопросов с выбором варианта нет. */
         let activeModuleExplain = null;
 
         function courseExplainAvailable() {
@@ -9655,14 +9687,11 @@ const COURSE_QUIZ_FIX = {
         }
 
         /* --- Серверный прогресс по модулям (между устройствами) ---
-           Сервер считает процент тем же алгоритмом, что и ExplainModule, и
-           помнит лучший результат по паре (человек, курс+модуль). Здесь он
-           только ЧИТАЕТСЯ и подмешивается в локальный прогресс. Ошибки сети
-           наружу не выходят: любой сбой — просто «сервер недоступен», и
-           приложение работает по локальной оценке, как раньше. */
+           Сервер помнит пройденные модули; здесь его прогресс только
+           ЧИТАЕТСЯ и подмешивается в локальный. Ошибки сети наружу не
+           выходят: любой сбой — просто «сервер недоступен». */
 
         const COURSE_SERVER_TIMEOUT_MS = 6000;
-        let courseServerState = { answer: null };
 
         /* Без моста apiFetch и без движка объяснений сервер не нужен вовсе:
            в песочнице и в офлайн-сборке поведение должно остаться прежним. */
@@ -9795,7 +9824,7 @@ const COURSE_QUIZ_FIX = {
             }).catch(function () { return false; });
         }
 
-        /* Процент из последней проверки ExplainModule (он пишет его в UI). */
+        /* Последний результат ExplainModule (оставлено для совместимости). */
         function explainLastPct() {
             try {
                 const m = window.ExplainModule;
@@ -9840,28 +9869,6 @@ const COURSE_QUIZ_FIX = {
             });
         }
 
-        /* Строка «СЕРВЕР: N%» под формой. Пока сервер не ответил или
-           недоступен, строки нет вовсе. 0% означает «сервер ещё не видел
-           объяснений этого модуля»; после ответа снимаем с ответа
-           объяснение этого же текста (нужно, чтобы решение не менялось). */
-        function renderServerExplainLine(c, idx) {
-            const el = document.getElementById("me-server");
-            if (!el) return;
-            const state0 = courseServerState || {};
-            if (!state0.answer || state0.courseId !== c.id || state0.idx !== idx) {
-                el.style.display = "none";
-                el.textContent = "";
-                return;
-            }
-            const text = String(state0.answer.text || "").trim();
-            if (text && text === String(window.ExplainModule && window.ExplainModule._ui && window.ExplainModule._ui.text || "").trim()) {
-                return;
-            }
-            const pct = Math.max(0, Math.min(100, Math.round(Number(state0.answer.pct) || 0)));
-            el.style.display = "block";
-            el.textContent = "СЕРВЕР: " + pct + "%";
-        }
-
         function renderModuleExplain(c) {
             const st = activeModuleExplain;
             if (!c || !st) return;
@@ -9871,6 +9878,7 @@ const COURSE_QUIZ_FIX = {
             const infoNow = courseProgressInfo(c);
             const doneNow = infoNow.pct;
             body.innerHTML = `
+                <style>#explain-slot[data-explain="module"] button[data-exact="submit"]{display:none !important;}</style>
                 <div class="mod-lock-bar open">
                     <span style="font-size:15px;">▣</span>
                     <span style="flex:1;">МОДУЛЬ ${st.idx + 1} ИЗ ${total} // ОБЪЯСНИ СВОИМИ СЛОВАМИ</span>
@@ -9880,26 +9888,21 @@ const COURSE_QUIZ_FIX = {
                     <div class="module-sub">МОДУЛЬ ${st.idx + 1}: ${escHtml((c.lessons[st.idx] || {}).title || "")}</div>
                     <div style="font-size:11px; color:var(--ash); line-height:1.5; margin-bottom:10px;">
                         Не подглядывая, объясни тему своими словами: что это, зачем нужно и как применить.
-                        Ты сам решаешь, как сказать, — ответ записывается и возвращается с процентом понимания.
-                    </div>
-                    <div style="font-size:10px; color:var(--amber); margin-bottom:8px;">
-                        ЧТОБЫ ОТКРЫТЬ СЛЕДУЮЩИЙ МОДУЛЬ, НУЖНО ${EXPLAIN_THRESHOLD}% И БОЛЬШЕ
+                        Ты сам решаешь, как сказать, — ответ сохранится в графе связей.
                     </div>
                     <div id="explain-slot" data-course="${escHtml(c.id)}" data-lesson="${st.idx}" data-explain="module"></div>
                     <div id="me-msg" class="me-msg"></div>
-                    <div id="me-server" class="me-msg" style="display:none; font-size:9px; color:var(--ash);"></div>
                     <div style="margin-top:12px; display:flex; flex-direction:column; gap:6px;">
-                        <button class="t-btn t-btn-amber" id="me-check" style="width:100%;">ПРОВЕРИТЬ ОБЪЯСНЕНИЕ</button>
+                        <button class="t-btn t-btn-amber" id="me-check" style="width:100%;">ЗАСЧИТАТЬ ОТВЕТ</button>
                         <button class="t-btn t-btn-done" id="me-open-next" style="width:100%;" onclick="moduleExplainSkip()">ОТКРЫТЬ МОДУЛЬ ${st.idx + 2} БЕЗ ОБЪЯСНЕНИЯ</button>
                         <button class="t-btn" style="width:100%;" onclick="moduleExplainBack()">← ВЕРНУТЬСЯ К МОДУЛЮ</button>
                     </div>
                 </div>
             `;
             mountExplainPanel(c, st.idx);
-            renderServerExplainLine(c, st.idx);
         }
 
-        /* Рисует панель ExplainModule прямо в слоте и подключает порог. */
+        /* Рисует панель ExplainModule прямо в слоте. */
         function mountExplainPanel(c, idx) {
             const slot = document.getElementById("explain-slot");
             if (!slot || !courseExplainAvailable()) return;
@@ -9917,11 +9920,13 @@ const COURSE_QUIZ_FIX = {
                 }
             } catch (e) {}
             try { m.render(slot); } catch (e) {}
+            /* Своя кнопка ExplainModule не закрывает модуль и не пишет в граф:
+               ответ отправляет панель ниже. */
             try {
-                if (typeof m._setThreshold === "function") m._setThreshold(EXPLAIN_THRESHOLD);
+                const own = slot.querySelector('button[data-exact="submit"]');
+                if (own) own.style.display = "none";
             } catch (e) {}
             bindModuleExplainCheck();
-            /* Показ процента по мере ввода не нужен: проверка по кнопке. */
         }
 
         function submitModuleExplain(fromTimer) {
@@ -9931,73 +9936,40 @@ const COURSE_QUIZ_FIX = {
             const m = window.ExplainModule;
             const ui = (m && m._ui) || {};
             const text = String(ui.text || "").trim();
-            if (text.length < 15) {
-                markExplainHint("НАПИШИ ПРЕДЛОЖЕНИЕ ЦЕЛИКОМ. ОДНОЙ ФРАЗЫ МАЛО");
+            if (!explainTextMeaningful(text)) {
+                markExplainHint("НАПИШИ ОТВЕТ СВОИМИ СЛОВАМИ — ХОТЯ БЫ ПАРУ СЛОВ");
                 try { playGentleError(); } catch (e) {}
                 return;
             }
-            // Пересказ уходит в граф связей независимо от процента.
+            /* Содержание не оцениваем: осмысленный пересказ уже достаточен
+               для зачёта модуля. */
             recordCourseExplanation(c, st.idx, text,
                 (c.lessons && c.lessons[st.idx] && c.lessons[st.idx].title) || "", "module");
             let res = null;
             if (typeof m.check === "function") {
                 try { res = m.check(text, { courseId: c.id, lessonId: null, moduleNo: st.idx + 1 }); } catch (e) { res = null; }
             }
-            if (!res || !Number.isFinite(Number(res.pct))) {
-                res = { pct: explainLastPct(), ok: true };
-            }
-            const pct = Number(res.pct) || 0;
-            try { if (m._ui) { m._ui.last = res; } } catch (e) {}
-            if (pct >= EXPLAIN_THRESHOLD) {
-                /* Зачёт по локальной оценке — сразу, не дожидаясь сети. */
-                markExplainHint("");
-                try { playAnswerCorrect(); } catch (e) {}
-                showToast("ОТКРЫТО // " + pct + "% — ПРОХОД В СЛЕДУЮЩИЙ МОДУЛЬ");
-                activeModuleExplain = null;
-                applyModuleCompletion(c, st.idx, st.fromTimer);
-                /* Сервер может посчитать иначе — решение не откатываем,
-                   только сообщаем: человек на сервере и в приложении
-                   увидит одинаковый прогресс. */
-                sendModuleExplainToServer(c, st, text, pct, res.missing);
-                return;
-            }
-            try { playAnswerWrong(); } catch (e) {}
-            const missing = (res.missing || []).slice(0, 3).join(", ");
-            markExplainHint(
-                "СЕЙЧАС " + pct + "% — НУЖНО " + EXPLAIN_THRESHOLD +
-                (missing ? ". ПЕРЕСКАЗ НЕ УПОМЯНУЛ: " + missing : ". РАСКРОЙ ТЕМУ ПОЛНЕЕ И ПОПРОБУЙ СНОВА")
-            );
-            sendModuleExplainToServer(c, st, text, pct, res.missing);
+            try { if (m._ui && res) { m._ui.last = res; } } catch (e) {}
+            markExplainHint("");
+            try { playAnswerCorrect(); } catch (e) {}
+            showToast("МОДУЛЬ " + (st.idx + 1) + " ЗАСЧИТАН");
+            activeModuleExplain = null;
+            /* Ответ отправлен пользователем — можно сразу показать следующий
+               модуль (fromTimer=false), даже если форма открылась по таймеру. */
+            applyModuleCompletion(c, st.idx, false);
+            /* Отправляем в историю/граф на сервер. Его проценты и passed
+               решение не меняют: зачёт уже выставлен локально. */
+            sendModuleExplainToServer(c, st, text);
         }
 
-        /* Отправляет объяснение на сервер (GET/POST реализованы в main.py:
-           /courses/module/explain). Работает В ФОНЕ: локальный результат уже
-           показан, ответ сервера только уточняет его.
-           * сервер засчитал, а локально не хватало процентов — модуль
-             открывается по серверу, в подсказке процент сервера;
-           * сервер не засчитал, а локально модуль открыт — НЕ откатываем,
-             просто говорим «сервер посчитал иначе: N%»;
-           * нет сети / ошибка / таймаут / 401/402/429/500 — ничего не
-             меняем и не показываем: тихая деградация к локальной оценке. */
-        function sendModuleExplainToServer(c, st, text, localPct, missing) {
+        /* Отправляет объяснение на сервер (main.py: /courses/module/explain).
+           Работает в фоне: зачёт уже выставлен локально, ответ сервера
+           (проценты/passed) на решение не влияет. Ошибки сети тихие. */
+        function sendModuleExplainToServer(c, st, text) {
             if (!c || !st || !courseServerAvailable()) return null;
             const total = courseModuleTotal(c);
             if (!total) return null;
-            /* send() движка — необязателен: если сборка его не несёт,
-               просто обходимся без локального результата. */
-            let promise = null;
-            try {
-                const m = window.ExplainModule;
-                promise = (m && typeof m.send === "function")
-                    ? m.send({ courseId: c.id, lessonId: null, moduleNo: st.idx + 1, text: text })
-                    : null;
-            } catch (e) { promise = null; }
-            promise = (promise && typeof promise.then === "function")
-                ? promise.then(function (res) {
-                    return res && Number.isFinite(Number(res.pct)) ? res : null;
-                }, function () { return null; })
-                : Promise.resolve(null);
-            const request = courseServerCall("/courses/module/explain", {
+            return courseServerCall("/courses/module/explain", {
                 method: "POST",
                 body: {
                     course_id: c.id,
@@ -10006,52 +9978,8 @@ const COURSE_QUIZ_FIX = {
                     text: text,
                 },
             });
-            return Promise.all([promise, request]).then(function (all) {
-                applyServerExplainAnswer(c, st, text, localPct, missing, all[0], all[1]);
-                return null;
-            }).catch(function () { return null; });
-        }
-
-        function applyServerExplainAnswer(c, st, text, localPct, missing, localRes, serverRes) {
-            if (!serverRes || !serverRes.ok || !serverRes.data || serverRes.data.status === "error") return;
-            const data = serverRes.data;
-            const pctSrv = Math.max(0, Math.min(100, Math.round(Number(data.pct) || 0)));
-            courseServerState = { courseId: c.id, idx: st.idx, answer: { pct: pctSrv, text: text } };
-            const passedSrv = data.passed === true || pctSrv >= EXPLAIN_THRESHOLD;
-            const localOpen = Number(localPct) >= EXPLAIN_THRESHOLD;
-            const current = activeModuleExplain;
-            const stillHere = !!(current && current.idx === st.idx && activeCourse && activeCourse.id === c.id);
-            if (!localOpen && passedSrv) {
-                /* Локальная оценка строже серверной — засчитываем по серверу. */
-                const serverResOk = localRes || { pct: pctSrv, ok: true };
-                try { if (window.ExplainModule && window.ExplainModule._ui) window.ExplainModule._ui.last = serverResOk; } catch (e) {}
-                try { playAnswerCorrect(); } catch (e) {}
-                showToast("ОТКРЫТО // СЕРВЕР: " + pctSrv + "% — ПРОХОД В СЛЕДУЮЩИЙ МОДУЛЬ");
-                activeModuleExplain = null;
-                applyModuleCompletion(c, st.idx, st.fromTimer);
-                return;
-            }
-            if (stillHere) renderServerExplainLine(c, st.idx);
-            if (localOpen) {
-                if (!passedSrv) {
-                    /* Откатывать открытие нельзя: у пользователя уже есть
-                       доступ. Показываем расхождение, чтобы оно не было
-                       сюрпризом на другом устройстве. */
-                    showToast("СЕРВЕР ПОСЧИТАЛ ИНАЧЕ: " + pctSrv + "% — МОДУЛЬ ОСТАЁТСЯ ОТКРЫТЫМ");
-                } else if (!stillHere && pctSrv !== Number(localPct)) {
-                    showToast("СЕРВЕР: " + pctSrv + "% — ЛУЧШИЙ РЕЗУЛЬТАТ МОДУЛЯ");
-                }
-                return;
-            }
-            if (stillHere) {
-                const hintSrv = (data.hint && String(data.hint).trim()) || "";
-                const miss = ((Array.isArray(data.missing) ? data.missing : missing) || []).slice(0, 3).join(", ");
-                markExplainHint(
-                    "СЕЙЧАС " + pctSrv + "% — НУЖНО " + EXPLAIN_THRESHOLD +
-                    (hintSrv ? ". " + hintSrv : (miss ? ". ПЕРЕСКАЗ НЕ УПОМЯНУЛ: " + miss : ""))
-                );
-                try { playAnswerWrong(); } catch (e) {}
-            }
+            // Promise.catch — в конце цепочки; результат нигде не показываем.
+            // (courseServerCall сам никогда не reject-ит, но подстрахуемся.)
         }
 
         function markExplainHint(text) {
@@ -11310,20 +11238,20 @@ const COURSE_QUIZ_FIX = {
         }
 
         /* ============================================================
-           ПОМОЩНИК НА ГЛАВНОЙ // «СКАЖИ ФРАЗОЙ»
+           ПОМОЩНИК НА ГЛАВНОЙ // SYNAPSE, ИИ-ЧАТ
            ============================================================
-           Раньше фразу можно было сказать только боту в чате, а в
-           приложении — руками заполнять пять разных разделов. Теперь
-           одна строка на главной понимает обычную речь и раскладывает
-           её по здоровью, финансам, калориям, привычкам, целям и дневнику.
+           Основной интерфейс — в js/features/assistant/ai_chat.js
+           (window.SynapseAIChat): история сообщений, индикатор набора,
+           быстрые подсказки, карточка предложенных действий и их
+           подтверждение. Сервер: POST /api/ai/chat, POST /api/ai/apply,
+           GET /api/ai/examples.
 
-           Разбор делает СЕРВЕР (ai.py) — тот же самый, что у бота. Так
-           человек получает одинаковый результат откуда угодно, а словари
-           симптомов и еды не нужно дублировать в браузере.
-
-           Порядок: ПОНЯТЬ (ничего не пишет) -> СОХРАНИТЬ (пишет). Без
-           подтверждения в базу ничего не уходит: случайно сказанное слово
-           не должно попасть в медицинскую историю. */
+           Здесь остаётся тонкий слой совместимости: те же id и функции
+           assistUnderstand / assistSave / assistExamples / assistListen /
+           assistShowSave / assistResult / initAssistant. Если модуль не
+           загрузился (упрощённый DOM-стенд или старый кэш), initAssistant
+           всё равно навесит базовые обработчики и не бросит ошибку.
+           Без подтверждения «СОХРАНИТЬ» данные приложения не меняются. */
 
         const ASSIST = {
             text: "",
@@ -11335,39 +11263,41 @@ const COURSE_QUIZ_FIX = {
             lastResult: null,
         };
 
-        function assistEl(id) { return document.getElementById(id); }
-
-        /* Экранирование под наш контракт: escHtml объявлена ниже по
-           тексту скрипта, но функции поднимаются (hoisting), поэтому
-           вызов из этого места безопасен. */
-        function assistEsc(s) {
-            return String(s == null ? "" : s)
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#39;");
+        function assistEl(id) {
+            return document.getElementById(id);
         }
 
-        /* Русский ответ сервера/сети в понятную фразу. */
+        function assistEsc(s) {
+            return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+                return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+            });
+        }
+
+        /* Текст ошибки по коду ответа apiFetch. */
         function assistErrText(res) {
-            const status = res && typeof res.status === "number" ? res.status : 0;
+            if (res && res.reason === "timeout") return "Synapse долго думал и не успел ответить. Попробуй ещё раз.";
+            const status = res && res.status;
             if (status === 0) return "Нет связи с сервером. Попробуй ещё раз.";
             if (status === 401) return "Telegram не передаёт подпись. Открой приложение через бота.";
             if (status === 402) return "Пробный закончился — нужна подписка.";
-            if (status === 413) return "Прогресс стал слишком большим для сохранения.";
-            if (status === 429) return "Слишком много фраз за день. Попробуй завтра.";
+            if (status === 413) return "Слишком много данных для сохранения. Попробуй короче.";
+            if (status === 429) return "Слишком часто. Подожди немного и попробуй снова.";
             if (status === 503) return "Сервер на паузе (просыпается). Повтори через минуту.";
             return "Не получилось. Код ответа: " + status + ".";
         }
 
+        /* Показывает строку результата в старом блоке #assist-result. */
         function assistResult(html, warn) {
             const box = assistEl("assist-result");
             if (!box) return;
-            if (!html) { box.hidden = true; box.innerHTML = ""; return; }
+            if (!html) {
+                box.hidden = true;
+                box.innerHTML = "";
+                return;
+            }
             box.hidden = false;
-            box.innerHTML = '<div class="assist-line">' + html + '</div>' +
-                (warn ? '<div class="assist-warn">' + assistEsc(warn) + '</div>' : "");
+            box.innerHTML = '<div class="assist-line">' + String(html || "") + "</div>" +
+                (warn ? '<div class="assist-warn">' + assistEsc(warn) + "</div>" : "");
         }
 
         function assistShowSave(show) {
@@ -11375,201 +11305,51 @@ const COURSE_QUIZ_FIX = {
             if (btn) btn.hidden = !show;
         }
 
-        /* Кнопка ПОНЯТЬ: разбор без записи. */
-        async function assistUnderstand() {
+        function assistAiChat() {
+            return window.SynapseAIChat || null;
+        }
+
+        /* Спросить Synapse. С подтверждением ничего не пишется. */
+        function assistUnderstand() {
+            const chat = assistAiChat();
+            if (chat) return chat.send();
             const box = assistEl("assist-text");
-            const text = box ? box.value.trim() : "";
-            if (!text) { showToast("СКАЖИ ИЛИ НАПИШИ ФРАЗУ"); if (box) box.focus(); return; }
-            if (ASSIST.busy) return;
-
-            ASSIST.busy = true;
-            ASSIST.items = [];
-            ASSIST.day = "";
-            assistShowSave(false);
-            assistResult("РАЗБИРАЮ…");
-            const btn = assistEl("assist-understand");
-            if (btn) btn.disabled = true;
-
-            try {
-                const res = await apiFetch("/assist/parse", { method: "POST", body: { text: text } });
-                if (!res.ok || !res.data) {
-                    assistResult('<span style="color:var(--danger)">' + assistEsc(assistErrText(res)) + '</span>');
-                    return;
-                }
-                const items = Array.isArray(res.data.items) ? res.data.items : [];
-                if (!res.data.understood || !items.length) {
-                    assistResult(
-                        "Не понял, что записать.",
-                        "Скажи конкретнее: что болит, сколько сделал, сколько потратил. "
-                        + "Например: «голова болит и температура 38»."
-                    );
-                    return;
-                }
-                ASSIST.text = text;
-                ASSIST.items = items;
-                ASSIST.day = res.data.day || "";
-                assistResult(
-                    '<b>ПОНЯЛ' + (ASSIST.day ? ' · ' + assistEsc(ASSIST.day) : '') + ':</b><br>'
-                    + items.map(function (x) { return '• ' + assistEsc(x); }).join('<br>'),
-                    "Нажми СОХРАНИТЬ, и это разложится по разделам."
-                );
-                assistShowSave(true);
-            } finally {
-                ASSIST.busy = false;
-                if (btn) btn.disabled = false;
+            if (box && !box.value.trim()) {
+                showToast("СКАЖИ ИЛИ НАПИШИ ВОПРОС");
+                box.focus();
+                return;
             }
+            showToast("ИИ-ЧАТ НЕ ЗАГРУЗИЛСЯ. ОБНОВИ СТРАНИЦУ");
         }
 
-        /* Кнопка СОХРАНИТЬ: пишет на сервер и сразу подтягивает состояние. */
-        async function assistSave() {
-            if (ASSIST.busy) return;
-            const text = ASSIST.text || "";
-            if (!text) { showToast("СНАЧАЛА НАЖМИ ПОНЯТЬ"); return; }
-
-            ASSIST.busy = true;
-            assistResult("СОХРАНЯЮ…");
-            const btn = assistEl("assist-save");
-            if (btn) btn.disabled = true;
-
-            try {
-                const res = await apiFetch("/assist/apply", { method: "POST", body: { text: text } });
-                if (!res.ok || !res.data) {
-                    assistResult('<span style="color:var(--danger)">' + assistEsc(assistErrText(res)) + '</span>');
-                    return;
-                }
-                const applied = res.data.applied || {};
-                const total = Object.keys(applied).reduce(function (a, k) {
-                    const v = applied[k];
-                    return a + (typeof v === "number" ? v : 0);
-                }, 0);
-
-                /* Сервер вернул сохранённое состояние — принимаем его,
-                   чтобы на главной сразу обновились цифры. Локальный
-                   прогресс при этом не остаётся «старым» до перезагрузки. */
-                if (res.data.state && typeof res.data.state === "object") {
-                    try {
-                        const merged = mergeServerState(res.data.state);
-                        Object.keys(state).forEach(function (k) { delete state[k]; });
-                        Object.assign(state, merged);
-                        /* Счётчик и дата помощника есть только на сервере.
-                           loadState() их не знает и молча выкинул бы — тогда
-                           следующее сохранение стёрло бы лимит записей. */
-                        if (typeof res.data.state.assistDay === "string") {
-                            state.assistDay = sanitizeDate(res.data.state.assistDay);
-                        }
-                        if (typeof res.data.state.assistCount === "number") {
-                            state.assistCount = sanitizeNumber(res.data.state.assistCount, 0, 0, 100000);
-                        }
-                        saveStateLocal();
-                        SYNC.lastSaved = new Date();
-                        if (SYNC.failed > 0) SYNC.failed = 0;
-                        updateSyncIndicator();
-                        renderAll();
-                    } catch (e) {}
-                }
-
-                const items = Array.isArray(res.data.items) ? res.data.items : [];
-                assistResult(
-                    '<b style="color:#8fd6b4">ЗАПИСАНО:</b><br>'
-                    + items.map(function (x) { return '• ' + assistEsc(x); }).join('<br>'),
-                    "Открой нужный раздел, запись уже там."
-                );
-                assistShowSave(false);
-                ASSIST.items = [];
-                ASSIST.text = "";
-                const tbox = assistEl("assist-text");
-                if (tbox) tbox.value = "";
-                showToast(total > 0 ? "ЗАПИСАНО" : "СОХРАНЕНО");
-            } finally {
-                ASSIST.busy = false;
-                if (btn) btn.disabled = false;
-            }
+        /* Применить предложенные ИИ действия (после «СОХРАНИТЬ»). */
+        function assistSave() {
+            const chat = assistAiChat();
+            if (chat) return chat.apply();
+            showToast("ИИ-ЧАТ НЕ ЗАГРУЗИЛСЯ. ОБНОВИ СТРАНИЦУ");
         }
 
-        /* Кнопка ПРИМЕРЫ: подсказки, по нажатию подставляются в поле. */
-        async function assistExamples() {
-            const list = assistEl("assist-example-list");
-            if (!list) return;
-            if (!list.hidden) { list.hidden = true; return; }
-
-            if (!ASSIST.examples.length) {
-                try {
-                    const res = await apiFetch("/assist/examples");
-                    if (res.ok && res.data && Array.isArray(res.data.examples)) {
-                        ASSIST.examples = res.data.examples;
-                    }
-                } catch (e) {}
-            }
-            const fallback = [
-                "«голова болит и температура 38»",
-                "«потратил 1500 на продукты»",
-                "«сделал 10 отжиманий и 30 приседаний»",
-                "«настроение 7, выпил 2 литра воды»"
-            ];
-            const examples = ASSIST.examples.length ? ASSIST.examples : fallback;
-            list.innerHTML = examples.map(function (x) {
-                return '<button type="button" class="assist-example-chip" data-assist-example="'
-                    + assistEsc(x) + '">' + assistEsc(x) + '</button>';
-            }).join("");
-            list.hidden = false;
-
-            list.querySelectorAll("[data-assist-example]").forEach(function (btn) {
-                btn.onclick = function () {
-                    const box = assistEl("assist-text");
-                    if (box) {
-                        box.value = String(btn.getAttribute("data-assist-example") || "")
-                            .replace(/^«|»$/g, "");
-                        box.focus();
-                    }
-                    list.hidden = true;
-                    assistShowSave(false);
-                };
-            });
+        /* Показать/скрыть быстрые подсказки. */
+        function assistExamples() {
+            const chat = assistAiChat();
+            if (chat) return chat.examples();
         }
 
-        /* Микрофон браузера (Web Speech API). В Telegram WebView он
-           обычно недоступен — тогда честно говорим, что писать надо
-           руками. Ничего не притворяемся: молчащий микрофон хуже
-           честной подсказки. */
         function assistMicSupported() {
             return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
         }
 
+        /* Голосовой ввод через Web Speech API (если есть модуль — он и говорит). */
         function assistListen() {
-            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-            const mic = assistEl("assist-mic");
-            const box = assistEl("assist-text");
-            if (!SR) {
+            const chat = assistAiChat();
+            if (chat) return chat.listen();
+            if (!assistMicSupported()) {
                 showToast("ГОЛОС НЕДОСТУПЕН. НАПИШИ ТЕКСТОМ");
+                const box = assistEl("assist-text");
                 if (box) box.focus();
                 return;
             }
-            if (ASSIST.rec) { try { ASSIST.rec.stop(); } catch (e) {} return; }
-
-            const rec = new SR();
-            rec.lang = "ru-RU";
-            rec.interimResults = false;
-            rec.maxAlternatives = 1;
-            ASSIST.rec = rec;
-            if (mic) mic.classList.add("listening");
-
-            rec.onresult = function (ev) {
-                try {
-                    const said = ev.results[0][0].transcript || "";
-                    if (box && said) box.value = said;
-                } catch (e) {}
-            };
-            rec.onerror = function () { showToast("НЕ РАССЛЫШАЛ. ПОПРОБУЙ ЕЩЁ РАЗ"); };
-            rec.onend = function () {
-                if (mic) mic.classList.remove("listening");
-                ASSIST.rec = null;
-                if (box && box.value.trim()) assistUnderstand();
-            };
-            try { rec.start(); } catch (e) {
-                if (mic) mic.classList.remove("listening");
-                ASSIST.rec = null;
-                showToast("МИКРОФОН НЕ ОТКРЫЛСЯ");
-            }
+            showToast("ИИ-ЧАТ НЕ ЗАГРУЗИЛСЯ. ОБНОВИ СТРАНИЦУ");
         }
 
         /* Навешивает обработчики один раз при старте. */
@@ -11579,17 +11359,15 @@ const COURSE_QUIZ_FIX = {
             if (!panel) return;
             window.__assistBound = true;
 
+            const chat = assistAiChat();
+            if (chat) {
+                chat.init();
+                return;
+            }
+
+            /* Упрощённый стенд / модуль не загрузился: базовые обработчики. */
             const box = assistEl("assist-text");
             if (box) {
-                box.addEventListener("input", function () {
-                    if (ASSIST.items.length) {
-                        /* Текст изменили после разбора — сохранение
-                           устарело, надо разобрать заново. */
-                        assistShowSave(false);
-                        assistResult("");
-                    }
-                });
-                /* Enter без Shift — «понять», Shift+Enter — перенос строки. */
                 box.addEventListener("keydown", function (ev) {
                     if (ev.key === "Enter" && !ev.shiftKey) {
                         ev.preventDefault();
@@ -11597,7 +11375,6 @@ const COURSE_QUIZ_FIX = {
                     }
                 });
             }
-
             const bUnderstand = assistEl("assist-understand");
             if (bUnderstand) bUnderstand.onclick = function () { assistUnderstand(); };
             const bSave = assistEl("assist-save");
@@ -11609,9 +11386,8 @@ const COURSE_QUIZ_FIX = {
                 if (!assistMicSupported()) bMic.title = "Голос здесь не работает. Напиши текстом";
                 bMic.onclick = function () { assistListen(); };
             }
+            assistShowSave(false);
         }
-
-
         function pillarXp(id) {
             return (state.stats && state.stats[id] && Number(state.stats[id].xp)) || 0;
         }
@@ -12660,8 +12436,8 @@ const COURSE_QUIZ_FIX = {
             const orig = window.switchView;
             const NAMES = {
                 home: "Сегодня", courses: "Учёба", arena: "Практика", vocab: "Речь",
-                profile: "Профиль", health: "Здоровье", health2: "Здоровье", reports: "Отчёты",
-                finance: "Финансы", energy: "Энергия", coach: "Коуч", coach2: "Коуч",
+ profile: "Профиль", health: "Здоровье", health2: "Здоровье", reports: "Аналитика",
+ finance: "Финансы", energy: "Энергия", coach: "План дня", coach2: "План дня",
                 records: "Рекорды", goals: "Цели", diary: "Дневник", habits: "Привычки",
                 calories: "Питание", books: "Книги", graph: "Граф мыслей",
                 friends: "Друзья", relationship: "Отношения"

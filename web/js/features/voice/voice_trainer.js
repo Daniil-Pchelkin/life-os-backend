@@ -1044,6 +1044,7 @@
         mount: mount,
         open: mount,
         __demo: demo,
+        _stop: stopSession,
         _calcScores: calcScores,
         _buildTips: buildTips,
         _overallOf: overallOf,
