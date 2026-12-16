@@ -642,9 +642,17 @@
     /* Меняем регистр только у чисто кириллических капсовых подписей.
        Латиница (PDF, XP, S.O.) не трогается. Смысл и data-тексты сохраняются. */
     function refine(el) {
-        if (!el || el.nodeType !== 1 || el.getAttribute("data-u2t") === "1") return;
+        if (!el || el.nodeType !== 1) return;
         var txt = (el.textContent || "").replace(/\s+/g, " ").trim();
-        if (!txt || !isUpperRu(txt)) return;
+        if (!txt || !isUpperRu(txt)) {
+            /* Текст перерисовали в обычном регистре — снимаем старую
+               CSS-нормализацию (.u2-sc), иначе она продолжила бы его
+               насильно ломать. Раньше data-u2t="1" навсегда блокировал
+               повторную обработку, и после renderAll() старые капсовые
+               подписи оставались капсом до следующей перерисовки. */
+            if (el.classList && el.classList.contains("u2-sc")) el.classList.remove("u2-sc");
+            return;
+        }
         el.setAttribute("data-u2t", "1");
         var kids = el.childNodes;
         if (kids.length === 1 && kids[0].nodeType === 3) {
@@ -1022,10 +1030,21 @@
     function schedule() {
         if (scheduled) return;
         scheduled = true;
-        window.setTimeout(function () {
+        /* Нормализацию делаем в той же очереди микрозадач, что и
+           MutationObserver, а не через 60мс: иначе после каждого renderAll()
+           модули на 1-3 кадра успевали показать старую разметку КАПСОМ
+           (пользователь видел «то капсом, то нормально»). */
+        var runNow = function () {
             scheduled = false;
             run();
-        }, 60);
+        };
+        if (typeof window.queueMicrotask === "function") {
+            window.queueMicrotask(runNow);
+        } else if (typeof Promise === "function") {
+            Promise.resolve().then(runNow);
+        } else {
+            window.setTimeout(runNow, 0);
+        }
     }
 
     function boot() {

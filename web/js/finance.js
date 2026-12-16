@@ -485,7 +485,7 @@
         if (!meta) return { ok: false, why: "Выбери категорию, которая уже была в записях." };
         if (kindN === "expense" && meta.kind === "income") return { ok: false, why: "Это доходная категория. Для траты выбери другую." };
         if (kindN === "income" && meta.kind !== "income") return { ok: false, why: "Это тратная категория. Для дохода выбери другую." };
-        if (meta.pending) return { ok: false, why: "Свою категорию сначала создай: впиши название и нажми «ДОБАВИТЬ»." };
+        if (meta.pending) return { ok: false, why: "Свою категорию сначала создай: впиши название и нажми «Добавить»." };
         var op = normOp({ id: newId(), kind: kindN, amount: a, cat: catN, date: date, note: note, at: Date.now() });
         if (!op) return { ok: false, why: "Сумма должна быть больше нуля." };
         d.ops.unshift(op);
@@ -1881,8 +1881,81 @@
         return out;
     }
 
+    /* ---- Визуальный слой: hero-карточка и пустое состояние ----
+       Иллюстрация — тематический SVG (кошелёк, монеты, спарклайн).
+       Анимации живут в css/visuals.css и выключаются при reduced-motion. */
+    function finHeroArt() {
+        return '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true">' +
+            '<defs>' +
+            '<radialGradient id="vuFinGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#e2be7d" stop-opacity=".3"/><stop offset="1" stop-color="#e2be7d" stop-opacity="0"/></radialGradient>' +
+            '<linearGradient id="vuFinG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e3b6"/><stop offset="1" stop-color="#b8945a"/></linearGradient>' +
+            '</defs>' +
+            '<circle cx="48" cy="48" r="45" fill="url(#vuFinGlow)"/>' +
+            '<circle class="vu-fx-pulse" cx="48" cy="48" r="35" stroke="#e2be7d" stroke-opacity=".25" stroke-width="1" stroke-dasharray="3 5"/>' +
+            '<rect x="15" y="36" width="50" height="34" rx="9" fill="#14151a" stroke="#e2be7d" stroke-width="1.7"/>' +
+            '<path d="M15 45h50" stroke="#e2be7d" stroke-opacity=".45" stroke-width="1.4"/>' +
+            '<rect x="51" y="48" width="23" height="11" rx="5.5" fill="#0d0e11" stroke="#e2be7d" stroke-width="1.4"/>' +
+            '<circle cx="60" cy="53.5" r="2.2" fill="#f7e3b6"/>' +
+            '<g class="vu-fx-float"><circle cx="30" cy="25" r="9" fill="url(#vuFinG)"/>' +
+            '<path d="M25.5 25h9M30 20.5v9" stroke="#14151a" stroke-width="1.7" stroke-linecap="round"/></g>' +
+            '<g class="vu-fx-float2"><circle cx="72" cy="26" r="6.5" fill="#e2be7d" opacity=".65"/>' +
+            '<path d="M69 26h6M72 23v6" stroke="#14151a" stroke-width="1.5" stroke-linecap="round"/></g>' +
+            '<path class="vu-fx-draw" d="M22 78c9-6 15-2 22-7 7-4 12-11 22-13" stroke="#7fae87" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '<circle cx="66" cy="58" r="2.4" fill="#7fae87"/>' +
+            '</svg>';
+    }
+
+    function finEmptyArt() {
+        return '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
+            '<circle cx="32" cy="32" r="27" stroke="#e2be7d" stroke-opacity=".3" stroke-width="1.2" stroke-dasharray="3 5"/>' +
+            '<rect x="15" y="23" width="34" height="24" rx="6" stroke="#e2be7d" stroke-width="1.5" opacity=".8"/>' +
+            '<path d="M15 30h34" stroke="#e2be7d" stroke-opacity=".45" stroke-width="1.2"/>' +
+            '<circle cx="42" cy="38" r="2.4" fill="#f7e3b6" opacity=".8"/>' +
+            '<path d="M24 16h16" stroke="#e2be7d" stroke-opacity=".5" stroke-width="1.5" stroke-linecap="round"/>' +
+            '</svg>';
+    }
+
+    /* Компактный блок аналитики (п.13): расход и доход за месяц и доля
+       трат от дохода. Один маленький герой-блок, без таблиц. */
+    function heroHtml(ov, d) {
+        var spent = num(ov.spent, 0) || 0;
+        var income = num(ov.incomeThis, 0) || 0;
+        var opsN = num(ov.opsThis, 0) || 0;
+        var base = spent + income;
+        var pct = base > 0 ? Math.round(spent / base * 100) : 0;
+        var has = spent > 0 || income > 0;
+        var big = has ? rub(spent) : "—";
+        var line = has
+            ? 'Доход <b>' + h(rub(income)) + '</b> · ' + opsN + ' ' +
+              pluralRu(opsN, "запись", "записи", "записей") + ' за месяц'
+            : 'Операций за этот месяц пока нет. Запиши первую трату — цифры появятся здесь.';
+        var chips = '';
+        if (ov.balance !== null) {
+            chips += '<span class="vu-chip">Баланс <b>' + h(rub(ov.balance)) + '</b></span>';
+        } else {
+            chips += '<span class="vu-chip">Баланс не указан</span>';
+        }
+        if (income > 0) {
+            chips += '<span class="vu-chip' + (pct > 85 ? " is-warn" : " is-ok") + '">Трат от дохода: ' + pct + '%</span>';
+        }
+        if (d && d.goal && d.goal.target > 0) {
+            chips += '<span class="vu-chip">Цель: ' + h(d.goal.name || "копилка") + '</span>';
+        }
+        return '<div class="vu-hero vu-hero-fin">' +
+            '<div class="vu-hero-art">' + finHeroArt() + '</div>' +
+            '<div class="vu-hero-main">' +
+            '<div class="vu-hero-kicker">Расход за месяц</div>' +
+            '<div class="vu-hero-big">' + big + '</div>' +
+            '<div class="vu-hero-line">' + line + '</div>' +
+            '<div class="vu-hero-chips">' + chips + '</div>' +
+            '<div class="vu-meter"><span class="vu-meter-fill' + (pct > 85 ? " is-danger" : "") +
+            '" style="width:' + Math.min(100, Math.max(0, pct)) + '%"></span></div>' +
+            '</div>' +
+            '</div>';
+    }
+
     function tabsHtml() {
-        var t = [["ops", "ОПЕРАЦИИ"], ["calc", "КАЛЬКУЛЯТОРЫ"]], out = "";
+        var t = [["ops", "Операции"], ["calc", "Калькуляторы"]], out = "";
         if (tabValid(UI.tab) === null) UI.tab = "ops";
         out += '<div class="fin-tabs" role="tablist" aria-label="Разделы финансов">';
         for (var i = 0; i < t.length; i++) {
@@ -2302,8 +2375,8 @@
         var out = '';
         var cats = expenseCats(d.custom);
         out += '<div class="fin-chips">' +
-            '<button type="button" class="fin-chip exp' + (UI.kind === "expense" ? " on" : "") + '" data-fin-act="kind" data-kind="expense">ТРАТА</button>' +
-            '<button type="button" class="fin-chip inc' + (UI.kind === "income" ? " on" : "") + '" data-fin-act="kind" data-kind="income">ДОХОД</button>' +
+            '<button type="button" class="fin-chip exp' + (UI.kind === "expense" ? " on" : "") + '" data-fin-act="kind" data-kind="expense">Трата</button>' +
+            '<button type="button" class="fin-chip inc' + (UI.kind === "income" ? " on" : "") + '" data-fin-act="kind" data-kind="income">Доход</button>' +
             '</div>';
         out += '<div class="fin-g2">' +
             '<div class="fin-fld"><label>Сумма</label><input class="fin-input" id="fin-sum" type="text" inputmode="decimal" placeholder="0" value="' + h(UI.form.amount) + '"></div>' +
@@ -2317,7 +2390,7 @@
         }
         out += '</div></div>';
         out += '<div class="fin-fld"><label>Заметка</label><input class="fin-input" id="fin-note" type="text" maxlength="120" placeholder="необязательно" value="' + h(UI.form.note) + '"></div>';
-        out += '<button type="button" class="fin-btn amber full" data-fin-act="add-op">ЗАПИСАТЬ</button>';
+        out += '<button type="button" class="fin-btn amber full" data-fin-act="add-op">Записать</button>';
         out += '<div class="fin-note">Сумму пиши как «1 500», «1,5к» или «2к». Минус и буквы не пройдут.</div>';
         return out;
     }
@@ -2327,14 +2400,14 @@
         var i;
 
         /* форма "новая операция" — на этой вкладке она главная, поэтому открыта */
-        out += '<div class="fin-card"><div class="fin-bal-lbl">' + (UI.kind === "income" ? "НОВЫЙ ДОХОД" : "НОВАЯ ТРАТА") + '</div>';
+        out += '<div class="fin-card"><div class="fin-bal-lbl">' + (UI.kind === "income" ? "Новый доход" : "Новая трата") + '</div>';
         out += opFormHtml(d);
         out += '</div>';
 
         /* свои категории */
         out += '<div class="fin-card"><div class="fin-bal-lbl">Своя категория трат</div>' +
             '<div class="fin-g2" style="margin-top:6px"><input class="fin-input" id="fin-newcat" type="text" maxlength="40" placeholder="например, Хобби">' +
-            '<button type="button" class="fin-btn" data-fin-act="add-cat">ДОБАВИТЬ</button></div>';
+            '<button type="button" class="fin-btn" data-fin-act="add-cat">Добавить</button></div>';
         if (d.custom.length) {
             out += '<div style="margin-top:8px">';
             for (i = 0; i < d.custom.length; i++) {
@@ -2348,7 +2421,8 @@
         /* история — по дням, компактно */
         out += '<div class="fin-card"><div class="fin-bal-lbl">История · ' + d.ops.length + ' ' + pluralRu(d.ops.length, "запись", "записи", "записей") + '</div>';
         if (!d.ops.length) {
-            out += '<div class="fin-empty" style="margin-top:8px">Здесь пусто. Запиши первую трату, и начнутся статистика и советник.</div>';
+            out += '<div class="vu-empty vu-empty-sm"><span class="vu-empty-art">' + finEmptyArt() +
+                '</span><p>Здесь пусто. Запиши первую трату, и начнутся статистика и советник.</p></div>';
         } else {
             var sorted = d.ops.slice().sort(function (a, b) {
                 var x = String(a.date) + String(a.id), y = String(b.date) + String(b.id);
@@ -2382,11 +2456,11 @@
     }
 
     var CALCS = [
-        { id: "runway", name: "ХВАТИТ ЛИ ДО ЗАРПЛАТЫ" },
-        { id: "goal", name: "КОПИЛКА ЦЕЛИ" },
-        { id: "loan", name: "КРЕДИТ / РАССРОЧКА" },
-        { id: "habit", name: "СКОЛЬКО СТОИТ ПРИВЫЧКА" },
-        { id: "inflation", name: "ИНФЛЯЦИЯ И ВКЛАД" }
+        { id: "runway", name: "Хватит ли до зарплаты" },
+        { id: "goal", name: "Копилка цели" },
+        { id: "loan", name: "Кредит / рассрочка" },
+        { id: "habit", name: "Сколько стоит привычка" },
+        { id: "inflation", name: "Инфляция и вклад" }
     ];
 
     var CALC_DEFS = {
@@ -2446,7 +2520,7 @@
                     (f.t === "num" ? "numeric" : "decimal") + '" data-fin-calc="' + h(f.k) + '" placeholder="' + h(f.ph || "") + '" value="' + h(v) + '"></div>';
             }
         }
-        out += '<button type="button" class="fin-btn amber full" data-fin-act="calc-run">ПОСЧИТАТЬ</button>';
+        out += '<button type="button" class="fin-btn amber full" data-fin-act="calc-run">Посчитать</button>';
         out += calcResultHtml();
         out += '</div>';
 
@@ -2455,7 +2529,7 @@
             '<div class="fin-g2" style="margin-top:6px">' +
             '<div class="fin-fld"><label>Название</label><input class="fin-input" id="fin-goal-name" type="text" maxlength="60" value="' + h(data().goal.name) + '"></div>' +
             '<div class="fin-fld"><label>Сумма, ₽</label><input class="fin-input" id="fin-goal-sum" type="text" inputmode="decimal" value="' + h(data().goal.target ? String(data().goal.target) : "") + '"></div>' +
-            '</div><button type="button" class="fin-btn full" data-fin-act="save-goal">СОХРАНИТЬ ЦЕЛЬ</button>' +
+            '</div><button type="button" class="fin-btn full" data-fin-act="save-goal">Сохранить цель</button>' +
             '<div class="fin-note">Цель берут калькулятор копилки и советник: «10% дохода → когда наберёшь».</div></div>';
         return out;
     }
@@ -2507,6 +2581,9 @@
             '<div class="fin-head-s">деньги: баланс, траты, цели и расчёты</div></div>';
         out += '<div class="fin-priv"><b>\u25CF</b><span>Всё хранится только здесь</span></div>';
         out += tabsHtml();
+        /* Компактная аналитика (п.13): расход/доход за месяц одной карточкой.
+           Стоит над вкладкой, поэтому видна и в «Операциях», и в «Калькуляторах». */
+        out += heroHtml(ov, d);
         if (UI.tab === "calc") out += calcHtml();
         else out += opsHtml(d, ov);
         out += '</div>';
@@ -2522,7 +2599,7 @@
     /* Калькуляторы — отдельная вкладка со своими подписями, чтобы обзор
        оставался коротким. */
     function calcHtml() {
-        var out = '<div class="fin-card"><div class="fin-bal-lbl">КАЛЬКУЛЯТОРЫ</div>' +
+        var out = '<div class="fin-card"><div class="fin-bal-lbl">Калькуляторы</div>' +
             '<div class="fin-note" style="margin-top:4px">Выбери вопрос: посчитаю ответ по твоим цифрам.</div></div>';
         out += calcForm();
         return out;

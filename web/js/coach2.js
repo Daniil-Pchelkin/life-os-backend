@@ -1235,19 +1235,49 @@
         }
         const raw = obj(st().schedule);
         const days = list(raw.workDays).map(d => Number(d)).filter(d => isFinite(d) && d >= 0 && d <= 6);
+        const rc = obj(raw.cycle);
         return {
             enabled: !!raw.enabled,
             workDays: days.length ? days : [1, 2, 3, 4, 5],
             start: typeof raw.start === "string" ? raw.start : "09:00",
             end: typeof raw.end === "string" ? raw.end : "18:00",
             commuteMin: num(raw.commuteMin, 0, 120) != null ? num(raw.commuteMin) : 30,
-            shift: (raw.shift === "flex" || raw.shift === "free") ? raw.shift : "fixed"
+            shift: (raw.shift === "flex" || raw.shift === "free") ? raw.shift : "fixed",
+            cycle: {
+                enabled: !!rc.enabled,
+                workDays: num(rc.workDays, 1, 30) != null ? num(rc.workDays) : 2,
+                restDays: num(rc.restDays, 0, 30) != null ? num(rc.restDays) : 2,
+                anchor: typeof rc.anchor === "string" ? rc.anchor : ""
+            }
         };
+    }
+
+    function schedLocalDateKey(d) {
+        return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+    }
+    function schedLocalWorkDay(c, date) {
+        const cy = c && c.cycle;
+        if (cy && cy.enabled) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(cy.anchor || ""));
+            if (!m) return false;
+            const a = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+            const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+            const w = (num(cy.workDays, 1, 30) != null) ? Math.round(num(cy.workDays)) : 2;
+            const r = (num(cy.restDays, 0, 30) != null) ? Math.round(num(cy.restDays)) : 2;
+            const period = Math.max(1, w + r);
+            const diff = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000);
+            const idx = ((diff % period) + period) % period;
+            return idx < w;
+        }
+        return list(c && c.workDays).indexOf(date.getDay()) >= 0;
     }
 
     function schedSig() {
         const c = schedCfg();
-        return JSON.stringify([!!c.enabled, list(c.workDays).join(","), c.start, c.end, c.commuteMin, c.shift, new Date().getDay()]);
+        const now = new Date();
+        const cy = c.cycle || {};
+        return JSON.stringify([!!c.enabled, list(c.workDays).join(","), c.start, c.end, c.commuteMin, c.shift,
+            !!cy.enabled, cy.workDays, cy.restDays, cy.anchor, now.getDay(), schedLocalDateKey(now)]);
     }
 
     function localFreeHours(c, workDay, shift) {
@@ -1280,11 +1310,12 @@
         const c = schedCfg();
         if (!c.enabled) return { enabled: false };
         const now = new Date();
-        const day = now.getDay();
-        const workDay = list(c.workDays).indexOf(day) >= 0;
         const shift = (c.shift === "flex" || c.shift === "free") ? c.shift : "fixed";
-        let windows = null;
+        let workDay = null;
         const S = gv("SynapseSchedule", null);
+        if (S && typeof S.isWorkingDay === "function") { try { workDay = !!S.isWorkingDay(now); } catch (e) { workDay = null; } }
+        if (workDay == null) workDay = schedLocalWorkDay(c, now);
+        let windows = null;
         if (S && typeof S.freeHours === "function") { try { windows = S.freeHours(now); } catch (e) { windows = null; } }
         if (!windows || !windows.length) windows = localFreeHours(c, workDay, shift);
         const out = [];
@@ -4090,7 +4121,12 @@
     function injectCss() {
         if (!document.head || document.getElementById("coach2-css")) return;
         const css = `
-        #coach2-panel { margin-bottom: 12px; max-width: 100%; overflow-x: hidden; }
+        /* touch-скролл: overflow-x:hidden + overscroll-behavior:contain превращали
+           обёртку в невидимый scroll-контейнер, который «съедал» свайп на
+           мобильных (страница не листалась). clip не создаёт scroll-контейнер. */
+        #view-coach { padding-bottom: 28px; }
+        #coach2-panel { margin-bottom: 12px; max-width: 100%; overflow-x: clip; }
+        #coach2-panel, #coach2-panel .c2-panel { overscroll-behavior: auto; }
         #coach2-panel, #coach2-panel * { box-sizing: border-box; }
         .c2-panel {
             max-width: 100%; overflow-wrap: anywhere;
@@ -4098,7 +4134,7 @@
             background: linear-gradient(180deg, rgba(226,190,125,0.045), rgba(11,11,13,0.2));
             padding: 12px 11px 14px;
             position: relative;
-            overflow: hidden;
+            overflow: visible;
         }
         .c2-panel::before {
             content: ""; position: absolute; left: 0; top: 0; width: 2px; height: 100%;

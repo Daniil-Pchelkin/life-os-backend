@@ -11,7 +11,9 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -1118,3 +1120,231 @@ def test_task_confirm_awards_xp_and_grows_level(monkeypatch):
         (q, p) for q, p in cursor.queries if "INSERT INTO pair_xp_events" in q
     )
     assert insert_params == (1, "task_done", "5", 80)
+
+
+# ---------------------------------------------------------------------------
+# Регрессия: у users нет колонки name — имя берём из username
+# ---------------------------------------------------------------------------
+
+#: Запросы к users не должны ссылаться на несуществующую колонку users.name
+#: (на проде это давало 500: column au.name does not exist).
+_USERS_NAME_SQL = re.compile(r"\b(?:au|du)\.name\b")
+_AUTHOR_NAME_SQL = re.compile(
+    r"COALESCE\(\s*NULLIF\(au\.username,\s*''\),\s*'Партнёр'\)\s+AS\s+author_name"
+)
+_DRAWN_BY_NAME_SQL = re.compile(
+    r"COALESCE\(\s*NULLIF\(du\.username,\s*''\),\s*'Партнёр'\)\s+AS\s+drawn_by_name"
+)
+
+
+def _warm_note_queries(cursor):
+    return [q for q, _ in cursor.queries if "FROM warm_notes n" in q]
+
+
+def test_relationships_source_never_selects_users_name():
+    source = Path(relationships.__file__).read_text(encoding="utf-8")
+    assert not _USERS_NAME_SQL.search(source)
+    # state + notes x2 + notes/draw — по одному author_name в каждом запросе.
+    assert len(_AUTHOR_NAME_SQL.findall(source)) == 4
+    assert len(_DRAWN_BY_NAME_SQL.findall(source)) == 3
+
+
+def test_state_notes_and_draw_queries_use_username_not_missing_name(monkeypatch):
+    pair = {
+        "id": 1,
+        "user1_id": 1001,
+        "user2_id": 2002,
+        "pair_xp": 0,
+        "notifications_on": False,
+        "relationship_start_date": None,
+    }
+    fixed = dt.datetime(2026, 12, 16, 12, 0, tzinfo=dt.timezone.utc)
+
+    # /state
+    monkeypatch.setattr(relationships, "_ensure_user", lambda *a, **k: None)
+    monkeypatch.setattr(relationships, "_safe_refresh_avatar", lambda *a, **k: None)
+    monkeypatch.setattr(
+        relationships,
+        "_public_user",
+        lambda cur, tid, username=None: {
+            "telegram_id": tid,
+            "name": username or "tester",
+            "username": username or "tester",
+            "avatar_url": None,
+        },
+    )
+    monkeypatch.setattr(
+        relationships,
+        "_pair_payload",
+        lambda cur, p, viewer: {
+            "id": p["id"],
+            "cares": {"today": 0, "my_today": 0, "partner_today": 0, "total": 0},
+        },
+    )
+    state_cursor = _ScriptedCursor(alls=[[_drawn_note_row()]])
+    state_client = _client_with_pair(monkeypatch, lambda: state_cursor, uid=1001, pair=pair)
+    state_response = state_client.get("/relationships/state")
+    assert state_response.status_code == 200
+    assert state_response.json()["drawn_notes"][0]["author_name"] == "Саша"
+    state_queries = _warm_note_queries(state_cursor)
+    assert len(state_queries) == 1
+
+    # /notes: банка и история вытянутых
+    notes_cursor = _ScriptedCursor(alls=[[_note_row()], [_drawn_note_row()]])
+    notes_client = _client_with_pair(monkeypatch, lambda: notes_cursor, uid=1001, pair=pair)
+    notes_response = notes_client.get("/relationships/notes")
+    assert notes_response.status_code == 200
+    assert notes_response.json()["drawn_notes"][0]["author_name"] == "Саша"
+    notes_queries = _warm_note_queries(notes_cursor)
+    assert len(notes_queries) == 2
+
+    # /notes/draw
+    note = _note_row()
+
+    class DrawCursor(_ScriptedCursor):
+        def fetchall(self):
+            if not self.alls:
+                self.alls.append(
+                    [dict(note, drawn_at=fixed, drawn_by=1001, drawn_by_name="Ты")]
+                )
+            return super().fetchall()
+
+    draw_cursor = DrawCursor(
+        ones=[
+            dict(note, drawn_at=fixed, drawn_by=1001),
+            {"id": 1},
+            {"pair_xp": 5},
+        ],
+        alls=[[note]],
+    )
+    draw_client = _client_with_pair(monkeypatch, lambda: draw_cursor, uid=1001, pair=pair)
+    draw_response = draw_client.post("/relationships/notes/draw")
+    assert draw_response.status_code == 200
+    assert draw_response.json()["note"]["author_name"] == "Саша"
+    draw_queries = _warm_note_queries(draw_cursor)
+    assert len(draw_queries) == 1
+
+    all_queries = state_queries + notes_queries + draw_queries
+    for query in all_queries:
+        assert not _USERS_NAME_SQL.search(query), query
+        assert _AUTHOR_NAME_SQL.search(query), query
+    assert sum(bool(_DRAWN_BY_NAME_SQL.search(q)) for q in all_queries) == 3
+
+
+def test_warm_notes_sql_falls_back_to_partner_when_username_blank_or_missing(monkeypatch):
+    """Боевой SQL должен работать без users.name и не отдавать пустое имя."""
+    import sqlite3
+
+    pair = {"id": 1, "user1_id": 1001, "user2_id": 2002, "notifications_on": False}
+    cursor = _ScriptedCursor(alls=[[], []])
+    client = _client_with_pair(monkeypatch, lambda: cursor, uid=1001, pair=pair)
+    assert client.get("/relationships/notes").status_code == 200
+    queries = _warm_note_queries(cursor)
+    assert len(queries) == 2
+
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.execute(
+        "CREATE TABLE users (telegram_id INTEGER PRIMARY KEY, "
+        "username TEXT NOT NULL DEFAULT 'ОПЕРАТОР_01')"
+    )
+    db.execute(
+        """CREATE TABLE warm_notes (
+            id INTEGER PRIMARY KEY,
+            pair_id INTEGER NOT NULL,
+            author_id INTEGER NOT NULL,
+            text TEXT NOT NULL,
+            unlock_evening INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT,
+            unlocked_at TEXT,
+            drawn_at TEXT,
+            drawn_by INTEGER
+        )"""
+    )
+    db.execute("INSERT INTO users (telegram_id, username) VALUES (2002, 'sasha')")
+    db.execute("INSERT INTO users (telegram_id, username) VALUES (1001, '')")
+    db.executemany(
+        "INSERT INTO warm_notes VALUES (?,?,?,?,?,?,?,?,?)",
+        [
+            (10, 1, 1001, "автор с пустым username", 0, "2026-12-10 08:00:00", None, None, None),
+            (11, 1, 2002, "обычная записка", 0, "2026-12-10 09:00:00", None, None, None),
+            (12, 1, 2002, "вытянул пользователь с пустым username", 0, "2026-12-10 10:00:00", None, "2026-12-16 12:00:00", 1001),
+            (13, 1, 9999, "автора нет в users", 0, "2026-12-10 11:00:00", None, "2026-12-16 12:01:00", 1001),
+            (14, 1, 9999, "нет обоих", 0, "2026-12-10 12:00:00", None, "2026-12-16 12:02:00", 8888),
+        ],
+    )
+
+    in_jar = db.execute(queries[0].replace("%s", "?"), (1, 1001)).fetchall()
+    assert [row["id"] for row in in_jar] == [10]
+    assert in_jar[0]["author_name"] == "Партнёр"
+
+    drawn = db.execute(queries[1].replace("%s", "?"), (1,)).fetchall()
+    by_id = {row["id"]: row for row in drawn}
+    assert set(by_id) == {12, 13, 14}
+    assert by_id[12]["author_name"] == "sasha"
+    assert by_id[12]["drawn_by_name"] == "Партнёр"
+    assert by_id[13]["author_name"] == "Партнёр"
+    assert by_id[13]["drawn_by_name"] == "Партнёр"
+    assert by_id[14]["author_name"] == "Партнёр"
+    assert by_id[14]["drawn_by_name"] == "Партнёр"
+
+
+def test_pair_payload_reads_partner_username_and_xp():
+    pair = {
+        "id": 1,
+        "user1_id": 1001,
+        "user2_id": 2002,
+        "pair_xp": 320,
+        "notifications_on": False,
+    }
+    cursor = _ScriptedCursor(
+        ones=[
+            {"username": "Саша", "avatar_url": None},
+            None,
+            {"total": 1},
+            {"today": 0, "my_today": 0, "partner_today": 0, "total": 0},
+        ]
+    )
+    payload = relationships._pair_payload(cursor, pair, 1001)
+    assert payload["partner"] == {
+        "telegram_id": 2002,
+        "name": "Саша",
+        "username": "Саша",
+        "avatar_url": None,
+    }
+    assert payload["pair_xp"] == 320
+    assert payload["pair_level"] == 2
+    assert payload["cares"] == {"today": 0, "my_today": 0, "partner_today": 0, "total": 0}
+    partner_query = cursor.queries[0][0]
+    assert "SELECT username, avatar_url FROM users" in partner_query
+    assert not _USERS_NAME_SQL.search(partner_query)
+
+
+def test_questions_cares_dates_with_pair_return_200(monkeypatch):
+    pair = {"id": 1, "user1_id": 1001, "user2_id": 2002, "notifications_on": False}
+
+    questions_client = _client_with_pair(
+        monkeypatch, lambda: _QueuedCursor([]), uid=1001, pair=pair
+    )
+    questions_response = questions_client.get("/relationships/questions")
+    assert questions_response.status_code == 200
+    assert questions_response.json()["cards"] == {
+        "inbox": [],
+        "outgoing": [],
+        "answered": [],
+    }
+
+    cares_stats = {"today": 1, "my_today": 1, "partner_today": 0, "total": 2}
+    cares_client = _client_with_pair(
+        monkeypatch, lambda: _QueuedCursor([cares_stats]), uid=1001, pair=pair
+    )
+    cares_response = cares_client.get("/relationships/cares")
+    assert cares_response.status_code == 200
+    assert cares_response.json()["stats"] == cares_stats
+
+    dates_client = _client_with_pair(
+        monkeypatch, lambda: _QueuedCursor([]), uid=1001, pair=pair
+    )
+    dates_response = dates_client.get("/relationships/dates")
+    assert dates_response.status_code == 200
+    assert dates_response.json()["dates"] == []

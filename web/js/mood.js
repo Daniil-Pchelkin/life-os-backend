@@ -541,7 +541,7 @@
         // ---- заглушка: точек меньше двух ----
         if (n < 2) {
             var msg = n === 0
-                ? "Записей пока нет. Один тап по «КАК НАСТРОЕНИЕ СЕЙЧАС?», и начало положено."
+                ? "Записей пока нет. Один тап по «Как настроение сейчас?», и начало положено."
                 : "Есть одна запись. Для графика нужно две. Добавь вторую завтра.";
             var lastLine = n === 1
                 ? "Сейчас: " + entries[0].score + "/10 · " + fmtHuman(entries[0].date)
@@ -922,7 +922,7 @@
         var bigText = document.getElementById("mood-big-text");
         var big = document.getElementById("mood-big");
         var cur = document.getElementById("mood-today-line");
-        if (bigText) bigText.textContent = entry ? "ОБНОВИТЬ НАСТРОЕНИЕ СЕГОДНЯ" : "КАК НАСТРОЕНИЕ СЕЙЧАС?";
+        if (bigText) bigText.textContent = entry ? "Обновить настроение сегодня" : "Как настроение сейчас?";
         if (big) big.setAttribute("aria-expanded", wrap && wrap.classList.contains("mood-hidden") ? "false" : "true");
         if (cur) {
             cur.innerHTML = entry
@@ -956,7 +956,7 @@
         if (hint) {
             var word = score <= 3 ? "тяжёлое" : (score <= 6 ? "среднее" : "хорошее");
             hint.innerHTML = 'Выбрано: <b style="color:' + scoreColor(score) + '">' + score + '/10</b>: ' +
-                esc(word) + '. Нажми «СОХРАНИТЬ».';
+                esc(word) + '. Нажми «Сохранить».';
         }
         var del = document.getElementById("mood-del-today");
         if (del) del.classList.add("mood-hidden");
@@ -1028,45 +1028,71 @@
 
         return '' +
         '<div class="mood-card" id="mood-input-card">' +
-            '<div class="mood-head"><span>НАСТРОЕНИЕ // ВВОД ЗА СЕГОДНЯ</span><span id="mood-today-key">нет</span></div>' +
+            '<div class="mood-head"><span>Настроение сегодня</span><span id="mood-today-key">нет</span></div>' +
             '<button type="button" class="mood-big" id="mood-big" data-action="big" aria-expanded="true">' +
-                '<span id="mood-big-text">КАК НАСТРОЕНИЕ СЕЙЧАС?</span></button>' +
+                '<span id="mood-big-text">Как настроение сейчас?</span></button>' +
             '<div class="mood-big-sub" id="mood-today-line">Сегодня ещё не отмечал.</div>' +
             '<div id="mood-experience" style="margin-top:12px;">' +
-                '<div class="mood-head"><span>ШКАЛА 1–10</span><span>ОДИН ТАП</span></div>' +
+                '<div class="mood-head"><span>Шкала 1–10</span><span>Один тап</span></div>' +
                 '<div class="mood-scale" id="mood-scale">' + scaleBtns + '</div>' +
                 '<div class="mood-scale-legend"><span>1: тяжело</span><span>5–6: норма</span><span>10: отлично</span></div>' +
                 '<div class="mood-note" id="mood-score-hint">Нажми цифру, затем «Сохранить».</div>' +
-                '<label class="mood-field"><span>ЗАМЕТКА (НЕОБЯЗАТЕЛЬНО, ДО 200 СИМВОЛОВ)</span>' +
+                '<label class="mood-field"><span>Заметка (необязательно, до 200 символов)</span>' +
                     '<textarea id="mood-note" class="mood-input" rows="2" maxlength="200" ' +
                         'placeholder="что повлияло на день"></textarea></label>' +
                 '<div class="mood-counter" id="mood-note-count">0 / 200</div>' +
                 '<div class="mood-grid2" style="margin-top:8px;">' +
-                    '<label class="mood-field" style="margin-top:0;"><span>ЭНЕРГИЯ</span>' +
+                    '<label class="mood-field" style="margin-top:0;"><span>Энергия</span>' +
                         '<select id="mood-energy" class="mood-select">' + energyOpts + '</select></label>' +
-                    '<label class="mood-field" style="margin-top:0;"><span>ТРЕВОГА</span>' +
+                    '<label class="mood-field" style="margin-top:0;"><span>Тревога</span>' +
                         '<select id="mood-anxiety" class="mood-select">' + anxietyOpts + '</select></label>' +
                 '</div>' +
-                '<button type="button" class="mood-save" data-action="save">СОХРАНИТЬ</button>' +
+                '<button type="button" class="mood-save" data-action="save">Сохранить</button>' +
                 '<button type="button" class="mood-save-inline mood-hidden" id="mood-del-today" ' +
-                    'data-action="del-today">УДАЛИТЬ ЗАПИСЬ ЗА СЕГОДНЯ</button>' +
+                    'data-action="del-today">Удалить запись за сегодня</button>' +
             '</div>' +
         '</div>' +
         '<div class="mood-card" id="mood-last-card"></div>';
     }
 
-    /* В разделе остаётся только ввод и компактная последняя отметка:
-       графики, статистика и разбор перенесены в хаб «Отчёты». */
-    function buildLastHtml(log) {
+    /* Компактная аналитика: среднее за 7 дней и число отметок — одной строкой.
+       Большие графики и разбор по-прежнему живут в «Отчётах». */
+    function moodAnalyticsIcon() {
+        return '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+            '<circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.5"/>' +
+            '<circle cx="9" cy="10" r="1" fill="currentColor"/>' +
+            '<circle cx="15" cy="10" r="1" fill="currentColor"/>' +
+            '<path d="M8 14c1.2 1.4 2.5 2 4 2s2.8-.6 4-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+            '</svg>';
+    }
+
+    function buildLastHtml(log, today) {
+        if (!today) today = dateToKey(new Date());
+        var a7 = averageOver(log, 7, today);
+        var n7 = entriesInWindow(log, 7, today).length;
+        var avgTxt = a7 == null ? "—" : fmt1(a7) + " / 10";
+        var marksTxt = n7 + " " + pluralRu(n7, "отметка", "отметки", "отметок");
         if (!log.length) {
-            return '<div class="mood-head"><span>ПОСЛЕДНЯЯ ОТМЕТКА</span><span>ПУСТО</span></div>' +
-                '<div class="mood-note">Сделай первую отметку — она появится здесь. Динамика и статистика — в разделе «Отчёты».</div>';
+            return '<div class="mood-head"><span>За 7 дней</span><span>Пусто</span></div>' +
+                '<div class="mood-analytics">' +
+                    '<span class="ma-ico">' + moodAnalyticsIcon() + '</span>' +
+                    '<div class="ma-body">' +
+                        '<div class="ma-title">Среднее за 7 дней: <b>' + avgTxt + '</b></div>' +
+                        '<div class="ma-sub">Сделай первую отметку — здесь появится среднее и число записей. Больше графиков — в «Отчётах».</div>' +
+                    '</div>' +
+                '</div>';
         }
         var e = log[log.length - 1];
-        return '<div class="mood-head"><span>ПОСЛЕДНЯЯ ОТМЕТКА</span><span>' + esc(fmtHuman(e.date)) + '</span></div>' +
-            '<div class="mood-last"><b>' + esc(e.score) + '/10</b>' +
-            (e.note ? '<span> · ' + esc(e.note) + '</span>' : '') + '</div>' +
-            '<div class="mood-note">График и статистика — в разделе «Отчёты».</div>';
+        var lastNote = e.note ? (e.note.length > 64 ? e.note.slice(0, 64) + "…" : e.note) : "";
+        return '<div class="mood-head"><span>Последняя отметка</span><span>' + esc(fmtHuman(e.date)) + '</span></div>' +
+            '<div class="mood-analytics">' +
+                '<span class="ma-ico">' + moodAnalyticsIcon() + '</span>' +
+                '<div class="ma-body">' +
+                    '<div class="ma-title">За 7 дней: <b>' + esc(avgTxt) + '</b> · ' + esc(marksTxt) + '</div>' +
+                    '<div class="ma-sub">Последняя: <b style="color:var(--vu-amber-hi)">' + esc(e.score) + '/10</b>' +
+                        (lastNote ? ' — ' + esc(lastNote) : '') + '</div>' +
+                '</div>' +
+            '</div>';
     }
 
     // ================================================================
@@ -1292,7 +1318,7 @@
         var log = sortedLog();
 
         var lastCard = document.getElementById("mood-last-card");
-        if (lastCard) lastCard.innerHTML = buildLastHtml(log);
+        if (lastCard) lastCard.innerHTML = buildLastHtml(log, today);
 
         // состояние формы
         var keyEl = document.getElementById("mood-today-key");

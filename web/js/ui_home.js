@@ -47,7 +47,7 @@
 "#view-home #home-panel .hm-acts > button.hm-act.u2-c{animation:u2-rise .5s var(--u2-ease) backwards;animation-delay:calc(var(--u2-d,0ms) + var(--u2-i,0) * 55ms)}",
 
 /* ---------- hero: дата, серия, уровень, фокус дня ---------- */
-"#view-home #u2-hero{position:relative;overflow:hidden;margin:0 0 14px;padding:18px 18px 16px;" +
+"#view-home #u2-hero{position:relative;overflow:hidden;margin:0 0 10px;padding:18px 18px 16px;" +
 "border:1px solid rgba(232,226,213,.1);border-radius:22px;color:var(--u2-text);" +
 "background:radial-gradient(120% 120% at 94% -12%,rgba(226,190,125,.26),rgba(226,190,125,.08) 42%,transparent 68%)," +
 "radial-gradient(90% 80% at 0% 100%,rgba(122,167,255,.07),transparent 70%)," +
@@ -60,6 +60,9 @@
 "#view-home #u2-hero .u2-date{margin:0}",
 "#view-home #u2-hero .u2-date-num{display:block;font:500 32px/1.06 var(--u2-sans);letter-spacing:-.02em;color:#f7f1e4}",
 "#view-home #u2-hero .u2-date-sub{display:block;margin-top:8px;font:11px/1.35 var(--u2-mono);letter-spacing:.13em;text-transform:uppercase;color:var(--u2-muted)}",
+"/* погода: компактная строка под датой, без отдельной панели */" +
+"#view-home #u2-hero .u2-hero-wx{margin-top:10px}" +
+"#view-home #u2-hero .u2-hero-wx:empty{display:none}",
 
 /* серия: кольцо + знак «серии пока нет» */
 "#view-home #u2-hero .u2-streak{--u2-ring:78px;position:relative;flex:0 0 auto;width:96px;display:flex;flex-direction:column;align-items:center;gap:7px}",
@@ -84,7 +87,7 @@
 "#view-home #u2-hero .u2-streak .u2-streak-dot.is-live{top:0;right:2px}",
 
 /* уровень (home_level.css) — плоская строка внутри hero, без «коробки в коробке» */
-"#view-home #u2-hero .u2-level{display:flex;align-items:center;gap:11px;margin:12px 0 0;padding:11px 0 0;" +
+"#view-home #u2-hero .u2-level{display:flex;align-items:center;gap:11px;margin:10px 0 0;padding:10px 0 0;" +
 "border:0;border-top:1px solid rgba(232,226,213,.09);border-radius:0;background:none;box-shadow:none;overflow:visible}",
 "#view-home #u2-hero .u2-lvl-badge{min-width:0;padding-right:11px;gap:2px;border-right:1px solid rgba(232,226,213,.09)}",
 "#view-home #u2-hero .u2-lvl-k{font:11px/1.2 var(--u2-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--u2-muted)}",
@@ -100,7 +103,7 @@
 "#view-home #u2-hero .u2-lvl-spark{display:none}",
 
 /* фокус дня */
-"#view-home #u2-hero .u2-focus{position:relative;display:flex;align-items:flex-start;gap:11px;margin-top:14px;padding:12px 0 0;" +
+"#view-home #u2-hero .u2-focus{position:relative;display:flex;align-items:flex-start;gap:11px;margin-top:12px;padding:11px 0 0;" +
 "border:0;border-top:1px solid rgba(232,226,213,.09);border-radius:0;background:none}",
 "#view-home #u2-hero .u2-focus-ico{flex:0 0 auto;display:flex;width:30px;height:30px;align-items:center;justify-content:center;" +
 "border-radius:9px;background:rgba(226,190,125,.1);border:1px solid rgba(226,190,125,.2);color:var(--u2-amber)}",
@@ -111,7 +114,7 @@
 "min-width:0;margin:0;font:15.5px/1.45 var(--u2-sans);color:#f3eee3}",
 
 /* ---------- помощник: компактная строка-кнопка ---------- */
-"#view-home #u2-assist-open{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin:0 0 14px;padding:11px 14px;" +
+"#view-home #u2-assist-open{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin:0 0 10px;padding:11px 14px;" +
 "border:1px solid var(--u2-line);border-radius:18px;text-align:left;font-family:var(--u2-sans);color:var(--u2-text);" +
 "background:linear-gradient(180deg,var(--u2-panel-2),var(--u2-panel));cursor:pointer;" +
 "box-shadow:0 8px 22px rgba(0,0,0,.26);transition:border-color .2s var(--u2-ease),transform .2s var(--u2-ease),box-shadow .2s}",
@@ -135,7 +138,7 @@
 "transition:max-height .4s var(--u2-ease),opacity .26s var(--u2-ease),padding-top .3s var(--u2-ease),padding-bottom .3s var(--u2-ease)," +
 "margin .3s var(--u2-ease),border-width .3s var(--u2-ease),visibility 0s linear .4s;}",
 "#view-home #assistant-panel.u2-open{opacity:1;visibility:visible;pointer-events:auto;" +
-"margin:0 0 16px;padding:16px;border-width:1px;border-color:var(--u2-line);" +
+"margin:0 0 10px;padding:16px;border-width:1px;border-color:var(--u2-line);" +
 "background:linear-gradient(180deg,var(--u2-panel-2),var(--u2-panel));box-shadow:0 12px 30px rgba(0,0,0,.32);" +
 "transition-delay:0s;}",
 "#view-home #assistant-panel .micro-row{display:none}",
@@ -205,15 +208,15 @@
 "#view-home #hudbar-panel .hb-tile-lbl::first-letter{text-transform:uppercase}",
 "#view-home #hudbar-panel .hb-tile-lv{display:none}",
 "#view-home #hudbar-panel .hb-card{border-radius:16px;border-color:var(--u2-line);background:var(--u2-panel-2)}",
-"#view-home #u2-sph-note{display:flex;align-items:center;min-height:16px;margin:9px 2px 16px;padding:0 2px;" +
+"#view-home #u2-sph-note{display:flex;align-items:center;min-height:16px;margin:8px 2px 10px;padding:0 2px;" +
 "font:12px/1.4 var(--u2-sans);letter-spacing:0;text-transform:none;color:var(--u2-dim);transition:color .2s}",
 "#view-home #u2-sph-note.is-live{color:var(--u2-amber)}",
 
 /* ---------- панель дня: карточки-разделы ---------- */
-"#view-home #home-panel{margin:0 0 14px;padding:0;border:0;background:none;box-shadow:none;border-radius:0;font-family:var(--u2-sans)}",
+"#view-home #home-panel{margin:0 0 10px;padding:0;border:0;background:none;box-shadow:none;border-radius:0;font-family:var(--u2-sans)}",
 "#view-home #home-panel::before,#view-home #home-panel::after{display:none}",
 "#view-home #home-panel .hm-head,#view-home #home-panel .hm-status{display:none}",
-"#view-home #home-panel .hm-sec{margin:0 0 14px;padding:17px 16px 16px;border:1px solid var(--u2-line);border-radius:20px;" +
+"#view-home #home-panel .hm-sec{margin:0 0 10px;padding:17px 16px 16px;border:1px solid var(--u2-line);border-radius:20px;" +
 "background:linear-gradient(180deg,#15161a,#121317);border-top:1px solid var(--u2-line);border-bottom:1px solid var(--u2-line);" +
 "box-shadow:0 10px 26px rgba(0,0,0,.24)}",
 "#view-home #home-panel .hm-sec-pulse{background:linear-gradient(125deg,rgba(226,190,125,.075),#141519 58%);border-color:rgba(226,190,125,.16)}",
@@ -273,7 +276,7 @@
 
 /* ---------- «Разбор дня»: свёрнутые доп. блоки ---------- */
 "#view-home #home-panel .u2-more{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:54px;" +
-"margin:0 0 14px;padding:11px 16px;border:1px dashed var(--u2-line-2);border-radius:16px;background:transparent;" +
+"margin:0 0 10px;padding:11px 16px;border:1px dashed var(--u2-line-2);border-radius:16px;background:transparent;" +
 "color:var(--u2-muted);cursor:pointer;text-align:left;font-family:var(--u2-sans);transition:border-color .2s,background .2s}",
 "#view-home #home-panel .u2-more:hover{border-color:rgba(226,190,125,.3);background:rgba(226,190,125,.03)}",
 "#view-home #home-panel .u2-more b{display:block;font:500 14px/1.3 var(--u2-sans);color:var(--u2-text);letter-spacing:0}",
@@ -283,7 +286,7 @@
 "#view-home.u2-more-open #home-panel .u2-more-c i{transform:rotate(90deg)}",
 "#view-home:not(.u2-more-open) #home-panel .hm-sec.u2-extra{display:none}",
 "#view-home:not(.u2-more-open) #body-analytics-panel{display:none}",
-"#view-home #body-analytics-panel{margin:0 0 14px;padding:16px;border-radius:18px;border:1px solid var(--u2-line);background:var(--u2-panel)}",
+"#view-home #body-analytics-panel{margin:0 0 10px;padding:16px;border-radius:18px;border:1px solid var(--u2-line);background:var(--u2-panel)}",
 "#view-home #body-analytics-panel::before,#view-home #body-analytics-panel::after{display:none}",
 "#view-home #body-analytics-panel .micro-row{display:none}",
 
@@ -563,6 +566,7 @@
             '<span class="u2-date-num"></span>' +
             '<span class="u2-date-sub"></span>' +
             '</div>' +
+            '<div id="hero-weather" class="u2-hero-wx" aria-live="polite"></div>' +
             '</div>' +
             '<div class="u2-streak" role="img" aria-label="Серия дней">' +
             '<span class="u2-streak-mark" aria-hidden="true">' + STREAK_MARK_SVG + '</span>' +

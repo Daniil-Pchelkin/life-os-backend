@@ -587,11 +587,13 @@
 
         // «Сегодня под контролем» — ни один лимит не превышен прямо сейчас
         var totalStreak = 0;
-        for (var i = 1; i <= MAX_SERIES_DAYS; i++) {
-            var d = shiftDay(today, -i);
-            var over = habits.some(function (h) { return isOver(h, countOn(idx, d, h.id)); });
-            if (over) break;
-            totalStreak++;
+        if (habits.length) {
+            for (var i = 1; i <= MAX_SERIES_DAYS; i++) {
+                var d = shiftDay(today, -i);
+                var over = habits.some(function (h) { return isOver(h, countOn(idx, d, h.id)); });
+                if (over) break;
+                totalStreak++;
+            }
         }
 
         // основная привычка — с самой длинной текущей серией (для фраз)
@@ -780,9 +782,10 @@
             "#view-habits .hb-icon.hb-good{color:#8fd6b4;}" +
             "#view-habits .hb-name{flex:1;min-width:0;font-size:11px;font-weight:700;color:var(--text);" +
             "word-break:break-word;line-height:1.35;}" +
-            "#view-habits .hb-sub{font-size:8px;color:var(--ash);letter-spacing:0.08em;text-transform:uppercase;margin-top:2px;}" +
+            "#view-habits .hb-sub{font-family:var(--u2-sans);font-size:10px;font-weight:400;color:var(--u2-muted);" +
+            "letter-spacing:0.01em;text-transform:none;margin-top:2px;}" +
             "#view-habits .hb-count{font-size:18px;font-weight:700;color:var(--amber);line-height:1;text-align:right;}" +
-            "#view-habits .hb-count small{font-size:8px;color:var(--ash);display:block;font-weight:400;letter-spacing:0.08em;}" +
+            "#view-habits .hb-count small{font-size:9px;color:var(--u2-muted);display:block;font-weight:400;letter-spacing:0;}" +
             "#view-habits .hb-row{display:flex;gap:6px;margin-top:8px;align-items:center;}" +
             "#view-habits .hb-btn{flex:0 0 auto;background:transparent;border:1px solid var(--line-bright);color:var(--amber);" +
             "font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;padding:6px 10px;cursor:pointer;min-width:38px;}" +
@@ -793,13 +796,13 @@
             "border-top:1px solid var(--line);padding-top:8px;}" +
             "#view-habits .hb-stat{text-align:center;padding:0 2px;}" +
             "#view-habits .hb-stat b{display:block;font-size:12px;color:var(--text);font-weight:700;}" +
-            "#view-habits .hb-stat span{display:block;font-size:7px;color:var(--ash);letter-spacing:0.06em;" +
-            "text-transform:uppercase;margin-top:2px;line-height:1.25;}" +
+            "#view-habits .hb-stat span{display:block;font-family:var(--u2-sans);font-size:9px;color:var(--u2-muted);" +
+            "letter-spacing:0.01em;text-transform:none;margin-top:2px;line-height:1.25;}" +
             "#view-habits .hb-sum{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;}" +
             "#view-habits .hb-sum-cell{border:1px solid var(--line);background:var(--bg-panel-2);padding:8px;}" +
             "#view-habits .hb-sum-cell b{display:block;font-size:15px;color:var(--amber);font-weight:700;}" +
-            "#view-habits .hb-sum-cell span{display:block;font-size:8px;color:var(--ash);letter-spacing:0.06em;" +
-            "text-transform:uppercase;margin-top:3px;}" +
+            "#view-habits .hb-sum-cell span{display:block;font-family:var(--u2-sans);font-size:9.5px;color:var(--u2-muted);" +
+            "letter-spacing:0;text-transform:none;margin-top:3px;}" +
             "#view-habits .hb-chart{width:100%;height:120px;display:block;}" +
             "#view-habits .hb-chart rect.hb-bar{fill:var(--amber);opacity:0.85;}" +
             "#view-habits .hb-chart rect.hb-bar.hb-bar-over{fill:var(--danger);opacity:0.9;}" +
@@ -807,8 +810,8 @@
             "#view-habits .hb-chart line{stroke:var(--line);stroke-width:0.5;}" +
             "#view-habits .hb-chart text{fill:var(--ash);font-size:6px;font-family:'JetBrains Mono',monospace;}" +
             "#view-habits .hb-form{display:grid;grid-template-columns:1fr 1fr;gap:6px;}" +
-            "#view-habits .hb-form label{display:block;font-size:8px;color:var(--ash);letter-spacing:0.06em;" +
-            "text-transform:uppercase;margin-bottom:3px;}" +
+            "#view-habits .hb-form label{display:block;font-family:var(--u2-sans);font-size:11px;color:var(--u2-muted);" +
+            "letter-spacing:0;text-transform:none;margin-bottom:4px;}" +
             "#view-habits .hb-form input,#view-habits .hb-form select{width:100%;background:var(--bg-panel-2);" +
             "border:1px solid var(--line-bright);color:var(--text);font-family:'JetBrains Mono',monospace;" +
             "font-size:11px;padding:7px;border-radius:0;outline:none;}" +
@@ -827,12 +830,39 @@
         document.head.appendChild(style);
     }
 
+    /* ---- Визуальный слой: тематический SVG (кольцо и галочка) ---- */
+    function habitsHeroArt() {
+        return '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true">' +
+            '<defs>' +
+            '<radialGradient id="vuHbGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#e2be7d" stop-opacity=".3"/><stop offset="1" stop-color="#e2be7d" stop-opacity="0"/></radialGradient>' +
+            '<linearGradient id="vuHbG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e3b6"/><stop offset="1" stop-color="#b8945a"/></linearGradient>' +
+            '</defs>' +
+            '<circle cx="48" cy="48" r="45" fill="url(#vuHbGlow)"/>' +
+            '<circle cx="48" cy="48" r="21" stroke="#e2be7d" stroke-width="1.7"/>' +
+            '<circle class="vu-fx-spin" cx="48" cy="48" r="30" stroke="#e2be7d" stroke-opacity=".45" stroke-width="1.2" stroke-dasharray="4 9" stroke-linecap="round"/>' +
+            '<path class="vu-fx-check" d="M39 49l6 6 13-14" stroke="url(#vuHbG)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '<g class="vu-fx-float"><circle cx="24" cy="27" r="6.5" fill="url(#vuHbG)" opacity=".9"/>' +
+            '<path d="M21 27l2.2 2.2 4-4.4" stroke="#14151a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g>' +
+            '<g class="vu-fx-float2"><circle cx="74" cy="66" r="4.2" fill="#e2be7d" opacity=".65"/>' +
+            '<path d="M72 66l1.5 1.5 2.8-3" stroke="#14151a" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></g>' +
+            '<path class="vu-fx-draw" d="M20 76c9 4 18 4 27 0" stroke="#7fae87" stroke-width="1.8" stroke-linecap="round" opacity=".85"/>' +
+            '</svg>';
+    }
+
+    function habitsEmptyArt() {
+        return '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
+            '<circle cx="32" cy="32" r="22" stroke="#e2be7d" stroke-opacity=".35" stroke-width="1.2" stroke-dasharray="3 5"/>' +
+            '<circle cx="32" cy="32" r="12" stroke="#e2be7d" stroke-width="1.4" opacity=".7"/>' +
+            '<path d="M26 32l4 4 8-9" stroke="#f7e3b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>' +
+            '</svg>';
+    }
+
     function ensureView() {
         if (!document.body) return;
         var dock = document.querySelector(".bottom-dock");
-        var host = null;
-        if (dock && dock.parentNode) host = dock.parentNode;
-        if (!host) host = document.body;
+        /* Секцию ставим в конец списка вкладок .hud-shell (а не перед первой
+           секцией), иначе она оказывалась выше шапки и док-бара. */
+        var host = document.querySelector(".hud-shell") || (dock && dock.parentNode) || document.body;
 
         var section = el("view-habits");
         if (!section) {
@@ -840,45 +870,68 @@
             section.id = "view-habits";
             section.className = "view";
             section.innerHTML =
+                '<div class="vu-hero vu-hero-habits">' +
+                    '<div class="vu-hero-art">' + habitsHeroArt() + '</div>' +
+                    '<div class="vu-hero-main">' +
+                        '<div class="vu-hero-kicker">Сегодня</div>' +
+                        '<div class="vu-hero-big"><span id="hb-hero-marked">0</span>' +
+                            '<span id="hb-hero-of">из 0</span><small>отмечено</small></div>' +
+                        '<div class="vu-hero-line" id="hb-hero-line">Отмечай привычки — прогресс появится здесь.</div>' +
+                        '<div class="vu-hero-chips"><span class="vu-chip" id="hb-hero-series">Серия: 0 дн.</span>' +
+                            '<span class="vu-chip" id="hb-hero-count">Отметок сегодня: 0</span></div>' +
+                        '<div class="vu-meter"><span class="vu-meter-fill" id="hb-hero-bar" style="width:0%"></span></div>' +
+                    '</div>' +
+                '</div>' +
                 '<div class="t-panel">' +
-                    '<div class="micro-row"><span>ПРИВЫЧКИ // УЧЁТ</span>' +
-                    '<span id="hb-session">ИДЁТ ЗАПИСЬ</span></div>' +
+                    '<div class="vu-sec-head"><h3>Настрой на день</h3>' +
+                        '<span class="vu-sec-meta" id="hb-session">Идёт запись</span></div>' +
                     '<div id="hb-motiv"></div>' +
                     '<div class="hb-sum" id="hb-summary"></div>' +
                 '</div>' +
                 '<div class="t-panel">' +
-                    '<div class="micro-row"><span>СТАТИСТИКА</span><span id="hb-count-total">0 ПРИВЫЧЕК</span></div>' +
+                    '<div class="vu-sec-head"><h3>Динамика</h3>' +
+                        '<span class="vu-sec-meta" id="hb-count-total">0 привычек</span></div>' +
                     '<div id="hb-trend"></div>' +
                 '</div>' +
                 '<div class="t-panel">' +
-                    '<div class="micro-row"><span>ГРАФИК // 30 ДНЕЙ</span><span id="hb-chart-sum">Σ ОТМЕТОК</span></div>' +
+                    '<div class="vu-sec-head"><h3>Последние 30 дней</h3>' +
+                        '<span class="vu-sec-meta" id="hb-chart-sum">Отметки</span></div>' +
                     '<div id="hb-chart-box"></div>' +
                 '</div>' +
                 '<div class="t-panel">' +
-                    '<div class="micro-row"><span>СПИСОК ПРИВЫЧЕК</span><span>+1 / −1 ЗА СЕГОДНЯ</span></div>' +
+                    '<div class="vu-sec-head"><h3>Мои привычки</h3>' +
+                        '<span class="vu-sec-meta">+1 / −1 за сегодня</span></div>' +
                     '<div class="hb-wrap" id="hb-list"></div>' +
                 '</div>' +
                 '<div class="t-panel">' +
-                    '<div class="micro-row"><span>НОВАЯ ПРИВЫЧКА</span><span>МАКС 50</span></div>' +
+                    '<div class="vu-sec-head"><h3>Новая привычка</h3>' +
+                        '<span class="vu-sec-meta">Макс. 50</span></div>' +
                     '<div class="hb-form" id="hb-form">' +
                         '<div class="hb-full"><label for="hb-f-name">Название</label>' +
                         '<input id="hb-f-name" type="text" maxlength="60" placeholder="Например: перекусы вечером" autocomplete="off"></div>' +
                         '<div><label for="hb-f-kind">Тип</label><select id="hb-f-kind">' +
-                        '<option value="bad">вредная</option><option value="good">полезная</option></select></div>' +
+                        '<option value="bad">Вредная</option><option value="good">Полезная</option></select></div>' +
                         '<div><label for="hb-f-unit">Единица</label>' +
                         '<input id="hb-f-unit" type="text" maxlength="16" placeholder="сигарет, раз, мл" autocomplete="off"></div>' +
                         '<div><label for="hb-f-limit">Лимит в день</label>' +
                         '<input id="hb-f-limit" type="text" inputmode="decimal" maxlength="7" placeholder="пусто: без лимита"></div>' +
                         '<div><label for="hb-f-cost">Цена за единицу, ₽</label>' +
                         '<input id="hb-f-cost" type="text" inputmode="decimal" maxlength="9" placeholder="пусто: не считать"></div>' +
-                        '<div class="hb-full"><button class="t-btn t-btn-amber" style="width:100%;padding:9px;" ' +
-                        'onclick="HABITS_create()">ДОБАВИТЬ ПРИВЫЧКУ</button></div>' +
+                        '<div class="hb-full"><button class="t-btn t-btn-amber" style="width:100%;" ' +
+                        'onclick="HABITS_create()">Добавить привычку</button></div>' +
                     '</div>' +
-                    '<div class="hb-hint">Лимит: сколько отметок в день для тебя нормально. ' +
-                    'Цена за единицу нужна для расчёта экономии. Это дневник. Советов врача тут нет.</div>' +
+                    '<div class="hb-hint">Лимит — сколько отметок в день для тебя нормально. ' +
+                    'Цена за единицу нужна для расчёта экономии. Это дневник, советов врача тут нет.</div>' +
                 '</div>';
-            if (host.firstChild) host.insertBefore(section, host.firstChild);
-            else host.appendChild(section);
+            var views = host.querySelectorAll("section.view");
+            var lastView = views.length ? views[views.length - 1] : null;
+            if (lastView && lastView.parentNode === host) {
+                host.insertBefore(section, lastView.nextSibling);
+            } else if (host.firstChild) {
+                host.insertBefore(section, host.firstChild);
+            } else {
+                host.appendChild(section);
+            }
         }
 
         if (dock && !dock.querySelector('[data-view="habits"]')) {
@@ -907,7 +960,7 @@
         var unit = h.unit ? " " + h.unit : "";
         var over = isOver(h, row.todayCount);
         var limitTxt = h.dailyLimit === null ? "без лимита" : ("лимит " + fmtNum(h.dailyLimit, 2));
-        var kindTxt = h.kind === "good" ? "ПОЛЕЗНАЯ" : "ВРЕДНАЯ";
+        var kindTxt = h.kind === "good" ? "Полезная" : "Вредная";
         var savedTxt = h.costPerUnit === null
             ? "нет"
             : fmtMoney(row.saved.money);
@@ -915,6 +968,15 @@
             ? "нет цены за ед."
             : (row.saved.days + " " + plural(row.saved.days, "день", "дня", "дней") + " возд.");
         var id = esc(h.id);
+        var prog = "";
+        if (h.dailyLimit !== null && h.dailyLimit > 0) {
+            var pct = Math.min(100, Math.round((row.todayCount / h.dailyLimit) * 100));
+            prog = '<div class="hb-progress">' +
+                '<div class="hb-meter"><span class="hb-meter-fill' + (over ? " is-over" : "") +
+                    '" style="width:' + pct + '%"></span></div>' +
+                '<span class="hb-progress-txt">' + esc(row.todayCount + " из " + fmtNum(h.dailyLimit, 2)) + '</span>' +
+                '</div>';
+        }
 
         return '' +
             '<div class="hb-card' + (over ? " hb-over" : "") + '">' +
@@ -925,13 +987,14 @@
                         '<div class="hb-sub">' + kindTxt + ' · ' + esc(limitTxt) + '</div>' +
                     '</div>' +
                     '<div class="hb-count">' + esc(String(row.todayCount)) +
-                        '<small>СЕГОДНЯ' + (unit ? esc(unit.toUpperCase()) : "") + '</small>' +
+                        '<small>сегодня' + (unit ? " · " + esc(h.unit) : "") + '</small>' +
                     '</div>' +
                 '</div>' +
+                prog +
                 '<div class="hb-row">' +
                     '<button class="hb-btn" onclick="HABITS_add(\'' + id + '\',-1)" title="минус один">−1</button>' +
                     '<button class="hb-btn" onclick="HABITS_add(\'' + id + '\',1)" title="плюс один">+1</button>' +
-                    '<button class="hb-btn hb-ghost" onclick="HABITS_reset(\'' + id + '\')" title="сбросить сегодня">СБРОС ДНЯ</button>' +
+                    '<button class="hb-btn hb-ghost" onclick="HABITS_reset(\'' + id + '\')" title="сбросить сегодня">Сброс дня</button>' +
                     '<span style="flex:1"></span>' +
                     '<button class="hb-btn hb-ghost hb-danger" onclick="HABITS_remove(\'' + id + '\')" title="удалить привычку">✕</button>' +
                 '</div>' +
@@ -946,6 +1009,8 @@
     /* Столбики за 30 дней. Ширина графика фиксирована в viewBox,
        поэтому SVG масштабируется под ширину экрана. */
     function chartHtml(habits, idx, today) {
+        // fmtNum() даёт русскую запятую — в атрибутах SVG нужна точка.
+        function svgNum(v, digits) { return fmtNum(v, digits).replace(",", "."); }
         var W = 300;
         var H = 110;
         var padB = 14;             // место под подписи дат
@@ -975,8 +1040,8 @@
             var cls = "hb-bar";
             if (d.count === 0) cls += " hb-bar-zero";
             else if (d.over) cls += " hb-bar-over";
-            svg += '<rect class="' + cls + '" x="' + fmtNum(x, 2) + '" y="' + fmtNum(y, 2) + '" ' +
-                   'width="' + fmtNum(barW, 2) + '" height="' + fmtNum(hgt, 2) + '"><title>' +
+            svg += '<rect class="' + cls + '" rx="1.1" x="' + svgNum(x, 2) + '" y="' + svgNum(y, 2) + '" ' +
+                   'width="' + svgNum(barW, 2) + '" height="' + svgNum(hgt, 2) + '"><title>' +
                    esc(humanDate(d.date) + ": " + d.count) + '</title></rect>';
         }
 
@@ -986,7 +1051,7 @@
             var md = days[marks[i]];
             var mx = marks[i] * slot + slot / 2;
             var anchor = i === 0 ? "start" : (i === marks.length - 1 ? "end" : "middle");
-            svg += '<text x="' + fmtNum(mx, 2) + '" y="' + (H - 3) + '" text-anchor="' + anchor + '">' +
+            svg += '<text x="' + svgNum(mx, 2) + '" y="' + (H - 3) + '" text-anchor="' + anchor + '">' +
                    esc(md.date.slice(8, 10) + "." + md.date.slice(5, 7)) + '</text>';
         }
         svg += '</svg>';
@@ -1015,11 +1080,12 @@
 
     function trendHtml(sum) {
         if (!sum.habits.length) {
-            return '<div class="hb-empty">Привычек пока нет. Добавь первую, статистика подтянется сама.</div>';
+            return '<div class="vu-empty vu-empty-sm"><span class="vu-empty-art">' + habitsEmptyArt() + '</span>' +
+                '<p>Привычек пока нет. Добавь первую — статистика подтянется сама.</p></div>';
         }
         var best = 0;
         sum.habits.forEach(function (r) { if (r.bestStreak > best) best = r.bestStreak; });
-        var trend7 = sum.trend7 > 0.05 ? "РАСТЁТ" : (sum.trend7 < -0.05 ? "СНИЖАЕТСЯ" : "РОВНО");
+        var trend7 = sum.trend7 > 0.05 ? "Растёт" : (sum.trend7 < -0.05 ? "Снижается" : "Ровно");
         var trendCls = sum.trend7 > 0.05 ? "hb-trend-up" : "hb-trend-down";
         var rows = [
             { k: "Отметок в день · 7 дней", v: fmtNum(sum.avg7, 2) },
@@ -1054,22 +1120,64 @@
             if (summary) summary.innerHTML = summaryHtml(sum);
 
             var cnt = el("hb-count-total");
-            if (cnt) cnt.textContent = sum.habits.length + " " + plural(sum.habits.length, "ПРИВЫЧКА", "ПРИВЫЧКИ", "ПРИВЫЧЕК");
+            if (cnt) cnt.textContent = sum.habits.length + " " + plural(sum.habits.length, "привычка", "привычки", "привычек");
+
+            // Компактная аналитика в hero-блоке: «отмечено X из Y / серия».
+            var marked = 0;
+            var bestCur = 0;
+            var bestEver = 0;
+            sum.habits.forEach(function (r) {
+                if (r.todayCount > 0) marked++;
+                if (r.currentStreak > bestCur) bestCur = r.currentStreak;
+                if (r.bestStreak > bestEver) bestEver = r.bestStreak;
+            });
+            var total = sum.habits.length;
+            var hm = el("hb-hero-marked");
+            if (hm) hm.textContent = String(marked);
+            var ho = el("hb-hero-of");
+            if (ho) ho.textContent = "из " + total;
+            var hl = el("hb-hero-line");
+            if (hl) {
+                hl.innerHTML = total
+                    ? 'Привычек: <b>' + total + '</b> · лучшая серия за всё время: <b>' + bestEver + ' дн.</b>'
+                    : 'Пока нет привычек. Добавь первую в форме ниже.';
+            }
+            var hs = el("hb-hero-series");
+            if (hs) hs.textContent = "Серия: " + bestCur + " дн.";
+            var hc = el("hb-hero-count");
+            if (hc) hc.textContent = "Отметок сегодня: " + sum.countsToday;
+            var hb = el("hb-hero-bar");
+            if (hb) hb.style.width = total ? Math.min(100, Math.round((marked / total) * 100)) + "%" : "0%";
 
             var trend = el("hb-trend");
             if (trend) trend.innerHTML = trendHtml(sum);
 
             var chartBox = el("hb-chart-box");
-            if (chartBox) chartBox.innerHTML = sum.habits.length
-                ? chartHtml(sum.habits.map(function (r) { return r.habit; }), sum.idx, sum.today)
-                : '<div class="hb-empty">График будет, когда появится первая привычка.</div>';
+            if (chartBox) {
+                if (sum.habits.length) {
+                    chartBox.innerHTML = chartHtml(sum.habits.map(function (r) { return r.habit; }), sum.idx, sum.today);
+                    var cs = el("hb-chart-sum");
+                    if (cs) {
+                        var from = shiftDay(sum.today, -(CHART_DAYS - 1));
+                        var dt = dayTotals(sum.idx, sum.habits.map(function (r) { return r.habit; }), from, CHART_DAYS);
+                        var totC = 0;
+                        dt.forEach(function (x) { totC += x.count; });
+                        cs.textContent = "Всего отметок: " + totC;
+                    }
+                } else {
+                    chartBox.innerHTML = '<div class="vu-empty vu-empty-sm"><span class="vu-empty-art">' +
+                        habitsEmptyArt() + '</span><p>График появится, когда будет первая привычка.</p></div>';
+                    var cs0 = el("hb-chart-sum");
+                    if (cs0) cs0.textContent = "Отметки";
+                }
+            }
 
             var list = el("hb-list");
             if (list) {
                 list.innerHTML = sum.habits.length
                     ? sum.habits.map(habitCardHtml).join("")
-                    : '<div class="hb-empty">Список пуст. Заведи привычку в форме ниже: ' +
-                      'название, тип, лимит и цена по желанию.</div>';
+                    : '<div class="vu-empty vu-empty-sm"><span class="vu-empty-art">' + habitsEmptyArt() + '</span>' +
+                      '<p>Список пуст. Заведи привычку в форме ниже: название, тип, лимит и цена по желанию.</p></div>';
             }
         } catch (e) {
             // Рендер не должен ломать остальное приложение.

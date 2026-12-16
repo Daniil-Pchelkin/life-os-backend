@@ -29,6 +29,9 @@
         month: "Шаг внутри года",
         day: "Что делаю сегодня"
     };
+    /* Подписи для интерфейса — обычным регистром (HORIZON_TITLES остаётся
+       для тостов в верхнем регистре, чтобы не менять их вид). */
+    var HORIZON_NAMES = { year: "Год", month: "Месяц", day: "День" };
     var MAX_GOALS = 500;        // предел числа целей (защита от раздувания state)
     var MAX_TITLE = 120;        // предел длины названия
     var MAX_NOTE = 300;         // предел длины заметки
@@ -515,49 +518,83 @@
 
     /* -------- Разметка: секция и кнопка док-бара -------- */
 
+    /* ---- Визуальный слой: тематические SVG (мишень с флажком) ---- */
+    function goalsHeroArt() {
+        return '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true">' +
+            '<defs>' +
+            '<radialGradient id="vuGoalsGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#e2be7d" stop-opacity=".3"/><stop offset="1" stop-color="#e2be7d" stop-opacity="0"/></radialGradient>' +
+            '<linearGradient id="vuGoalsG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e3b6"/><stop offset="1" stop-color="#b8945a"/></linearGradient>' +
+            '</defs>' +
+            '<circle cx="48" cy="48" r="45" fill="url(#vuGoalsGlow)"/>' +
+            '<circle class="vu-fx-pulse" cx="48" cy="48" r="35" stroke="#e2be7d" stroke-opacity=".25" stroke-width="1" stroke-dasharray="3 5"/>' +
+            '<circle cx="44" cy="46" r="21" stroke="#e2be7d" stroke-width="1.7"/>' +
+            '<circle cx="44" cy="46" r="13" stroke="#e2be7d" stroke-opacity=".6" stroke-width="1.4"/>' +
+            '<circle cx="44" cy="46" r="5" fill="url(#vuGoalsG)"/>' +
+            '<g class="vu-fx-float"><path d="M44 46l19-19" stroke="#e2be7d" stroke-width="1.6" stroke-linecap="round"/>' +
+            '<path d="M63 27V16l9 4-9 4" fill="#e2be7d" fill-opacity=".25" stroke="#e2be7d" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></g>' +
+            '<path class="vu-fx-draw" d="M18 74l10-5 8 2 10-6 10 1 14-9" stroke="#7fae87" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>' +
+            '<circle class="vu-fx-float2" cx="80" cy="58" r="2" fill="#f7e3b6"/>' +
+            '<circle class="vu-fx-float" cx="16" cy="28" r="1.6" fill="#e2be7d" opacity=".7"/>' +
+            '</svg>';
+    }
+
+    function goalsEmptyArt() {
+        return '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
+            '<circle cx="32" cy="30" r="20" stroke="#e2be7d" stroke-opacity=".35" stroke-width="1.2" stroke-dasharray="3 5"/>' +
+            '<circle cx="32" cy="30" r="11" stroke="#e2be7d" stroke-width="1.4" opacity=".75"/>' +
+            '<circle cx="32" cy="30" r="4" fill="#f7e3b6" opacity=".7"/>' +
+            '<path d="M32 30l12-12M44 18v-7l6 3-6 3" stroke="#e2be7d" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/>' +
+            '</svg>';
+    }
+
+    function goalsHeroHtml() {
+        return '<div class="vu-hero vu-hero-goals">' +
+            '<div class="vu-hero-art">' + goalsHeroArt() + '</div>' +
+            '<div class="vu-hero-main">' +
+            '<div class="vu-hero-kicker">Твой прогресс</div>' +
+            '<div class="vu-hero-big"><span id="goals-summary">0 / 0</span><small>выполнено</small></div>' +
+            '<div class="vu-hero-line">Год — направление, месяц — шаг, день — конкретное действие.</div>' +
+            '<div class="vu-hero-chips"><span class="vu-chip" id="vu-goals-chip">Выполнено 0%</span>' +
+            '<span class="vu-chip" id="vu-goals-chip-note">Цели — на сервере</span></div>' +
+            '<div class="vu-meter"><span class="vu-meter-fill" id="vu-goals-bar" style="width:0%"></span></div>' +
+            '</div>' +
+            '</div>';
+    }
+
     function buildSection() {
         return ""
-            + '<div class="t-panel">'
-            + '  <div class="micro-row">'
-            + '    <span>ЦЕЛИ // ГОРИЗОНТЫ ПЛАНИРОВАНИЯ</span>'
-            + '    <span id="goals-summary" style="color:var(--amber);">0 / 0</span>'
-            + '  </div>'
-            + '  <div style="font-size:9px; color:var(--ash); line-height:1.5; margin-bottom:2px;">'
-            + '    Год: направление, месяц: шаг, день: конкретное действие. '
-            + '    Месячные и дневные цели можно привязать к цели выше.'
-            + '  </div>'
-            + '</div>'
-            /* Форма добавления — одна на все горизонты: поле «ГОРИЗОНТ»
+            + goalsHeroHtml()
+            /* Форма добавления — одна на все горизонты: поле «Горизонт»
                переключает, какой блок будет заполнен, и какие списки
                родителей показываются (год — родителя нет). */
             + '<div class="goals-block" data-goals-form>'
             + '  <div class="goals-head">'
             + '    <div class="goals-head-main">'
-            + '      <div class="goals-title">НОВАЯ ЦЕЛЬ</div>'
+            + '      <div class="goals-title">Новая цель</div>'
             + '      <div class="goals-sub">Название до 120 символов, заметка до 300</div>'
             + '    </div>'
             + '  </div>'
             + '  <div class="goals-form">'
-            + '    <label class="fld"><span>НАЗВАНИЕ</span>'
+            + '    <label class="fld"><span>Название</span>'
             + '      <input id="goal-title" class="t-input" type="text" maxlength="120" autocomplete="off"'
             + '             placeholder="например: сдать сессию без пересдач"></label>'
             + '    <div class="goals-form-row">'
-            + '      <label class="fld"><span>ГОРИЗОНТ</span>'
+            + '      <label class="fld"><span>Горизонт</span>'
             + '        <select id="goal-horizon" class="t-input" onchange="GoalsModule.onHorizonChange()">'
-            + '          <option value="year">ГОД</option>'
-            + '          <option value="month">МЕСЯЦ</option>'
-            + '          <option value="day">ДЕНЬ</option>'
+            + '          <option value="year">Год</option>'
+            + '          <option value="month">Месяц</option>'
+            + '          <option value="day">День</option>'
             + '        </select></label>'
-            + '      <label class="fld"><span id="goal-due-label">СРОК</span>'
+            + '      <label class="fld"><span id="goal-due-label">Срок</span>'
             + '        <input id="goal-due" class="t-input" type="date"></label>'
             + '    </div>'
-            + '    <label class="fld" id="goal-parent-wrap"><span id="goal-parent-label">РОДИТЕЛЬСКАЯ ЦЕЛЬ ГОДА</span>'
+            + '    <label class="fld" id="goal-parent-wrap"><span id="goal-parent-label">Родительская цель года</span>'
             + '      <select id="goal-parent" class="t-input"></select></label>'
-            + '    <label class="fld"><span>ЗАМЕТКА (НЕОБЯЗАТЕЛЬНО)</span>'
+            + '    <label class="fld"><span>Заметка (необязательно)</span>'
             + '      <input id="goal-note" class="t-input" type="text" maxlength="300" autocomplete="off"'
             + '             placeholder="как пойму, что цель выполнена"></label>'
-            + '    <button class="goals-submit" onclick="GoalsModule.addFromForm()">ДОБАВИТЬ</button>'
-            + '    <div class="goals-hint">Прогресс считается по всем целям. Хранится на сервере.</div>'
+            + '    <button class="goals-submit" onclick="GoalsModule.addFromForm()">Добавить</button>'
+            + '    <div class="goals-hint">Месячные и дневные цели можно привязать к цели выше. Прогресс считается по всем целям и хранится на сервере.</div>'
             + '  </div>'
             + '</div>'
             /* Три блока горизонтов. Содержимое (списки и счётчики)
@@ -568,7 +605,7 @@
     }
 
     function horizonBlockMarkup(h) {
-        var t = HORIZON_TITLES[h];
+        var t = HORIZON_NAMES[h];
         return ""
             + '<div class="goals-block" id="goals-block-' + h + '" data-horizon="' + h + '">'
             + '  <div class="goals-head">'
@@ -650,9 +687,9 @@
         if (!g.due) return "";
         if (g.horizon === "month") {
             var parts = g.due.slice(0, 7).split("-");
-            return "СРОК: " + parts[1] + "." + parts[0];
+            return "Срок: " + parts[1] + "." + parts[0];
         }
-        return "СРОК: " + g.due.split("-").reverse().join(".");
+        return "Срок: " + g.due.split("-").reverse().join(".");
     }
 
     /* Разметка одной цели. ВСЕ пользовательские строки — через esc().
@@ -678,10 +715,10 @@
 
         var meta = [];
         if (g.due) meta.push('<span class="goal-due">' + esc(dueLabel(g)) + '</span>');
-        if (overdue) meta.push('<span class="goal-overdue-tag">ПРОСРОЧЕНО</span>');
+        if (overdue) meta.push('<span class="goal-overdue-tag">Просрочено</span>');
         if (g.parentId) {
             var parent = findGoal(g.parentId);
-            if (parent) meta.push('<span>' + esc("ВНУТРИ: " + parent.title) + '</span>');
+            if (parent) meta.push('<span>' + esc("Внутри: " + parent.title) + '</span>');
         }
         if (g.horizon === "year" || g.horizon === "month") {
             var kids = childrenStat(g.id);
@@ -699,9 +736,9 @@
         if (overdue) {
             parts.push('<div class="goal-acts">'
                 + '<button class="goal-act goal-extend" onclick="GoalsModule.extend(' + jsStr(aid) + ')">'
-                + 'ПРОДЛИТЬ НА НЕДЕЛЮ</button>'
+                + 'Продлить на неделю</button>'
                 + '<button class="goal-act goal-close" onclick="GoalsModule.close(' + jsStr(aid) + ')">'
-                + 'ЗАКРЫТЬ</button>'
+                + 'Закрыть</button>'
                 + "</div>");
         }
 
@@ -719,9 +756,9 @@
         var mode = GOALS_FILTER[h] === "overdue" ? "overdue" : "all";
         return '<div class="goals-filters" id="goals-filters-' + h + '">'
             + '<button class="goals-filter' + (mode === "all" ? " on" : "") + '"'
-            + ' onclick="GoalsModule.setFilter(\'' + h + '\',\'all\')">ВСЕ · ' + total + "</button>"
+            + ' onclick="GoalsModule.setFilter(\'' + h + '\',\'all\')">Все · ' + total + "</button>"
             + '<button class="goals-filter' + (mode === "overdue" ? " on danger" : "") + '"'
-            + ' onclick="GoalsModule.setFilter(\'' + h + '\',\'overdue\')">ПРОСРОЧЕНО · ' + overdueN + "</button>"
+            + ' onclick="GoalsModule.setFilter(\'' + h + '\',\'overdue\')">Просрочено · ' + overdueN + "</button>"
             + "</div>";
     }
 
@@ -762,21 +799,23 @@
         if (ringEl) ringEl.innerHTML = ringMarkup(st);
         if (countEl) {
             var overdueN = overdueList.length;
-            countEl.textContent = st.done + " / " + st.total + (overdueN ? " // " + overdueN + " ПРОСРОЧ." : "");
+            countEl.textContent = st.done + " / " + st.total + (overdueN ? " · " + overdueN + " просроч." : "");
             countEl.style.color = overdueN ? "var(--danger)" : "var(--amber)";
         }
 
         var html = filterRow(h, list.length, overdueList.length);
         if (!list.length) {
-            listEl.innerHTML = html + '<div class="goals-empty">' + esc(HORIZON_TITLES[h] + " БЕЗ ЦЕЛЕЙ. ДОБАВЬ ПЕРВУЮ.") + "</div>";
+            listEl.innerHTML = html + '<div class="vu-empty vu-empty-sm"><span class="vu-empty-art">' + goalsEmptyArt() +
+                '</span><p>' + esc(HORIZON_NAMES[h] + " пока без целей. Добавь первую — она появится здесь.") + '</p></div>';
             return;
         }
 
         if (mode === "overdue") {
             if (!overdueList.length) {
-                html += '<div class="goals-empty">ПРОСРОЧЕННЫХ ЦЕЛЕЙ НЕТ</div>';
+                html += '<div class="vu-empty vu-empty-sm"><span class="vu-empty-art">' + goalsEmptyArt() +
+                    '</span><p>Просроченных целей нет — всё идёт по плану.</p></div>';
             } else {
-                html += '<div class="goals-group">ПРОСРОЧЕНО · ' + overdueList.length + '</div>';
+                html += '<div class="goals-group">Просрочено · ' + overdueList.length + '</div>';
                 for (var o = 0; o < overdueList.length; o++) {
                     html += goalItemMarkup(overdueList[o], allGoals.indexOf(overdueList[o]));
                 }
@@ -786,11 +825,11 @@
         }
 
         if (overdueList.length) {
-            html += '<div class="goals-group danger">ПРОСРОЧЕНО · ' + overdueList.length + '</div>';
+            html += '<div class="goals-group danger">Просрочено · ' + overdueList.length + '</div>';
             for (var i2 = 0; i2 < overdueList.length; i2++) {
                 html += goalItemMarkup(overdueList[i2], allGoals.indexOf(overdueList[i2]));
             }
-            if (actual.length) html += '<div class="goals-group">ОСТАЛЬНЫЕ · ' + actual.length + '</div>';
+            if (actual.length) html += '<div class="goals-group">Остальные · ' + actual.length + '</div>';
         }
         for (var j = 0; j < actual.length; j++) {
             // Индекс цели НЕ в этом списке, а в общем state.goals:
@@ -821,7 +860,7 @@
         }
 
         wrap.style.display = "";
-        label.textContent = parentHz === "year" ? "РОДИТЕЛЬСКАЯ ЦЕЛЬ ГОДА" : "РОДИТЕЛЬСКАЯ ЦЕЛЬ МЕСЯЦА";
+        label.textContent = parentHz === "year" ? "Родительская цель года" : "Родительская цель месяца";
 
         // Сохраняем выбор, если список перерисовывается.
         var prev = sel.value;
@@ -864,6 +903,22 @@
             var st = progress(all);
             var sum = document.getElementById("goals-summary");
             if (sum) sum.textContent = st.done + " / " + st.total;
+            /* Компактная аналитика (п.13): процент выполнения и остаток — одной
+               строкой в hero-карточке, плюс полоса прогресса. */
+            var chip = document.getElementById("vu-goals-chip");
+            if (chip) {
+                var left = Math.max(0, st.total - st.done);
+                chip.textContent = "Выполнено " + st.pct + "%" + (st.total ? " · осталось " + left : "");
+            }
+            var bar = document.getElementById("vu-goals-bar");
+            if (bar) bar.style.width = Math.max(0, Math.min(100, st.pct)) + "%";
+            var note = document.getElementById("vu-goals-chip-note");
+            if (note) {
+                var totalOverdue = 0;
+                var listAll = goalsArr();
+                for (var oi = 0; oi < listAll.length; oi++) if (isOverdue(listAll[oi])) totalOverdue++;
+                note.textContent = totalOverdue ? "Просрочено: " + totalOverdue : "Цели — на сервере";
+            }
         } catch (e) {
             try { console.warn("[goals] ошибка рендера:", e); } catch (e2) {}
         }
@@ -989,7 +1044,7 @@
             // (input[type=date] всегда хранит полную дату). Подсказка
             // в подписи поля объясняет это пользователю.
             if (dueLabelEl) {
-                dueLabelEl.textContent = hz.value === "month" ? "СРОК (МЕСЯЦ)" : "СРОК";
+                dueLabelEl.textContent = hz.value === "month" ? "Срок (месяц)" : "Срок";
             }
         }
         renderParentOptions();

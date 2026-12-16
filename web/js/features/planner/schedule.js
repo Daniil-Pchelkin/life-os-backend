@@ -8,8 +8,16 @@
        start:      "09:00",            — начало смены
        end:        "18:00",            — конец смены
        commuteMin: 30,                 — дорога в одну сторону, минут (0–120)
-       shift:      "fixed" | "flex" | "free"  — тип графика
-     }
+        shift:      "fixed" | "flex" | "free"  — тип графика
+        cycle: {                        — циклический график «N рабочих / M выходных»
+            enabled: boolean,
+            workDays: 2, restDays: 2,
+            anchor: "YYYY-MM-DD"        — первый рабочий день цикла
+        }
+      }
+   Если cycle.enabled, дни недели (workDays) не используются: рабочий/выходной
+   день считается по (дата − anchor) mod (workDays + restDays), цикл продолжается
+   и до якоря (отрицательная разница берётся по модулю).
    Публичный API: window.SynapseSchedule = { get, set, isWorkingDay, workWindow,
      freeHours, isWorkingNow, summary, onChange }.
    Секция «Рабочий график» добавляется в #modal-settings .modal-box
@@ -56,8 +64,25 @@
         m = clampInt(m, 0, 1439, 0);
         return pad2(Math.floor(m / 60)) + ":" + pad2(m % 60);
     }
+    function dateKey(d) {
+        return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+    }
+    function parseDateKey(v) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v == null ? "" : v).trim());
+        if (!m) return null;
+        var y = Number(m[1]), mo = Number(m[2]), da = Number(m[3]);
+        var d = new Date(y, mo - 1, da);
+        if (d.getFullYear() !== y || d.getMonth() !== mo - 1 || d.getDate() !== da) return null;
+        return d;
+    }
+    function dayNumber(d) {
+        return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+    }
     function defaultSchedule() {
-        return { enabled: false, workDays: [1, 2, 3, 4, 5], start: "09:00", end: "18:00", commuteMin: 30, shift: "fixed" };
+        return {
+            enabled: false, workDays: [1, 2, 3, 4, 5], start: "09:00", end: "18:00", commuteMin: 30, shift: "fixed",
+            cycle: { enabled: false, workDays: 2, restDays: 2, anchor: dateKey(new Date()) }
+        };
     }
     function normalize(raw) {
         var r = (raw && typeof raw === "object") ? raw : {};
@@ -83,13 +108,22 @@
         }
         var shift = String(r.shift == null ? "fixed" : r.shift);
         if (shift !== "fixed" && shift !== "flex" && shift !== "free") shift = "fixed";
+        var cr = (r.cycle && typeof r.cycle === "object") ? r.cycle : {};
+        var anchorDate = parseDateKey(cr.anchor);
+        var cycle = {
+            enabled: !!cr.enabled,
+            workDays: clampInt(cr.workDays == null ? 2 : cr.workDays, 1, 30, 2),
+            restDays: clampInt(cr.restDays == null ? 2 : cr.restDays, 0, 30, 2),
+            anchor: anchorDate ? dateKey(anchorDate) : dateKey(new Date())
+        };
         return {
             enabled: !!r.enabled,
             workDays: days,
             start: fmtMin(start),
             end: fmtMin(end),
             commuteMin: clampInt(r.commuteMin == null ? 30 : r.commuteMin, 0, 120, 30),
-            shift: shift
+            shift: shift,
+            cycle: cycle
         };
     }
     function rootState() {
@@ -122,19 +156,28 @@
     function set(patch) {
         var cur = get();
         var p = (patch && typeof patch === "object") ? patch : {};
+        var pCycle = (p.cycle && typeof p.cycle === "object") ? p.cycle : {};
         var merged = {
             enabled: ("enabled" in p) ? !!p.enabled : cur.enabled,
             workDays: ("workDays" in p) ? p.workDays : cur.workDays,
             start: ("start" in p) ? p.start : cur.start,
             end: ("end" in p) ? p.end : cur.end,
             commuteMin: ("commuteMin" in p) ? p.commuteMin : cur.commuteMin,
-            shift: ("shift" in p) ? p.shift : cur.shift
+            shift: ("shift" in p) ? p.shift : cur.shift,
+            cycle: {
+                enabled: ("enabled" in pCycle) ? !!pCycle.enabled : cur.cycle.enabled,
+                workDays: ("workDays" in pCycle) ? pCycle.workDays : cur.cycle.workDays,
+                restDays: ("restDays" in pCycle) ? pCycle.restDays : cur.cycle.restDays,
+                anchor: ("anchor" in pCycle) ? pCycle.anchor : cur.cycle.anchor
+            }
         };
         var next = normalize(merged);
         var s = rootState();
         if (s) s.schedule = next;
         persistLocal();
         safe(function () { if (typeof window.saveState === "function") window.saveState(); });
+        var sec = document.getElementById(SECTION_ID);
+        if (sec) safe(function () { renderSettings(sec); });
         notify(next);
         return next;
     }
@@ -152,13 +195,25 @@
         var c = get();
         if (!c.enabled) return false;
         var d = toDate(date);
+        return dayIsWorking(c, d);
+    }
+    function dayIsWorking(c, d) {
+        if (c.cycle && c.cycle.enabled) {
+            var a = parseDateKey(c.cycle.anchor) || toDate(c.cycle.anchor);
+            if (!a) return false;
+            var period = c.cycle.workDays + c.cycle.restDays;
+            if (period < 1) return true;
+            var diff = dayNumber(d) - dayNumber(a);
+            var idx = ((diff % period) + period) % period;
+            return idx < c.cycle.workDays;
+        }
         return c.workDays.indexOf(d.getDay()) >= 0;
     }
     function workWindow(date) {
         var c = get();
         if (!c.enabled) return null;
         var d = toDate(date);
-        if (c.workDays.indexOf(d.getDay()) < 0) return null;
+        if (!dayIsWorking(c, d)) return null;
         if (c.shift === "free") return null;
         var startMin = parseMin(c.start, 540);
         var endMin = parseMin(c.end, 1080);
@@ -179,7 +234,7 @@
         if (!c.enabled) return [{ from: 0, to: 1439, label: "весь день" }];
         var win = workWindow(d);
         if (!win) {
-            var isWorkFree = c.shift === "free" && c.workDays.indexOf(d.getDay()) >= 0;
+            var isWorkFree = c.shift === "free" && dayIsWorking(c, d);
             return [{ from: 360, to: 1439, label: isWorkFree ? "свободный график" : "выходной" }];
         }
         var out = [];
@@ -192,7 +247,7 @@
         var c = get();
         if (!c.enabled) return false;
         var d = toDate(date);
-        if (c.workDays.indexOf(d.getDay()) < 0) return false;
+        if (!dayIsWorking(c, d)) return false;
         var win = workWindow(d);
         if (!win) return false;
         var nm = d.getHours() * 60 + d.getMinutes();
@@ -204,7 +259,7 @@
         var isToday = date == null;
         var d = toDate(date);
         var pre = isToday ? "Сегодня " : (DAY_FULL[d.getDay()].charAt(0).toUpperCase() + DAY_FULL[d.getDay()].slice(1) + " — ");
-        if (c.workDays.indexOf(d.getDay()) < 0) return pre + "выходной, можно дать себе больше";
+        if (!dayIsWorking(c, d)) return pre + "выходной, можно дать себе больше";
         if (c.shift === "free") return pre + "рабочий день со свободным графиком, время выбираешь сам";
         var win = workWindow(d);
         if (!win) return "";
@@ -288,13 +343,27 @@
         html += '</div>';
         html += '<div class="sch-sub">Учитывать работу в плане коуча и в «Сегодня» на главной: до и после смены, без перегруза.</div>';
         html += '<div class="sch-body' + (on ? "" : " sch-off") + '">';
-        html += '<div class="sch-lbl">РАБОЧИЕ ДНИ</div><div class="sch-days">';
-        for (var i = 0; i < DAY_ORDER.length; i++) {
-            var d = DAY_ORDER[i];
-            var sel = c.workDays.indexOf(d) >= 0;
-            html += '<button type="button" class="sch-day' + (sel ? " on" : "") + '" data-sch-day="' + d + '" aria-pressed="' + (sel ? "true" : "false") + '">' + DAY_SHORT[d] + '</button>';
-        }
+        html += '<div class="sch-lbl">ГРАФИК</div><div class="sch-shifts">';
+        html += '<button type="button" class="sch-shift' + (!c.cycle.enabled ? " on" : "") + '" data-sch-mode="week">ПО ДНЯМ НЕДЕЛИ</button>';
+        html += '<button type="button" class="sch-shift' + (c.cycle.enabled ? " on" : "") + '" data-sch-mode="cycle">ЦИКЛ (N ЧЕРЕЗ M)</button>';
         html += '</div>';
+        if (c.cycle.enabled) {
+            html += '<div class="sch-grid sch-cycle-grid">';
+            html += '<div><div class="sch-lbl">РАБОЧИХ ДНЕЙ ПОДРЯД (N)</div><input type="number" inputmode="numeric" class="sch-time" id="sch-cycle-work" min="1" max="30" step="1" value="' + c.cycle.workDays + '"></div>';
+            html += '<div><div class="sch-lbl">ВЫХОДНЫХ ПОДРЯД (M)</div><input type="number" inputmode="numeric" class="sch-time" id="sch-cycle-rest" min="0" max="30" step="1" value="' + c.cycle.restDays + '"></div>';
+            html += '</div>';
+            html += '<div class="sch-lbl">СТАРТ ЦИКЛА — ПЕРВЫЙ РАБОЧИЙ ДЕНЬ</div>';
+            html += '<input type="date" class="sch-time" id="sch-cycle-anchor" value="' + esc(c.cycle.anchor) + '">';
+            html += '<div class="sch-cycle-hint">Цикл ' + c.cycle.workDays + ' через ' + c.cycle.restDays + ': дни считаются от даты старта и повторяются. Например, 2/2 — два рабочих дня, затем два выходных.</div>';
+        } else {
+            html += '<div class="sch-lbl">РАБОЧИЕ ДНИ</div><div class="sch-days">';
+            for (var i = 0; i < DAY_ORDER.length; i++) {
+                var d = DAY_ORDER[i];
+                var sel = c.workDays.indexOf(d) >= 0;
+                html += '<button type="button" class="sch-day' + (sel ? " on" : "") + '" data-sch-day="' + d + '" aria-pressed="' + (sel ? "true" : "false") + '">' + DAY_SHORT[d] + '</button>';
+            }
+            html += '</div>';
+        }
         html += '<div class="sch-grid">';
         html += '<div><div class="sch-lbl">НАЧАЛО СМЕНЫ</div><input type="time" class="sch-time" id="sch-start" value="' + esc(c.start) + '"></div>';
         html += '<div><div class="sch-lbl">КОНЕЦ СМЕНЫ</div><input type="time" class="sch-time" id="sch-end" value="' + esc(c.end) + '"></div>';
@@ -329,6 +398,15 @@
             renderSettings(sec);
             return;
         }
+        var modeBtn = t.closest("[data-sch-mode]");
+        if (modeBtn) {
+            var mode = modeBtn.getAttribute("data-sch-mode");
+            if (mode === "week" || mode === "cycle") {
+                set({ cycle: { enabled: mode === "cycle" } });
+                renderSettings(sec);
+                return;
+            }
+        }
         var dayBtn = t.closest("[data-sch-day]");
         if (dayBtn) {
             var day = Number(dayBtn.getAttribute("data-sch-day"));
@@ -357,6 +435,12 @@
         if (t.id === "sch-start") { set({ start: t.value }); renderSettings(sec); }
         else if (t.id === "sch-end") { set({ end: t.value }); renderSettings(sec); }
         else if (t.id === "sch-commute") { set({ commuteMin: t.value }); renderSettings(sec); }
+        else if (t.id === "sch-cycle-work") { set({ cycle: { workDays: clampInt(t.value, 1, 30, 2) } }); renderSettings(sec); }
+        else if (t.id === "sch-cycle-rest") { set({ cycle: { restDays: clampInt(t.value, 0, 30, 2) } }); renderSettings(sec); }
+        else if (t.id === "sch-cycle-anchor") {
+            if (parseDateKey(t.value)) set({ cycle: { anchor: t.value } });
+            renderSettings(sec);
+        }
     }
     function onSecInput(e) {
         var t = e && e.target;

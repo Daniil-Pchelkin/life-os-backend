@@ -69,3 +69,54 @@ body {
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
 }
+
+/* ===== Пока модули раздела ещё грузятся (первый вход на вкладку) =====
+   Старую inline-разметку раздела не показываем, чтобы не мелькал «старый UI»
+   перед тем, как модуль отрисует новый. Прячем прямых детей, поверх показываем
+   нейтральную заглушку с тонким спиннером. Класс .sf-loading живёт только пока
+   идёт загрузка модулей (index.html, window.switchView). */
+.view.sf-loading > * {
+    visibility: hidden !important;
+}
+
+.view.sf-loading > .sf-view-wait {
+    visibility: visible !important;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    pointer-events: none;
+    color: var(--u2-muted, #8a8a8a);
+    font-family: var(--u2-sans, -apple-system, "Segoe UI", system-ui, sans-serif);
+    font-size: 12px;
+    line-height: 1.4;
+    letter-spacing: 0.04em;
+    text-transform: none;
+}
+
+.sf-view-wait .sf-vw-ring {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(226, 190, 125, 0.18);
+    border-top-color: #e2be7d;
+    animation: sfVwSpin 0.8s linear infinite;
+}
+
+.sf-view-wait .sf-vw-text {
+    display: block;
+    max-width: 80vw;
+    text-align: center;
+}
+
+@keyframes sfVwSpin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sf-view-wait .sf-vw-ring { animation: none; }
+}

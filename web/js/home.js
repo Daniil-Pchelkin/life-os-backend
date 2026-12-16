@@ -1963,11 +1963,6 @@
 
             + '<div class="hm-status">' + statusLine(s) + '</div>'
 
-            + '<div class="hm-sec" data-hm-weather="1">'
-            + secHead("ПОГОДА")
-            + '<div id="weather-mount"></div>'
-            + '</div>'
-
             + '<div class="hm-sec">'
             + secHead("СЕГОДНЯ", '<span>закрыто ' + s.goalsDone + '</span>')
             + workStatus()

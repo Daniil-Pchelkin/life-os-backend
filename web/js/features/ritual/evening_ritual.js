@@ -5,6 +5,10 @@
    - плавающая кнопка «Итоги дня» на главной (в вечернее время
      подсвечивается сама, днём — тихая иконка-луна);
    - раз в день вечером мягко открывает модалку «Итоги дня»;
+   - записать итоги можно только вечером: с 18:00 до 04:00 следующего
+     дня (00:00–03:59 считаются «поздним вечером» прошлого дня, запись
+     сохраняется на вчерашнюю дату). Днём модалка открывается, но поля
+     заблокированы и показывают понятное сообщение до 18:00;
    - три шага: что получилось → что мешало и что унести в завтра →
      настроение 1–5 и энергия 1–5;
    - сохраняет запись в дневник (state.diary, формат js/diary.js)
@@ -37,7 +41,8 @@
     var TEXT_MAX = 500;          /* сколько символов берём из каждого ответа */
     var DIARY_MAX = 2000;        /* MAX_TEXT в js/diary.js */
     var DONE_KEEP = 90;          /* сколько дней помним в done_dates */
-    var EVENING_FROM = 19;       /* вечер — 19:00–23:59 */
+    var EVENING_FROM = 18;       /* итоги дня доступны с 18:00 */
+    var LATE_UNTIL = 4;          /* 00:00–03:59 — «поздний вечер» прошлого дня */
     var AUTO_DELAY = 2400;       /* первый мягкий авто-показ */
     var AUTO_RETRY = 2500;       /* как часто пробуем, если что-то мешает */
     var AUTO_TRIES = 8;
@@ -79,6 +84,8 @@
         autoLeft: 0,
         dayTimer: null,
         confirmTimer: null,
+        lockTimer: null,
+        locked: false,
         lastFocus: null
     };
 
@@ -107,6 +114,17 @@
         } catch (e) { /* используем локальную дату */ }
         return isoOf(new Date());
     }
+    /* «Ритуальный день»: с 00:00 до 03:59 он ещё вчерашний — человек
+       дописывает итоги только что закончившегося дня. */
+    function ritualDayDate(d) {
+        d = d || new Date();
+        var c = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds());
+        if (c.getHours() < LATE_UNTIL) c.setDate(c.getDate() - 1);
+        return c;
+    }
+    function ritualIsoSafe() {
+        return isoOf(ritualDayDate(new Date()));
+    }
     function rootState() {
         try {
             return (window.state && typeof window.state === "object") ? window.state : null;
@@ -117,7 +135,31 @@
     }
     function isEvening(d) {
         d = d || new Date();
-        return d.getHours() >= EVENING_FROM;   /* 19:00–23:59 */
+        var h = d.getHours();
+        return h >= EVENING_FROM || h < LATE_UNTIL;   /* 18:00–23:59 и 00:00–03:59 */
+    }
+    /* Мягкий авто-показ — только вечером (18:00–23:59), чтобы не всплывать
+       поверх ночной работы в 00:00–04:00. Вручную в это время открыть можно. */
+    function isAutoOpenTime(d) {
+        d = d || new Date();
+        return d.getHours() >= EVENING_FROM;
+    }
+    function msUntilEvening(d) {
+        d = d || new Date();
+        if (isEvening(d)) return 0;
+        var target = new Date(d.getFullYear(), d.getMonth(), d.getDate(), EVENING_FROM, 0, 5, 0);
+        var ms = target.getTime() - d.getTime();
+        return ms > 0 ? ms : 0;
+    }
+    function lockNote(d) {
+        var mins = Math.ceil(msUntilEvening(d) / 60000);
+        if (mins <= 0) return "Скоро поля откроются — можно будет записать итоги.";
+        if (mins <= 1) return "Совсем скоро поля откроются — можно будет записать итоги.";
+        var h = Math.floor(mins / 60), m = mins % 60;
+        var left = h > 0
+            ? (h + " " + plural(h, "час", "часа", "часов") + (m ? " " + m + " мин" : ""))
+            : (m + " " + plural(m, "минута", "минуты", "минут"));
+        return "Поля откроются сами в 18:00. До вечера осталось " + left + ". Записи за прошлые вечера сохранены.";
     }
     function dateLine(d) {
         d = d || new Date();
@@ -161,12 +203,12 @@
         return out;
     }
     function isDoneToday() {
-        return doneDates(rootState()).indexOf(todayIsoSafe()) >= 0;
+        return doneDates(rootState()).indexOf(ritualIsoSafe()) >= 0;
     }
     function autoOpenedToday() {
         var er = ritualOf(rootState());
         var t = er ? str(er.auto_opened_for) : "";
-        return t === todayIsoSafe();
+        return t === ritualIsoSafe();
     }
     function savedToday(st, today) {
         var er = ritualOf(st) || {};
@@ -222,7 +264,7 @@
     }
     function canAutoOpen() {
         if (ui.open) return false;
-        if (!isEvening()) return false;
+        if (!isAutoOpenTime()) return false;
         if (isDoneToday()) return false;
         if (autoOpenedToday()) return false;
         if (!rootState()) return false;
@@ -334,6 +376,12 @@
             +       '<i class="ritual-step-dot is-on"></i><i class="ritual-step-dot"></i><i class="ritual-step-dot"></i>'
             +   '</div>'
             +   '<div class="ritual-body" id="ritual-body">'
+            +       '<div class="ritual-lock" id="ritual-lock" hidden>'
+            +           '<div class="ritual-lock-ico" aria-hidden="true">' + MOON_SVG + '</div>'
+            +           '<p class="ritual-lock-text" id="ritual-lock-text">Итоги дня можно подвести вечером, после 18:00</p>'
+            +           '<p class="ritual-lock-note" id="ritual-lock-note"></p>'
+            +           '<p class="ritual-lock-last" id="ritual-lock-last" hidden></p>'
+            +       '</div>'
             +       '<div class="ritual-step" data-step="1">'
             +           '<h3 class="ritual-q">Что получилось сегодня?</h3>'
             +           '<p class="ritual-hint">Пусть даже мелочь — она тоже считается.</p>'
@@ -390,6 +438,10 @@
         els.moodBox = el("ritual-mood");
         els.energyBox = el("ritual-energy");
         els.hint = el("ritual-save-hint");
+        els.lock = el("ritual-lock");
+        els.lockText = el("ritual-lock-text");
+        els.lockNote = el("ritual-lock-note");
+        els.lockLast = el("ritual-lock-last");
         els.done = el("ritual-done");
         els.doneMeta = el("ritual-done-meta");
         els.foot = el("ritual-foot");
@@ -570,6 +622,87 @@
         updateCounts();
         updateChips();
         updateStepUi();
+    }
+
+    function setFormDisabled(disabled) {
+        if (els.good) els.good.disabled = !!disabled;
+        if (els.hard) els.hard.disabled = !!disabled;
+        var veil = els.veil;
+        if (!veil) return;
+        var chips = veil.querySelectorAll(".ritual-chip");
+        for (var i = 0; i < chips.length; i++) chips[i].disabled = !!disabled;
+    }
+
+    /* Днём запись закрыта: показываем сообщение, поля/кнопки недоступны,
+       последняя сохранённая запись остаётся на месте. Вечером (18:00)
+       модалка сама переключается в форму. */
+    function refreshLock(now) {
+        now = now || new Date();
+        var evening = isEvening(now);
+        var wasLocked = ui.locked;
+        ui.locked = !evening;
+        if (ui.lockTimer) { clearTimeout(ui.lockTimer); ui.lockTimer = null; }
+        var veil = els.veil;
+        if (!evening && ui.open) {
+            var ms = msUntilEvening(now);
+            if (ms > 0) {
+                ui.lockTimer = setTimeout(function () {
+                    ui.lockTimer = null;
+                    if (ui.open) refreshLock();
+                }, Math.min(ms + 300, 2147483000));
+            }
+        }
+        if (!veil) return;
+        if (evening) {
+            if (els.lock) els.lock.setAttribute("hidden", "");
+            setFormDisabled(false);
+            if (wasLocked) {
+                var stU = rootState();
+                if (stU) {
+                    ui.step = 1;
+                    prefillForm(stU, ritualIsoSafe());
+                }
+                setView("form");
+                setStep(1);
+                var subU = el("ritual-sub");
+                if (subU) subU.textContent = dateLine(ritualDayDate(now));
+            }
+            updateStepUi();
+            return;
+        }
+        /* утро/день — заблокировано */
+        setFormDisabled(true);
+        if (els.lock) els.lock.removeAttribute("hidden");
+        if (els.lockText) els.lockText.textContent = "Итоги дня можно подвести вечером, после 18:00";
+        if (els.lockNote) els.lockNote.textContent = lockNote(now);
+        var steps = veil.querySelectorAll(".ritual-step");
+        for (var i = 0; i < steps.length; i++) steps[i].setAttribute("hidden", "");
+        if (els.done) els.done.setAttribute("hidden", "");
+        if (els.stepsBox) els.stepsBox.style.display = "none";
+        if (els.foot) els.foot.style.display = "none";
+        /* Не теряем уже заполненное: последняя запись (за прошлый вечер)
+           остаётся в полях (disabled) и показывается в замке. */
+        var st = rootState();
+        var er = ritualOf(st);
+        var last = er ? obj(er.today) : null;
+        if (last) {
+            if (els.good) els.good.value = str(last.good).slice(0, TEXT_MAX);
+            if (els.hard) els.hard.value = str(last.hard).slice(0, TEXT_MAX);
+            if (els.goodCount) els.goodCount.textContent = els.good.value.length + " / " + TEXT_MAX;
+            if (els.hardCount) els.hardCount.textContent = els.hard.value.length + " / " + TEXT_MAX;
+            var parts = [];
+            if (last.good) parts.push("Что получилось: " + str(last.good).slice(0, 140));
+            if (last.hard) parts.push("Что мешало: " + str(last.hard).slice(0, 140));
+            if (els.lockLast) {
+                var ld = str(last.date);
+                var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ld);
+                els.lockLast.textContent = "Последняя запись" + (m ? " (" + m[3] + "." + m[2] + ")" : "")
+                    + (parts.length ? ":\n" + parts.join("\n") : " сохранена.");
+                els.lockLast.removeAttribute("hidden");
+            }
+        } else if (els.lockLast) {
+            els.lockLast.setAttribute("hidden", "");
+        }
     }
 
     function clearConfirm() {
@@ -790,6 +923,11 @@
 
     function saveRitual() {
         if (ui.saving || ui.view !== "form") return false;
+        if (!isEvening()) {
+            refreshLock();
+            showToastSafe("Итоги дня можно подвести вечером, после 18:00");
+            return false;
+        }
         if (ui.mood == null) {
             if (els.save) els.save.setAttribute("disabled", "");
             return false;
@@ -802,7 +940,7 @@
         ui.saving = true;
         updateStepUi();
         try {
-            var today = todayIsoSafe();
+            var today = ritualIsoSafe();
             var good = cleanAnswer(els.good ? els.good.value : ui.good);
             var hard = cleanAnswer(els.hard ? els.hard.value : ui.hard);
             var mood = ui.mood;
@@ -855,12 +993,16 @@
         var veil = buildModal();
         collectEls();
         bindModal();
-        var today = todayIsoSafe();
+        var now = new Date();
+        var today = ritualIsoSafe();
+        var evening = isEvening(now);
 
         /* Помечаем «сегодня уже показывали» — и при ручном открытии тоже,
-           чтобы авто-показ не сработал поверх уже открытого ритуала. */
+           чтобы авто-показ не сработал поверх уже открытого ритуала.
+           Днём ритуал не показываем (только сообщение), поэтому метку не
+           ставим — вечером мягкий авто-показ сработает как обычно. */
         var er = ensureRitual(st);
-        if (er.auto_opened_for !== today) {
+        if (evening && er.auto_opened_for !== today) {
             er.auto_opened_for = today;
             saveNow();
         }
@@ -871,12 +1013,15 @@
         ui.lastFocus = document.activeElement || null;
         ui.step = 1;
         ui.view = "form";
-        prefillForm(st, today);
-        setView("form");
-        setStep(1);
+        ui.locked = !evening;
+        if (evening) {
+            prefillForm(st, today);
+            setView("form");
+            setStep(1);
+        }
 
         var sub = el("ritual-sub");
-        if (sub) sub.textContent = dateLine(new Date());
+        if (sub) sub.textContent = dateLine(ritualDayDate(now));
 
         if (veil) {
             veil.removeAttribute("hidden");
@@ -885,21 +1030,26 @@
         }
         document.body.classList.add("ritual-open");
         document.addEventListener("keydown", onDocKey, true);
+        refreshLock(now);
         refreshFab();
 
-        setTimeout(function () {
-            if (!ui.open || !els.good) return;
-            try { els.good.focus({ preventScroll: true }); }
-            catch (e1) { try { els.good.focus(); } catch (e2) { /* тихо */ } }
-        }, 90);
+        if (evening) {
+            setTimeout(function () {
+                if (!ui.open || ui.locked || !els.good) return;
+                try { els.good.focus({ preventScroll: true }); }
+                catch (e1) { try { els.good.focus(); } catch (e2) { /* тихо */ } }
+            }, 90);
+        }
         return true;
     }
 
     function close(restoreFocus) {
         clearConfirm();
+        if (ui.lockTimer) { clearTimeout(ui.lockTimer); ui.lockTimer = null; }
         if (!ui.open) return false;
         ui.open = false;
         ui.saving = false;
+        ui.locked = false;
         ui.view = "form";
         var veil = els.veil || document.getElementById(MODAL_ID);
         if (veil) {
@@ -942,18 +1092,21 @@
         ui.autoLeft = 0;
         if (ui.open) return;
         if (document.hidden) return;
-        if (autoOpenedToday() || isDoneToday() || !isEvening()) return;
+        if (autoOpenedToday() || isDoneToday() || !isAutoOpenTime()) return;
         if (!rootState()) return;
         ui.autoLeft = AUTO_TRIES;
         ui.autoTimer = setTimeout(autoTick, AUTO_DELAY);
     }
 
-    /* Таймер на ближайшую границу: 19:00 (если ещё день) или полночь. */
+    /* Таймер на ближайшую границу: 04:00 (конец «позднего вечера»),
+       18:00 (начало вечера) или полночь. */
     function scheduleTicks() {
         if (ui.dayTimer) { clearTimeout(ui.dayTimer); ui.dayTimer = null; }
         var now = new Date();
         var target;
-        if (now.getHours() < EVENING_FROM) {
+        if (now.getHours() < LATE_UNTIL) {
+            target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), LATE_UNTIL, 0, 5, 0);
+        } else if (now.getHours() < EVENING_FROM) {
             target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), EVENING_FROM, 0, 5, 0);
         } else {
             target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5, 0);
@@ -976,12 +1129,14 @@
             return;
         }
         refreshFab();
+        if (ui.open) refreshLock();
         registerAuto();
         scheduleTicks();
     }
 
     function onWindowFocus() {
         refreshFab();
+        if (ui.open) refreshLock();
         if (!ui.open && !document.hidden) registerAuto();
         scheduleTicks();
     }
@@ -1018,7 +1173,7 @@
         var st = rootState();
         if (st) {
             var er = ensureRitual(st);
-            var today = todayIsoSafe();
+            var today = ritualIsoSafe();
             var dates = doneDates(st);
             var out = [];
             for (var i = 0; i < dates.length; i++) if (dates[i] !== today) out.push(dates[i]);

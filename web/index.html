@@ -26,7 +26,7 @@
         font-src 'self' https://fonts.gstatic.com data:;
         img-src 'self' data: https://*.ytimg.com https://*.ggpht.com;
         frame-src https://www.youtube-nocookie.com https://www.youtube.com;
-        connect-src 'self' https://*.onrender.com https://*.vercel.app https://api.telegram.org https://91-228-152-154.sslip.io https://ipwho.is https://api.open-meteo.com https://ipapi.co;
+        connect-src 'self' https://*.onrender.com https://*.vercel.app https://api.telegram.org https://91-228-152-154.sslip.io https://ipwho.is https://api.open-meteo.com https://ipapi.co https://geocoding-api.open-meteo.com;
         media-src 'self' blob: https://*.googlevideo.com https://*.youtube.com https://*.ytimg.com;
         object-src 'none';
         base-uri 'none';
@@ -1238,20 +1238,9 @@
             box-shadow: inset 2px 0 0 var(--amber-dim);
         }
 
-        /* Волна от нажатия (создаётся в JS) */
-        .tap-ripple {
-            position: fixed;
-            width: 12px; height: 12px;
-            border-radius: 50%;
-            border: 1.5px solid var(--amber);
-            pointer-events: none;
-            z-index: 895;
-            animation: tapRipple 0.55s ease-out forwards;
-        }
-        @keyframes tapRipple {
-            from { transform: scale(0.4); opacity: 0.85; }
-            to   { transform: scale(6); opacity: 0; }
-        }
+        /* Волна от нажатия (.tap-ripple) удалена: она рисовала расширяющееся
+           кольцо поверх контента и читалась как вспышка. Отклик — только
+           лёгкий :active scale у кнопок. */
 
         /* Число, которое «набегает» при обновлении (XP, уровень) */
         .num-bump {
@@ -1605,7 +1594,9 @@
   <link rel="stylesheet" href="css/analytics.css">
   <link rel="stylesheet" href="css/planner.css">
   <link rel="stylesheet" href="css/weather.css">
+    <link rel="stylesheet" href="css/backgrounds.css">
   <link rel="stylesheet" href="css/reports.css">
+    <link rel="stylesheet" href="css/visuals.css">
 
     <!-- ===== ЗАСТАВКА ЗАГРУЗКИ =====
          Стили заставки живут в <head> и подключаются раньше body: иначе
@@ -8119,17 +8110,7 @@ const COURSE_QUIZ_FIX = {
             setTimeout(() => { try { el.classList.remove(cls); } catch (e) {} }, 700);
         }
 
-        /* Волна от точки нажатия — маленькая, но хорошо заметная
-           обратная связь на любой тап. */
-        function tapRipple(x, y) {
-            if (!_fxAllowed()) return;
-            const el = document.createElement("div");
-            el.className = "tap-ripple";
-            el.style.left = (x - 6) + "px";
-            el.style.top = (y - 6) + "px";
-            document.body.appendChild(el);
-            setTimeout(() => { try { el.remove(); } catch (e) {} }, 600);
-        }
+        /* tapRipple отключён: вспышка-кольцо на весь экран при касании. */
 
         /* Анимация «подскока» числа: используется для XP и уровня,
            чтобы изменения были заметны без чтения цифр. */
@@ -10499,6 +10480,12 @@ const COURSE_QUIZ_FIX = {
         }
 
         function renderAll() {
+            /* Защита от повторного входа: модули, которые внутри своего
+               render() дёргают renderAll(), раньше запускали лавину полных
+               перерисовок (экран «дёргался», старый КАПСОВЫЙ UI мелькал
+               поверх нового). Вложенный вызов теперь просто игнорируется. */
+            if (window.__renderAllBusy) return;
+            window.__renderAllBusy = true;
             /* Каждый раздел рисуется изолированно: сбой одного (устаревший
                кэш, отсутствующий узел, чужие данные) раньше ронял всю
                отрисовку, и приложение выглядело «недогруженным» —
@@ -10565,7 +10552,29 @@ const COURSE_QUIZ_FIX = {
                     }
                 }
             });
+            /* UI v2: старые модули (renderHeader/HomeModule/... ) рисуют
+               «терминальную» разметку КАПСОМ. Раньше новые слои (ui_home,
+               ui_screens, ui_base) подхватывали её своими таймерами через
+               40-60мс — ровно на это время пользователь видел старый UI,
+               а потом «нормальный» (баг «то капсом, то нормально»).
+               Синхронно применяем новые слои в том же кадре, до отрисовки. */
+            try {
+                if (window.UiHomeModule && typeof window.UiHomeModule.apply === "function") {
+                    window.UiHomeModule.apply();
+                }
+            } catch (e) { }
+            try {
+                if (window.__U2_SCREENS && typeof window.__U2_SCREENS.refresh === "function") {
+                    window.__U2_SCREENS.refresh();
+                }
+            } catch (e) { }
+            try {
+                if (window.__UI_BASE && typeof window.__UI_BASE.sync === "function") {
+                    window.__UI_BASE.sync();
+                }
+            } catch (e) { }
             writeBootCache();
+            window.__renderAllBusy = false;
         }
 
         /* ===== КЛИЕНТ API =====
@@ -12297,13 +12306,6 @@ const COURSE_QUIZ_FIX = {
         (function init() {
             document.body.classList.toggle("fx-minimal", !state.fxEnabled);
 
-            // Волна от нажатия. Слушаем на документе (capture), чтобы
-            // работать и с динамически созданными кнопками.
-            document.addEventListener("pointerdown", (e) => {
-                if (!state.fxEnabled) return;
-                tapRipple(e.clientX || 0, e.clientY || 0);
-            }, { passive: true });
-
             const tg = window.Telegram?.WebApp;
             if (tg) {
                 try {
@@ -12535,6 +12537,28 @@ const COURSE_QUIZ_FIX = {
             if (window.__APP_MODULES_LIST.indexOf(name) < 0) window.__APP_MODULES_LIST.push(name);
         }
 
+        /* Реально ли модуль уже загружен. __APP_MODULES_LIST для этого не
+           годится: ядро лежит там ещё ДО загрузки, а модули-данные
+           (vocab_data, vocab_extra, course_plan_data) туда не попадают
+           никогда — раньше из-за этого «Речь» вечно считала их
+           отсутствующими и перезапускала switchView по кругу. */
+        const __LOADED_MOD = {};
+        const __SETTLED_MOD = {};
+        const __DATA_READY = {
+            vocab_data: function () { return !!window.VOCAB_BASE; },
+            vocab_extra: function () { return !!window.VOCAB_EXTRA; },
+            course_plan_data: function () { return !!(window.COURSE_PLAN_API || window.COURSE_PLAN); }
+        };
+        function __dataModuleReady(name) {
+            var f = __DATA_READY[name];
+            return !!(f && f());
+        }
+        function __isModuleReady(name) {
+            if (__SETTLED_MOD[name] || __LOADED_MOD[name]) return true;
+            if (window.__MODULES && window.__MODULES[name]) return true;
+            return __dataModuleReady(name);
+        }
+
         /* Загружает один модуль ровно один раз. Повторный вызов возвращает
            тот же промис — удобно для «зайди в раздел» и для прогрева. */
         const __modLoads = {};
@@ -12547,7 +12571,9 @@ const COURSE_QUIZ_FIX = {
                repairCoursePlanOnce): повторно вставлять нельзя — обработчики
                получились бы двойные. Проверяем ДО ожидания load: скрипт мог
                загрузиться раньше, чем мы на него подписались. */
-            if (window.__MODULES && window.__MODULES[name]) {
+            if (__isModuleReady(name)) {
+                __LOADED_MOD[name] = 1;
+                __SETTLED_MOD[name] = 1;
                 addToRenderList(name);
                 return __modLoads[name] = Promise.resolve(true);
             }
@@ -12563,8 +12589,9 @@ const COURSE_QUIZ_FIX = {
                     const finish = (ok) => {
                         if (done) return;
                         done = true;
+                        __SETTLED_MOD[name] = 1;
                         clearInterval(timer);
-                        if (ok) addToRenderList(name);
+                        if (ok) { __LOADED_MOD[name] = 1; addToRenderList(name); }
                         resolve(ok);
                     };
                     existingScript.addEventListener("load", () => finish(true), { once: true });
@@ -12573,10 +12600,10 @@ const COURSE_QUIZ_FIX = {
                         finish(false);
                     }, { once: true });
                     const timer = setInterval(() => {
-                        if (window.__MODULES && window.__MODULES[name]) {
+                        if ((window.__MODULES && window.__MODULES[name]) || __dataModuleReady(name)) {
                             finish(true);
                         } else if (++tries > 150) {
-                            finish(!!(window.__MODULES && window.__MODULES[name]));
+                            finish(!!((window.__MODULES && window.__MODULES[name]) || __dataModuleReady(name)));
                         }
                     }, 100);
                 });
@@ -12588,10 +12615,15 @@ const COURSE_QUIZ_FIX = {
                 s.async = false;              // порядок как в списке раздела
                 s.dataset.appModule = name;
                 s.onload = () => {
+                    __LOADED_MOD[name] = 1;
+                    __SETTLED_MOD[name] = 1;
                     addToRenderList(name);
                     resolve(true);
                 };
                 s.onerror = () => {
+                    /* Отмечаем как «попытка завершена», иначе раздел с
+                       упавшим модулем зацикливал бы switchView. */
+                    __SETTLED_MOD[name] = 1;
                     console.warn("[module] не загрузился:", name);
                     try { if (typeof showModuleBanner === "function") showModuleBanner(name); } catch (e) { }
                     resolve(false);
@@ -12666,6 +12698,40 @@ const COURSE_QUIZ_FIX = {
                 loader.classList.remove("is-on");
                 loader.setAttribute("aria-hidden", "true");
             }
+            /* Пока модули раздела ещё едут, старую разметку раздела не
+               показываем: прячем её и держим нейтральную заглушку, чтобы
+               не мелькал «старый UI» перед новым. */
+            function viewElFor(name) {
+                if (!name) return null;
+                var aliases = { health2: "health", coach2: "coach" };
+                var id = aliases[name] || name;
+                return document.getElementById("view-" + id);
+            }
+            function clearViewLoading(view) {
+                if (!view) return;
+                if (view.classList.contains("sf-loading")) view.classList.remove("sf-loading");
+                if (view.getAttribute("aria-busy") === "true") view.removeAttribute("aria-busy");
+                var waits = view.children;
+                for (var i = waits.length - 1; i >= 0; i--) {
+                    if (waits[i].classList && waits[i].classList.contains("sf-view-wait")) {
+                        view.removeChild(waits[i]);
+                    }
+                }
+            }
+            function markViewLoading(name) {
+                var view = viewElFor(name);
+                if (!view) return;
+                if (view.classList.contains("sf-loading")) return;
+                view.classList.add("sf-loading");
+                view.setAttribute("aria-busy", "true");
+                var wait = document.createElement("div");
+                wait.className = "sf-view-wait";
+                wait.setAttribute("role", "status");
+                wait.setAttribute("aria-live", "polite");
+                wait.innerHTML = '<span class="sf-vw-ring" aria-hidden="true"></span>' +
+                    '<span class="sf-vw-text">Загружаю «' + (NAMES[name] || name) + '»…</span>';
+                view.appendChild(wait);
+            }
             window.switchView = function (name) {
                 /* 1) Вид и подсветка вкладки переключаются СИНХРОННО, ещё до
                    загрузки модулей — клик всегда отзывается мгновенно. */
@@ -12675,12 +12741,13 @@ const COURSE_QUIZ_FIX = {
                    тормозят (>=280мс). Раньше чёрный оверлей показывался сразу
                    и мог залипнуть из-за гонки токенов. */
                 hideLoader();
+                var target = viewElFor(name);
                 let need = [];
                 try { need = (VIEW_MODULES && VIEW_MODULES[name]) || []; } catch (e) { }
-                if (!need.length) return result;
-                const list = window.__APP_MODULES_LIST || [];
-                const missing = need.filter(function (n) { return list.indexOf(n) < 0; });
-                if (!missing.length) return result;
+                if (!need.length) { clearViewLoading(target); return result; }
+                const missing = need.filter(function (n) { return !__isModuleReady(n); });
+                if (!missing.length) { clearViewLoading(target); return result; }
+                markViewLoading(name);
                 const my = ++token;
                 showTimer = setTimeout(function () {
                     if (my !== token) return;
@@ -12688,6 +12755,7 @@ const COURSE_QUIZ_FIX = {
                     showLoader(name);
                 }, 280);
                 const finish = () => {
+                    clearViewLoading(target);
                     if (my !== token) return;
                     hideLoader();
                     /* 3) Перерисовываем через публичный window.switchView —
@@ -12716,8 +12784,7 @@ const COURSE_QUIZ_FIX = {
                 if (!name || name === "__more") return;
                 var need = (VIEW_MODULES && VIEW_MODULES[name]) || [];
                 if (!need.length) return;
-                var list = window.__APP_MODULES_LIST || [];
-                var missing = need.filter(function (n) { return list.indexOf(n) < 0; });
+                var missing = need.filter(function (n) { return !__isModuleReady(n); });
                 if (!missing.length) return;
                 try { loadModulesSequential(missing); } catch (e) { }
             };
@@ -12799,8 +12866,17 @@ const COURSE_QUIZ_FIX = {
                     try {
                         if (typeof renderCourses === "function") renderCourses();
                     } catch (e) { }
+                    /* Каталог догрузился после первого кадра. Полный
+                       renderAll() здесь перерисовывал ВСЕ разделы (и главную
+                       со старым КАПСОВЫМ UI) — экран заметно дёргался.
+                       Обновляем только то, что реально зависит от курсов. */
                     try {
-                        if (typeof window.renderAll === "function") window.renderAll();
+                        if (window.HomeModule && typeof window.HomeModule.render === "function") {
+                            window.HomeModule.render();
+                        }
+                        if (window.UiHomeModule && typeof window.UiHomeModule.apply === "function") {
+                            window.UiHomeModule.apply();
+                        }
                     } catch (e2) { }
                 });
             });
@@ -12871,9 +12947,12 @@ const COURSE_QUIZ_FIX = {
     </style>
 
     <!-- ===== СНЯТИЕ ЗАСТАВКИ =====
-         Ждём window.__CORE_READY (ядро), событие load (шрифты/картинки) и два
-         кадра, чтобы не показать полупустой экран. Жёсткий потолок 7 с: даже
-         если модуль не приехал, приложение не запирается на заставке. -->
+         Ждём window.__CORE_READY (ядро с новыми стилями и первым рендером),
+         событие load и два кадра. Только после этого открываем приложение:
+         иначе под заставкой мелькал старый «терминальный» UI, а новые модули
+         перерисовывали его поверх уже на глазах у пользователя.
+         Если сеть совсем медленная, заставка остаётся (с подсказкой), но не
+         показывает старую разметку. -->
     <script>
     (function () {
         var el = document.getElementById("splash");
@@ -12931,29 +13010,31 @@ const COURSE_QUIZ_FIX = {
             ? window.__CORE_READY
             : Promise.resolve();
 
-        /* Оптимистичный старт: заставка снимается максимум через 1.6 с и НЕ
-           ждёт сетевую загрузку модулей. Главный экран уже нарисован из
-           localStorage и снимка, а модули догоняют фоном и перерисовывают
-           свои панели. Раньше потолок был 7 с — при медленной сети человек
-           всё это время смотрел на лоадер. */
-        Promise.race([
-            core.then(afterLoad).then(function () {
-                return new Promise(function (r) {
-                    requestAnimationFrame(function () { requestAnimationFrame(r); });
-                });
-            }),
-            new Promise(function (r) { setTimeout(r, 1600); })
-        ]).then(finish, finish);
+        /* Если ядро грузится необычно долго — говорим об этом в статусе,
+           но старую разметку под заставкой не показываем. */
+        var slowTimer = setTimeout(function () {
+            if (!finished && status) {
+                try { status.textContent = "связь медленная, ещё загружаю…"; } catch (e) {}
+            }
+        }, 10000);
+
+        core.then(afterLoad).then(function () {
+            clearTimeout(slowTimer);
+            return new Promise(function (r) {
+                requestAnimationFrame(function () { requestAnimationFrame(r); });
+            });
+        }).then(finish, function () { clearTimeout(slowTimer); finish(); });
     })();
     </script>
     <script src="js/features/widgets/widget_sync.js" defer></script>
     <script src="js/features/motion/haptics.js" defer></script>
     <script src="js/features/motion/motion.js" defer></script>
     <script src="js/features/ritual/evening_ritual.js" defer></script>
-    <script src="js/features/motion/ripple.js" defer></script>
+    <!-- ripple.js отключён: он рисовал вспышку на весь экран при каждом касании. -->
     <script src="js/features/intro/intro.js" defer></script>
     <script src="js/features/tutorial/tutorial.js" defer></script>
     <script src="js/features/analytics/analytics.js" defer></script>
+    <script src="js/features/visuals/visuals.js" defer></script>
     <script src="js/features/planner/schedule.js" defer></script>
     <script src="js/features/planner/intake.js" defer></script>
     <script src="js/features/weather/weather.js" defer></script>

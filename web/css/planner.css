@@ -72,6 +72,12 @@
     background: rgba(8, 8, 10, 0.6); border: 1px solid rgba(232, 226, 213, 0.1);
 }
 .sch-shift.on { color: #14110b; background: var(--amber, #e2be7d); border-color: var(--amber, #e2be7d); font-weight: 700; }
+.sch-cycle-grid { margin-top: 2px; }
+.sch-cycle-hint {
+    margin-top: 8px;
+    font-family: ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 9px; line-height: 1.45; color: rgba(232, 226, 213, 0.55);
+}
 .sch-hint {
     margin-top: 10px; padding: 8px 10px; border-radius: 10px;
     border: 1px dashed rgba(226, 190, 125, 0.25);

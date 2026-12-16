@@ -372,10 +372,225 @@
         }, true);
     }
 
+    /* ------------------------------ фоны приложения ------------------------------
+       Настройки → «ФОН»: 6 вариантов (тёмный базовый + 5 тем). Слой #u2-bgfx
+       с CSS-градиентами/инлайн-SVG живёт в css/backgrounds.css, выбор —
+       в <html data-bg="...">. Не трогает темы: при светлой теме слой скрыт. */
+    var BG_KEY = "synapse_bg_v1";
+    var BG_OPTIONS = [
+        { id: "base", name: "Тёмный базовый", desc: "Как сейчас" },
+        { id: "stars", name: "Космос", desc: "Звёзды и туманность" },
+        { id: "forest", name: "Лес", desc: "Тихие тёмные ели" },
+        { id: "sunset", name: "Закат", desc: "Тёплый горизонт" },
+        { id: "neon", name: "Неон", desc: "Холодные блики" },
+        { id: "aurora", name: "Северное сияние", desc: "Зелёное свечение" }
+    ];
+    function bgValid(id) {
+        for (var i = 0; i < BG_OPTIONS.length; i++) if (BG_OPTIONS[i].id === id) return true;
+        return false;
+    }
+    function bgRead() {
+        var id = null;
+        try { id = localStorage.getItem(BG_KEY); } catch (e) { id = null; }
+        if (bgValid(id)) return id;
+        try {
+            var s = window.state;
+            if (s) {
+                if (s.modules && bgValid(s.modules.background)) return s.modules.background;
+                if (s.settings && bgValid(s.settings.background)) return s.settings.background;
+                if (bgValid(s.background)) return s.background;
+            }
+        } catch (e2) { }
+        return "base";
+    }
+    function bgPersist(id, save) {
+        try { localStorage.setItem(BG_KEY, id); } catch (e) { }
+        try {
+            var s = window.state;
+            if (s) {
+                s.modules = s.modules || {};
+                s.modules.background = id;
+                s.background = id;
+                if (s.settings && typeof s.settings === "object") s.settings.background = id;
+                if (save && typeof window.saveState === "function") window.saveState();
+            }
+        } catch (e2) { }
+    }
+    function bgEnsureCss() {
+        try {
+            var links = document.querySelectorAll('link[rel="stylesheet"]');
+            for (var i = 0; i < links.length; i++) {
+                if (/css\/backgrounds\.css/.test(links[i].getAttribute("href") || "")) return;
+            }
+            var l = document.createElement("link");
+            l.id = "u2-bg-css";
+            l.rel = "stylesheet";
+            l.href = "css/backgrounds.css";
+            (document.head || document.documentElement).appendChild(l);
+        } catch (e) { }
+    }
+    function bgEnsureLayer() {
+        try {
+            var layer = document.getElementById("u2-bgfx");
+            if (layer || !document.body) return layer;
+            layer = document.createElement("div");
+            layer.id = "u2-bgfx";
+            layer.className = "u2-bgfx";
+            layer.setAttribute("aria-hidden", "true");
+            var amb = document.getElementById(AMB_ID);
+            if (amb && amb.parentNode === document.body) document.body.insertBefore(layer, amb);
+            else document.body.insertBefore(layer, document.body.firstChild);
+            return layer;
+        } catch (e) { return null; }
+    }
+    function bgApply(id, initial) {
+        if (!bgValid(id)) id = "base";
+        var html = document.documentElement;
+        var prev = html.getAttribute("data-bg") || "";
+        var layer = document.getElementById("u2-bgfx");
+        if (!initial && layer && prev !== id) {
+            var reduce = false;
+            try { reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { }
+            if (reduce) {
+                html.setAttribute("data-bg", id);
+            } else {
+                /* мягкая смена фона: гаснет и проявляется новый за ~0.5с */
+                layer.style.transition = "none";
+                layer.style.opacity = "0";
+                html.setAttribute("data-bg", id);
+                try { void layer.offsetWidth; } catch (e2) { }
+                var reveal = function () {
+                    try { layer.style.transition = ""; layer.style.opacity = ""; } catch (e3) { }
+                };
+                if (typeof window.requestAnimationFrame === "function") {
+                    window.requestAnimationFrame(function () { window.requestAnimationFrame(reveal); });
+                } else {
+                    setTimeout(reveal, 30);
+                }
+            }
+        } else {
+            html.setAttribute("data-bg", id);
+            if (layer && !initial) { layer.style.transition = ""; layer.style.opacity = ""; }
+        }
+    }
+    function bgSyncOptions() {
+        try {
+            var cur = bgRead();
+            var opts = document.querySelectorAll("#settings-background .u2-bg-opt");
+            for (var i = 0; i < opts.length; i++) {
+                var on = opts[i].getAttribute("data-bg-opt") === cur;
+                opts[i].classList.toggle("is-sel", on);
+                opts[i].setAttribute("aria-pressed", on ? "true" : "false");
+            }
+        } catch (e) { }
+    }
+    function bgSet(id) {
+        if (!bgValid(id)) id = "base";
+        bgApply(id, false);
+        bgPersist(id, true);
+        bgSyncOptions();
+    }
+    function bgEnsureSettings() {
+        try {
+            var box = document.querySelector("#modal-settings .modal-box");
+            if (!box) return null;
+            var sec = document.getElementById("settings-background");
+            if (!sec) {
+                sec = document.createElement("div");
+                sec.id = "settings-background";
+                sec.className = "u2-bg-sec";
+                var head = document.createElement("div");
+                head.className = "u2-bg-k";
+                head.textContent = "ФОН";
+                sec.appendChild(head);
+                var grid = document.createElement("div");
+                grid.className = "u2-bg-grid";
+                grid.setAttribute("role", "group");
+                grid.setAttribute("aria-label", "Фон приложения");
+                for (var i = 0; i < BG_OPTIONS.length; i++) {
+                    (function (o) {
+                        var b = document.createElement("button");
+                        b.type = "button";
+                        b.className = "u2-bg-opt";
+                        b.setAttribute("data-bg-opt", o.id);
+                        b.setAttribute("aria-pressed", "false");
+                        b.title = o.desc;
+                        var th = document.createElement("span");
+                        th.className = "u2-bg-thumb";
+                        th.setAttribute("data-bg-prev", o.id);
+                        var chk = document.createElement("span");
+                        chk.className = "u2-bg-check";
+                        chk.setAttribute("aria-hidden", "true");
+                        chk.textContent = "✓";
+                        th.appendChild(chk);
+                        var nm = document.createElement("span");
+                        nm.className = "u2-bg-name";
+                        nm.textContent = o.name;
+                        b.appendChild(th);
+                        b.appendChild(nm);
+                        b.addEventListener("click", function () { bgSet(o.id); }, false);
+                        grid.appendChild(b);
+                    })(BG_OPTIONS[i]);
+                }
+                sec.appendChild(grid);
+                var hint = document.createElement("div");
+                hint.className = "u2-bg-hint";
+                hint.textContent = "Ненавязчивые фоны для тёмной темы. При светлой теме фон остаётся базовым.";
+                sec.appendChild(hint);
+                var reset = box.querySelector('button[onclick*="resetProgress"]');
+                if (reset && reset.parentNode === box) box.insertBefore(sec, reset);
+                else box.appendChild(sec);
+            }
+            bgSyncOptions();
+            return sec;
+        } catch (e) { return null; }
+    }
+    function bgWrapSettings() {
+        try {
+            if (typeof window.openSettings === "function" && !window.openSettings.__u2bgWrapped) {
+                var orig = window.openSettings;
+                var wrapped = function () {
+                    var r = orig.apply(this, arguments);
+                    try { bgEnsureSettings(); bgSyncOptions(); } catch (e) { }
+                    return r;
+                };
+                wrapped.__u2bgWrapped = true;
+                window.openSettings = wrapped;
+            }
+        } catch (e) { }
+    }
+    function installBackgrounds() {
+        try {
+            bgEnsureCss();
+            bgEnsureLayer();
+            var id = bgRead();
+            bgApply(id, true);
+            /* Если выбор пришёл из state (а не из localStorage) — продублируем. */
+            try {
+                var stored = localStorage.getItem(BG_KEY);
+                if (!bgValid(stored)) bgPersist(id, false);
+            } catch (e1) { }
+            bgEnsureSettings();
+            bgWrapSettings();
+            /* Модалка настроек может открываться и через сохранённую ссылку —
+               на всякий случай следим за её классом. */
+            var modal = document.getElementById("modal-settings");
+            if (modal && window.MutationObserver) {
+                new MutationObserver(function () {
+                    if (modal.classList && modal.classList.contains("open")) {
+                        bgEnsureSettings();
+                        bgSyncOptions();
+                    }
+                }).observe(modal, { attributes: true, attributeFilter: ["class"] });
+            }
+        } catch (e) { }
+    }
+
     function boot() {
         try {
             injectStyle();
             ambient();
+            installBackgrounds();
             buildHeader();
             wrapSwitch();
             rememberNav();
@@ -429,4 +644,9 @@
     };
     window.__MODULES = window.__MODULES || {};
     window.__MODULES["ui_base"] = true;
+    window.__U2_BG = {
+        list: BG_OPTIONS.map(function (o) { return { id: o.id, name: o.name }; }),
+        get: bgRead,
+        set: bgSet
+    };
 })();

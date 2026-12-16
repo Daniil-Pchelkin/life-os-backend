@@ -1677,7 +1677,9 @@ def relationship_state(identity: Tuple[int, str] = Depends(require_identity)) ->
         pair_payload = _pair_payload(cur, pair, telegram_id)
         cur.execute(
             """
-            SELECT n.*, au.name AS author_name, du.name AS drawn_by_name
+            SELECT n.*,
+                   COALESCE(NULLIF(au.username, ''), 'Партнёр') AS author_name,
+                   COALESCE(NULLIF(du.username, ''), 'Партнёр') AS drawn_by_name
             FROM warm_notes n
             LEFT JOIN users au ON au.telegram_id = n.author_id
             LEFT JOIN users du ON du.telegram_id = n.drawn_by
@@ -2003,7 +2005,9 @@ def list_notes(
         if pair is None:
             raise HTTPException(status_code=404, detail="Pair not found")
         cur.execute(
-            """SELECT n.*, au.name AS author_name, du.name AS drawn_by_name
+            """SELECT n.*,
+                      COALESCE(NULLIF(au.username, ''), 'Партнёр') AS author_name,
+                      COALESCE(NULLIF(du.username, ''), 'Партнёр') AS drawn_by_name
                FROM warm_notes n
                LEFT JOIN users au ON au.telegram_id = n.author_id
                LEFT JOIN users du ON du.telegram_id = n.drawn_by
@@ -2013,7 +2017,9 @@ def list_notes(
         )
         rows = cur.fetchall()
         cur.execute(
-            """SELECT n.*, au.name AS author_name, du.name AS drawn_by_name
+            """SELECT n.*,
+                      COALESCE(NULLIF(au.username, ''), 'Партнёр') AS author_name,
+                      COALESCE(NULLIF(du.username, ''), 'Партнёр') AS drawn_by_name
                FROM warm_notes n
                LEFT JOIN users au ON au.telegram_id = n.author_id
                LEFT JOIN users du ON du.telegram_id = n.drawn_by
@@ -2087,7 +2093,8 @@ def draw_note(identity: Tuple[int, str] = Depends(require_identity)) -> Dict[str
         if pair is None:
             raise HTTPException(status_code=404, detail="Pair not found")
         cur.execute(
-            """SELECT n.*, au.name AS author_name
+            """SELECT n.*,
+                      COALESCE(NULLIF(au.username, ''), 'Партнёр') AS author_name
                FROM warm_notes n
                LEFT JOIN users au ON au.telegram_id = n.author_id
                WHERE n.pair_id = %s AND n.author_id <> %s AND n.drawn_at IS NULL

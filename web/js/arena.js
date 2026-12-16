@@ -623,14 +623,31 @@
     }
 
     function headHtml() {
-        /* Карточки рейтинга/винрейта перенесены в хаб «Отчёты»:
-           здесь остаётся только сам раздел дебатов. */
+        /* Большая аналитика живёт в «Отчётах». Здесь — одна компактная строка:
+           винрейт и число дуэлей, чтобы раздел не выглядел «слепым». */
+        var analytics = "";
+        if (UI.data) {
+            var s = stats();
+            var duels = s.wins + s.losses + s.draws;
+            var wr = s.winrate > 0 ? Math.round(s.winrate) : (duels ? Math.round((s.wins / duels) * 100) : 0);
+            var d10 = duels % 10, d100 = duels % 100;
+            var duelWord = (d10 === 1 && d100 !== 11) ? "дуэль"
+                : ((d10 >= 2 && d10 <= 4 && (d100 < 12 || d100 > 14)) ? "дуэли" : "дуэлей");
+            analytics = '<div class="ar2-analytics" role="status" aria-label="Кратко об арене">' +
+                '<span>Винрейт</span><b id="ar2-winrate">' + esc(String(wr)) + '%</b>' +
+                '<span class="dot"></span>' +
+                '<span><b id="ar2-duels">' + esc(String(duels)) + '</b> ' + duelWord + '</span>' +
+                '<span class="dot"></span>' +
+                '<span>Рейтинг <b>' + esc(String(s.rating)) + '</b></span>' +
+                '</div>';
+        }
         return '' +
             '<div class="ar2-head">' +
                 '<div class="ar2-head-main">' +
                     '<div class="ar2-eyebrow">ПРАКТИКА <span>//</span> АРЕНА</div>' +
                     '<h2 class="ar2-title">ДЕБАТЫ</h2>' +
                     '<p class="ar2-sub">Тема, категория, живой разговор. Итог каждый выбирает сам — расхождение решают люди.</p>' +
+                    analytics +
                 '</div>' +
             '</div>';
     }
