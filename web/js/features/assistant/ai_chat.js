@@ -629,7 +629,7 @@
             return;
         }
         try {
-            sync.consumeOpenTab().then(function (tab) {
+            sync.consumeOpenTab('assistant').then(function (tab) {
                 if (tab !== 'assistant') return;
                 var tries = 0;
                 var open = function () {

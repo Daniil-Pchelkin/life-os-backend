@@ -548,7 +548,8 @@
         "/* ---- profile ---- */",
         "#view-profile .u2-prof-hero{padding:18px;background:radial-gradient(120% 140% at 0 0,rgba(226,190,125,.08),transparent 62%),var(--u2-panel);}",
         "#view-profile .u2-prof-id{display:flex;align-items:center;gap:14px;}",
-        "#view-profile .u2-prof-ava{width:68px;height:68px;flex:0 0 68px;border-radius:14px;object-fit:cover;",
+         "#view-profile .u2-prof-ava{width:68px;height:68px;flex:0 0 68px;border-radius:14px;object-fit:cover;",
+         "#view-profile .u2-reward-box{margin-top:14px;padding:12px;border:1px solid var(--u2-line);border-radius:14px;background:rgba(226,190,125,.05);font:12px/1.45 var(--u2-sans);color:var(--u2-muted)}#view-profile .u2-reward-title{font:600 11px/1.2 var(--u2-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--u2-amber)}#view-profile .u2-reward-list{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}#view-profile .u2-reward-btn{min-height:34px;padding:6px 9px;border:1px solid var(--u2-line-2);border-radius:9px;background:transparent;color:var(--u2-text);font:11px var(--u2-sans);cursor:pointer}#view-profile .u2-reward-btn.is-active{border-color:var(--u2-amber);color:var(--u2-amber-hi);background:rgba(226,190,125,.1)}#view-profile .u2-fox-avatar{display:block;width:68px;height:68px;padding:7px;border-radius:14px;background:linear-gradient(145deg,#201b31,#6f4a89);box-sizing:border-box}.u2-fox-avatar svg{width:100%;height:100%}",
         "  border:1px solid rgba(226,190,125,.35)!important;filter:sepia(.3) contrast(1.05) brightness(.9);}",
         "#view-profile #prof-name{font-family:var(--u2-sans)!important;font-size:19px!important;font-weight:600!important;",
         "  line-height:1.3!important;letter-spacing:.01em!important;color:var(--u2-text)!important;text-transform:none!important;}",
@@ -938,6 +939,42 @@
         }
         var badge = qs(view, "#sub-badge");
         if (badge && !badge.getAttribute("data-u2b")) badge.setAttribute("data-u2b", "1");
+
+        /* Streak gifts: earned cosmetics are local, selectable, and survive reloads. */
+        var st = window.state && typeof window.state === "object" ? window.state : {};
+        var sr = st.home && st.home.streak_rewards;
+        var unlocked = sr && Array.isArray(sr.unlocked) ? sr.unlocked : [];
+        var gifts = [{ id: "fox", day: 7, label: "Лиса · 7 дней" }, { id: "frame", day: 14, label: "Рамка · 14 дней" }, { id: "aura", day: 30, label: "Аура · 30 дней" }];
+        var rewardBox = qs(view, ".u2-reward-box");
+        if (!rewardBox) {
+            rewardBox = document.createElement("div"); rewardBox.className = "u2-reward-box";
+            rewardBox.innerHTML = '<div class="u2-reward-title">ПОДАРКИ ЗА СЕРИЮ</div><div class="u2-reward-list"></div>';
+            var heroPanel = panels && panels[0]; if (heroPanel) heroPanel.appendChild(rewardBox);
+        }
+        var list = qs(rewardBox, ".u2-reward-list");
+        if (list) {
+            list.innerHTML = "";
+            gifts.forEach(function (gift) {
+                var b = document.createElement("button"); b.type = "button"; b.className = "u2-reward-btn";
+                var earned = unlocked.indexOf(gift.day) >= 0; b.disabled = !earned;
+                b.textContent = earned ? "✓ " + gift.label : "🔒 " + gift.label;
+                if (!earned) b.title = "Продолжай серию ещё " + gift.day + " дней";
+                if (st.profile && st.profile.cosmetic === gift.id) b.classList.add("is-active");
+                b.addEventListener("click", function () {
+                    if (!earned) return;
+                    st.profile = st.profile && typeof st.profile === "object" ? st.profile : {};
+                    st.profile.cosmetic = gift.id;
+                    st.profile.avatarId = gift.id === "fox" ? "streak-fox" : (st.profile.avatarId || "ember");
+                    try { if (typeof window.saveState === "function") window.saveState(); } catch (e) {}
+                    enhanceProfile(view);
+                });
+                list.appendChild(b);
+            });
+        }
+        var avatarHost = qs(view, "#prof-avatar");
+        if (avatarHost && st.profile && st.profile.cosmetic === "fox" && unlocked.indexOf(7) >= 0) {
+            avatarHost.innerHTML = '<span class="u2-fox-avatar" aria-label="Лиса-спутник"><svg viewBox="0 0 48 48" fill="none"><path d="M10 19 9 7l10 7c3-1 7-1 10 0l10-7-1 12c2 3 2 8 0 12-3 7-9 10-15 10S11 38 8 31c-2-4-2-9 2-12Z" fill="#d86b43" stroke="#f7e3b6" stroke-width="1.5"/><path d="M17 25h.5M31 25h.5" stroke="#352719" stroke-width="3" stroke-linecap="round"/><path d="M21 31c2 2 4 2 6 0" stroke="#6b4524" stroke-width="1.5" stroke-linecap="round"/></svg></span>';
+        }
 
         if (!qs(view, ".u2-profile-foot")) {
             var foot = document.createElement("div");

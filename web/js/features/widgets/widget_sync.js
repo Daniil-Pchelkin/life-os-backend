@@ -22,6 +22,8 @@
     var XP_PER_LEVEL = 250;
     var MAX_TEXT = 90;
     var PILLARS = ["mind", "body", "inner_state", "career", "connections"];
+    var pendingTabCache = null;
+    var pendingTabInFlight = null;
 
     /* ------------------------------------------------------------------ */
     /* Утилиты: любые значения -> безопасные примитивы                     */
@@ -327,21 +329,42 @@
      * Одноразовая вкладка, которую просил открыть тап по виджету:
      * "home", "relationships" или "" (тапа не было). В браузере — "".
      */
-    function consumeOpenTab() {
+    function consumeOpenTab(expectedTab) {
+        if (pendingTabCache !== null) {
+            if (expectedTab && pendingTabCache !== expectedTab) return Promise.resolve("");
+            var cached = pendingTabCache;
+            pendingTabCache = null;
+            return Promise.resolve(cached);
+        }
         var bridge = getBridge();
         if (!bridge || typeof bridge.getPendingTab !== "function") {
             return Promise.resolve("");
         }
+        if (pendingTabInFlight) {
+            return pendingTabInFlight.then(function (tab) {
+                if (expectedTab && tab !== expectedTab) return "";
+                pendingTabCache = null;
+                return tab;
+            });
+        }
         try {
-            return Promise.resolve(bridge.getPendingTab()).then(
+            pendingTabInFlight = Promise.resolve(bridge.getPendingTab()).then(
                 function (result) {
-                    return result && result.tab ? String(result.tab) : "";
+                    var tab = result && result.tab ? String(result.tab) : "";
+                    pendingTabCache = tab || null;
+                    return tab;
                 },
                 function (err) {
                     console.debug("[widgets] getPendingTab rejected", err);
                     return "";
                 }
-            );
+            ).then(function (tab) {
+                pendingTabInFlight = null;
+                if (expectedTab && tab !== expectedTab) return "";
+                pendingTabCache = null;
+                return tab;
+            });
+            return pendingTabInFlight;
         } catch (err) {
             console.debug("[widgets] getPendingTab failed", err);
             return Promise.resolve("");
