@@ -15,12 +15,16 @@
     var HERO_ID = "u2-hero";
     var TRIGGER_ID = "u2-assist-open";
     var NOTE_ID = "u2-sph-note";
+    var TRIGGER_POS_KEY = "synapse_ai_trigger_pos_v1";
 
     var PULSE_OPEN = false;
     var MORE_OPEN = false;
     var ASSIST_OPEN = false;
     var ASSIST_RETURN_FOCUS = null;
     var ASSIST_BODY_OVERFLOW = null;
+    var TRIGGER_SUPPRESS_CLICK = false;
+    var TRIGGER_WIDTH = 48;
+    var TRIGGER_HEIGHT = 48;
 
     var applyTimer = null;
     var observer = null;
@@ -125,6 +129,7 @@
 
 /* ---------- помощник: компактная строка-кнопка ---------- */
   "#u2-assist-open{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:1200;display:flex;align-items:center;justify-content:center;gap:0;width:48px;min-width:48px;height:48px;min-height:48px;margin:0;padding:0;" +
+ "touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;" +
 "border:1px solid var(--u2-line);border-radius:18px;text-align:left;font-family:var(--u2-sans);color:var(--u2-text);" +
 "background:linear-gradient(180deg,var(--u2-panel-2),var(--u2-panel));cursor:pointer;" +
 "box-shadow:0 8px 22px rgba(0,0,0,.26);transition:border-color .2s var(--u2-ease),transform .2s var(--u2-ease),box-shadow .2s}",
@@ -139,16 +144,19 @@
 "#u2-assist-open .u2-as-ph{display:block;margin-top:2px;font:15px/1.35 var(--u2-sans);color:#f0ebe0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
  "#u2-assist-open .u2-as-chev{display:none}",
 "#u2-assist-open .u2-as-chev svg{width:15px;height:15px}",
- "#u2-assist-open.is-open{border-color:rgba(226,190,125,.28)}",
+ "#u2-assist-open.is-open{border-color:rgba(226,190,125,.28);opacity:0;pointer-events:none}",
+ "#u2-assist-open.u2-dragging{transition:none;cursor:grabbing;transform:scale(1.04);box-shadow:0 14px 30px rgba(0,0,0,.42)}",
 
 /* ---------- помощник: раскрытая панель ---------- */
- "#assistant-panel{position:fixed;inset:0;z-index:1100;display:flex;flex-direction:column;max-height:none;overflow:auto;opacity:0;visibility:hidden;pointer-events:none;" +
+ "#assistant-panel{position:fixed;inset:0;z-index:1300;display:flex;flex-direction:column;max-height:none;overflow:auto;opacity:0;visibility:hidden;pointer-events:none;" +
  "margin:0;padding:calc(clamp(54px,8vh,96px) + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));border-width:0;border-radius:0;box-sizing:border-box;font-family:var(--u2-sans);" +
 "transition:opacity .26s var(--u2-ease),visibility 0s linear .26s;}",
  "#assistant-panel.u2-open{opacity:1;visibility:visible;pointer-events:auto;" +
  "margin:0;border-width:0;border-color:var(--u2-line);" +
 "background:linear-gradient(180deg,var(--u2-panel-2),var(--u2-panel));box-shadow:0 12px 30px rgba(0,0,0,.32);" +
  "transition-delay:0s;background:rgba(10,10,12,.97);}",
+ "#assistant-panel.u2-open .assist-chat{flex:1 1 auto;max-height:none;min-height:80px}",
+ "#assistant-panel.u2-open .assist-input-row,#assistant-panel.u2-open .assist-actions,#assistant-panel.u2-open .assist-examples,#assistant-panel.u2-open .assist-hint{flex:0 0 auto}",
  "#assistant-panel.u2-open:before{content:'SYNAPSE // ИИ-ПОМОЩНИК';position:fixed;top:calc(18px + env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));font:600 12px/1 var(--u2-mono);letter-spacing:.12em;color:var(--u2-amber)}",
 "#assistant-panel .micro-row{display:none}",
 "#assistant-panel [hidden]{display:none !important}",
@@ -657,6 +665,107 @@
         setText(hero.querySelector(".u2-focus-t"), focusOf(s));
     }
 
+    function viewportSize() {
+        return {
+            w: window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 360,
+            h: window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 640
+        };
+    }
+
+    function clampTriggerPos(x, y) {
+        var pad = 8;
+        var vp = viewportSize();
+        var tw = TRIGGER_WIDTH || 48, th = TRIGGER_HEIGHT || 48;
+        var cx = Math.max(pad, Math.min(vp.w - tw - pad, x));
+        var cy = Math.max(pad, Math.min(vp.h - th - pad, y));
+        return { x: cx, y: cy };
+    }
+
+    function applyTriggerPos(x, y) {
+        var t = document.getElementById(TRIGGER_ID);
+        if (!t) return;
+        var p = clampTriggerPos(x, y);
+        t.style.left = p.x + "px";
+        t.style.top = p.y + "px";
+        t.style.right = "auto";
+        t.style.bottom = "auto";
+    }
+
+    function storedTriggerPos() {
+        try {
+            var raw = localStorage.getItem(TRIGGER_POS_KEY);
+            if (!raw) return null;
+            var p = JSON.parse(raw);
+            if (p && typeof p.x === "number" && typeof p.y === "number" && isFinite(p.x) && isFinite(p.y)) return p;
+        } catch (e) { /* ignore */ }
+        return null;
+    }
+
+    function restoreTriggerPos() {
+        var t = document.getElementById(TRIGGER_ID);
+        if (!t) return;
+        if (t.__u2PosRestored || (t.classList && t.classList.contains("u2-dragging"))) return;
+        var p = storedTriggerPos();
+        if (p) applyTriggerPos(p.x, p.y);
+        t.__u2PosRestored = true;
+    }
+
+    function saveTriggerPos() {
+        var t = document.getElementById(TRIGGER_ID);
+        if (!t) return;
+        try {
+            var r = t.getBoundingClientRect();
+            var p = clampTriggerPos(r.left, r.top);
+            localStorage.setItem(TRIGGER_POS_KEY, JSON.stringify({ x: Math.round(p.x), y: Math.round(p.y) }));
+        } catch (e) { /* ignore */ }
+    }
+
+    function bindTriggerDrag(b) {
+        if (!b || b.__u2DragBound) return;
+        b.__u2DragBound = true;
+        var drag = { active: false, moved: false, id: null, sx: 0, sy: 0, ox: 0, oy: 0 };
+        b.addEventListener("pointerdown", function (ev) {
+            if (ev.pointerType === "mouse" && ev.button !== 0) return;
+            var r = b.getBoundingClientRect();
+            drag.active = true;
+            drag.moved = false;
+            drag.id = ev.pointerId;
+            drag.sx = ev.clientX;
+            drag.sy = ev.clientY;
+            drag.ox = r.left;
+            drag.oy = r.top;
+            TRIGGER_WIDTH = r.width || 48;
+            TRIGGER_HEIGHT = r.height || 48;
+            try { b.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+        });
+        b.addEventListener("pointermove", function (ev) {
+            if (!drag.active || ev.pointerId !== drag.id) return;
+            var dx = ev.clientX - drag.sx;
+            var dy = ev.clientY - drag.sy;
+            if (!drag.moved && (dx * dx + dy * dy) < 36) return;
+            drag.moved = true;
+            if (b.classList) b.classList.add("u2-dragging");
+            applyTriggerPos(drag.ox + dx, drag.oy + dy);
+            if (ev.cancelable) ev.preventDefault();
+        });
+        function finishDrag(ev) {
+            if (!drag.active) return;
+            if (ev && ev.pointerId !== undefined && ev.pointerId !== drag.id) return;
+            drag.active = false;
+            if (b.classList) b.classList.remove("u2-dragging");
+            try { if (drag.id !== null) b.releasePointerCapture(drag.id); } catch (e) { /* ignore */ }
+            if (drag.moved) {
+                TRIGGER_SUPPRESS_CLICK = true;
+                saveTriggerPos();
+                try { window.setTimeout(function () { TRIGGER_SUPPRESS_CLICK = false; }, 400); } catch (e) { TRIGGER_SUPPRESS_CLICK = false; }
+            }
+            drag.id = null;
+            drag.moved = false;
+        }
+        b.addEventListener("pointerup", finishDrag);
+        b.addEventListener("pointercancel", finishDrag);
+    }
+
     function createTrigger() {
         var b = document.createElement("button");
         b.id = TRIGGER_ID;
@@ -673,9 +782,16 @@
             '<span class="u2-as-ph">Скажи, что случилось…</span>' +
             '</span>' +
             '<span class="u2-as-chev">' + CHEV_SVG + '</span>';
-        b.addEventListener("click", function () {
+        b.addEventListener("click", function (ev) {
+            if (TRIGGER_SUPPRESS_CLICK) {
+                TRIGGER_SUPPRESS_CLICK = false;
+                if (ev && ev.preventDefault) ev.preventDefault();
+                if (ev && ev.stopPropagation) ev.stopPropagation();
+                return;
+            }
             setAssist(!ASSIST_OPEN, true);
         });
+        bindTriggerDrag(b);
         return b;
     }
 
@@ -724,14 +840,23 @@
     }
 
     function setAssist(open, focus) {
+        open = !!open;
         var p = document.getElementById(ASSIST_ID);
         var t = document.getElementById(TRIGGER_ID);
         if (!p) return;
+        if (open === ASSIST_OPEN) {
+            if (open) {
+                if (!p.classList.contains("u2-open")) p.classList.add("u2-open");
+                p.setAttribute("aria-hidden", "false");
+                syncTrigger();
+            }
+            return;
+        }
         if (open && !ASSIST_OPEN) {
             ASSIST_RETURN_FOCUS = document.activeElement;
             try { ASSIST_BODY_OVERFLOW = document.body.style.overflow; document.body.style.overflow = "hidden"; } catch (e) {}
         }
-        ASSIST_OPEN = !!open;
+        ASSIST_OPEN = open;
         syncTrigger();
         p.classList.toggle("u2-open", ASSIST_OPEN);
         p.setAttribute("aria-hidden", ASSIST_OPEN ? "false" : "true");
@@ -1055,15 +1180,17 @@
         var panel = document.getElementById(PANEL_ID);
 
         if (hero && host.firstElementChild !== hero) host.insertBefore(hero, host.firstChild);
+        /* The assistant panel and its launcher live in <body> permanently.
+           Never re-append them on apply(): moving a focused chat node closes
+           the on-screen keyboard and can make the chat flicker shut. */
+        if (assist && assist.parentNode !== document.body) {
+            if (trig && trig.parentNode === document.body) document.body.insertBefore(assist, trig);
+            else document.body.appendChild(assist);
+        }
         if (trig && trig.parentNode !== document.body) document.body.appendChild(trig);
-        if (assist && assist.parentNode !== document.body) document.body.appendChild(assist);
         if (panel && hero && panel.previousElementSibling !== hero) host.insertBefore(panel, hero.nextSibling);
         if (hud && panel && panel.nextElementSibling !== hud) host.insertBefore(hud, panel.nextSibling);
         if (hud && note && hud.nextElementSibling !== note) host.insertBefore(note, hud.nextSibling);
-        if (trig && trig.parentNode === document.body && assist && assist.parentNode === document.body) {
-            if (document.body.lastElementChild !== assist) document.body.appendChild(assist);
-            if (document.body.lastElementChild !== trig) document.body.appendChild(trig);
-        }
     }
 
     /* Каскад появления: класс .u2-c вешается один раз на элемент,
@@ -1144,6 +1271,24 @@
         updateHero(hero, readState());
 
         if (!document.getElementById(TRIGGER_ID)) document.body.appendChild(createTrigger());
+        restoreTriggerPos();
+        if (!document.__u2AssistResizeBound) {
+            document.__u2AssistResizeBound = true;
+            window.addEventListener("resize", function () {
+                if (ASSIST_OPEN) return;
+                var t = document.getElementById(TRIGGER_ID);
+                if (!t || !t.style.left) return;
+                var r = t.getBoundingClientRect();
+                applyTriggerPos(r.left, r.top);
+            });
+            window.addEventListener("orientationchange", function () {
+                if (ASSIST_OPEN) return;
+                var t = document.getElementById(TRIGGER_ID);
+                if (!t || !t.style.left) return;
+                var r = t.getBoundingClientRect();
+                applyTriggerPos(r.left, r.top);
+            });
+        }
         if (!document.__u2AssistKeyBound) {
             document.__u2AssistKeyBound = true;
             document.addEventListener("keydown", onAssistKeydown);

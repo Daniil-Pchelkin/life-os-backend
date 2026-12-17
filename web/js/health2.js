@@ -3589,13 +3589,16 @@ var GROUPS = [
             '.h2-sum-edit{border:none;background:transparent;color:var(--amber);font-family:inherit;font-size:10px;letter-spacing:.02em;padding:4px 0;cursor:pointer}',
             '.h2-sum-edit:hover{color:var(--amber-bright,#f5dfb0)}',
             '.h2-quickcard{padding:9px 11px 10px}',
-            '.h2-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}',
-            '.h2-qm{min-width:0;padding:2px 8px;border:0;border-left:1px solid var(--line);background:transparent;text-align:left;font-family:inherit;color:var(--text)}',
-            '.h2-qm:first-child{border-left:0;padding-left:0}',
-            '.h2-qm .k{font-size:9px;color:var(--ash);letter-spacing:0;text-transform:none}',
-            '.h2-qm .v{font-size:16px;line-height:1.2;color:var(--amber-bright,#f5dfb0);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.h2-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}',
+            '.h2-qm{min-width:0;padding:12px 12px 11px;border:1px solid var(--line);border-radius:13px;background:linear-gradient(155deg,rgba(226,190,125,.055),transparent 62%),rgba(0,0,0,.16);text-align:left;font-family:inherit;color:var(--text)}',
+            '.h2-qm:first-child{border-left:1px solid var(--line)}',
+            '.h2-qm .k{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--ash);letter-spacing:0;text-transform:none}',
+            '.h2-qm .k svg{width:17px;height:17px;flex:0 0 auto;fill:none;stroke:var(--amber);stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}',
+            '.h2-qm .v{font-size:21px;line-height:1.15;color:var(--amber-bright,#f5dfb0);margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
             '.h2-qm .v .u{font-size:9px;color:var(--ash);margin-left:2px}',
             '.h2-qm .s{font-size:8px;line-height:1.3;color:var(--ash-dim,#5b564d);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.h2-qbar{height:4px;margin-top:9px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}',
+            '.h2-qbar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--amber-dim,#7d6945),var(--amber,#e2be7d));transition:width .25s ease}',
             '.h2-qm-tap{cursor:pointer}',
             '.h2-qm-tap:hover .v{color:var(--amber)}',
             '.h2-qm-act{display:flex;gap:4px;margin-top:5px}',
@@ -3604,7 +3607,9 @@ var GROUPS = [
             '.h2-qbtn:active{transform:scale(.94)}',
             '.h2-qinp{width:100%;box-sizing:border-box;border:0;border-bottom:1px dashed var(--line-bright,#464035);background:transparent;color:var(--amber-bright,#f5dfb0);font-family:inherit;font-size:15px;padding:0 0 2px;min-width:0}',
             '.h2-qinp:focus{outline:none;border-color:var(--amber)}',
-            '.h2-dirow{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;box-sizing:border-box;text-align:left;font-family:inherit;cursor:pointer;transition:border-color .18s ease}',
+            '.h2-dirow{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;box-sizing:border-box;text-align:left;font-family:inherit;cursor:pointer;transition:border-color .18s ease;border-radius:14px;padding:14px;background:linear-gradient(155deg,rgba(226,190,125,.055),transparent 62%),var(--bg-panel-2)}',
+            '.h2-diary-main{display:flex;align-items:center;gap:9px;min-width:0}',
+            '.h2-diary-main svg{width:19px;height:19px;flex:0 0 auto;fill:none;stroke:var(--amber);stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}',
             '.h2-dirow:hover{border-color:var(--amber-dim,#7d6945)}',
             '.h2-diary-main{display:flex;flex-direction:column;gap:3px;min-width:0}',
             '.h2-diary-t{font-size:12px;color:var(--text)}',
@@ -3732,7 +3737,10 @@ var GROUPS = [
             '.h2-lung>summary span:last-child{color:var(--amber)}',
             /* Профиль тела: развёрнутая карточка и бейдж ИМТ */
             '.h2w-head{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:24px;margin:0 0 4px}',
-            '.h2w-title{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.14em;color:var(--amber-bright,#f5dfb0);text-transform:uppercase;white-space:nowrap}',
+            '.h2w-title{display:flex;align-items:center;gap:7px;font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:12px;letter-spacing:.14em;color:var(--amber-bright,#f5dfb0);text-transform:uppercase;white-space:nowrap}',
+            '.h2w-title svg{width:17px;height:17px;flex:0 0 auto;fill:none;stroke:var(--amber);stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}',
+            '.h2w-prof,.h2w-dyn{border-radius:16px;background:linear-gradient(160deg,rgba(226,190,125,.05),transparent 58%),var(--bg-panel-2);border-color:var(--line)}',
+            '.h2-quickcard>.h2-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 10px}',
             '.h2w-sub{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:9px;letter-spacing:.08em;color:var(--amber-dim,#7d6945);text-align:right;white-space:nowrap}',
             '.h2w-bmi{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap;min-width:0}',
             '.h2w-bmi .k{font-size:8px;letter-spacing:.12em;color:var(--ash)}',
@@ -4329,11 +4337,22 @@ var GROUPS = [
     }
 
     /* Профиль тела: всегда развёрнутая карточка с полями и кнопкой сохранения. */
+    var H2_SECTION_ICONS = {
+        body: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.5" r="2.6"/><path d="M6.5 20v-3.5a5.5 5.5 0 0 1 11 0V20"/><path d="M9 13.5h6"/></svg>',
+        scale: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M12 7v4"/><path d="M8.5 17h7"/></svg>',
+        drop: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11Z"/><path d="M9.5 14.5a2.7 2.7 0 0 0 2.5 2.3"/></svg>',
+        steps: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5c1.7 0 2.6 1.4 2.4 3.2-.2 1.6-.7 3-2.6 3S5 9.6 5 7.6c0-1.8 1.2-3.1 3-3.1Z"/><path d="M6.6 13.2h3.1v2.9H6.6z"/><path d="M16 11c1.6 0 2.4 1.3 2.2 3-.2 1.4-.6 2.7-2.4 2.7s-2.7-1-2.7-2.8c0-1.6 1.2-2.9 2.9-2.9Z"/><path d="M14.7 19.3h2.9v1.7h-2.9z"/></svg>',
+        diary: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Z"/><path d="M5 17a2.5 2.5 0 0 1 2.5-2.5h11"/><path d="M8.5 8h6M8.5 11h4"/></svg>'
+    };
+    function h2SecTitle(icon, label) {
+        return '<span class="h2w-title">' + (H2_SECTION_ICONS[icon] || "") + '<span>' + esc(label) + '</span></span>';
+    }
+
     function profileCardHtml(weight, height, age, sex, temp, goal) {
         var b = bmiData(weight, height);
         var hh = [];
         hh.push('<div class="h2-card h2w-prof" data-hd="profile">');
-        hh.push('<div class="h2w-head"><span class="h2w-title">ПРОФИЛЬ ТЕЛА</span>' +
+        hh.push('<div class="h2w-head">' + h2SecTitle("body", "ПРОФИЛЬ ТЕЛА") +
             '<span class="h2w-bmi' + (b ? "" : " off") + '" data-h2bmi="1"><span class="k">ИМТ</span><b>' + (b ? esc(kgStr(b.v)) : "—") + '</b>' +
             (b ? '<span class="w">' + esc(b.s) + '</span>' : "") + '</span></div>');
         hh.push('<div class="h2w-grid">');
@@ -4361,7 +4380,7 @@ var GROUPS = [
         var subHeading = goalKg !== null ? "ЦЕЛЬ " + kgStr(goalKg) + " КГ" :
             (log.length ? log.length + " " + String(pluralRu(log.length, "замер", "замера", "замеров")).toUpperCase() : "ЖУРНАЛ ЗАМЕРОВ");
         hh.push('<div class="h2-card h2w-dyn" data-hd="weight">');
-        hh.push('<div class="h2w-head"><span class="h2w-title">ДИНАМИКА ВЕСА</span><span class="h2w-sub">' + esc(subHeading) + '</span></div>');
+        hh.push('<div class="h2w-head">' + h2SecTitle("scale", "ДИНАМИКА ВЕСА") + '<span class="h2w-sub">' + esc(subHeading) + '</span></div>');
         if (!pts.length) {
             hh.push('<div class="h2w-empty">Вес пока не указан. Запишите первый замер — здесь появятся старт, график и изменение в килограммах.' +
                 (goalKg !== null ? ' Цель: ' + esc(kgStr(goalKg)) + ' кг.' : '') + '</div>');
@@ -4525,18 +4544,21 @@ var GROUPS = [
         /* 3. Быстрые действия: вода и шаги. Сон/давление — на своей вкладке,
               их статистика — в «Отчётах». */
         hh.push('<div class="h2-card h2-quickcard">');
+        hh.push('<div class="h2-head"><span class="h2-title">СЕГОДНЯ</span><span class="h2-sub">ВОДА И АКТИВНОСТЬ</span></div>');
         hh.push('<div class="h2-quick">');
         hh.push('<div class="h2-qm" data-hd="water">');
-        hh.push('<div class="k">Вода</div>');
+        hh.push('<div class="k">' + H2_SECTION_ICONS.drop + '<span>Вода</span></div>');
         hh.push('<div class="v">' + esc(water) + '<span class="u">/ ' + GLASS_GOAL + '</span></div>');
+        hh.push('<div class="h2-qbar"><i style="width:' + Math.max(0, Math.min(100, Math.round(water / GLASS_GOAL * 100))) + '%"></i></div>');
         hh.push('<div class="h2-qm-act">' +
             '<button type="button" class="h2-qbtn" aria-label="Убрать стакан воды" data-act="hwater" data-d="-1"' + (water > 0 ? "" : " disabled") + '>−</button>' +
             '<button type="button" class="h2-qbtn" aria-label="Добавить стакан воды" data-act="hwater" data-d="1">+</button></div>');
         hh.push('</div>');
         hh.push('<div class="h2-qm h2-qm-inp" data-hd="steps">');
-        hh.push('<div class="k">Шаги</div>');
+        hh.push('<div class="k">' + H2_SECTION_ICONS.steps + '<span>Шаги</span></div>');
         hh.push('<div class="v"><input class="h2-qinp" type="number" inputmode="numeric" min="0" max="100000" data-hin="steps" value="' +
             esc(steps ? String(steps) : "") + '" placeholder="0" aria-label="Шаги сегодня"></div>');
+        hh.push('<div class="h2-qbar"><i style="width:' + Math.max(0, Math.min(100, Math.round((steps || 0) / 8000 * 100))) + '%"></i></div>');
         hh.push('<div class="s">цель 8000</div>');
         hh.push('</div>');
         hh.push('</div>');
@@ -4545,7 +4567,7 @@ var GROUPS = [
         /* 3. Дневник питания одной строкой: без сводки калорий (она в
               «Отчётах»). Полный дневник разворачивается ниже. */
         hh.push('<button type="button" class="h2-card h2-dirow" data-act="hdiary" aria-expanded="' + (UI.diaryOpen ? "true" : "false") + '">');
-        hh.push('<span class="h2-diary-main"><span class="h2-diary-t">Дневник питания</span></span>');
+        hh.push('<span class="h2-diary-main">' + H2_SECTION_ICONS.diary + '<span class="h2-diary-t">Дневник питания</span></span>');
         hh.push('<span class="h2-diary-go">' + (UI.diaryOpen ? "Свернуть" : "Открыть") + ' →</span>');
         hh.push('</button>');
 

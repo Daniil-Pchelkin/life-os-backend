@@ -466,29 +466,38 @@
     // Секция вкладки. Статическая разметка: пользовательских данных в ней
     // нет. Лист записей и внутренние блоки заполняются отдельно.
     function viewHtml() {
+        const ic = {
+            book: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Z"/><path d="M5 17a2.5 2.5 0 0 1 2.5-2.5h11"/><path d="M8.5 8h6M8.5 11h4"/></svg>',
+            flame: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1.5 3 .5 4.8-.5 6.2C10 11 9 12.4 9 14.4a3 3 0 0 0 6 0c0-1.6-.6-2.9-1.4-4 2.6.8 4.4 2.9 4.4 5.6a6 6 0 0 1-12 0c0-4 3-6.7 6-13Z"/></svg>',
+            calendar: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+            smile: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg>',
+            pen: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>',
+            tag: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.5V4.5h8l9 9-8 8-9-9Z"/><circle cx="8" cy="9" r="1.5"/></svg>',
+            search: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>'
+        };
         return '' +
             '<div class="t-panel">' +
                 '<div class="micro-row"><span>ДНЕВНИК // МОИ ЗАПИСИ</span><span id="d-card-date">нет</span></div>' +
                 '<div class="d-stats">' +
-                    '<div class="d-stat"><div class="l">Записей</div><div class="v" id="d-count">0</div></div>' +
-                    '<div class="d-stat"><div class="l">Дней подряд</div><div class="v" id="d-streak">0</div></div>' +
+                    '<div class="d-stat"><span class="d-stat-ic">' + ic.book + '</span><div class="d-stat-body"><div class="l">Записей</div><div class="v" id="d-count">0</div></div></div>' +
+                    '<div class="d-stat"><span class="d-stat-ic">' + ic.flame + '</span><div class="d-stat-body"><div class="l">Дней подряд</div><div class="v" id="d-streak">0</div></div></div>' +
                 '</div>' +
                  '<div class="d-nav">' +
                      '<button class="t-btn" data-d="today" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>СЕГОДНЯ</button>' +
                      '<button class="t-btn" data-d="prev" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>РАНЬШЕ</button>' +
                      '<button class="t-btn" data-d="next" type="button">ПОЗЖЕ<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>' +
                 '</div>' +
-                '<div class="d-field-label">Дата</div>' +
+                '<div class="d-field-label">' + ic.calendar + '<span>Дата</span></div>' +
                 '<div class="d-date"><input class="t-input" type="date" id="d-date" min="1900-01-01" max="2100-12-31" autocomplete="off"></div>' +
-                '<div class="d-field-label">Оценка настроения // 1–10 (необязательно)</div>' +
+                '<div class="d-field-label">' + ic.smile + '<span>Оценка настроения // 1–10 (необязательно)</span></div>' +
                 '<div class="d-mood" id="d-mood"></div>' +
-                '<div class="d-field-label">Запись</div>' +
+                '<div class="d-field-label">' + ic.pen + '<span>Запись</span></div>' +
                 '<textarea class="d-textarea" id="d-text" maxlength="2000" spellcheck="true" placeholder="Как прошёл день? Что зацепило?"></textarea>' +
                 '<div class="d-foot">' +
                     '<span class="d-counter" id="d-counter">0 / 2000</span>' +
                     '<span class="d-save-state" id="d-save-state">нет</span>' +
                 '</div>' +
-                '<div class="d-field-label">Метки через запятую // до 8 штук, до 24 символов</div>' +
+                '<div class="d-field-label">' + ic.tag + '<span>Метки через запятую // до 8 штук, до 24 символов</span></div>' +
                 '<input class="t-input" type="text" id="d-tags" maxlength="200" autocomplete="off" placeholder="спорт, работа, сон">' +
                 '<div class="d-actions">' +
                     '<button class="t-btn t-btn-amber d-primary" data-act="save" type="button">СОХРАНИТЬ</button>' +
@@ -499,7 +508,7 @@
             '</div>' +
             '<div class="t-panel">' +
                 '<div class="micro-row"><span>ЗАПИСИ</span><span id="d-found">0</span></div>' +
-                '<input class="t-input d-search" type="search" id="d-search" maxlength="60" autocomplete="off" placeholder="Поиск по записям и меткам…">' +
+                '<div class="d-search-wrap">' + ic.search + '<input class="t-input d-search" type="search" id="d-search" maxlength="60" autocomplete="off" placeholder="Поиск по записям и меткам…"></div>' +
                 '<div id="d-list"></div>' +
             '</div>';
     }
@@ -608,8 +617,8 @@
             html += '' +
                 '<div class="d-entry' + (date === cur ? " current" : "") + '" data-date="' + date + '" role="button" tabindex="0">' +
                     '<div class="d-entry-head">' +
-                        '<span class="d-entry-date">' + esc(humanDate(date)) + '</span>' +
-                        (mood !== null ? '<span class="d-entry-mood">' + mood + '/10</span>' : "") +
+                        '<span class="d-entry-date"><svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>' + esc(humanDate(date)) + '</span>' +
+                        (mood !== null ? '<span class="d-entry-mood"><svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg>' + mood + '/10</span>' : "") +
                     '</div>' +
                     (badge ? '<div class="d-entry-badge">' + esc(badge) + '</div>' : "") +
                     // Текст дневника — самый свободный ввод в приложении:
@@ -620,7 +629,7 @@
                         ? '<div class="d-entry-text">' + esc(e.text) + '</div>'
                         : '<div class="d-entry-empty">только настроение, без текста</div>') +
                     tagsHtml +
-                    '<button type="button" class="d-entry-del" data-del="' + date + '">УДАЛИТЬ</button>' +
+                    '<button type="button" class="d-entry-del" data-del="' + date + '"><svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>УДАЛИТЬ</button>' +
                 '</div>';
         }
         box.innerHTML = html;

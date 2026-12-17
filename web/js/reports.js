@@ -1145,12 +1145,70 @@
         return out + '</div>';
     }
 
+    var RP_ICON_PATHS = {
+        grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+        star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9Z"/>',
+        flame: '<path d="M12 3c1.5 3 .5 4.8-.5 6.2C10 11 9 12.4 9 14.4a3 3 0 0 0 6 0c0-1.6-.6-2.9-1.4-4 2.6.8 4.4 2.9 4.4 5.6a6 6 0 0 1-12 0c0-4 3-6.7 6-13Z"/>',
+        pulse: '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
+        smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>',
+        moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5c0-.6.1-1.2.2-1.7A8.2 8.2 0 1 0 20.2 16c-.6.2-1.2.2-1.7.1Z"/>',
+        check: '<path d="m4 12.5 5 5L20 6.5"/>',
+        scale: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M12 7v4"/><path d="M8.5 17h7"/>',
+        heart: '<path d="M20.5 8.5c0 5-8.5 10.5-8.5 10.5S3.5 13.5 3.5 8.5A4.5 4.5 0 0 1 12 6.4a4.5 4.5 0 0 1 8.5 2.1Z"/>',
+        drop: '<path d="M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11Z"/>',
+        steps: '<path d="M8 4.5c1.7 0 2.6 1.4 2.4 3.2-.2 1.6-.7 3-2.6 3S5 9.6 5 7.6c0-1.8 1.2-3.1 3-3.1Z"/><path d="M6.6 13.2h3.1v2.9H6.6z"/><path d="M16 11c1.6 0 2.4 1.3 2.2 3-.2 1.4-.6 2.7-2.4 2.7s-2.7-1-2.7-2.8c0-1.6 1.2-2.9 2.9-2.9Z"/><path d="M14.7 19.3h2.9v1.7h-2.9z"/>',
+        apple: '<path d="M12 7c2.8-1 5.8.8 5.8 4.9 0 4-2.8 8.1-5.8 8.1s-5.8-4.1-5.8-8.1C6.2 7.8 9.2 6 12 7Z"/><path d="M12 7c0-2 1.4-3.5 3.5-3.5"/>',
+        book: '<path d="M5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Z"/><path d="M5 17a2.5 2.5 0 0 1 2.5-2.5h11"/>',
+        bolt: '<path d="M13 2.5 5 13.5h5.5L9.5 21.5 19 10h-5.7Z"/>',
+        wallet: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5Z"/><path d="M4 9h16"/><circle cx="16.5" cy="13.5" r="1"/>'
+    };
+    function rpIconSvg(name) {
+        return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (RP_ICON_PATHS[name] || RP_ICON_PATHS.grid) + '</svg>';
+    }
+    function kpiIconName(key) {
+        var k = String(key || "").toUpperCase();
+        if (/УРОВ|ОПЫТ|XP/.test(k)) return "star";
+        if (/СЕР|STREAK/.test(k)) return "flame";
+        if (/АКТИВ/.test(k)) return "pulse";
+        if (/НАСТР/.test(k)) return "smile";
+        if (/СОН|SLEEP/.test(k)) return "moon";
+        if (/ПРИВЫЧ/.test(k)) return "check";
+        if (/ВЕС|BMI|ИМТ/.test(k)) return "scale";
+        if (/ДАВЛ/.test(k)) return "heart";
+        if (/ВОД/.test(k)) return "drop";
+        if (/ШАГ/.test(k)) return "steps";
+        if (/КАЛОР|ПИТАН/.test(k)) return "apple";
+        if (/КУРС|УЧЁБ|УЧЕБ|ПРОГРЕСС|ТЕМ/.test(k)) return "book";
+        if (/ЭНЕРГ/.test(k)) return "bolt";
+        if (/ДЕНЬГ|БАЛАНС|ДОХОД|РАСХОД|ТРАТ|ФИНАНС|БЮДЖЕТ/.test(k)) return "wallet";
+        if (/ОТНОШ|ПАР/.test(k)) return "heart";
+        return "grid";
+    }
+    function cardIconName(title) {
+        var t = String(title || "").toLowerCase();
+        if (/настроен/.test(t)) return "smile";
+        if (/сон/.test(t)) return "moon";
+        if (/активн|карта/.test(t)) return "pulse";
+        if (/трет|трат|расход|категор/.test(t)) return "wallet";
+        if (/доход|баланс|финанс/.test(t)) return "wallet";
+        if (/привыч/.test(t)) return "check";
+        if (/вес|_body|тело|имт/.test(t)) return "scale";
+        if (/давлен/.test(t)) return "heart";
+        if (/вод/.test(t)) return "drop";
+        if (/шаг/.test(t)) return "steps";
+        if (/калор|питан/.test(t)) return "apple";
+        if (/курс|учеб|учёб|урок|тема/.test(t)) return "book";
+        if (/энерг/.test(t)) return "bolt";
+        if (/отнош|парт/.test(t)) return "heart";
+        return "grid";
+    }
+
     function kpiGrid(tiles) {
         if (!tiles || !tiles.length) return "";
         var out = '<div class="rp-kpis">';
         for (var i = 0; i < tiles.length && i < 8; i++) {
             var t = tiles[i];
-            out += '<div class="rp-kpi"><span class="rp-kpi-k">' + esc(tx(t.k)) + '</span>'
+            out += '<div class="rp-kpi"><span class="rp-kpi-h"><span class="rp-kpi-ic">' + rpIconSvg(kpiIconName(t.k)) + '</span><span class="rp-kpi-k">' + esc(tx(t.k)) + '</span></span>'
                 + '<span class="rp-kpi-v">' + esc(tx(t.v)) + '</span>'
                 + '<span class="rp-kpi-n">' + (t.delta ? t.delta : esc(tx(t.note))) + '</span></div>';
         }
@@ -1166,7 +1224,7 @@
 
     function card(title, body, cls) {
         return '<div class="rp-card' + (cls ? " " + cls : "") + '">'
-            + '<div class="rp-card-h"><span>' + esc(tx(title)) + '</span></div>'
+            + '<div class="rp-card-h"><span class="rp-card-t"><span class="rp-card-ic">' + rpIconSvg(cardIconName(title)) + '</span>' + esc(tx(title)) + '</span></div>'
             + '<div class="rp-card-b">' + (body || emptyBox("Пока мало данных…")) + '</div></div>';
     }
 
@@ -2274,7 +2332,8 @@
             P + " .rp-sw{min-height:36px;background:transparent;border:none;border-right:1px solid var(--line);color:var(--ash);font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:.1em;cursor:pointer;transition:background .18s,color .18s;}" +
             P + " .rp-sw:last-child{border-right:none;}" +
             P + " .rp-sw.on{background:rgba(226,190,125,.14);color:var(--amber-bright);box-shadow:inset 0 -2px 0 var(--amber);}" +
-            P + " .rp-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:2px 1px 6px;margin-bottom:10px;}" +
+            P + " .rp-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:4px 1px 8px;margin-bottom:10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;position:sticky;top:0;z-index:6;background:linear-gradient(180deg,rgba(10,10,12,.98) 70%,rgba(10,10,12,0));}" +
+            P + " .rp-tabs::-webkit-scrollbar{display:none;}" +
             P + " .rp-tab{min-width:0;}" +
             P + " .rp-tab{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.015);color:var(--ash);font-family:inherit;font-size:11px;cursor:pointer;transition:background .18s,color .18s,border-color .18s,transform .18s;white-space:nowrap;}" +
             P + " .rp-tab:hover{border-color:var(--line-bright);color:var(--text);transform:translateY(-1px);}" +
@@ -2290,16 +2349,21 @@
             P + " .rp-pane[hidden]{display:none;}" +
             P + " .rp-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:10px;}" +
             P + " .rp-kpi{display:flex;flex-direction:column;gap:3px;background:linear-gradient(145deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border:1px solid var(--line);border-radius:14px;padding:11px 12px;min-width:0;box-shadow:0 8px 22px rgba(0,0,0,.12);}" +
-            P + " .rp-kpi-k{font-family:'JetBrains Mono',monospace;font-size:8px;letter-spacing:.1em;color:var(--ash-dark);text-transform:uppercase;}" +
+            P + " .rp-kpi-h{display:flex;align-items:center;gap:6px;min-width:0;}" +
+            P + " .rp-kpi-ic{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;border-radius:7px;border:1px solid rgba(226,190,125,.2);background:rgba(226,190,125,.07);color:var(--amber);}" +
+            P + " .rp-kpi-ic svg,.rp-card-ic svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;}" +
+            P + " .rp-kpi-k{font-family:'JetBrains Mono',monospace;font-size:8px;letter-spacing:.1em;color:var(--ash);text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}" +
             P + " .rp-kpi-v{font-family:'JetBrains Mono',monospace;font-size:17px;font-weight:700;color:var(--amber-bright);overflow-wrap:anywhere;line-height:1.15;}" +
             P + " .rp-kpi-n{font-size:9px;color:var(--ash);display:flex;align-items:center;gap:5px;flex-wrap:wrap;}" +
             P + " .rp-grid2{display:grid;grid-template-columns:1fr;gap:8px;}" +
             P + " .rp-card{position:relative;overflow:hidden;background:linear-gradient(150deg,rgba(255,255,255,.04),rgba(255,255,255,.012) 52%,rgba(226,190,125,.025));border:1px solid var(--line);border-radius:16px;padding:13px 13px 14px;min-width:0;box-shadow:0 12px 28px rgba(0,0,0,.14);}" +
             P + " .rp-card:before{content:\"\";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,rgba(226,190,125,.32),transparent);pointer-events:none;}" +
-            P + " .rp-card-h{display:flex;justify-content:space-between;align-items:baseline;font-size:9px;font-weight:600;letter-spacing:.1em;color:var(--ash);text-transform:uppercase;margin-bottom:8px;}" +
+            P + " .rp-card-h{display:flex;justify-content:space-between;align-items:center;font-size:9px;font-weight:600;letter-spacing:.1em;color:var(--ash);text-transform:uppercase;margin-bottom:8px;}" +
+            P + " .rp-card-t{display:inline-flex;align-items:center;gap:7px;min-width:0;}" +
+            P + " .rp-card-ic{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;border-radius:7px;border:1px solid rgba(226,190,125,.2);background:rgba(226,190,125,.07);color:var(--amber);}" +
             P + " .rp-card-b{min-width:0;}" +
             P + " .rp-empty{display:flex;flex-direction:column;align-items:flex-start;gap:3px;font-size:10.5px;line-height:1.5;color:var(--ash);border:1px dashed var(--line);border-radius:12px;padding:10px 11px;margin:2px 0;}" +
-            P + " .rp-empty-ic{font-size:14px;color:var(--amber-dim);line-height:1;}" +
+            P + " .rp-empty-ic{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;border:1px dashed var(--line-bright);font-size:15px;color:var(--amber-dim);line-height:1;}" +
             P + " .rp-empty-t{color:var(--text);}" +
             P + " .rp-empty-h{color:var(--ash-dark);font-size:9.5px;}" +
             P + " .rp-empty-big{margin-bottom:10px;}" +
