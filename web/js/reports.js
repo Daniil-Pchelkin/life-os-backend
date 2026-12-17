@@ -963,7 +963,9 @@
 
     /* Кольца долей трат: SVG-пона. Цвета — оттенки янтаря и серой линии,
        никаких сторонних палитр. */
-    var CAT_COLORS = ["#e2be7d", "#c9a56a", "#a8865a", "#8a6f4d", "#6d5840", "#7a7a7a", "#4a4a4a"];
+    /* Цвета категорий трат — CSS-переменные из analytics.css, чтобы палитра
+       подстраивалась под тёмную и светлую темы. */
+    var CAT_COLORS = ["var(--rp-cat-1, #e2be7d)", "var(--rp-cat-2, #c9a56a)", "var(--rp-cat-3, #a8865a)", "var(--rp-cat-4, #8a6f4d)", "var(--rp-cat-5, #6d5840)", "var(--rp-cat-6, #7a7a7a)", "var(--rp-cat-7, #4a4a4a)"];
 
     function catPieSvg(cats, total) {
         var t = num(total, 0, 1e12);
@@ -1048,11 +1050,12 @@
         var up = pct > 0, zero = pct === 0;
         var cls = "rp-delta";
         if (!zero) cls += (up === goodWhenUp) ? " rp-good" : " rp-bad";
+        var svgOpen = '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">';
         var icon = zero
-            ? '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2 6h8"></path><path d="M7 3l3 3-3 3"></path></svg>'
+            ? svgOpen + '<path d="M2 6h8"></path><path d="M7 3l3 3-3 3"></path></svg>'
             : (up
-                ? '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M6 10V2"></path><path d="M3 5l3-3 3 3"></path></svg>'
-                : '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M6 2v8"></path><path d="M3 7l3 3 3-3"></path></svg>');
+                ? svgOpen + '<path d="M6 10V2"></path><path d="M3 5l3-3 3 3"></path></svg>'
+                : svgOpen + '<path d="M6 2v8"></path><path d="M3 7l3 3 3-3"></path></svg>');
         var txt = zero ? "0%" : (up ? "+" : "") + pct + "%";
         return '<span class="' + cls + '">' + icon + esc(txt) + '</span>';
     }
@@ -1083,7 +1086,7 @@
             spark: '<path d="m6 1 1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3Z"></path><path d="m10 7 .5 1.5L12 9l-1.5.5L10 11l-.5-1.5L8 9l1.5-.5L10 7Z"></path>',
             people: '<circle cx="4" cy="4" r="2"></circle><circle cx="9" cy="4.5" r="1.5"></circle><path d="M1.5 10a2.5 2.5 0 0 1 5 0M7.2 10a2 2 0 0 1 3.8 0"></path>'
         };
-        return '<svg class="rp-tab-ic" viewBox="0 0 12 12" aria-hidden="true" focusable="false">' + (paths[name] || paths.grid) + '</svg>';
+        return '<svg class="rp-tab-ic rp-ti-' + esc(name) + '" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (paths[name] || paths.grid) + '</svg>';
     }
 
     var SPHERES = [
@@ -1146,69 +1149,107 @@
     }
 
     var RP_ICON_PATHS = {
-        grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+        grid: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
         star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9Z"/>',
-        flame: '<path d="M12 3c1.5 3 .5 4.8-.5 6.2C10 11 9 12.4 9 14.4a3 3 0 0 0 6 0c0-1.6-.6-2.9-1.4-4 2.6.8 4.4 2.9 4.4 5.6a6 6 0 0 1-12 0c0-4 3-6.7 6-13Z"/>',
-        pulse: '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
-        smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>',
-        moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5c0-.6.1-1.2.2-1.7A8.2 8.2 0 1 0 20.2 16c-.6.2-1.2.2-1.7.1Z"/>',
+        flame: '<path d="M12 3c1.5 3 .5 4.8-.5 6.2C10 11 9 12.4 9 14.4a3 3 0 0 0 6 0c0-1.6-.6-2.9-1.4-4 2.6.8 4.4 2.9 4.4 5.6a6 6 0 0 1-12 0c0-4 3-6.7 6-13Z"/><path d="M12 14.5c-.7.8-.7 2 0 2.6.7-.6.7-1.8 0-2.6Z"/>',
+        pulse: '<path d="M2.5 12h4l2.2-5.5 4.2 11 2.3-5.5h6.3"/>',
+        smile: '<circle cx="12" cy="12" r="9"/><path d="M8.3 14a4.3 4.3 0 0 0 7.4 0M9 9.3h.01M15 9.3h.01"/>',
+        moon: '<path d="M20 14.2A8 8 0 0 1 9.8 4 8 8 0 1 0 20 14.2Z"/>',
         check: '<path d="m4 12.5 5 5L20 6.5"/>',
-        scale: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M12 7v4"/><path d="M8.5 17h7"/>',
+        scale: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8.5 8.5a5 5 0 0 1 7 0"/><path d="M12 11v5M9.5 16h5"/>',
         heart: '<path d="M20.5 8.5c0 5-8.5 10.5-8.5 10.5S3.5 13.5 3.5 8.5A4.5 4.5 0 0 1 12 6.4a4.5 4.5 0 0 1 8.5 2.1Z"/>',
-        drop: '<path d="M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11Z"/>',
+        drop: '<path d="M12 3s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11Z"/><path d="M9.2 14.5a2.9 2.9 0 0 0 2 2.6"/>',
         steps: '<path d="M8 4.5c1.7 0 2.6 1.4 2.4 3.2-.2 1.6-.7 3-2.6 3S5 9.6 5 7.6c0-1.8 1.2-3.1 3-3.1Z"/><path d="M6.6 13.2h3.1v2.9H6.6z"/><path d="M16 11c1.6 0 2.4 1.3 2.2 3-.2 1.4-.6 2.7-2.4 2.7s-2.7-1-2.7-2.8c0-1.6 1.2-2.9 2.9-2.9Z"/><path d="M14.7 19.3h2.9v1.7h-2.9z"/>',
         apple: '<path d="M12 7c2.8-1 5.8.8 5.8 4.9 0 4-2.8 8.1-5.8 8.1s-5.8-4.1-5.8-8.1C6.2 7.8 9.2 6 12 7Z"/><path d="M12 7c0-2 1.4-3.5 3.5-3.5"/>',
-        book: '<path d="M5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Z"/><path d="M5 17a2.5 2.5 0 0 1 2.5-2.5h11"/>',
+        book: '<path d="M5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v12.5H7.5A2.5 2.5 0 0 1 5 17V4.5Z"/><path d="M5 17a2.5 2.5 0 0 1 2.5-2.5h11"/><path d="M9 8.5h6"/>',
         bolt: '<path d="M13 2.5 5 13.5h5.5L9.5 21.5 19 10h-5.7Z"/>',
-        wallet: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5Z"/><path d="M4 9h16"/><circle cx="16.5" cy="13.5" r="1"/>'
+        wallet: '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5Z"/><path d="M4 9.5h16"/><path d="M16 13.5h1.2"/>',
+        spark: '<path d="m11 3 1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8Z"/><path d="m18.5 15 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8Z"/>',
+        people: '<circle cx="9" cy="8" r="3.2"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.2a4.5 4.5 0 0 1 4.2 4.6"/>',
+        trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 3M16 6h3a3 3 0 0 1-3 3"/><path d="M12 13v4M8.5 20h7M10 17h4v3h-4z"/>',
+        target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.8"/><circle cx="12" cy="12" r="1.2"/>',
+        coins: '<ellipse cx="12" cy="6.5" rx="7.5" ry="3"/><path d="M4.5 6.5v5c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-5"/><path d="M4.5 11.5v5c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-5"/>',
+        percent: '<path d="M19 5 5 19"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/>',
+        calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+        notes: '<path d="M5 3.5h10l4 4v13H5Z"/><path d="M15 3.5v4h4M8.5 11.5h7M8.5 15.5h7"/>',
+        clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+        chart: '<path d="M4 20V4"/><path d="M4 20h16"/><path d="M8 16v-5M12.5 16V7M17 16v-3"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/>',
+        graph: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.2 7.2l7.4.6M7.2 8.2l1.4 7.4M15.7 9.3l-5 6.6"/>',
+        leaf: '<path d="M20 4C10 4 4 8.5 4 15.5c0 1.6.4 3 1 4.2C7 13 11 10 20 4Z"/><path d="M5 19.7C8 14 12 11.4 17 9.5"/>'
     };
+    /* Иконки рисуются только контуром: без fill="none" глобальные стили
+       приложения заливали их чёрным (и растягивали до размера карточки). */
     function rpIconSvg(name) {
-        return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (RP_ICON_PATHS[name] || RP_ICON_PATHS.grid) + '</svg>';
+        return '<svg class="rp-ic rp-ic-' + esc(name) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (RP_ICON_PATHS[name] || RP_ICON_PATHS.grid) + '</svg>';
     }
     function kpiIconName(key) {
         var k = String(key || "").toUpperCase();
-        if (/УРОВ|ОПЫТ|XP/.test(k)) return "star";
-        if (/СЕР|STREAK/.test(k)) return "flame";
-        if (/АКТИВ/.test(k)) return "pulse";
         if (/НАСТР/.test(k)) return "smile";
         if (/СОН|SLEEP/.test(k)) return "moon";
-        if (/ПРИВЫЧ/.test(k)) return "check";
-        if (/ВЕС|BMI|ИМТ/.test(k)) return "scale";
-        if (/ДАВЛ/.test(k)) return "heart";
         if (/ВОД/.test(k)) return "drop";
-        if (/ШАГ/.test(k)) return "steps";
         if (/КАЛОР|ПИТАН/.test(k)) return "apple";
-        if (/КУРС|УЧЁБ|УЧЕБ|ПРОГРЕСС|ТЕМ/.test(k)) return "book";
+        if (/ВЕС|BMI|ИМТ/.test(k)) return "scale";
+        if (/ДАВЛ|ПУЛЬС/.test(k)) return "heart";
+        if (/ШАГ/.test(k)) return "steps";
         if (/ЭНЕРГ/.test(k)) return "bolt";
-        if (/ДЕНЬГ|БАЛАНС|ДОХОД|РАСХОД|ТРАТ|ФИНАНС|БЮДЖЕТ/.test(k)) return "wallet";
-        if (/ОТНОШ|ПАР/.test(k)) return "heart";
+        if (/СЕРИЯ РЕЧИ/.test(k)) return "flame";
+        if (/ВИНРЕЙТ/.test(k)) return "trophy";
+        if (/В ПРОЦЕССЕ/.test(k)) return "clock";
+        if (/ОТЛОЖ/.test(k)) return "percent";
+        if (/ДОХОД/.test(k)) return "coins";
+        if (/РАСХОД|ТРАТ/.test(k)) return "wallet";
+        if (/БАЛАНС|БЮДЖЕТ|ОСТАТОК/.test(k)) return "scale";
+        if (/ДЕНЬГ|ФИНАНС/.test(k)) return "wallet";
+        if (/ВЫПОЛН/.test(k)) return "percent";
+        if (/ОТМЕТОК/.test(k)) return "check";
+        if (/ЦЕЛ/.test(k)) return "target";
+        if (/ДНЕВНИК/.test(k)) return "notes";
+        if (/ЗАДАНИ/.test(k)) return "check";
+        if (/ЗАПИСК|ЗАМЕТ/.test(k)) return "notes";
+        if (/ТЕПЛ/.test(k)) return "heart";
+        if (/ИМПУЛЬС/.test(k)) return "bolt";
+        if (/СЛОВ|РЕЧ/.test(k)) return "book";
+        if (/УРОВЕНЬ ПАРЫ|ПАРЫ/.test(k)) return "heart";
+        if (/КУРС|УЧЁБ|УЧЕБ|ПРОГРЕСС|ТЕМ/.test(k)) return "book";
+        if (/СЕР|STREAK/.test(k)) return "flame";
+        if (/АКТИВ/.test(k)) return "pulse";
+        if (/ПРИВЫЧ/.test(k)) return "check";
+        if (/УРОВ|ОПЫТ|XP/.test(k)) return "star";
+        if (/ОТНОШ/.test(k)) return "heart";
         return "grid";
     }
     function cardIconName(title) {
         var t = String(title || "").toLowerCase();
         if (/настроен/.test(t)) return "smile";
         if (/сон/.test(t)) return "moon";
-        if (/активн|карта/.test(t)) return "pulse";
-        if (/трет|трат|расход|категор/.test(t)) return "wallet";
-        if (/доход|баланс|финанс/.test(t)) return "wallet";
-        if (/привыч/.test(t)) return "check";
-        if (/вес|_body|тело|имт/.test(t)) return "scale";
-        if (/давлен/.test(t)) return "heart";
+        if (/^ритм недел/.test(t)) return "calendar";
+        if (/активн|карта|баланс дня/.test(t)) return "pulse";
+        if (/пульс|давлен|тепл|уровень пар/.test(t)) return "heart";
         if (/вод/.test(t)) return "drop";
-        if (/шаг/.test(t)) return "steps";
+        if (/вес/.test(t)) return "scale";
         if (/калор|питан/.test(t)) return "apple";
-        if (/курс|учеб|учёб|урок|тема/.test(t)) return "book";
-        if (/энерг/.test(t)) return "bolt";
-        if (/отнош|парт/.test(t)) return "heart";
+        if (/слова|речь|курс|книг/.test(t)) return "book";
+        if (/сфер/.test(t)) return "spark";
+        if (/арен|рекорд/.test(t)) return "trophy";
+        if (/граф|дневник|записки|операци/.test(t)) return "notes";
+        if (/цел/.test(t)) return "target";
+        if (/привыч|задани/.test(t)) return "check";
+        if (/отметк|ритм/.test(t)) return "calendar";
+        if (/расход|категор|бюджет|доход/.test(t)) return "wallet";
+        if (/прогресс|обучен/.test(t)) return "chart";
+        if (/опыт/.test(t)) return "star";
+        if (/вместе/.test(t)) return "heart";
         return "grid";
     }
 
     function kpiGrid(tiles) {
         if (!tiles || !tiles.length) return "";
-        var out = '<div class="rp-kpis">';
+        var out = '<div class="rp-kpis rp-n' + Math.min(tiles.length, 8) + '">';
         for (var i = 0; i < tiles.length && i < 8; i++) {
             var t = tiles[i];
-            out += '<div class="rp-kpi"><span class="rp-kpi-h"><span class="rp-kpi-ic">' + rpIconSvg(kpiIconName(t.k)) + '</span><span class="rp-kpi-k">' + esc(tx(t.k)) + '</span></span>'
+            var kic = kpiIconName(t.k);
+            out += '<div class="rp-kpi" data-ic="' + kic + '"><span class="rp-kpi-h"><span class="rp-kpi-ic">' + rpIconSvg(kic) + '</span><span class="rp-kpi-k">' + esc(tx(t.k)) + '</span></span>'
                 + '<span class="rp-kpi-v">' + esc(tx(t.v)) + '</span>'
                 + '<span class="rp-kpi-n">' + (t.delta ? t.delta : esc(tx(t.note))) + '</span></div>';
         }
@@ -1216,19 +1257,45 @@
     }
 
     function emptyBox(text, hint) {
-        return '<div class="rp-empty"><span class="rp-empty-ic" aria-hidden="true">◌</span>'
+        return '<div class="rp-empty"><span class="rp-empty-ic" aria-hidden="true">' + rpIconSvg("spark") + '</span>'
             + '<span class="rp-empty-t">' + esc(tx(text)) + '</span>'
             + (hint ? '<span class="rp-empty-h">' + esc(tx(hint)) + '</span>' : '')
             + '</div>';
     }
 
     function card(title, body, cls) {
-        return '<div class="rp-card' + (cls ? " " + cls : "") + '">'
-            + '<div class="rp-card-h"><span class="rp-card-t"><span class="rp-card-ic">' + rpIconSvg(cardIconName(title)) + '</span>' + esc(tx(title)) + '</span></div>'
+        var cic = cardIconName(title);
+        return '<div class="rp-card' + (cls ? " " + cls : "") + '" data-ic="' + cic + '">'
+            + '<div class="rp-card-h"><span class="rp-card-t"><span class="rp-card-ic">' + rpIconSvg(cic) + '</span>' + esc(tx(title)) + '</span></div>'
             + '<div class="rp-card-b">' + (body || emptyBox("Пока мало данных…")) + '</div></div>';
     }
 
     /* ---------- SVG-графики (без библиотек) ---------- */
+
+    /* Счётчик уникальных id для градиентов. Сбрасывается в начале сборки
+       разметки, чтобы одинаковые данные давали одинаковый HTML. */
+    var RP_CHART_SEQ = 0;
+    function rpChartId(prefix) {
+        RP_CHART_SEQ++;
+        return prefix + RP_CHART_SEQ;
+    }
+
+    /* Плавная кривая по точкам (Catmull-Rom → кубические Безье). */
+    function smoothPath(pts) {
+        var n = pts.length, i, out = "";
+        if (!n) return "";
+        out = "M" + pts[0].x.toFixed(1) + " " + pts[0].y.toFixed(1);
+        if (n === 1) return out;
+        if (n === 2) return out + " L" + pts[1].x.toFixed(1) + " " + pts[1].y.toFixed(1);
+        for (i = 0; i < n - 1; i++) {
+            var p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+            var t = 0.2;
+            var c1x = p1.x + (p2.x - p0.x) * t, c1y = p1.y + (p2.y - p0.y) * t;
+            var c2x = p2.x - (p3.x - p1.x) * t, c2y = p2.y - (p3.y - p1.y) * t;
+            out += " C" + c1x.toFixed(1) + " " + c1y.toFixed(1) + " " + c2x.toFixed(1) + " " + c2y.toFixed(1) + " " + p2.x.toFixed(1) + " " + p2.y.toFixed(1);
+        }
+        return out;
+    }
 
     function lineChart(points, opts) {
         opts = opts || {};
@@ -1240,7 +1307,7 @@
             pts.push({ v: v, label: tx(p.label) });
         }
         if (!pts.length) return "";
-        var W = 320, H = opts.h || 96, padL = 5, padR = 5, padT = 9, padB = 9;
+        var W = 320, H = opts.h || 124, padL = 6, padR = 6, padT = 14, padB = 10;
         var dLo = Infinity, dHi = -Infinity;
         for (i = 0; i < pts.length; i++) { if (pts[i].v < dLo) dLo = pts[i].v; if (pts[i].v > dHi) dHi = pts[i].v; }
         var yLo = (opts.min !== undefined) ? opts.min : (opts.floorZero ? Math.min(0, dLo) : dLo);
@@ -1250,24 +1317,29 @@
         if (yHi <= yLo) yHi = yLo + 1;
         function x(ix) { return pts.length <= 1 ? W / 2 : padL + (ix / (pts.length - 1)) * (W - padL - padR); }
         function y(val) { return padT + (1 - (val - yLo) / (yHi - yLo)) * (H - padT - padB); }
-        var d = "", parts = [];
-        for (i = 0; i < pts.length; i++) parts.push((i ? "L" : "M") + x(i).toFixed(1) + " " + y(pts[i].v).toFixed(1));
-        d = parts.join(" ");
+        var xy = [];
+        for (i = 0; i < pts.length; i++) xy.push({ x: x(i), y: y(pts[i].v) });
+        var d = smoothPath(xy);
+        var uid = rpChartId("rp-line-grad-");
         var out = '<svg class="rp-line' + (opts.cls ? " " + opts.cls : "") + '" viewBox="0 0 ' + W + ' ' + H +
-            '" preserveAspectRatio="none" role="img" aria-label="' + esc(tx(opts.aria || "График")) + '">';
-        for (i = 1; i <= 2; i++) {
-            var gy = (padT + (H - padT - padB) * (i / 3)).toFixed(1);
+            '" role="img" aria-label="' + esc(tx(opts.aria || "График")) + '">';
+        out += '<defs><linearGradient id="' + uid + '" x1="0" y1="0" x2="0" y2="1">'
+            + '<stop offset="0" style="stop-color:var(--amber,#e2be7d);stop-opacity:.34"></stop>'
+            + '<stop offset=".6" style="stop-color:var(--amber,#e2be7d);stop-opacity:.09"></stop>'
+            + '<stop offset="1" style="stop-color:var(--amber,#e2be7d);stop-opacity:0"></stop></linearGradient></defs>';
+        for (i = 1; i <= 3; i++) {
+            var gy = (padT + (H - padT - padB) * (i / 4)).toFixed(1);
             out += '<line class="rp-grid-line" x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '"></line>';
         }
-        if (opts.fill) {
-            out += '<path class="rp-area" d="' + d + ' L' + x(pts.length - 1).toFixed(1) + ' ' + (H - padB) +
-                ' L' + x(0).toFixed(1) + ' ' + (H - padB) + ' Z"></path>';
+        if (opts.fill && pts.length > 1) {
+            out += '<path class="rp-area" fill="url(#' + uid + ')" d="' + d + ' L' + xy[xy.length - 1].x.toFixed(1) + ' ' + (H - padB) +
+                ' L' + xy[0].x.toFixed(1) + ' ' + (H - padB) + ' Z"></path>';
         }
         out += '<path class="rp-line-path' + (opts.pathCls ? " " + opts.pathCls : "") + '" d="' + d + '"></path>';
         for (i = 0; i < pts.length; i++) {
             var tip = (pts[i].label ? pts[i].label + ": " : "") + fmt1(pts[i].v) + (opts.unit ? " " + opts.unit : "");
-            out += '<circle class="rp-pt" cx="' + x(i).toFixed(1) + '" cy="' + y(pts[i].v).toFixed(1) +
-                '" r="' + (pts.length > 40 ? 1.4 : 2.2) + '"><title>' + esc(tip) + '</title></circle>';
+            out += '<circle class="rp-pt" cx="' + xy[i].x.toFixed(1) + '" cy="' + xy[i].y.toFixed(1) +
+                '" r="' + (pts.length > 40 ? 1.5 : 2.4) + '"><title>' + esc(tip) + '</title></circle>';
         }
         out += '</svg>';
         var labels = opts.labels || [];
@@ -1281,7 +1353,7 @@
 
     function multiLineChart(series, opts) {
         opts = opts || {};
-        var W = 320, H = opts.h || 92, padL = 5, padR = 5, padT = 9, padB = 9;
+        var W = 320, H = opts.h || 118, padL = 6, padR = 6, padT = 12, padB = 8;
         var all = [], i, s;
         var maxLen = 0;
         for (s = 0; s < series.length; s++) {
@@ -1299,21 +1371,25 @@
         if (yHi <= yLo) yHi = yLo + 1;
         function x(ix) { return maxLen <= 1 ? W / 2 : padL + (ix / (maxLen - 1)) * (W - padL - padR); }
         function y(val) { return padT + (1 - (val - yLo) / (yHi - yLo)) * (H - padT - padB); }
-        var out = '<svg class="rp-line rp-multi" viewBox="0 0 ' + W + ' ' + H +
-            '" preserveAspectRatio="none" role="img" aria-label="' + esc(tx(opts.aria || "График")) + '">';
-        for (i = 1; i <= 2; i++) {
-            var gy = (padT + (H - padT - padB) * (i / 3)).toFixed(1);
+        var out = '<svg class="rp-line rp-multi" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(tx(opts.aria || "График")) + '">';
+        for (i = 1; i <= 3; i++) {
+            var gy = (padT + (H - padT - padB) * (i / 4)).toFixed(1);
             out += '<line class="rp-grid-line" x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '"></line>';
         }
         for (s = 0; s < series.length; s++) {
-            var pts = series[s].points || [], d = "", started = false;
-            for (i = 0; i < pts.length; i++) {
-                var v = num((pts[i] || {}).v, -1e12, 1e12);
-                if (v === null) { started = false; continue; }
-                d += (started ? " L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1);
-                started = true;
+            var pts = series[s].points || [], run = [], dots = "", dAll = "", q;
+            for (i = 0; i <= pts.length; i++) {
+                var v = i < pts.length ? num((pts[i] || {}).v, -1e12, 1e12) : null;
+                if (v !== null) { run.push({ x: x(i), y: y(v) }); continue; }
+                if (run.length) {
+                    dAll += smoothPath(run) + " ";
+                    for (q = 0; q < run.length; q++) {
+                        dots += '<circle class="rp-dot-pt ' + esc(tx(series[s].cls)) + '" cx="' + run[q].x.toFixed(1) + '" cy="' + run[q].y.toFixed(1) + '" r="' + (run.length > 30 ? 1.2 : 2) + '"></circle>';
+                    }
+                    run = [];
+                }
             }
-            if (d) out += '<path class="rp-line-path ' + esc(tx(series[s].cls)) + '" d="' + d + '"></path>';
+            if (dAll) out += '<path class="rp-line-path ' + esc(tx(series[s].cls)) + '" d="' + dAll.trim() + '"></path>' + dots;
         }
         out += '</svg>';
         return out;
@@ -1323,7 +1399,7 @@
         opts = opts || {};
         var n = points.length;
         if (!n) return "";
-        var W = 320, H = opts.h || 84, padL = 2, padR = 2, padT = 8, padB = 4;
+        var W = 320, H = opts.h || 104, padL = 3, padR = 3, padT = 10, padB = 6;
         var vals = [], max = 0, any = false, i;
         for (i = 0; i < n; i++) {
             var v = num((points[i] || {}).v, 0, 1e12);
@@ -1332,18 +1408,23 @@
         }
         if (opts.target !== undefined && opts.target > max) max = opts.target;
         if (max <= 0 || !any) return "";
-        var gap = n > 20 ? 1 : 2;
+        var gap = n > 20 ? 1.4 : (n > 10 ? 3 : 6);
         var bw = (W - padL - padR - gap * (n - 1)) / n;
         function x(ix) { return padL + ix * (bw + gap); }
         function yH(v) { return Math.max(0, (v / max)) * (H - padT - padB); }
-        var out = '<svg class="rp-bars" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' + esc(tx(opts.aria || "Столбцы")) + '">';
+        var uid = rpChartId("rp-bar-grad-");
+        var out = '<svg class="rp-bars' + (opts.cls ? " " + opts.cls : "") + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(tx(opts.aria || "Столбцы")) + '">';
+        out += '<defs><linearGradient id="' + uid + '" x1="0" y1="0" x2="0" y2="1">'
+            + '<stop offset="0" style="stop-color:var(--amber-bright,#f5dfb0)"></stop>'
+            + '<stop offset="1" style="stop-color:var(--amber,#e2be7d);stop-opacity:.5"></stop></linearGradient></defs>';
+        out += '<line class="rp-base" x1="' + padL + '" y1="' + (H - padB) + '" x2="' + (W - padR) + '" y2="' + (H - padB) + '"></line>';
         for (i = 0; i < n; i++) {
             var val = vals[i];
             if (val === null || val <= 0) continue;
-            var h = Math.max(1.2, yH(val));
+            var h = Math.max(1.8, yH(val));
             var tip = (tx(points[i].label) ? tx(points[i].label) + ": " : "") + fmt1(val) + (opts.unit ? " " + opts.unit : "");
             out += '<rect class="rp-bar" x="' + x(i).toFixed(1) + '" y="' + (H - padB - h).toFixed(1) +
-                '" width="' + Math.max(0.8, bw).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1"><title>' + esc(tip) + '</title></rect>';
+                '" width="' + Math.max(0.8, bw).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="' + Math.min(3.2, bw / 2.2).toFixed(1) + '" fill="url(#' + uid + ')"><title>' + esc(tip) + '</title></rect>';
         }
         if (opts.target !== undefined && opts.target > 0) {
             var ty = (H - padB - yH(opts.target)).toFixed(1);
@@ -1357,6 +1438,73 @@
             out += '</div>';
         }
         return out;
+    }
+
+    /* Кольцевой индикатор: рисуется только по реальным процентам. */
+    function ringChart(pct, opts) {
+        opts = opts || {};
+        var p = num(pct, 0, 100);
+        if (p === null) return "";
+        p = Math.max(0, Math.min(100, p));
+        var uid = rpChartId("rp-ring-grad-");
+        var color = tx(opts.color) || "var(--amber,#e2be7d)";
+        var r = 40, c = 2 * Math.PI * r;
+        return '<div class="rp-ring' + (opts.thin ? " rp-ring-thin" : "") + '">'
+            + '<svg viewBox="0 0 96 96" role="img" aria-label="' + esc(tx(opts.aria || opts.label || "Показатель")) + '">'
+            + '<defs><linearGradient id="' + uid + '" x1="0" y1="0" x2="1" y2="1">'
+            + '<stop offset="0" style="stop-color:' + color + ';stop-opacity:.5"></stop>'
+            + '<stop offset="1" style="stop-color:' + color + '"></stop></linearGradient></defs>'
+            + '<circle class="rp-ring-bg" cx="48" cy="48" r="' + r + '" fill="none"></circle>'
+            + '<circle class="rp-ring-fg" cx="48" cy="48" r="' + r + '" fill="none" stroke="url(#' + uid + ')" stroke-linecap="round" stroke-dasharray="' + c.toFixed(2) + '" stroke-dashoffset="' + (c * (1 - p / 100)).toFixed(2) + '" transform="rotate(-90 48 48)"></circle>'
+            + '</svg>'
+            + '<span class="rp-ring-c"><b>' + esc(tx(opts.value) || (Math.round(p) + "%")) + '</b>'
+            + (opts.caption ? '<i>' + esc(tx(opts.caption)) + '</i>' : '')
+            + '</span></div>';
+    }
+
+    /* Ряд колец с подписями: «Баланс дня», «Прогресс обучения» и т.п. */
+    function ringRow(items, cls) {
+        var list = [], i;
+        for (i = 0; i < (items || []).length; i++) {
+            var it = items[i];
+            if (!it) continue;
+            var ring = ringChart(it.pct, { value: it.value, color: it.color, aria: it.title });
+            if (!ring) continue;
+            list.push('<div class="rp-ring-cell' + (it.cls ? " " + it.cls : "") + '">' + ring
+                + '<span class="rp-ring-t">' + esc(tx(it.title)) + '</span>'
+                + (it.sub ? '<span class="rp-ring-s">' + esc(tx(it.sub)) + '</span>' : '') + '</div>');
+        }
+        if (!list.length) return "";
+        return '<div class="rp-rings' + (cls ? " " + cls : "") + '">' + list.join("") + '</div>';
+    }
+
+    /* Активность по дням недели: среднее число реальных «сигналов» дня
+       (настроение, сон, привычки, калории, вода, траты) по строкам отчёта. */
+    function weekdayBars(r) {
+        var names = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+        var sums = [0, 0, 0, 0, 0, 0, 0], counts = [0, 0, 0, 0, 0, 0, 0], i;
+        for (i = 0; i < r.rows.length; i++) {
+            var row = r.rows[i], ts = parseIso(row.iso);
+            if (ts === null) continue;
+            var wd = (new Date(ts).getUTCDay() + 6) % 7;
+            var marks = 0;
+            if (row.mood !== null) marks++;
+            if (row.sleep !== null) marks++;
+            if (row.habits > 0) marks++;
+            if (row.kcal !== null) marks++;
+            if (row.water !== null) marks++;
+            if (row.spent !== null) marks++;
+            if (marks > 0) { sums[wd] += marks; counts[wd]++; }
+        }
+        var pts = [], labels = [], best = -1, bestI = -1, any = false;
+        for (i = 0; i < 7; i++) {
+            var avg = counts[i] ? Math.round((sums[i] / counts[i]) * 10) / 10 : 0;
+            if (avg > 0) any = true;
+            pts.push({ v: avg, label: names[i] + " · в среднем " + fmt1(avg) + " сигналов" });
+            labels.push(names[i]);
+            if (avg > best) { best = avg; bestI = i; }
+        }
+        return { points: pts, labels: labels, best: bestI, max: best, any: any };
     }
 
     /* ---------- Сбор данных со всех разделов ---------- */
@@ -1774,10 +1922,21 @@
             ? heat + '<div class="rp-chart-note">чем ярче клетка, тем больше отметок в этот день.</div>'
             : emptyBox("Карта активности пока пустая…", "Отмечай привычки, сон, настроение или траты.");
 
+        var wk = weekdayBars(r);
+        var wkBody;
+        if (wk.any && wk.max > 0) {
+            var wdNames = ["понедельник", "вторник", "среду", "четверг", "пятницу", "субботу", "воскресенье"];
+            wkBody = barChart(wk.points, { aria: "Среднее число отметок по дням недели", labels: wk.labels, unit: "сигналов", h: 110 })
+                + '<div class="rp-chart-note">среднее число отметок в день · чаще всего активность в ' + wdNames[wk.best] + '</div>';
+        } else {
+            wkBody = emptyBox("Пока мало данных о ритме недели…", "Отмечай настроение, сон или привычки — увидишь свои сильные дни.");
+        }
+
         var out = kpiGrid(tiles);
         out += '<div class="rp-grid2">';
         out += card("Настроение", moodBody, "rp-wide");
         out += card("Сон", sleepBody);
+        out += card("Ритм недели", wkBody);
         out += card("Карта активности", heatBody, "rp-wide");
         out += '</div>';
         return out;
@@ -1811,6 +1970,15 @@
         if (r.symptoms.days > 0) tiles.push({ k: "СИМПТОМЫ", v: r.symptoms.days + " дн.", note: "дней с жалобами" });
 
         var out = kpiGrid(tiles);
+        var dayRings = [];
+        if (r.sleep.avg !== null) dayRings.push({ title: "Сон", value: fmt1(r.sleep.avg) + " ч", pct: (r.sleep.avg / 8) * 100, sub: "среднее за период", color: "var(--rp-blue,#8fb8ff)" });
+        if (r.water.avgMl !== null) dayRings.push({ title: "Вода", value: r.water.avgMl + " мл", pct: (r.water.avgMl / 2000) * 100, sub: "в среднем в день", color: "var(--rp-cyan,#77c9d4)" });
+        if (r.kcal.avg !== null) dayRings.push({ title: "Питание", value: r.kcal.avg + " ккал", pct: (r.kcal.avg / 2200) * 100, sub: "в среднем в день", color: "var(--rp-green,#7fd19a)" });
+        var dayRingHtml = ringRow(dayRings);
+        if (dayRingHtml) {
+            out += card("Баланс дня", dayRingHtml
+                + '<div class="rp-chart-note">Кольца показывают, насколько средние значения близки к цели: сон — 8 ч, вода — 2000 мл, калории — 2200 ккал. Это удобные ориентиры, а не медицинская норма.</div>', "rp-wide");
+        }
         out += '<div class="rp-grid2">';
 
         /* Сон */
@@ -1925,6 +2093,13 @@
         if (d.arena && d.arena.total > 0) tiles.push({ k: "ВИНРЕЙТ", v: Math.round(d.arena.winrate) + "%", note: "дуэлей " + d.arena.total });
 
         var out = kpiGrid(tiles);
+        var stRings = [];
+        var cStarted = r.xp.courses + d.courses.inProgress;
+        if (cStarted > 0) stRings.push({ title: "Курсы", value: r.xp.courses + " из " + cStarted, pct: (r.xp.courses / cStarted) * 100, sub: Math.round((r.xp.courses / cStarted) * 100) + "% от начатых программ", color: "var(--rp-violet,#b48cf2)" });
+        if (d.vocab.total > 0) stRings.push({ title: "Словарь", value: d.vocab.learned + " / " + d.vocab.total, pct: (d.vocab.learned / d.vocab.total) * 100, sub: Math.round((d.vocab.learned / d.vocab.total) * 100) + "% выучено слов", color: "var(--rp-cyan,#77c9d4)" });
+        if (d.arena && d.arena.total > 0) stRings.push({ title: "Арена", value: Math.round(d.arena.winrate) + "%", pct: d.arena.winrate, sub: "винрейт · дуэлей: " + d.arena.total, color: "var(--rp-orange,#f0a35e)" });
+        var stRingHtml = ringRow(stRings);
+        if (stRingHtml) out += card("Прогресс обучения", stRingHtml, "rp-wide");
         out += '<div class="rp-grid2">';
 
         /* Курсы */
@@ -2016,6 +2191,15 @@
         if (r.money.savedPct !== null) tiles.push({ k: "ОТЛОЖЕНО", v: r.money.savedPct + "%", note: "от дохода" });
 
         var out = kpiGrid(tiles);
+        var mRings = [];
+        if (r.money.income > 0) {
+            var saveP = r.money.savedPct === null ? 0 : Math.max(0, r.money.savedPct);
+            mRings.push({ title: "Отложено", value: saveP + "%", pct: saveP, color: "var(--rp-green,#7fd19a)", sub: "от дохода · доходы минус траты" });
+            var burn = Math.round((r.money.expense / r.money.income) * 100);
+            mRings.push({ title: "Траты от дохода", value: burn + "%", pct: Math.min(100, burn), color: "var(--rp-orange,#f0a35e)", sub: burn > 100 ? "расходы выше доходов" : "доля дохода за период" });
+        }
+        var mRingHtml = ringRow(mRings);
+        if (mRingHtml) out += card("Финансовый баланс", mRingHtml, "rp-wide");
         out += '<div class="rp-grid2">';
 
         /* Расходы по категориям */
@@ -2104,7 +2288,7 @@
             + '<div><b>' + esc(money(r.money.expense)) + '</b><span>расходы</span></div>'
             + '<div><b>' + esc(money(r.money.income - r.money.expense)) + '</b><span>остаток</span></div></div>'
             + '<div class="rp-chart-note">Бюджет пока не задан — в разделе «Деньги» ведутся только операции.</div>';
-        out += card("Бюджет и остаток", budgetBody);
+        out += card("Бюджет и остаток", budgetBody, "rp-wide");
 
         out += '</div>';
         return out;
@@ -2124,6 +2308,15 @@
         tiles.push({ k: "УРОВЕНЬ", v: String(r.xp.level), note: "опыт " + r.xp.total + " XP" });
 
         var out = kpiGrid(tiles);
+        var rRings = [];
+        if (r.elapsedDays > 0 && r.habits.total > 0) rRings.push({ title: "Привычки", value: rate + "%", pct: rate, color: "var(--rp-green,#7fd19a)", sub: r.habits.days + " из " + r.elapsedDays + " дней с отметками" });
+        if (d.goals.total > 0) rRings.push({ title: "Цели", value: d.goals.done + " / " + d.goals.total, pct: (d.goals.done / d.goals.total) * 100, color: "var(--rp-violet,#b48cf2)", sub: Math.round((d.goals.done / d.goals.total) * 100) + "% · закрыто целей" });
+        if (r.elapsedDays > 0 && d.diary.count > 0) {
+            var diaryPct = Math.min(100, Math.round((d.diary.count / r.elapsedDays) * 100));
+            rRings.push({ title: "Дневник", value: String(d.diary.count), pct: diaryPct, color: "var(--rp-pink,#ef9aa8)", sub: plural(d.diary.count, "запись", "записи", "записей") + " · " + diaryPct + "% от дней" });
+        }
+        var rRingHtml = ringRow(rRings);
+        if (rRingHtml) out += card("Ритм и цели", rRingHtml, "rp-wide");
         out += '<div class="rp-grid2">';
 
         /* Привычки по выполнению */
@@ -2220,14 +2413,18 @@
         if (rel.paired) {
             var pct = rel.per > 0 ? Math.round(Math.min(1, rel.into / rel.per) * 100) : 0;
             out += card("Уровень пары",
-                '<div class="rp-big">' + esc(tx(rel.level)) + '</div>'
+                '<div class="rp-pair">'
+                + ringChart(pct, { value: pct + "%", caption: "до уровня " + (Number(rel.level) + 1), color: "var(--rp-pink,#ef9aa8)", aria: "Прогресс уровня пары" })
+                + '<div class="rp-pair-txt"><div class="rp-big">' + esc(tx(rel.level)) + '</div>'
                 + '<div class="rp-chart-note">до уровня ' + (Number(rel.level) + 1) + ' — ' + Number(rel.toNext) + ' XP</div>'
-                + '<div class="rp-meter"><i style="width:' + pct + '%"></i></div>', "rp-wide");
+                + '<div class="rp-meter"><i style="width:' + pct + '%"></i></div></div></div>', "rp-wide");
         } else {
             out += card("Уровень пары", emptyBox("Пара пока не связана…", "Связь появится после подключения партнёра."));
         }
         out += card("Совместные задания", rel.tasksTotal > 0
-            ? '<div class="rp-big">' + rel.tasksDone + ' из ' + rel.tasksTotal + '</div><div class="rp-chart-note">выполнено заданий</div>'
+            ? '<div class="rp-pair">'
+                + ringChart((rel.tasksDone / rel.tasksTotal) * 100, { value: rel.tasksDone + " / " + rel.tasksTotal, caption: "выполнено", color: "var(--rp-violet,#b48cf2)", aria: "Выполненные совместные задания" })
+                + '<div class="rp-pair-txt"><div class="rp-big">' + rel.tasksDone + ' из ' + rel.tasksTotal + '</div><div class="rp-chart-note">выполнено заданий</div></div></div>'
             : emptyBox("Общих заданий пока нет…", "Выберите задание в разделе «Отношения»."));
         out += card("Записки и даты", (rel.notes > 0 || rel.drawn > 0 || rel.dates > 0)
             ? '<div class="rp-mini-3"><div><b>' + rel.notes + '</b><span>записок</span></div>'
@@ -2255,7 +2452,11 @@
 
     function summaryHtml(r) {
         var list = oarr(r.summary);
-        var out = '<div class="rp-summary">';
+        var out = '<div class="rp-summary' + (list.length ? "" : " rp-sum-empty") + '">';
+        if (list.length) {
+            out += '<div class="rp-sum-head"><span class="rp-sum-ic">' + rpIconSvg("spark") + '</span>'
+                + '<span class="rp-sum-title">Главное за период</span></div>';
+        }
         for (var i = 0; i < list.length; i++) {
             out += '<p class="rp-sum-p"><span class="rp-sum-n">' + pad2(i + 1) + '</span>'
                 + esc(tx(list[i])) + '</p>';
@@ -2274,6 +2475,7 @@
         }
         var root = (st && typeof st === "object") ? st : rootState();
         if (!root || typeof root !== "object") root = {};
+        RP_CHART_SEQ = 0;
         var d = hubData(root, r);
         var tab = TAB_IDS.indexOf(CUR_TAB) >= 0 ? CUR_TAB : "overview";
         var panels = {
@@ -2319,142 +2521,453 @@
        6. CSS
        ================================================================= */
 
+    /* =================================================================
+       6. CSS
+       Полный стиль живёт в css/analytics.css и продублирован здесь,
+       чтобы панель выглядела одинаково даже без пересборки статики.
+       ================================================================= */
+
+    var CSS_TEXT = null;
+
+    /* =================================================================
+       6. CSS
+       Полный стиль живёт в css/analytics.css и продублирован здесь,
+       чтобы панель выглядела одинаково даже без пересборки статики.
+       ================================================================= */
+
+    var CSS_TEXT = null;
+
+    /* =================================================================
+       6. CSS
+       Полный стиль живёт в css/analytics.css и продублирован здесь,
+       чтобы панель выглядела одинаково даже без пересборки статики.
+       ================================================================= */
+
+    var CSS_TEXT = null;
+
+    /* =================================================================
+       6. CSS
+       Полный стиль живёт в css/analytics.css и продублирован здесь,
+       чтобы панель выглядела одинаково даже без пересборки статики.
+       ================================================================= */
+
+    var CSS_TEXT = null;
+
     function css() {
-        var P = "#" + PANEL_ID;
-        return "" +
-            P + "{font-family:inherit;color:var(--text);padding-bottom:8px;}" +
-            P + " *{box-sizing:border-box;}" +
-            P + " .rp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:10px;}" +
-            P + " .rp-brand{display:block;font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.14em;color:var(--amber);text-transform:uppercase;}" +
-            P + " .rp-sub{display:block;font-size:10px;color:var(--ash);margin-top:2px;}" +
-            P + " .rp-brand-r{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--ash-dark);text-align:right;}" +
-            P + " .rp-switch{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:10px;background:var(--bg-panel-2);}" +
-            P + " .rp-sw{min-height:36px;background:transparent;border:none;border-right:1px solid var(--line);color:var(--ash);font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:.1em;cursor:pointer;transition:background .18s,color .18s;}" +
-            P + " .rp-sw:last-child{border-right:none;}" +
-            P + " .rp-sw.on{background:rgba(226,190,125,.14);color:var(--amber-bright);box-shadow:inset 0 -2px 0 var(--amber);}" +
-            P + " .rp-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:4px 1px 8px;margin-bottom:10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;position:sticky;top:0;z-index:6;background:linear-gradient(180deg,rgba(10,10,12,.98) 70%,rgba(10,10,12,0));}" +
-            P + " .rp-tabs::-webkit-scrollbar{display:none;}" +
-            P + " .rp-tab{min-width:0;}" +
-            P + " .rp-tab{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.015);color:var(--ash);font-family:inherit;font-size:11px;cursor:pointer;transition:background .18s,color .18s,border-color .18s,transform .18s;white-space:nowrap;}" +
-            P + " .rp-tab:hover{border-color:var(--line-bright);color:var(--text);transform:translateY(-1px);}" +
-            P + " .rp-tab:focus-visible,.rp-sw:focus-visible,.rp-pdf:focus-visible{outline:2px solid var(--amber);outline-offset:2px;}" +
-            P + " .rp-tab.on{background:linear-gradient(135deg,rgba(226,190,125,.2),rgba(226,190,125,.08));border-color:var(--amber-dim);color:var(--amber-bright);box-shadow:0 5px 16px rgba(0,0,0,.16);}" +
-            P + " .rp-tab-ic{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round;opacity:.8;flex:0 0 auto;}" +
-            P + " .rp-tab.on .rp-tab-ic{opacity:1;}" +
-            P + " .rp-summary{border:1px solid var(--line);background:var(--bg-panel-2);border-radius:14px;padding:10px 12px;margin-bottom:10px;}" +
-            P + " .rp-sum-p{font-size:11px;line-height:1.5;color:var(--text);margin:0 0 4px;display:flex;gap:7px;}" +
-            P + " .rp-sum-p:last-child{margin-bottom:0;}" +
-            P + " .rp-sum-n{flex:0 0 auto;color:var(--amber-dim);font-family:'JetBrains Mono',monospace;font-size:9px;padding-top:2px;}" +
-            P + " .rp-pane{animation:rp-fade .35s ease both;}" +
-            P + " .rp-pane[hidden]{display:none;}" +
-            P + " .rp-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:10px;}" +
-            P + " .rp-kpi{display:flex;flex-direction:column;gap:3px;background:linear-gradient(145deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border:1px solid var(--line);border-radius:14px;padding:11px 12px;min-width:0;box-shadow:0 8px 22px rgba(0,0,0,.12);}" +
-            P + " .rp-kpi-h{display:flex;align-items:center;gap:6px;min-width:0;}" +
-            P + " .rp-kpi-ic{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;border-radius:7px;border:1px solid rgba(226,190,125,.2);background:rgba(226,190,125,.07);color:var(--amber);}" +
-            P + " .rp-kpi-ic svg,.rp-card-ic svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;}" +
-            P + " .rp-kpi-k{font-family:'JetBrains Mono',monospace;font-size:8px;letter-spacing:.1em;color:var(--ash);text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}" +
-            P + " .rp-kpi-v{font-family:'JetBrains Mono',monospace;font-size:17px;font-weight:700;color:var(--amber-bright);overflow-wrap:anywhere;line-height:1.15;}" +
-            P + " .rp-kpi-n{font-size:9px;color:var(--ash);display:flex;align-items:center;gap:5px;flex-wrap:wrap;}" +
-            P + " .rp-grid2{display:grid;grid-template-columns:1fr;gap:8px;}" +
-            P + " .rp-card{position:relative;overflow:hidden;background:linear-gradient(150deg,rgba(255,255,255,.04),rgba(255,255,255,.012) 52%,rgba(226,190,125,.025));border:1px solid var(--line);border-radius:16px;padding:13px 13px 14px;min-width:0;box-shadow:0 12px 28px rgba(0,0,0,.14);}" +
-            P + " .rp-card:before{content:\"\";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,rgba(226,190,125,.32),transparent);pointer-events:none;}" +
-            P + " .rp-card-h{display:flex;justify-content:space-between;align-items:center;font-size:9px;font-weight:600;letter-spacing:.1em;color:var(--ash);text-transform:uppercase;margin-bottom:8px;}" +
-            P + " .rp-card-t{display:inline-flex;align-items:center;gap:7px;min-width:0;}" +
-            P + " .rp-card-ic{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;border-radius:7px;border:1px solid rgba(226,190,125,.2);background:rgba(226,190,125,.07);color:var(--amber);}" +
-            P + " .rp-card-b{min-width:0;}" +
-            P + " .rp-empty{display:flex;flex-direction:column;align-items:flex-start;gap:3px;font-size:10.5px;line-height:1.5;color:var(--ash);border:1px dashed var(--line);border-radius:12px;padding:10px 11px;margin:2px 0;}" +
-            P + " .rp-empty-ic{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;border:1px dashed var(--line-bright);font-size:15px;color:var(--amber-dim);line-height:1;}" +
-            P + " .rp-empty-t{color:var(--text);}" +
-            P + " .rp-empty-h{color:var(--ash-dark);font-size:9.5px;}" +
-            P + " .rp-empty-big{margin-bottom:10px;}" +
-            P + " .rp-chart-note{font-size:9.5px;color:var(--ash);margin-top:6px;line-height:1.4;}" +
-            P + " .rp-line{width:100%;height:96px;display:block;overflow:visible;}" +
-            P + " .rp-grid-line{stroke:var(--line);stroke-width:1;stroke-dasharray:2 4;}" +
-            P + " .rp-line-path{fill:none;stroke:var(--amber);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:900;stroke-dashoffset:900;animation:rp-draw 1.1s ease forwards;}" +
-            P + " .rp-area{fill:rgba(226,190,125,.10);stroke:none;}" +
-            P + " .rp-pt{fill:var(--amber-bright);stroke:var(--bg-panel-2);stroke-width:1;}" +
-            P + " .rp-bars{width:100%;height:84px;display:block;}" +
-            P + " .rp-bar{fill:var(--amber);animation:rp-grow .5s ease both;transform-origin:bottom;transform-box:fill-box;}" +
-            P + " .rp-target{stroke:var(--ash-dark);stroke-width:1;stroke-dasharray:3 3;}" +
-            P + " .rp-bars-x{display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:8px;color:var(--ash-dark);margin-top:3px;}" +
-            P + " .rp-money{display:flex;gap:12px;align-items:center;flex-wrap:wrap;}" +
-            P + " .rp-money-pie{flex:0 0 auto;}" +
-            P + " .rp-pie{width:104px;height:104px;}" +
-            P + " .rp-pie-bg{fill:none;stroke:var(--line);stroke-width:12;}" +
-            P + " .rp-pie-t{fill:var(--text);font-size:11px;font-family:'JetBrains Mono',monospace;font-weight:700;}" +
-            P + " .rp-legend{flex:1 1 140px;min-width:0;display:flex;flex-direction:column;gap:4px;}" +
-            P + " .rp-leg{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--ash);min-width:0;}" +
-            P + " .rp-leg i{flex:0 0 auto;width:8px;height:8px;border-radius:2px;display:block;}" +
-            P + " .rp-leg-n{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);}" +
-            P + " .rp-leg-v{flex:0 0 auto;color:var(--amber-dim);font-family:'JetBrains Mono',monospace;font-size:9.5px;}" +
-            P + " .rp-leg-p{flex:0 0 auto;width:32px;text-align:right;color:var(--ash-dark);font-family:'JetBrains Mono',monospace;font-size:9px;}" +
-            P + " .rp-heat{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;}" +
-            P + " .rp-hc{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;font-family:'JetBrains Mono',monospace;font-size:7px;background:var(--bg-panel-2);color:var(--ash-dark);border:1px solid var(--line);border-radius:4px;}" +
-            P + " .rp-hc.pad{border:none;background:transparent;}" +
-            P + " .rp-hc.lvl-0{color:var(--ash-dark);}" +
-            P + " .rp-hc.lvl-1{background:rgba(226,190,125,.14);color:var(--ash);}" +
-            P + " .rp-hc.lvl-2{background:rgba(226,190,125,.28);color:var(--text);}" +
-            P + " .rp-hc.lvl-3{background:rgba(226,190,125,.5);color:#0b0b0d;}" +
-            P + " .rp-hc.lvl-4{background:var(--amber);color:#0b0b0d;border-color:var(--amber-bright);}" +
-            P + " .rp-heat-l{display:flex;align-items:center;gap:4px;font-size:8px;color:var(--ash-dark);margin-top:6px;}" +
-            P + " .rp-heat-l i{width:10px;height:10px;display:block;border-radius:3px;}" +
-            P + " .rp-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:10.5px;color:var(--text);margin-top:7px;}" +
-            P + " .rp-row:first-child{margin-top:0;}" +
-            P + " .rp-row-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}" +
-            P + " .rp-row-v{flex:0 0 auto;font-family:'JetBrains Mono',monospace;font-size:9.5px;color:var(--amber-dim);}" +
-            P + " .rp-meter{height:6px;border-radius:999px;background:var(--bg-panel-2);border:1px solid var(--line);margin-top:4px;overflow:hidden;}" +
-            P + " .rp-meter i{display:block;height:100%;background:linear-gradient(90deg,var(--amber-dim),var(--amber));border-radius:999px;transform-origin:left;animation:rp-meter .7s ease both;}" +
-            P + " .rp-big{font-family:'JetBrains Mono',monospace;font-size:26px;font-weight:700;color:var(--amber-bright);line-height:1.1;}" +
-            P + " .rp-big-sm{font-size:18px;}" +
-            P + " .rp-mini-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}" +
-            P + " .rp-mini-3>div{display:flex;flex-direction:column;gap:1px;background:rgba(255,255,255,.02);border:1px solid var(--line);border-radius:12px;padding:8px 9px;min-width:0;}" +
-            P + " .rp-mini-3 b{font-family:'JetBrains Mono',monospace;font-size:15px;color:var(--amber-bright);overflow-wrap:anywhere;}" +
-            P + " .rp-mini-3 span{font-size:9px;color:var(--ash);}" +
-            P + " .rp-item{display:flex;gap:8px;align-items:flex-start;font-size:10.5px;line-height:1.45;padding:6px 0;border-bottom:1px dashed var(--line);}" +
-            P + " .rp-item:last-child{border-bottom:none;padding-bottom:0;}" +
-            P + " .rp-item-m{flex:0 0 auto;font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--ash-dark);padding-top:1px;}" +
-            P + " .rp-item-t{min-width:0;overflow-wrap:anywhere;color:var(--text);}" +
-            P + " .rp-delta{display:inline-flex;align-items:center;gap:3px;font-family:'JetBrains Mono',monospace;font-size:9px;}" +
-            P + " .rp-delta svg{width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}" +
-            P + " .rp-good{color:#5ed685;}" +
-            P + " .rp-bad{color:#e05c5c;}" +
-            P + " .rp-delta-na{color:var(--ash-dark);}" +
-            P + " .rp-dot{display:inline-block;width:7px;height:7px;border-radius:50%;vertical-align:middle;}" +
-            P + " .rp-legend2{display:flex;gap:12px;font-size:9.5px;color:var(--ash);margin:2px 0 6px;flex-wrap:wrap;}" +
-            P + " .rp-legend2 span{display:inline-flex;align-items:center;gap:5px;}" +
-            P + " .rp-c-energy{background:#8fbf8f;}" +
-            P + " .rp-c-anxiety{background:#d08a8a;}" +
-            P + " .rp-line-path.rp-s-energy{stroke:#8fbf8f;}" +
-            P + " .rp-line-path.rp-s-anxiety{stroke:#d08a8a;}" +
-            P + " .rp-actions{margin-top:12px;}" +
-            P + " .rp-pdf{width:100%;min-height:42px;background:transparent;border:1px solid var(--amber);border-radius:14px;color:var(--amber);font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.12em;cursor:pointer;transition:background .18s,color .18s;}" +
-            P + " .rp-pdf:active{background:var(--amber);color:#0b0b0d;}" +
-            P + " .rp-pdf[disabled]{opacity:.55;cursor:default;}" +
-            P + " .rp-pdf-note{font-size:9.5px;line-height:1.45;color:var(--ash);margin-top:6px;min-height:1px;}" +
-            P + " .rp-pdf-note.bad{color:#e05c5c;}" +
-            P + " .rp-pdf-note.ok{color:#5ed685;}" +
-            "@media (min-width:720px){" +
-            P + " .rp-kpis{grid-template-columns:repeat(4,minmax(0,1fr));}" +
-            P + " .rp-grid2{grid-template-columns:repeat(2,minmax(0,1fr));}" +
-            P + " .rp-card.rp-wide{grid-column:1/-1;}" +
-            "}" +
-            "@keyframes rp-draw{from{stroke-dashoffset:900;}to{stroke-dashoffset:0;}}" +
-            "@keyframes rp-grow{from{transform:scaleY(0);}to{transform:scaleY(1);}}" +
-            "@keyframes rp-meter{from{transform:scaleX(0);}to{transform:scaleX(1);}}" +
-            "@keyframes rp-fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}" +
-            "@media (prefers-reduced-motion:reduce){" +
-            P + " .rp-line-path," + P + " .rp-bar," + P + " .rp-pane," + P + " .rp-meter i{animation:none !important;}" +
-            "}";
+        if (CSS_TEXT !== null) return CSS_TEXT;
+        CSS_TEXT = [
+            "/* =====================================================================",
+            "   АНАЛИТИКА (отчёты) · #reports-panel",
+            "   Владелец разметки — js/reports.js. Тёмная и светлая темы.",
+            "   ===================================================================== */",
+            "",
+            "#reports-panel{",
+            "  --rp-card-bg:linear-gradient(155deg,#1c1916 0%,#151310 46%,#100f0d 100%);",
+            "  --rp-surface:#14120f;",
+            "  --rp-chip:rgba(255,255,255,.045);",
+            "  --rp-chip-strong:rgba(255,255,255,.085);",
+            "  --rp-track:rgba(255,255,255,.075);",
+            "  --rp-grid-line:rgba(255,255,255,.065);",
+            "  --rp-shadow:0 16px 38px rgba(0,0,0,.30);",
+            "  --rp-shadow-sm:0 6px 18px rgba(0,0,0,.22);",
+            "  --rp-text:var(--text,#e8e2d5);",
+            "  --rp-ash:var(--ash,#8b8377);",
+            "  --rp-dim:var(--ash-dark,#6f685e);",
+            "  --rp-line:var(--line,#27241f);",
+            "  --rp-line-2:var(--line-bright,#3a352d);",
+            "  --rp-amber:var(--amber,#e2be7d);",
+            "  --rp-amber-bright:var(--amber-bright,#f5dfb0);",
+            "  --rp-amber-dim:var(--amber-dim,#7d6945);",
+            "  --rp-glow:rgba(226,190,125,.12);",
+            "  --rp-hero:radial-gradient(120% 130% at 0% 0%,rgba(226,190,125,.16),transparent 55%);",
+            "  --rp-good:#8fd6a2;",
+            "  --rp-bad:#f0938f;",
+            "  --rp-blue:#8fb8ff;",
+            "  --rp-cyan:#77c9d4;",
+            "  --rp-green:#7fd19a;",
+            "  --rp-pink:#ef9aa8;",
+            "  --rp-violet:#b48cf2;",
+            "  --rp-orange:#f0a35e;",
+            "  --rp-btn:linear-gradient(180deg,#f3dcab 0%,#dfb872 100%);",
+            "  --rp-btn-text:#1d1508;",
+            "  --rp-stick:rgba(10,10,11,.86);",
+            "  --rp-cat-1:#f0d19a;",
+            "  --rp-cat-2:#e2be7d;",
+            "  --rp-cat-3:#c9a56a;",
+            "  --rp-cat-4:#9f8fbf;",
+            "  --rp-cat-5:#7fb3c4;",
+            "  --rp-cat-6:#7d9a82;",
+            "  --rp-cat-7:#8a8378;",
+            "  position:relative;",
+            "  max-width:100%;",
+            "  min-width:0;",
+            "  color:var(--rp-text);",
+            "  font-family:inherit;",
+            "  font-size:13px;",
+            "  line-height:1.45;",
+            "  padding:2px 0 30px;",
+            "  -webkit-font-smoothing:antialiased;",
+            "  -moz-osx-font-smoothing:grayscale;",
+            "}",
+            "#reports-panel *,",
+            "#reports-panel *::before,",
+            "#reports-panel *::after{box-sizing:border-box;}",
+            "",
+            "/* Светлая тема: бумажные поверхности и более тёмные акценты — иначе на",
+            "   кремовом фоне пастель почти не читается. */",
+            ":root[data-theme=\"light\"] #reports-panel{",
+            "  --rp-card-bg:linear-gradient(155deg,#fffdf8 0%,#fbf8f1 55%,#f5f0e6 100%);",
+            "  --rp-surface:#fbf8f1;",
+            "  --rp-chip:rgba(36,33,27,.045);",
+            "  --rp-chip-strong:rgba(36,33,27,.085);",
+            "  --rp-track:rgba(36,33,27,.09);",
+            "  --rp-grid-line:rgba(36,33,27,.09);",
+            "  --rp-shadow:0 14px 30px rgba(93,72,36,.12);",
+            "  --rp-shadow-sm:0 5px 14px rgba(93,72,36,.10);",
+            "  --rp-glow:rgba(154,111,31,.10);",
+            "  --rp-hero:radial-gradient(120% 130% at 0% 0%,rgba(154,111,31,.13),transparent 55%);",
+            "  --rp-good:#257a45;",
+            "  --rp-bad:#b0352f;",
+            "  --rp-blue:#2f5fa8;",
+            "  --rp-cyan:#1f7f8c;",
+            "  --rp-green:#2b8756;",
+            "  --rp-pink:#b6455a;",
+            "  --rp-violet:#6b48b0;",
+            "  --rp-orange:#b3621d;",
+            "  --rp-btn:linear-gradient(180deg,#a87b2c 0%,#8a611e 100%);",
+            "  --rp-btn-text:#fffaf0;",
+            "  --rp-stick:rgba(244,241,234,.90);",
+            "  --rp-cat-1:#b98a3c;",
+            "  --rp-cat-2:#a67a2e;",
+            "  --rp-cat-3:#8b6a3a;",
+            "  --rp-cat-4:#6d5fa3;",
+            "  --rp-cat-5:#3f7f93;",
+            "  --rp-cat-6:#4e7a5c;",
+            "  --rp-cat-7:#857c6c;",
+            "}",
+            "",
+            "/* ---------- Шапка ---------- */",
+            "#reports-panel .rp-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:2px 2px 14px;}",
+            "#reports-panel .rp-brand{display:inline-flex;align-items:center;gap:8px;font-family:'JetBrains Mono',ui-monospace,'SFMono-Regular',Consolas,monospace;font-size:10.5px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--rp-amber);line-height:1.3;}",
+            "#reports-panel .rp-brand::before{content:'';flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:var(--rp-amber);box-shadow:0 0 10px rgba(226,190,125,.6);}",
+            "#reports-panel .rp-sub{display:block;margin-top:5px;font-size:11.5px;line-height:1.4;color:var(--rp-ash);}",
+            "#reports-panel .rp-brand-r{flex:0 0 auto;max-width:52%;padding:5px 11px;border:1px solid var(--rp-line);border-radius:999px;background:var(--rp-chip);font-family:'JetBrains Mono',ui-monospace,'SFMono-Regular',Consolas,monospace;font-size:9px;letter-spacing:.1em;line-height:1.5;text-transform:uppercase;color:var(--rp-dim);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
+            "",
+            "/* ---------- Переключатель периода ---------- */",
+            "#reports-panel .rp-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:10px;border:1px solid var(--rp-line);border-radius:16px;background:var(--rp-chip);}",
+            "#reports-panel .rp-sw{position:relative;min-width:0;min-height:38px;padding:0 6px;border:none;border-radius:12px;background:transparent;color:var(--rp-ash);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;transition:background .2s ease,color .2s ease,box-shadow .2s ease;}",
+            "#reports-panel .rp-sw:hover{color:var(--rp-text);background:var(--rp-chip);}",
+            "#reports-panel .rp-sw.on{background:linear-gradient(180deg,rgba(226,190,125,.24),rgba(226,190,125,.10));color:var(--rp-amber-bright);box-shadow:inset 0 0 0 1px rgba(226,190,125,.38),0 4px 14px rgba(0,0,0,.16);}",
+            "#reports-panel .rp-sw:active{transform:scale(.985);}",
+            "",
+            "/* ---------- Вкладки разделов ---------- */",
+            "#reports-panel .rp-tabs{display:flex;gap:6px;overflow-x:auto;margin:0 -4px 12px;padding:2px 4px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;position:sticky;top:0;z-index:8;background:var(--rp-stick);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);}",
+            "#reports-panel .rp-tabs::-webkit-scrollbar{display:none;}",
+            "#reports-panel .rp-tab{flex:0 0 auto;scroll-snap-align:start;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:0 14px;border:1px solid var(--rp-line);border-radius:999px;background:var(--rp-chip);color:var(--rp-ash);font-family:inherit;font-size:12px;font-weight:500;line-height:1;white-space:nowrap;cursor:pointer;transition:background .2s ease,color .2s ease,border-color .2s ease,transform .2s ease,box-shadow .2s ease;}",
+            "#reports-panel .rp-tab:hover{color:var(--rp-text);border-color:var(--rp-line-2);transform:translateY(-1px);}",
+            "#reports-panel .rp-tab:active{transform:translateY(0) scale(.985);}",
+            "#reports-panel .rp-tab.on{background:linear-gradient(135deg,rgba(226,190,125,.22),rgba(226,190,125,.07));border-color:rgba(226,190,125,.5);color:var(--rp-amber-bright);box-shadow:0 6px 18px rgba(0,0,0,.18);font-weight:600;}",
+            "#reports-panel .rp-tab:focus-visible,",
+            "#reports-panel .rp-sw:focus-visible,",
+            "#reports-panel .rp-pdf:focus-visible{outline:2px solid var(--rp-amber);outline-offset:2px;}",
+            "",
+            "/* ---------- Иконки: только контур, цвет — currentColor ----------",
+            "   Без fill:none/stroke:currentColor глобальные стили приложения заливали",
+            "   SVG чёрным и растягивали их на всю карточку. */",
+            "#reports-panel .rp-ic{display:block;flex:0 0 auto;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;overflow:visible;}",
+            "#reports-panel .rp-ic *{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;}",
+            "#reports-panel .rp-tab-ic{display:block;flex:0 0 auto;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.15;stroke-linecap:round;stroke-linejoin:round;opacity:.82;transition:opacity .2s ease;}",
+            "#reports-panel .rp-tab-ic *{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;}",
+            "#reports-panel .rp-tab.on .rp-tab-ic{opacity:1;}",
+            "/* Цвета иконок по разделам */",
+            "#reports-panel .rp-tab[data-tab=\"overview\"] .rp-tab-ic{color:var(--rp-amber);}",
+            "#reports-panel .rp-tab[data-tab=\"health\"] .rp-tab-ic{color:var(--rp-green);}",
+            "#reports-panel .rp-tab[data-tab=\"study\"] .rp-tab-ic{color:var(--rp-violet);}",
+            "#reports-panel .rp-tab[data-tab=\"money\"] .rp-tab-ic{color:var(--rp-cyan);}",
+            "#reports-panel .rp-tab[data-tab=\"rituals\"] .rp-tab-ic{color:var(--rp-orange);}",
+            "#reports-panel .rp-tab[data-tab=\"relations\"] .rp-tab-ic{color:var(--rp-pink);}",
+            "/* Цвета иконок KPI и карточек (data-ic проставляет reports.js) */",
+            "#reports-panel [data-ic=\"smile\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"smile\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"check\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"check\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"apple\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"apple\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"leaf\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"leaf\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"coins\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"coins\"] .rp-kpi-ic{color:var(--rp-green);}",
+            "#reports-panel [data-ic=\"moon\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"moon\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"calendar\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"calendar\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"clock\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"clock\"] .rp-kpi-ic{color:var(--rp-blue);}",
+            "#reports-panel [data-ic=\"pulse\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"pulse\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"drop\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"drop\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"scale\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"scale\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"steps\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"steps\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"percent\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"percent\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"chart\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"chart\"] .rp-kpi-ic{color:var(--rp-cyan);}",
+            "#reports-panel [data-ic=\"flame\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"flame\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"wallet\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"wallet\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"sun\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"sun\"] .rp-kpi-ic{color:var(--rp-orange);}",
+            "#reports-panel [data-ic=\"heart\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"heart\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"people\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"people\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"target\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"target\"] .rp-kpi-ic{color:var(--rp-pink);}",
+            "#reports-panel [data-ic=\"book\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"book\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"spark\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"spark\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"notes\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"notes\"] .rp-kpi-ic,",
+            "#reports-panel [data-ic=\"graph\"] > .rp-card-h .rp-card-ic,",
+            "#reports-panel [data-ic=\"graph\"] .rp-kpi-ic{color:var(--rp-violet);}",
+            "",
+            "/* ---------- Сводка «Главное за период» ---------- */",
+            "#reports-panel .rp-summary{position:relative;margin-bottom:14px;padding:16px 16px 14px;border:1px solid var(--rp-line);border-radius:20px;background:var(--rp-card-bg);box-shadow:var(--rp-shadow);overflow:hidden;}",
+            "#reports-panel .rp-summary::before{content:'';position:absolute;inset:0;pointer-events:none;background:var(--rp-hero);}",
+            "#reports-panel .rp-summary.rp-sum-empty{display:none;}",
+            "#reports-panel .rp-sum-head{position:relative;display:flex;align-items:center;gap:9px;margin-bottom:8px;}",
+            "#reports-panel .rp-sum-ic{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9px;background:var(--rp-chip-strong);color:var(--rp-amber);}",
+            "#reports-panel .rp-sum-ic .rp-ic{width:14px;height:14px;}",
+            "#reports-panel .rp-sum-title{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--rp-amber);}",
+            "#reports-panel .rp-sum-p{position:relative;display:flex;align-items:flex-start;gap:11px;margin:0;padding:9px 0;font-size:12.5px;line-height:1.55;color:var(--rp-text);overflow-wrap:anywhere;}",
+            "#reports-panel .rp-sum-p + .rp-sum-p{border-top:1px solid var(--rp-line);}",
+            "#reports-panel .rp-sum-n{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;margin-top:0;padding:0 5px;border-radius:7px;background:var(--rp-chip-strong);color:var(--rp-amber);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9px;font-weight:600;letter-spacing:.04em;line-height:1;}",
+            "",
+            "/* ---------- Пустые состояния ---------- */",
+            "#reports-panel .rp-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:112px;padding:20px 14px;text-align:center;border:1px dashed var(--rp-line-2);border-radius:16px;background:var(--rp-chip);}",
+            "#reports-panel .rp-empty-ic{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;margin-bottom:3px;border-radius:12px;background:var(--rp-chip-strong);color:var(--rp-amber);}",
+            "#reports-panel .rp-empty-ic .rp-ic{width:17px;height:17px;}",
+            "#reports-panel .rp-empty-t{font-size:12.5px;font-weight:600;line-height:1.4;color:var(--rp-text);}",
+            "#reports-panel .rp-empty-h{max-width:300px;font-size:11.5px;line-height:1.5;color:var(--rp-ash);}",
+            "#reports-panel .rp-empty-big{display:block;min-height:0;margin-bottom:12px;padding:15px 16px;text-align:left;font-size:12.5px;line-height:1.5;color:var(--rp-ash);border-radius:18px;}",
+            "#reports-panel .rp-card-b > .rp-empty{border-color:transparent;background:var(--rp-chip);}",
+            "",
+            "/* ---------- Панели ---------- */",
+            "#reports-panel .rp-panel{min-height:60px;}",
+            "#reports-panel .rp-pane{animation:rp-fade .16s ease-out both;}",
+            "#reports-panel .rp-pane[hidden]{display:none !important;}",
+            "",
+            "/* ---------- KPI-плитки ---------- */",
+            "#reports-panel .rp-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px;}",
+            "#reports-panel .rp-kpi{position:relative;display:flex;flex-direction:column;gap:5px;min-width:0;padding:13px 13px 12px;border:1px solid var(--rp-line);border-radius:18px;background:radial-gradient(130% 100% at 0% 0%,var(--rp-glow),transparent 58%),var(--rp-card-bg);box-shadow:var(--rp-shadow-sm);overflow:hidden;transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;}",
+            "#reports-panel .rp-kpi:hover{transform:translateY(-2px);border-color:var(--rp-line-2);box-shadow:var(--rp-shadow);}",
+            "#reports-panel .rp-kpi-h{display:flex;align-items:center;gap:8px;min-width:0;}",
+            "#reports-panel .rp-kpi-ic{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:var(--rp-chip-strong);color:var(--rp-amber);}",
+            "#reports-panel .rp-kpi-ic .rp-ic{width:15px;height:15px;}",
+            "#reports-panel .rp-kpi-k{min-width:0;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9px;font-weight:600;letter-spacing:.1em;line-height:1.3;text-transform:uppercase;color:var(--rp-ash);overflow-wrap:anywhere;}",
+            "#reports-panel .rp-kpi-v{font-size:clamp(20px,5.4vw,26px);font-weight:700;line-height:1.1;letter-spacing:-.02em;color:var(--rp-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}",
+            "#reports-panel .rp-kpi-n{display:block;min-height:15px;font-size:10.5px;line-height:1.4;color:var(--rp-ash);overflow-wrap:anywhere;}",
+            "#reports-panel .rp-delta{display:inline-flex;align-items:center;gap:4px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:600;letter-spacing:.02em;}",
+            "#reports-panel .rp-delta svg,",
+            "#reports-panel .rp-delta svg *{display:block;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}",
+            "#reports-panel .rp-delta.rp-good{color:var(--rp-good);}",
+            "#reports-panel .rp-delta.rp-bad{color:var(--rp-bad);}",
+            "#reports-panel .rp-delta.rp-delta-na{color:var(--rp-dim);font-weight:500;}",
+            "",
+            "/* ---------- Карточки и сетка ---------- */",
+            "#reports-panel .rp-grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:stretch;}",
+            "#reports-panel .rp-wide{grid-column:1/-1;}",
+            "#reports-panel .rp-card{position:relative;display:flex;flex-direction:column;min-width:0;border:1px solid var(--rp-line);border-radius:20px;background:var(--rp-card-bg);box-shadow:var(--rp-shadow);overflow:hidden;transition:border-color .2s ease;}",
+            "#reports-panel .rp-card:hover{border-color:var(--rp-line-2);}",
+            "#reports-panel .rp-card::before{content:'';position:absolute;left:0;right:0;top:0;height:1px;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(255,255,255,.16) 30%,rgba(255,255,255,.16) 70%,transparent);}",
+            "#reports-panel .rp-card-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:15px 15px 0;}",
+            "#reports-panel .rp-card-t{display:inline-flex;align-items:center;gap:9px;min-width:0;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:600;letter-spacing:.12em;line-height:1.4;text-transform:uppercase;color:var(--rp-amber-bright);}",
+            "#reports-panel .rp-card-ic{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;border-radius:9px;background:var(--rp-chip-strong);color:var(--rp-amber);}",
+            "#reports-panel .rp-card-ic .rp-ic{width:14px;height:14px;}",
+            "#reports-panel .rp-card-b{flex:1 1 auto;min-width:0;padding:11px 15px 15px;}",
+            "",
+            "/* ---------- Подписи, числа, мелкие показатели ---------- */",
+            "#reports-panel .rp-chart-note{margin-top:9px;font-size:10.5px;line-height:1.5;color:var(--rp-ash);}",
+            "#reports-panel .rp-big{font-size:30px;font-weight:700;line-height:1.05;letter-spacing:-.02em;color:var(--rp-text);font-variant-numeric:tabular-nums;}",
+            "#reports-panel .rp-big-sm{font-size:22px;}",
+            "#reports-panel .rp-mini-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px;}",
+            "#reports-panel .rp-mini-3 > div{display:flex;flex-direction:column;gap:3px;min-width:0;padding:10px 10px 9px;border:1px solid var(--rp-line);border-radius:13px;background:var(--rp-chip);}",
+            "#reports-panel .rp-mini-3 b{font-size:clamp(14px,4vw,17px);font-weight:700;line-height:1.15;letter-spacing:-.01em;color:var(--rp-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}",
+            "#reports-panel .rp-mini-3 span{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9px;line-height:1.3;letter-spacing:.03em;text-transform:uppercase;color:var(--rp-ash);}",
+            "",
+            "/* ---------- Списки и прогресс-полосы ---------- */",
+            "#reports-panel .rp-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:11px;font-size:12px;line-height:1.4;}",
+            "#reports-panel .rp-row:first-child{margin-top:0;}",
+            "#reports-panel .rp-row-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rp-text);}",
+            "#reports-panel .rp-row-v{flex:0 0 auto;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;color:var(--rp-ash);font-variant-numeric:tabular-nums;white-space:nowrap;}",
+            "#reports-panel .rp-meter{height:6px;margin:5px 0 2px;border-radius:999px;background:var(--rp-track);overflow:hidden;}",
+            "#reports-panel .rp-meter i{display:block;height:100%;max-width:100%;border-radius:inherit;background:linear-gradient(90deg,var(--rp-amber-dim),var(--rp-amber));box-shadow:0 0 8px rgba(226,190,125,.28);transform-origin:left center;animation:rp-meter .32s ease-out both;}",
+            "#reports-panel .rp-item{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px dashed var(--rp-line);font-size:12px;line-height:1.45;}",
+            "#reports-panel .rp-item:first-child{padding-top:0;}",
+            "#reports-panel .rp-item:last-child{padding-bottom:0;border-bottom:none;}",
+            "#reports-panel .rp-item-m{flex:0 0 auto;padding-top:2px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9.5px;color:var(--rp-dim);white-space:nowrap;}",
+            "#reports-panel .rp-item-t{min-width:0;overflow-wrap:anywhere;color:var(--rp-text);}",
+            "#reports-panel .rp-item-t .rp-item-m{display:inline;padding-top:0;}",
+            "",
+            "/* ---------- Графики ---------- */",
+            "#reports-panel .rp-line,",
+            "#reports-panel .rp-bars,",
+            "#reports-panel .rp-pie{display:block;max-width:100%;height:auto;}",
+            "#reports-panel .rp-line{width:100%;margin:2px 0 0;overflow:visible;}",
+            "#reports-panel .rp-bars{width:100%;margin:4px 0 0;overflow:visible;}",
+            "#reports-panel .rp-grid-line{stroke:var(--rp-grid-line);stroke-width:1;stroke-dasharray:2 4;}",
+            "#reports-panel .rp-base{stroke:var(--rp-line-2);stroke-width:1;}",
+            "#reports-panel .rp-line-path{fill:none;stroke:var(--rp-amber);stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;}",
+            "#reports-panel .rp-line-path.rp-mood-line,",
+            "#reports-panel .rp-line.rp-mood-line .rp-line-path{stroke:var(--rp-amber);}",
+            "#reports-panel .rp-area{stroke:none;}",
+            "#reports-panel .rp-pt{fill:var(--rp-amber-bright);stroke:var(--rp-surface);stroke-width:1.2;transition:fill .15s ease,r .15s ease;cursor:default;}",
+            "#reports-panel .rp-pt:hover{fill:var(--rp-amber);r:4px;}",
+            "#reports-panel .rp-line-path.rp-s-energy{stroke:var(--rp-green);}",
+            "#reports-panel .rp-line-path.rp-s-anxiety{stroke:var(--rp-pink);}",
+            "#reports-panel .rp-dot-pt{fill:var(--rp-amber);stroke:var(--rp-surface);stroke-width:.8;}",
+            "#reports-panel .rp-dot-pt.rp-s-energy{fill:var(--rp-green);}",
+            "#reports-panel .rp-dot-pt.rp-s-anxiety{fill:var(--rp-pink);}",
+            "#reports-panel .rp-legend2{display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px;margin:9px 0 2px;font-size:10.5px;line-height:1.4;color:var(--rp-ash);}",
+            "#reports-panel .rp-legend2 span{display:inline-flex;align-items:center;gap:6px;}",
+            "#reports-panel .rp-dot{display:inline-block;flex:0 0 auto;width:7px;height:7px;border-radius:50%;vertical-align:middle;}",
+            "#reports-panel .rp-c-energy{background:var(--rp-green);}",
+            "#reports-panel .rp-c-anxiety{background:var(--rp-pink);}",
+            "#reports-panel .rp-bars .rp-bar{transform-box:fill-box;transform-origin:center bottom;animation:rp-grow .28s ease-out both;cursor:default;transition:opacity .15s ease;}",
+            "#reports-panel .rp-bars .rp-bar:hover{opacity:.8;}",
+            "#reports-panel .rp-target{stroke:var(--rp-ash);stroke-width:1;stroke-dasharray:3 4;opacity:.7;}",
+            "#reports-panel .rp-bars-x{display:flex;justify-content:space-between;gap:4px;margin-top:6px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9px;letter-spacing:.02em;color:var(--rp-dim);white-space:nowrap;}",
+            "",
+            "/* ---------- Кольцевые индикаторы ---------- */",
+            "#reports-panel .rp-rings{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:14px 8px;padding:2px 0 2px;}",
+            "#reports-panel .rp-ring-cell{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;text-align:center;}",
+            "#reports-panel .rp-ring{position:relative;flex:0 0 auto;width:min(100%,108px);aspect-ratio:1/1;}",
+            "#reports-panel .rp-ring svg{display:block;width:100%;height:100%;overflow:visible;animation:rp-fade .2s ease-out both;}",
+            "#reports-panel .rp-ring-bg{stroke:var(--rp-track);stroke-width:7;}",
+            "#reports-panel .rp-ring-fg{stroke-width:7;}",
+            "#reports-panel .rp-ring-c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 10px;text-align:center;pointer-events:none;}",
+            "#reports-panel .rp-ring-c b{max-width:100%;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:clamp(11px,3.2vw,14px);font-weight:700;line-height:1.1;letter-spacing:-.03em;color:var(--rp-text);white-space:nowrap;}",
+            "#reports-panel .rp-ring-c i{max-width:100%;font-style:normal;font-size:8px;line-height:1.2;letter-spacing:.01em;color:var(--rp-ash);white-space:nowrap;}",
+            "#reports-panel .rp-ring-t{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9.5px;font-weight:600;letter-spacing:.08em;line-height:1.4;text-transform:uppercase;color:var(--rp-text);}",
+            "#reports-panel .rp-ring-s{max-width:150px;font-size:10px;line-height:1.35;color:var(--rp-ash);}",
+            "#reports-panel .rp-pair{display:flex;align-items:center;gap:16px;}",
+            "#reports-panel .rp-pair .rp-ring{width:112px;}",
+            "#reports-panel .rp-pair-txt{flex:1 1 auto;min-width:0;}",
+            "#reports-panel .rp-pair-txt .rp-big{margin-bottom:4px;}",
+            "#reports-panel .rp-pair-txt .rp-chart-note{margin-top:0;}",
+            "",
+            "/* ---------- Траты: пончик и легенда ---------- */",
+            "#reports-panel .rp-money{display:flex;align-items:center;gap:16px;flex-wrap:wrap;}",
+            "#reports-panel .rp-money-pie{flex:0 0 auto;}",
+            "#reports-panel .rp-pie{width:122px;height:122px;overflow:visible;}",
+            "#reports-panel .rp-pie-bg{fill:none;stroke:var(--rp-track);stroke-width:13;}",
+            "#reports-panel .rp-pie-t{fill:var(--rp-text);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;font-weight:700;}",
+            "#reports-panel .rp-legend{display:flex;flex-direction:column;gap:6px;flex:1 1 180px;min-width:0;}",
+            "#reports-panel .rp-leg{display:grid;grid-template-columns:8px minmax(0,1fr) auto auto;align-items:center;gap:8px;font-size:11.5px;line-height:1.4;}",
+            "#reports-panel .rp-leg i{display:block;width:8px;height:8px;border-radius:3px;}",
+            "#reports-panel .rp-leg-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rp-text);}",
+            "#reports-panel .rp-leg-v{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;color:var(--rp-text);font-variant-numeric:tabular-nums;white-space:nowrap;}",
+            "#reports-panel .rp-leg-p{min-width:32px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9.5px;color:var(--rp-dim);text-align:right;}",
+            "",
+            "/* ---------- Тепловая карта ---------- */",
+            "#reports-panel .rp-heat{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;}",
+            "#reports-panel .rp-hc{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;min-height:26px;border:1px solid var(--rp-line);border-radius:8px;background:var(--rp-chip);color:var(--rp-dim);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:8px;line-height:1;transition:transform .15s ease,border-color .15s ease;}",
+            "#reports-panel .rp-hc:not(.pad):hover{transform:scale(1.08);border-color:var(--rp-amber-dim);}",
+            "#reports-panel .rp-hc.pad{border-color:transparent;background:transparent;}",
+            "#reports-panel .rp-hc.lvl-1{background:rgba(226,190,125,.15);border-color:rgba(226,190,125,.14);color:var(--rp-ash);}",
+            "#reports-panel .rp-hc.lvl-2{background:rgba(226,190,125,.32);border-color:rgba(226,190,125,.22);color:var(--rp-amber-bright);}",
+            "#reports-panel .rp-hc.lvl-3{background:rgba(226,190,125,.60);border-color:rgba(226,190,125,.42);color:#1a1408;}",
+            "#reports-panel .rp-hc.lvl-4{background:linear-gradient(145deg,#f6e2b8,#d9ae62);border-color:#f6e2b8;color:#1a1408;box-shadow:0 0 14px rgba(226,190,125,.28);}",
+            "#reports-panel .rp-heat-l{display:flex;align-items:center;justify-content:flex-end;gap:5px;margin-top:8px;font-size:9px;color:var(--rp-dim);}",
+            "#reports-panel .rp-heat-l i{display:block;width:11px;height:11px;min-height:0;aspect-ratio:auto;border-radius:3px;}",
+            "",
+            "/* ---------- Кнопка PDF ---------- */",
+            "#reports-panel .rp-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;margin-top:16px;padding-top:2px;}",
+            "#reports-panel .rp-pdf{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 22px;border:none;border-radius:14px;background:var(--rp-btn);color:var(--rp-btn-text);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10.5px;font-weight:700;letter-spacing:.14em;cursor:pointer;box-shadow:0 10px 24px rgba(226,190,125,.20);transition:transform .18s ease,box-shadow .18s ease,filter .18s ease;}",
+            "#reports-panel .rp-pdf:hover{transform:translateY(-1px);filter:brightness(1.05);box-shadow:0 14px 28px rgba(226,190,125,.26);}",
+            "#reports-panel .rp-pdf:active{transform:translateY(0) scale(.985);}",
+            "#reports-panel .rp-pdf-note{flex:1 1 180px;min-width:0;min-height:1px;font-size:11px;line-height:1.45;color:var(--rp-ash);overflow-wrap:anywhere;}",
+            "#reports-panel .rp-pdf-note.ok{color:var(--rp-good);}",
+            "#reports-panel .rp-pdf-note.bad{color:var(--rp-bad);}",
+            "",
+            "/* ---------- Анимации ---------- */",
+            "@keyframes rp-fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}",
+            "@keyframes rp-meter{from{transform:scaleX(0);}to{transform:scaleX(1);}}",
+            "@keyframes rp-grow{from{transform:scaleY(0);}to{transform:scaleY(1);}}",
+            "",
+            "/* ---------- Адаптив ---------- */",
+            "#reports-panel .rp-kpis.rp-n5{grid-template-columns:repeat(2,minmax(0,1fr));}",
+            "#reports-panel .rp-kpis.rp-n6{grid-template-columns:repeat(2,minmax(0,1fr));}",
+            "@media (min-width:560px){",
+            "  #reports-panel .rp-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}",
+            "  #reports-panel .rp-kpi{padding:14px 15px 13px;}",
+            "  #reports-panel .rp-kpi-v{font-size:26px;}",
+            "}",
+            "@media (min-width:760px){",
+            "  #reports-panel{padding-bottom:38px;}",
+            "  #reports-panel .rp-head{margin:4px 2px 18px;}",
+            "  #reports-panel .rp-brand{font-size:11px;}",
+            "  #reports-panel .rp-sub{font-size:12px;}",
+            "  #reports-panel .rp-switch{max-width:420px;margin-bottom:14px;}",
+            "  #reports-panel .rp-tabs{flex-wrap:wrap;overflow:visible;position:static;margin:0 0 16px;padding:0;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;}",
+            "  #reports-panel .rp-tab{min-height:38px;padding:0 16px;font-size:12.5px;}",
+            "  #reports-panel .rp-summary{padding:20px 22px 18px;margin-bottom:16px;border-radius:22px;}",
+            "  #reports-panel .rp-sum-head{margin-bottom:10px;}",
+            "  #reports-panel .rp-sum-p{font-size:13.5px;padding:10px 0;}",
+            "  #reports-panel .rp-kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px;}",
+            "  #reports-panel .rp-kpis.rp-n5{grid-template-columns:repeat(5,minmax(0,1fr));}",
+            "  #reports-panel .rp-kpis.rp-n6{grid-template-columns:repeat(3,minmax(0,1fr));}",
+            "  #reports-panel .rp-kpi{padding:16px 16px 15px;border-radius:20px;gap:6px;}",
+            "  #reports-panel .rp-kpi-ic{width:30px;height:30px;border-radius:10px;}",
+            "  #reports-panel .rp-kpi-ic .rp-ic{width:16px;height:16px;}",
+            "  #reports-panel .rp-kpi-k{font-size:9.5px;}",
+            "  #reports-panel .rp-kpi-v{font-size:27px;}",
+            "  #reports-panel .rp-grid2{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}",
+            "  #reports-panel .rp-card{border-radius:22px;}",
+            "  #reports-panel .rp-card-h{padding:18px 20px 0;}",
+            "  #reports-panel .rp-card-b{padding:13px 20px 19px;}",
+            "  #reports-panel .rp-chart-note{font-size:11px;}",
+            "  #reports-panel .rp-row{font-size:12.5px;}",
+            "  #reports-panel .rp-item{font-size:12.5px;}",
+            "  #reports-panel .rp-actions{margin-top:20px;}",
+            "}",
+            "@media (max-width:400px){",
+            "  #reports-panel .rp-kpi{padding:12px 11px 11px;border-radius:16px;}",
+            "  #reports-panel .rp-kpi-ic{width:25px;height:25px;border-radius:8px;}",
+            "  #reports-panel .rp-kpi-k{font-size:8.5px;letter-spacing:.06em;}",
+            "  #reports-panel .rp-card-h{padding:14px 13px 0;}",
+            "  #reports-panel .rp-card-b{padding:10px 13px 14px;}",
+            "  #reports-panel .rp-summary{padding:14px 13px 12px;}",
+            "  #reports-panel .rp-sum-p{font-size:12px;gap:9px;}",
+            "  #reports-panel .rp-rings{gap:12px 4px;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));}",
+            "  #reports-panel .rp-pair{gap:10px;}",
+            "  #reports-panel .rp-pair .rp-ring{width:96px;}",
+            "  #reports-panel .rp-pie{width:104px;height:104px;}",
+            "  #reports-panel .rp-card-t{font-size:9.5px;letter-spacing:.08em;}",
+            "  #reports-panel .rp-mini-3{grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:6px;}",
+            "  #reports-panel .rp-mini-3 > div{padding:8px 8px 7px;}",
+            "}",
+            "@media (prefers-reduced-motion:reduce){",
+            "  #reports-panel *,",
+            "  #reports-panel *::before,",
+            "  #reports-panel *::after{animation:none !important;transition:none !important;scroll-behavior:auto !important;}",
+            "}"
+        ].join("\n");
+        return CSS_TEXT;
     }
 
     function injectCss() {
         try {
             if (!document.head || typeof document.createElement !== "function") return false;
             if (document.getElementById(STYLE_ID)) return true;
-            try {
-                /* В приложении css/reports.css подключён ссылкой — второй стиль не нужен. */
-                if (typeof document.querySelector === "function" && document.querySelector('link[href*="reports.css"]')) return true;
-            } catch (eL) { /* тихо */ }
+            /* Встроенный стиль добавляется в конец <head>, поэтому перекрывает
+               старый css/reports.css, подключённый ссылкой (он остался от
+               прежней версии отчётов и задаёт чёрные заливки SVG). */
             var s = document.createElement("style");
             s.id = STYLE_ID;
             s.textContent = css();

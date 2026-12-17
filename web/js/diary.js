@@ -374,55 +374,199 @@
 
     // Стили отдельным <style>: модуль должен работать и на старом index.html,
     // где секции дневника ещё нет.
+    /* ======================= СТИЛИ ======================= */
+
+    /* Визуальный слой дневника. Все правила живут только внутри #view-diary и
+       начинаются с html #view-diary — так они перебивают ранние правила
+       ui_screens/ui_base независимо от порядка подключения. Палитра и приёмы
+       те же, что у «Энергии» и «Привычек»: глубокие тёмные карточки, тёплый
+       янтарный акцент, тонкие линии, SVG-плитки и кольцо-индикатор. */
     function injectStyles() {
         if (typeof document === "undefined" || !document.createElement) return;
         if (document.getElementById(STYLE_ID)) return;
+        const V = "html #" + VIEW_ID;
         const css = [
-             "#" + VIEW_ID + " .d-nav { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; margin-bottom: 12px; }",
-             "#" + VIEW_ID + " .d-nav .t-btn { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }",
-             "#" + VIEW_ID + " .d-nav svg, #" + VIEW_ID + " .d-actions svg { width: 15px; height: 15px; flex: 0 0 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }",
-             "#" + VIEW_ID + " .d-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }",
-             "#" + VIEW_ID + " .d-stat { border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(145deg, rgba(226,190,125,.06), transparent 70%), var(--bg-panel-2); padding: 11px 12px; }",
-            "#" + VIEW_ID + " .d-stat .l { font-size: 8px; letter-spacing: 0.1em; color: var(--ash); text-transform: uppercase; }",
-            "#" + VIEW_ID + " .d-stat .v { font-family: 'Rajdhani', sans-serif; font-size: 22px; font-weight: 700; color: var(--amber-bright); line-height: 1.15; }",
-            "#" + VIEW_ID + " .d-field-label { font-size: 8px; letter-spacing: 0.1em; color: var(--ash); text-transform: uppercase; margin-top: 8px; }",
-            "#" + VIEW_ID + " .d-date input { color-scheme: dark; }",
-             "#" + VIEW_ID + " .d-textarea { width: 100%; min-height: 168px; resize: vertical; background: #08080a; border: 1px solid var(--line-bright); border-radius: 11px; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.6; padding: 11px 12px; outline: none; margin-top: 6px; transition: border-color .18s, box-shadow .18s; }",
-             "#" + VIEW_ID + " .d-textarea:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(226,190,125,.08); }",
-            "#" + VIEW_ID + " .d-textarea::placeholder { color: var(--ash-dark); }",
-            "#" + VIEW_ID + " .d-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }",
-            "#" + VIEW_ID + " .d-counter { font-size: 9px; letter-spacing: 0.06em; color: var(--ash); }",
-            "#" + VIEW_ID + " .d-counter.over { color: var(--danger); }",
-            "#" + VIEW_ID + " .d-save-state { font-size: 9px; font-weight: 700; letter-spacing: 0.1em; color: var(--ash); min-width: 96px; text-align: right; }",
-            "#" + VIEW_ID + " .d-save-state.saving { color: var(--amber); }",
-            "#" + VIEW_ID + " .d-save-state.saved { color: #8fd6b4; }",
-            "#" + VIEW_ID + " .d-save-state.error { color: var(--danger); }",
-            "#" + VIEW_ID + " .d-mood { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin-top: 6px; }",
-             "#" + VIEW_ID + " .d-mood-btn { min-height: 36px; border-radius: 8px; background: var(--bg-panel-2); border: 1px solid var(--line); color: var(--ash); font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 600; padding: 7px 0; cursor: pointer; transition: color 0.15s, border-color 0.15s, background 0.15s, transform .15s; }",
-            "#" + VIEW_ID + " .d-mood-btn:hover { border-color: var(--amber-dim); color: var(--text); }",
-            "#" + VIEW_ID + " .d-mood-btn.sel { background: var(--amber); border-color: var(--amber); color: #0b0b0d; font-weight: 700; }",
-            "#" + VIEW_ID + " .d-actions { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; margin-top: 10px; }",
-            "#" + VIEW_ID + " .d-actions .t-btn { padding: 9px 6px; }",
-            "#" + VIEW_ID + " .d-danger { color: var(--danger); border-color: var(--danger); }",
-            "#" + VIEW_ID + " .d-danger:hover { border-color: var(--danger); background: rgba(217, 107, 67, 0.12); }",
-            "#" + VIEW_ID + " .d-search { margin-bottom: 8px; }",
-             "#" + VIEW_ID + " .d-entry { border: 1px solid var(--line); border-left: 3px solid var(--amber-dim); border-radius: 11px; background: var(--bg-panel-2); padding: 11px 12px; margin-bottom: 8px; cursor: pointer; transition: border-color 0.15s, background 0.15s, transform .15s; }",
-            "#" + VIEW_ID + " .d-entry:hover { border-color: var(--line-bright); border-left-color: var(--amber); background: #17171c; }",
-            "#" + VIEW_ID + " .d-entry.current { border-left-color: var(--amber); background: #17171c; }",
-            "#" + VIEW_ID + " .d-entry-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }",
-            "#" + VIEW_ID + " .d-entry-date { font-size: 10px; font-weight: 700; color: var(--amber-bright); letter-spacing: 0.05em; text-transform: uppercase; }",
-            "#" + VIEW_ID + " .d-entry-badge { font-size: 8px; color: var(--ash); letter-spacing: 0.08em; }",
-            "#" + VIEW_ID + " .d-entry-mood { color: var(--amber); font-weight: 700; font-size: 10px; white-space: nowrap; }",
-            "#" + VIEW_ID + " .d-entry-text { font-size: 10px; color: var(--text); line-height: 1.55; margin-top: 5px; white-space: pre-wrap; word-break: break-word; }",
-            "#" + VIEW_ID + " .d-entry-empty { font-size: 9px; color: var(--ash-dark); margin-top: 4px; font-style: italic; }",
-            "#" + VIEW_ID + " .d-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }",
-            "#" + VIEW_ID + " .d-tag { font-size: 8px; color: var(--amber); border: 1px solid var(--amber-dim); padding: 1px 6px; letter-spacing: 0.06em; text-transform: uppercase; }",
-            "#" + VIEW_ID + " .d-entry-del { margin-top: 7px; font-size: 8px; letter-spacing: 0.08em; color: var(--ash); background: transparent; border: 1px solid var(--line); padding: 3px 8px; cursor: pointer; font-family: 'JetBrains Mono', monospace; }",
-            "#" + VIEW_ID + " .d-entry-del:hover { color: var(--danger); border-color: var(--danger); }",
-            "#" + VIEW_ID + " .d-empty { font-size: 10px; color: var(--ash); padding: 14px 10px; text-align: center; border: 1px dashed var(--line-bright); }",
-            "#" + VIEW_ID + " .d-hint { font-size: 9px; color: var(--ash); line-height: 1.5; margin-top: 6px; }",
-             "@media (max-width: 520px) { #" + VIEW_ID + " .d-nav { grid-template-columns: 1fr; } #" + VIEW_ID + " .d-nav .t-btn { justify-content: flex-start; padding-left: 14px; } }",
-             "@media (max-width: 380px) { #" + VIEW_ID + " .d-mood { grid-template-columns: repeat(5, 1fr); } #" + VIEW_ID + " .d-actions { grid-template-columns: 1fr 1fr; } #" + VIEW_ID + " .d-actions .d-primary { grid-column: 1 / -1; } }"
+            "/* ---- токены ---- */",
+            V + " { --d-gold:#e2be7d; --d-hi:#f7e3b6; --d-bright:#fbeccd; --d-dim:#8a7550;",
+            "  --d-text:#ece7dc; --d-mute:#8b857a; --d-faint:rgba(139,133,122,.68);",
+            "  --d-line:rgba(232,226,213,.085); --d-line-2:rgba(232,226,213,.16);",
+            "  --d-panel:#121318; --d-ok:#8fd6b4; --d-danger:#e07a52;",
+            "  --d-sans:\"Segoe UI\",system-ui,-apple-system,Roboto,sans-serif;",
+            "  --d-mono:\"JetBrains Mono\",ui-monospace,Consolas,monospace;",
+            "  --d-ease:cubic-bezier(.22,.61,.36,1);",
+            "  font-family:var(--d-sans); color:var(--d-text); }",
+            V + " svg.d-ic{display:block; flex:0 0 auto; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;}",
+
+            "/* ---- шапка-герой ---- */",
+            V + " .d-hero{position:relative; display:flex; align-items:center; gap:14px; margin:0 0 12px; padding:18px 16px 17px; border-radius:20px; border:1px solid var(--d-line); background:radial-gradient(130% 150% at 92% -10%, rgba(226,190,125,.16), transparent 55%), radial-gradient(100% 130% at -5% 110%, rgba(127,174,135,.07), transparent 60%), linear-gradient(165deg,#17181c 0%,#121317 55%,#0e0f12 100%); box-shadow:0 16px 36px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.04); overflow:hidden; isolation:isolate; animation:d-fade .45s var(--d-ease) both;}",
+            V + " .d-hero::before{content:\"\"; position:absolute; inset:0; z-index:-1; opacity:.55; pointer-events:none; background-image:linear-gradient(rgba(232,226,213,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(232,226,213,.035) 1px, transparent 1px); background-size:26px 26px; -webkit-mask-image:radial-gradient(120% 120% at 100% 0%, #000 0%, transparent 72%); mask-image:radial-gradient(120% 120% at 100% 0%, #000 0%, transparent 72%);}",
+            V + " .d-hero::after{content:\"\"; position:absolute; right:-34px; top:-46px; width:170px; height:170px; border-radius:50%; background:radial-gradient(circle, rgba(226,190,125,.16), transparent 65%); filter:blur(4px); z-index:-1; pointer-events:none;}",
+            V + " .d-hero-main{position:relative; z-index:1; flex:1 1 auto; min-width:0;}",
+            V + " .d-hero-kicker{display:flex; align-items:center; gap:8px; font-family:var(--d-mono); font-size:9.5px; line-height:1.4; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:var(--d-gold);}",
+            V + " .d-hero-kicker::before{content:\"\"; flex:0 0 18px; width:18px; height:1px; background:linear-gradient(90deg,var(--d-gold),transparent);}",
+            V + " .d-hero-date{margin-top:10px; display:flex; flex-direction:column; align-items:flex-start; font-family:var(--d-sans); font-size:20px; line-height:1.2; color:var(--d-hi);}",
+            V + " .d-hero-day{font-family:var(--d-sans); font-size:clamp(19px,5.6vw,26px); font-weight:700; line-height:1.16; letter-spacing:-.01em; color:var(--d-hi); text-shadow:0 2px 18px rgba(226,190,125,.18); text-wrap:balance;}",
+            V + " .d-hero-sep{display:none;}",
+            V + " .d-hero-wd{margin-top:7px; font-family:var(--d-mono); font-size:9px; line-height:1.3; letter-spacing:.16em; text-transform:uppercase; color:var(--d-mute);}",
+            V + " .d-hero-line{margin:10px 0 0; max-width:34ch; font-family:var(--d-sans); font-size:12px; line-height:1.55; color:var(--d-mute);}",
+            V + " .d-hero-chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:12px;}",
+            V + " .d-chip{display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; border:1px solid var(--d-line-2); background:rgba(255,255,255,.03); font-family:var(--d-mono); font-size:8.5px; line-height:1.5; letter-spacing:.06em; text-transform:uppercase; color:#b9b2a4; white-space:nowrap;}",
+            V + " .d-chip::before{content:\"\"; width:4px; height:4px; border-radius:50%; background:var(--d-gold); opacity:.85; box-shadow:0 0 6px rgba(226,190,125,.7);}",
+
+            "/* ---- кольцо настроения ---- */",
+            V + " .d-gauge{position:relative; z-index:1; flex:0 0 92px; width:92px; height:92px; display:flex; align-items:center; justify-content:center;}",
+            V + " .d-gauge svg{position:absolute; inset:0; width:100%; height:100%; display:block; overflow:visible;}",
+            V + " .d-gauge-orbit{fill:none; stroke:rgba(226,190,125,.24); stroke-width:1; stroke-dasharray:1 5; stroke-linecap:round; transform-origin:50% 50%; animation:d-spin 46s linear infinite;}",
+            V + " .d-gauge-bg{fill:none; stroke:rgba(232,226,213,.075); stroke-width:6.5;}",
+            V + " .d-gauge-fg{fill:none; stroke:url(#dMoodGrad); stroke-width:6.5; stroke-linecap:round; stroke-dasharray:232.48; stroke-dashoffset:232.48; transform:rotate(-90deg); transform-origin:50% 50%; transition:stroke-dashoffset .7s var(--d-ease), opacity .3s var(--d-ease); filter:drop-shadow(0 0 5px rgba(226,190,125,.35));}",
+            V + " .d-gauge.is-empty .d-gauge-fg{opacity:0;}",
+            V + " .d-gauge-mid{position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1; text-align:center; pointer-events:none;}",
+            V + " .d-gauge-mid b{font-family:var(--d-mono); font-size:26px; font-weight:600; line-height:1; letter-spacing:-.02em; color:var(--d-bright); text-shadow:0 0 16px rgba(226,190,125,.35); transition:color .25s var(--d-ease);}",
+            V + " .d-gauge.is-empty .d-gauge-mid b{color:rgba(236,231,220,.32); text-shadow:none;}",
+            V + " .d-gauge-cap{margin-top:5px; font-family:var(--d-mono); font-size:7px; font-style:normal; line-height:1; letter-spacing:.08em; text-transform:uppercase; color:var(--d-mute);}",
+
+            "/* ---- статистика ---- */",
+            V + " .d-stats{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:0 0 12px;}",
+            V + " .d-stat{position:relative; display:flex; flex-direction:column; align-items:flex-start; gap:0; min-width:0; padding:13px 13px 12px; border-radius:16px; border:1px solid var(--d-line); background:radial-gradient(120% 140% at 100% 0%, rgba(226,190,125,.08), transparent 60%), linear-gradient(180deg,#15161b 0%,#101116 100%); box-shadow:0 8px 20px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.035); overflow:hidden; transition:border-color .2s var(--d-ease), transform .2s var(--d-ease), box-shadow .2s var(--d-ease); animation:d-fade .45s var(--d-ease) both;}",
+            V + " .d-stat:nth-child(2){animation-delay:.07s;}",
+            V + " .d-stat:hover{border-color:rgba(226,190,125,.24); transform:translateY(-1px); box-shadow:0 12px 24px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.04);}",
+            V + " .d-stat-top{display:flex; align-items:flex-start; justify-content:space-between; gap:8px; width:100%;}",
+            V + " .d-stat .l{margin:2px 0 0; font-family:var(--d-mono); font-size:8.5px; line-height:1.4; letter-spacing:.12em; text-transform:uppercase; color:var(--d-mute); white-space:normal; overflow-wrap:anywhere;}",
+            V + " .d-stat-ic{flex:0 0 34px; width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:11px; border:1px solid rgba(226,190,125,.24); background:linear-gradient(160deg, rgba(226,190,125,.17), rgba(226,190,125,.04)); color:var(--d-hi); box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 6px 14px rgba(0,0,0,.2);}",
+            V + " .d-stat-ic svg.d-ic{width:18px; height:18px; flex:0 0 18px;}",
+            V + " .d-stat .v{margin-top:5px; font-family:var(--d-mono); font-size:22px; font-weight:600; line-height:1.12; letter-spacing:-.01em; color:var(--d-hi); white-space:nowrap;}",
+            V + " .d-stat-sub{margin-top:3px; font-family:var(--d-sans); font-size:10.5px; line-height:1.4; color:var(--d-faint);}",
+
+            "/* ---- карточки-панели ---- */",
+            V + " .t-panel.d-card{position:relative; margin:0 0 12px; padding:16px; border-radius:18px; border:1px solid var(--d-line); background:radial-gradient(90% 70% at 100% 0%, rgba(226,190,125,.05), transparent 60%), linear-gradient(180deg, rgba(255,255,255,.022), transparent 90px), var(--d-panel); box-shadow:0 10px 26px rgba(0,0,0,.22); transition:border-color .2s var(--d-ease); animation:d-fade .45s var(--d-ease) both;}",
+            V + " .t-panel.d-card:hover{border-color:var(--d-line-2);}",
+            V + " .t-panel.d-card::before, " + V + " .t-panel.d-card::after{display:none;}",
+            V + " .d-phead{display:flex; align-items:center; gap:10px; margin:0 0 14px; padding:0 0 12px; border-bottom:1px solid var(--d-line);}",
+            V + " .d-phead-ic{flex:0 0 32px; width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; border-radius:10px; border:1px solid rgba(226,190,125,.24); background:linear-gradient(160deg, rgba(226,190,125,.16), rgba(226,190,125,.04)); color:var(--d-hi);}",
+            V + " .d-phead-ic svg.d-ic{width:16px; height:16px; flex:0 0 16px;}",
+            V + " .d-phead-t{flex:1 1 auto; min-width:0;}",
+            V + " .d-phead-k{font-family:var(--d-mono); font-size:8px; line-height:1.3; letter-spacing:.14em; text-transform:uppercase; color:var(--d-dim);}",
+            V + " .d-phead-h{margin-top:3px; font-family:var(--d-sans); font-size:14px; font-weight:600; line-height:1.3; letter-spacing:.005em; color:var(--d-text);}",
+            V + " .d-phead-meta{flex:0 0 auto; margin-left:auto; font-family:var(--d-mono); font-size:9px; line-height:1.4; letter-spacing:.05em; color:var(--d-mute); white-space:nowrap;}",
+            V + " #d-found{display:inline-flex; align-items:center; padding:4px 9px; border-radius:999px; border:1px solid rgba(226,190,125,.2); background:rgba(226,190,125,.06); color:var(--d-gold); font-family:var(--d-mono); font-size:8.5px; line-height:1.4; letter-spacing:.08em; white-space:nowrap;}",
+
+            "/* ---- навигация по датам ---- */",
+            V + " .d-nav{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0 0 2px;}",
+            V + " .d-nav .t-btn{display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:40px; padding:8px 6px; border:1px solid var(--d-line-2); border-radius:12px; background:rgba(255,255,255,.02); color:#d7d1c6; font-family:var(--d-sans); font-size:12px; font-weight:500; line-height:1.2; letter-spacing:.01em; text-transform:none; cursor:pointer; transition:background .18s var(--d-ease), border-color .18s var(--d-ease), color .18s var(--d-ease), transform .12s var(--d-ease);}",
+            V + " .d-nav .t-btn:hover{border-color:rgba(226,190,125,.34); background:rgba(226,190,125,.06); color:var(--d-hi);}",
+            V + " .d-nav .t-btn:active{transform:scale(.97);}",
+            V + " .d-nav .t-btn svg.d-ic{width:15px; height:15px; flex:0 0 15px; color:var(--d-gold); opacity:.85;}",
+
+            "/* ---- поля ---- */",
+            V + " .d-field-label{display:flex; align-items:center; gap:6px; margin:14px 0 0; font-family:var(--d-mono); font-size:8.5px; line-height:1.4; letter-spacing:.12em; text-transform:uppercase; color:var(--d-mute);}",
+            V + " label.d-field-label{cursor:pointer;}",
+            V + " .d-field-label svg.d-ic{width:13px; height:13px; flex:0 0 13px; color:var(--d-gold); opacity:.85;}",
+            V + " .d-fl-hint{margin-left:auto; padding-left:8px; font-family:var(--d-mono); font-size:8px; line-height:1.4; letter-spacing:.04em; text-transform:none; color:rgba(139,133,122,.6); white-space:nowrap;}",
+            V + " .d-date{margin-top:8px;}",
+            V + " .d-date input{display:block; width:100%; min-height:44px; margin:0; padding:10px 12px; border:1px solid var(--d-line); border-radius:12px; background:linear-gradient(180deg,#0c0d11,#0f1014); color:var(--d-text); font-family:var(--d-sans); font-size:13px; line-height:1.4; color-scheme:dark; outline:none; transition:border-color .18s var(--d-ease), box-shadow .18s var(--d-ease);}",
+            V + " .d-date input:hover{border-color:var(--d-line-2);}",
+            V + " .d-date input:focus{border-color:rgba(226,190,125,.45); box-shadow:0 0 0 3px rgba(226,190,125,.08);}",
+            V + " .d-date input::-webkit-calendar-picker-indicator{opacity:.65; cursor:pointer;}",
+            V + " .d-mood{display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:4px; margin-top:8px;}",
+            V + " .d-mood-btn{min-height:40px; padding:8px 0; border:1px solid var(--d-line); border-radius:10px; background:rgba(255,255,255,.028); color:var(--d-mute); font-family:var(--d-mono); font-size:11px; font-weight:600; line-height:1; cursor:pointer; transition:background .16s var(--d-ease), border-color .16s var(--d-ease), color .16s var(--d-ease), transform .12s var(--d-ease), box-shadow .16s var(--d-ease);}",
+            V + " .d-mood-btn:hover{border-color:rgba(226,190,125,.4); background:rgba(226,190,125,.06); color:var(--d-text); transform:translateY(-1px);}",
+            V + " .d-mood-btn:active{transform:scale(.95);}",
+            V + " .d-mood-btn.sel{border-color:rgba(247,227,182,.55); background:linear-gradient(180deg,#f4dba6 0%,#e2be7d 55%,#d2a85f 100%); color:#1b1409; font-weight:700; box-shadow:0 6px 16px rgba(226,190,125,.24), inset 0 1px 0 rgba(255,255,255,.35); transform:translateY(-1px);}",
+            V + " .d-mood-btn.sel:hover{color:#1b1409;}",
+            V + " .d-mood-ends{display:flex; justify-content:space-between; margin-top:6px; padding:0 2px; font-family:var(--d-mono); font-size:8px; line-height:1.3; letter-spacing:.08em; text-transform:uppercase; color:rgba(139,133,122,.62);}",
+            V + " .d-textarea{display:block; width:100%; min-height:176px; margin-top:8px; padding:13px 14px; resize:vertical; border:1px solid var(--d-line); border-radius:14px; background:linear-gradient(180deg,#0b0c10 0%,#0e0f13 100%); color:var(--d-text); font-family:var(--d-sans); font-size:13px; line-height:1.65; outline:none; transition:border-color .18s var(--d-ease), box-shadow .18s var(--d-ease);}",
+            V + " .d-textarea:hover{border-color:var(--d-line-2);}",
+            V + " .d-textarea:focus{border-color:rgba(226,190,125,.45); box-shadow:0 0 0 3px rgba(226,190,125,.08);}",
+            V + " .d-textarea::placeholder, " + V + " #d-tags::placeholder, " + V + " .d-search::placeholder{color:rgba(139,133,122,.55);}",
+            V + " .d-foot{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px;}",
+            V + " .d-counter{font-family:var(--d-mono); font-size:9.5px; line-height:1.4; letter-spacing:.06em; color:var(--d-mute);}",
+            V + " .d-counter.over{color:var(--d-danger);}",
+            V + " .d-save-state{display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid var(--d-line); border-radius:999px; background:rgba(255,255,255,.025); font-family:var(--d-mono); font-size:8.5px; font-weight:600; line-height:1.4; letter-spacing:.08em; text-transform:uppercase; color:var(--d-mute); white-space:nowrap; transition:color .2s var(--d-ease), border-color .2s var(--d-ease), background .2s var(--d-ease);}",
+            V + " .d-save-state::before{content:\"\"; width:6px; height:6px; flex:0 0 6px; border-radius:50%; background:currentColor; opacity:.8;}",
+            V + " .d-save-state.saving{color:var(--d-gold); border-color:rgba(226,190,125,.28); background:rgba(226,190,125,.06);}",
+            V + " .d-save-state.saving::before{animation:d-pulse 1s ease-in-out infinite;}",
+            V + " .d-save-state.saved{color:var(--d-ok); border-color:rgba(143,214,180,.3); background:rgba(143,214,180,.08);}",
+            V + " .d-save-state.error{color:var(--d-danger); border-color:rgba(224,122,82,.35); background:rgba(224,122,82,.08);}",
+            V + " #d-tags{display:block; width:100%; min-height:44px; margin-top:8px; padding:10px 12px; border:1px solid var(--d-line); border-radius:12px; background:linear-gradient(180deg,#0c0d11,#0f1014); color:var(--d-text); font-family:var(--d-sans); font-size:13px; line-height:1.4; outline:none; transition:border-color .18s var(--d-ease), box-shadow .18s var(--d-ease);}",
+            V + " #d-tags:hover{border-color:var(--d-line-2);}",
+            V + " #d-tags:focus{border-color:rgba(226,190,125,.45); box-shadow:0 0 0 3px rgba(226,190,125,.08);}",
+
+            "/* ---- кнопки действий ---- */",
+            V + " .d-actions{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px;}",
+            V + " .d-actions .t-btn{display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:44px; padding:10px 10px; border:1px solid var(--d-line-2); border-radius:13px; background:rgba(255,255,255,.025); color:#d7d1c6; font-family:var(--d-sans); font-size:12.5px; font-weight:500; line-height:1.2; letter-spacing:.01em; text-transform:none; cursor:pointer; transition:background .18s var(--d-ease), border-color .18s var(--d-ease), color .18s var(--d-ease), transform .12s var(--d-ease), box-shadow .18s var(--d-ease);}",
+            V + " .d-actions .t-btn svg.d-ic{width:15px; height:15px; flex:0 0 15px;}",
+            V + " .d-actions .t-btn:hover{border-color:rgba(226,190,125,.34); background:rgba(226,190,125,.06); color:var(--d-hi);}",
+            V + " .d-actions .t-btn:active{transform:scale(.97);}",
+            V + " .d-actions .d-primary{grid-column:1 / -1; min-height:48px; border-color:rgba(247,227,182,.5); background:linear-gradient(180deg,#f4dba6 0%,#e2be7d 55%,#d2a85f 100%); color:#1b1409; font-weight:700; font-size:13px; letter-spacing:.01em; box-shadow:0 10px 24px rgba(226,190,125,.22), inset 0 1px 0 rgba(255,255,255,.35);}",
+            V + " .d-actions .d-primary svg.d-ic{stroke-width:2.2;}",
+            V + " .d-actions .d-primary:hover{border-color:rgba(247,227,182,.75); background:linear-gradient(180deg,#f8e3b6 0%,#eac98b 55%,#d9b069 100%); color:#1b1409; box-shadow:0 12px 28px rgba(226,190,125,.3), inset 0 1px 0 rgba(255,255,255,.4);}",
+            V + " .d-actions .d-primary:active{transform:scale(.975);}",
+            V + " .d-actions .d-danger{height:auto; border-color:rgba(224,122,82,.28); background:rgba(224,122,82,.035); color:#dfa089;}",
+            V + " .d-actions .d-danger:hover{border-color:rgba(224,122,82,.5); background:rgba(224,122,82,.11); color:#f2b69f;}",
+            V + " .d-hint{display:flex; align-items:flex-start; gap:8px; margin-top:12px; font-family:var(--d-sans); font-size:11px; line-height:1.6; letter-spacing:0; color:var(--d-mute); text-transform:none;}",
+            V + " .d-hint svg.d-ic{width:14px; height:14px; flex:0 0 14px; margin-top:2px; color:var(--d-dim);}",
+            V + " .d-hint span{flex:1 1 auto; min-width:0;}",
+            V + " .d-nav .t-btn:focus-visible, " + V + " .d-mood-btn:focus-visible, " + V + " .d-actions .t-btn:focus-visible, " + V + " .d-entry:focus-visible, " + V + " .d-entry-del:focus-visible{outline:2px solid rgba(247,227,182,.55); outline-offset:2px;}",
+
+            "/* ---- архив и поиск ---- */",
+            V + " .d-search-wrap{position:relative; margin:0 0 10px;}",
+            V + " .d-search-wrap > svg.d-ic{position:absolute; left:12px; top:50%; transform:translateY(-50%); width:16px; height:16px; flex:0 0 16px; color:var(--d-mute); pointer-events:none; z-index:1; transition:color .18s var(--d-ease);}",
+            V + " .d-search-wrap:focus-within > svg.d-ic{color:var(--d-gold);}",
+            V + " .d-search{display:block; width:100%; min-height:44px; margin:0; padding:10px 12px 10px 36px; border:1px solid var(--d-line); border-radius:12px; background:rgba(255,255,255,.025); color:var(--d-text); font-family:var(--d-sans); font-size:12.5px; line-height:1.4; color-scheme:dark; outline:none; -webkit-appearance:none; appearance:none; transition:border-color .18s var(--d-ease), box-shadow .18s var(--d-ease), background .18s var(--d-ease);}",
+            V + " .d-search:hover{border-color:var(--d-line-2);}",
+            V + " .d-search:focus{border-color:rgba(226,190,125,.45); background:rgba(226,190,125,.03); box-shadow:0 0 0 3px rgba(226,190,125,.08);}",
+            V + " .d-list{display:grid; gap:10px;}",
+
+            "/* ---- карточка записи ---- */",
+            V + " .d-entry{position:relative; padding:13px 14px 11px; margin:0; border:1px solid var(--d-line); border-radius:16px; background:linear-gradient(160deg, rgba(255,255,255,.035), rgba(255,255,255,.012) 60%), #101116; box-shadow:0 6px 16px rgba(0,0,0,.14); cursor:pointer; overflow:hidden; transition:border-color .2s var(--d-ease), background .2s var(--d-ease), transform .2s var(--d-ease), box-shadow .2s var(--d-ease);}",
+            V + " .d-entry::before{content:\"\"; position:absolute; left:0; top:14px; bottom:14px; width:3px; border-radius:0 3px 3px 0; background:linear-gradient(180deg,#f7e3b6,#c9a460); opacity:0; transition:opacity .2s var(--d-ease);}",
+            V + " .d-entry:hover{border-color:rgba(226,190,125,.24); background:linear-gradient(160deg, rgba(226,190,125,.06), rgba(226,190,125,.015) 60%), #121318; transform:translateY(-1px); box-shadow:0 10px 22px rgba(0,0,0,.22);}",
+            V + " .d-entry:hover::before{opacity:.5;}",
+            V + " .d-entry.current{border-color:rgba(226,190,125,.34); background:linear-gradient(160deg, rgba(226,190,125,.085), rgba(226,190,125,.018) 60%), #121318; box-shadow:0 10px 24px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.04);}",
+            V + " .d-entry.current::before, " + V + " .d-entry.current:hover::before{opacity:1;}",
+            V + " .d-entry-head{display:flex; align-items:center; justify-content:space-between; gap:8px;}",
+            V + " .d-entry-date{display:inline-flex; align-items:center; gap:6px; min-width:0; font-family:var(--d-sans); font-size:12px; font-weight:600; line-height:1.4; letter-spacing:.005em; text-transform:none; color:var(--d-hi);}",
+            V + " .d-entry-date svg.d-ic{width:14px; height:14px; flex:0 0 14px; color:var(--d-gold); opacity:.8; stroke-width:1.7;}",
+            V + " .d-entry-mood{flex:0 0 auto; display:inline-flex; align-items:center; gap:4px; padding:3px 8px 3px 7px; border:1px solid rgba(226,190,125,.24); border-radius:999px; background:rgba(226,190,125,.08); font-family:var(--d-mono); font-size:9.5px; font-weight:600; line-height:1.3; letter-spacing:.02em; color:var(--d-bright); white-space:nowrap;}",
+            V + " .d-entry-mood svg.d-ic{width:13px; height:13px; flex:0 0 13px; color:var(--d-gold); stroke-width:1.7;}",
+            V + " .d-entry-badge{display:inline-flex; align-items:center; margin-top:8px; padding:2px 8px; border:1px solid rgba(226,190,125,.2); border-radius:999px; background:rgba(226,190,125,.06); font-family:var(--d-mono); font-size:8px; font-weight:600; line-height:1.5; letter-spacing:.12em; text-transform:uppercase; color:var(--d-gold);}",
+            V + " .d-entry-text{margin-top:8px; font-family:var(--d-sans); font-size:12.5px; line-height:1.62; color:#d9d3c6; white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere;}",
+            V + " .d-entry:not(.current) .d-entry-text{display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden;}",
+            V + " .d-entry-empty{margin-top:8px; font-family:var(--d-sans); font-size:11.5px; line-height:1.5; font-style:italic; color:var(--d-faint);}",
+            V + " .d-tags{display:flex; flex-wrap:wrap; gap:5px; margin-top:9px;}",
+            V + " .d-tag{display:inline-flex; align-items:center; padding:3px 8px; border:1px solid rgba(226,190,125,.2); border-radius:999px; background:rgba(226,190,125,.055); font-family:var(--d-mono); font-size:9px; line-height:1.4; letter-spacing:.02em; text-transform:none; color:#d9c093;}",
+            V + " .d-entry-foot{display:flex; justify-content:flex-end; margin-top:4px;}",
+            V + " .d-entry-del{display:inline-flex; align-items:center; gap:5px; margin:0; padding:5px 8px; border:1px solid transparent; border-radius:8px; background:transparent; font-family:var(--d-mono); font-size:8.5px; line-height:1.4; letter-spacing:.08em; text-transform:uppercase; color:rgba(139,133,122,.82); cursor:pointer; transition:color .16s var(--d-ease), border-color .16s var(--d-ease), background .16s var(--d-ease);}",
+            V + " .d-entry-del svg.d-ic{width:12px; height:12px; flex:0 0 12px; stroke-width:1.7;}",
+            V + " .d-entry-del:hover{color:var(--d-danger); border-color:rgba(224,122,82,.3); background:rgba(224,122,82,.08);}",
+
+            "/* ---- пустые состояния ---- */",
+            V + " .d-empty{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; margin:0; padding:26px 16px 24px; text-align:center; border:1px dashed rgba(226,190,125,.22); border-radius:16px; background:radial-gradient(120% 130% at 50% 0%, rgba(226,190,125,.06), transparent 72%), linear-gradient(180deg,#121317,#0e0f12);}",
+            V + " .d-empty-art{display:block; width:64px; height:64px; flex:0 0 64px; color:var(--d-dim); opacity:.95;}",
+            V + " .d-empty-art svg{display:block; width:100%; height:100%; overflow:visible;}",
+            V + " .d-empty-t{font-family:var(--d-sans); font-size:13px; font-weight:600; line-height:1.4; color:var(--d-hi); letter-spacing:0; text-transform:none;}",
+            V + " .d-empty-search .d-empty-t{max-width:30ch; font-size:12px; font-weight:600; color:var(--d-text); overflow-wrap:anywhere;}",
+            V + " .d-empty-s{margin:0; max-width:36ch; font-family:var(--d-sans); font-size:11.5px; line-height:1.6; color:var(--d-mute);}",
+
+            "/* ---- движение и адаптив ---- */",
+            "@keyframes d-fade{from{opacity:0;}to{opacity:1;}}",
+            "@keyframes d-spin{to{transform:rotate(360deg);}}",
+            "@keyframes d-pulse{0%,100%{opacity:1;}50%{opacity:.3;}}",
+            "@media (max-width:380px){",
+            V + " .d-hero{padding:16px 14px 15px; gap:10px;}",
+            V + " .d-gauge{flex:0 0 78px; width:78px; height:78px;}",
+            V + " .d-gauge-mid b{font-size:22px;}",
+            V + " .d-gauge-cap{font-size:6px;}",
+            V + " .d-mood{grid-template-columns:repeat(5,minmax(0,1fr));}",
+            V + " .d-stats{gap:8px;}",
+            V + " .d-stat{padding:12px 11px 11px;}",
+            V + " .d-stat .v{font-size:20px;}",
+            V + " .d-nav{gap:6px;}",
+            V + " .d-nav .t-btn{font-size:11.5px; padding:8px 4px; gap:4px;}",
+            "}",
+            "@media (prefers-reduced-motion:reduce){",
+            V + " *, " + V + " *::before, " + V + " *::after{animation:none !important; transition:none !important;}",
+            "}"
         ].join("\n");
         const style = document.createElement("style");
         style.id = STYLE_ID;
@@ -450,9 +594,7 @@
         btn.appendChild(document.createTextNode("ДНЕВНИК"));
         // Кнопки в доке в index.html работают через inline-onclick
         // (switchView('...')), а этот обработчик у нас свой. Ставим явный
-        // onclick, чтобы клик открывал вкладку. Раньше кнопка только
-        // создавалась и складывалась в btnsToBind, который нигде не
-        // использовался, — поэтому клик ничего не делал.
+        // onclick, чтобы клик открывал вкладку.
         btn.onclick = function () {
             try { switchView("diary"); } catch (e) {
                 if (typeof console !== "undefined" && console.warn) {
@@ -461,6 +603,31 @@
             }
         };
         dock.appendChild(btn);
+    }
+
+    /* Дата в шапке-герое: «17 декабря 2026 // четверг» раскладываем на два
+       смысловых блока (дата + день недели). textContent #d-card-date при этом
+       остаётся прежним: разделитель « // » просто скрыт стилями. */
+    function setHeroDate(date) {
+        if (typeof document === "undefined" || !document.getElementById) return;
+        const el = document.getElementById("d-card-date");
+        if (!el) return;
+        const full = humanDate(date);
+        const idx = full.indexOf(" // ");
+        if (idx < 0) { el.textContent = full; return; }
+        el.textContent = "";
+        const day = document.createElement("span");
+        day.className = "d-hero-day";
+        day.textContent = full.slice(0, idx);
+        const sep = document.createElement("span");
+        sep.className = "d-hero-sep";
+        sep.textContent = " // ";
+        const wd = document.createElement("span");
+        wd.className = "d-hero-wd";
+        wd.textContent = full.slice(idx + 4);
+        el.appendChild(day);
+        el.appendChild(sep);
+        el.appendChild(wd);
     }
 
     // Секция вкладки. Статическая разметка: пользовательских данных в ней
@@ -473,44 +640,148 @@
             smile: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg>',
             pen: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>',
             tag: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.5V4.5h8l9 9-8 8-9-9Z"/><circle cx="8" cy="9" r="1.5"/></svg>',
-            search: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>'
+            search: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>',
+            check: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.6 4.6L19 7.6"/></svg>',
+            trash: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>',
+            eraser: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 20-4-4a1.6 1.6 0 0 1 0-2.3l9.3-9.3a1.6 1.6 0 0 1 2.3 0l5.4 5.4a1.6 1.6 0 0 1 0 2.3L13.4 20"/><path d="M21 20H7"/><path d="m5.5 11.5 8.5 8.5"/></svg>',
+            info: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></svg>',
+            left: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
+            right: '<svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>'
         };
         return '' +
-            '<div class="t-panel">' +
-                '<div class="micro-row"><span>ДНЕВНИК // МОИ ЗАПИСИ</span><span id="d-card-date">нет</span></div>' +
-                '<div class="d-stats">' +
-                    '<div class="d-stat"><span class="d-stat-ic">' + ic.book + '</span><div class="d-stat-body"><div class="l">Записей</div><div class="v" id="d-count">0</div></div></div>' +
-                    '<div class="d-stat"><span class="d-stat-ic">' + ic.flame + '</span><div class="d-stat-body"><div class="l">Дней подряд</div><div class="v" id="d-streak">0</div></div></div>' +
+            '<section class="d-hero" aria-label="Дневник">' +
+                '<div class="d-hero-main">' +
+                    '<div class="d-hero-kicker">Дневник</div>' +
+                    '<div class="d-hero-date" id="d-card-date">нет</div>' +
+                    '<p class="d-hero-line">Одна запись в день — для себя.</p>' +
+                    '<div class="d-hero-chips">' +
+                        '<span class="d-chip">Автосохранение</span>' +
+                        '<span class="d-chip">до 2000 знаков</span>' +
+                    '</div>' +
                 '</div>' +
-                 '<div class="d-nav">' +
-                     '<button class="t-btn" data-d="today" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>СЕГОДНЯ</button>' +
-                     '<button class="t-btn" data-d="prev" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>РАНЬШЕ</button>' +
-                     '<button class="t-btn" data-d="next" type="button">ПОЗЖЕ<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>' +
+                '<div class="d-gauge is-empty" id="d-gauge" role="img" aria-label="Настроение дня: не выбрано">' +
+                    '<svg viewBox="0 0 96 96" aria-hidden="true">' +
+                        '<defs>' +
+                            '<linearGradient id="dMoodGrad" x1="0" y1="0" x2="1" y2="1">' +
+                                '<stop offset="0" stop-color="#8a7550"/>' +
+                                '<stop offset=".5" stop-color="#e2be7d"/>' +
+                                '<stop offset="1" stop-color="#fff0cc"/>' +
+                            '</linearGradient>' +
+                        '</defs>' +
+                        '<circle class="d-gauge-orbit" cx="48" cy="48" r="45"/>' +
+                        '<circle class="d-gauge-bg" cx="48" cy="48" r="37"/>' +
+                        '<circle class="d-gauge-fg" id="d-gauge-ring" cx="48" cy="48" r="37"/>' +
+                    '</svg>' +
+                    '<span class="d-gauge-mid">' +
+                        '<b id="d-gauge-num">—</b>' +
+                        '<span class="d-gauge-cap">настроение</span>' +
+                    '</span>' +
                 '</div>' +
-                '<div class="d-field-label">' + ic.calendar + '<span>Дата</span></div>' +
+            '</section>' +
+            '<div class="d-stats">' +
+                '<div class="d-stat">' +
+                    '<div class="d-stat-top"><div class="l">Записей</div><span class="d-stat-ic" aria-hidden="true">' + ic.book + '</span></div>' +
+                    '<div class="v" id="d-count">0</div>' +
+                    '<div class="d-stat-sub">за всё время</div>' +
+                '</div>' +
+                '<div class="d-stat">' +
+                    '<div class="d-stat-top"><div class="l">Дней подряд</div><span class="d-stat-ic" aria-hidden="true">' + ic.flame + '</span></div>' +
+                    '<div class="v" id="d-streak">0</div>' +
+                    '<div class="d-stat-sub" id="d-streak-sub">начни сегодня</div>' +
+                '</div>' +
+            '</div>' +
+            '<section class="t-panel d-card d-editor">' +
+                '<div class="d-phead">' +
+                    '<span class="d-phead-ic" aria-hidden="true">' + ic.pen + '</span>' +
+                    '<div class="d-phead-t">' +
+                        '<div class="d-phead-k">Редактор</div>' +
+                        '<div class="d-phead-h">Запись дня</div>' +
+                    '</div>' +
+                    '<span class="d-phead-meta">1 день · 1 запись</span>' +
+                '</div>' +
+                '<div class="d-nav" role="group" aria-label="Переключение дат">' +
+                    '<button class="t-btn" data-d="today" type="button" title="Перейти к сегодняшнему дню">' + ic.calendar + 'Сегодня</button>' +
+                    '<button class="t-btn" data-d="prev" type="button" title="Предыдущий день" aria-label="Предыдущий день">' + ic.left + 'Раньше</button>' +
+                    '<button class="t-btn" data-d="next" type="button" title="Следующий день" aria-label="Следующий день">Позже' + ic.right + '</button>' +
+                '</div>' +
+                '<label class="d-field-label" for="d-date">' + ic.calendar + '<span>Дата</span></label>' +
                 '<div class="d-date"><input class="t-input" type="date" id="d-date" min="1900-01-01" max="2100-12-31" autocomplete="off"></div>' +
-                '<div class="d-field-label">' + ic.smile + '<span>Оценка настроения // 1–10 (необязательно)</span></div>' +
-                '<div class="d-mood" id="d-mood"></div>' +
-                '<div class="d-field-label">' + ic.pen + '<span>Запись</span></div>' +
+                '<div class="d-field-label">' + ic.smile + '<span>Настроение</span><span class="d-fl-hint">1–10 · необязательно</span></div>' +
+                '<div class="d-mood" id="d-mood" role="group" aria-label="Оценка настроения от 1 до 10"></div>' +
+                '<div class="d-mood-ends" aria-hidden="true"><span>тяжело</span><span>отлично</span></div>' +
+                '<div class="d-field-label">' + ic.pen + '<span>Запись</span><span class="d-fl-hint">до 2000 знаков</span></div>' +
                 '<textarea class="d-textarea" id="d-text" maxlength="2000" spellcheck="true" placeholder="Как прошёл день? Что зацепило?"></textarea>' +
                 '<div class="d-foot">' +
                     '<span class="d-counter" id="d-counter">0 / 2000</span>' +
                     '<span class="d-save-state" id="d-save-state">нет</span>' +
                 '</div>' +
-                '<div class="d-field-label">' + ic.tag + '<span>Метки через запятую // до 8 штук, до 24 символов</span></div>' +
+                '<div class="d-field-label">' + ic.tag + '<span>Метки</span><span class="d-fl-hint">через запятую · до 8</span></div>' +
                 '<input class="t-input" type="text" id="d-tags" maxlength="200" autocomplete="off" placeholder="спорт, работа, сон">' +
                 '<div class="d-actions">' +
-                    '<button class="t-btn t-btn-amber d-primary" data-act="save" type="button">СОХРАНИТЬ</button>' +
-                    '<button class="t-btn" data-act="delete" type="button">УДАЛИТЬ</button>' +
-                    '<button class="t-btn d-danger" data-act="clear" type="button">ОЧИСТИТЬ</button>' +
+                    '<button class="t-btn t-btn-amber d-primary" data-act="save" type="button">' + ic.check + 'Сохранить</button>' +
+                    '<button class="t-btn" data-act="delete" type="button">' + ic.trash + 'Удалить</button>' +
+                    '<button class="t-btn d-danger" data-act="clear" type="button">' + ic.eraser + 'Очистить</button>' +
                 '</div>' +
-                '<div class="d-hint">Текст сохраняется сам через ' + Math.round(AUTOSAVE_DELAY / 100) / 10 + ' с после ввода. «СОХРАНИТЬ» не обязательна, но сохранит сразу.</div>' +
-            '</div>' +
-            '<div class="t-panel">' +
-                '<div class="micro-row"><span>ЗАПИСИ</span><span id="d-found">0</span></div>' +
-                '<div class="d-search-wrap">' + ic.search + '<input class="t-input d-search" type="search" id="d-search" maxlength="60" autocomplete="off" placeholder="Поиск по записям и меткам…"></div>' +
-                '<div id="d-list"></div>' +
-            '</div>';
+                '<div class="d-hint">' + ic.info + '<span>Текст сохраняется сам через ' + Math.round(AUTOSAVE_DELAY / 100) / 10 + ' с после ввода. «Сохранить» не обязательна, но сохранит сразу.</span></div>' +
+            '</section>' +
+            '<section class="t-panel d-card d-archive">' +
+                '<div class="d-phead">' +
+                    '<span class="d-phead-ic" aria-hidden="true">' + ic.book + '</span>' +
+                    '<div class="d-phead-t">' +
+                        '<div class="d-phead-k">Архив</div>' +
+                        '<div class="d-phead-h">Мои записи</div>' +
+                    '</div>' +
+                    '<span class="d-phead-meta" id="d-found">0</span>' +
+                '</div>' +
+                '<div class="d-search-wrap">' + ic.search + '<input class="t-input d-search" type="search" id="d-search" maxlength="60" autocomplete="off" placeholder="Поиск по записям и меткам…" aria-label="Поиск по записям и меткам"></div>' +
+                '<div class="d-list" id="d-list"></div>' +
+            '</section>';
+    }
+
+    // Иллюстрация пустого архива: раскрытый блокнот в кольце-орбите.
+    const EMPTY_ART = '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
+        '<circle cx="32" cy="32" r="29" stroke="currentColor" stroke-opacity=".28" stroke-width="1" stroke-dasharray="2 5" stroke-linecap="round"/>' +
+        '<circle cx="32" cy="32" r="23" fill="rgba(226,190,125,.05)" stroke="rgba(226,190,125,.22)" stroke-width="1"/>' +
+        '<path d="M19 21.5c4.2-1.5 8.8-1.5 13 0v23c-4.2-1.5-8.8-1.5-13 0v-23Z" fill="rgba(226,190,125,.10)" stroke="#e2be7d" stroke-width="1.3" stroke-linejoin="round"/>' +
+        '<path d="M32 21.5c4.2-1.5 8.8-1.5 13 0v23c-4.2-1.5-8.8-1.5-13 0" fill="rgba(255,255,255,.02)" stroke="#e2be7d" stroke-width="1.3" stroke-linejoin="round"/>' +
+        '<path d="M32 21.5v23" stroke="#e2be7d" stroke-width="1.3"/>' +
+        '<path d="M23 27h5M23 31h5M23 35h3" stroke="#f7e3b6" stroke-opacity=".6" stroke-width="1.2" stroke-linecap="round"/>' +
+        '<path d="M47 5.5l1 2.7 2.7 1-2.7 1-1 2.7-1-2.7-2.7-1 2.7-1 1-2.7Z" fill="#f7e3b6" opacity=".85"/>' +
+        '<circle cx="15" cy="45" r="1" fill="#e2be7d" opacity=".55"/>' +
+        '</svg>';
+
+    // Иллюстрация «ничего не найдено»: лупа с парой строк внутри.
+    const EMPTY_SEARCH_ART = '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
+        '<circle cx="32" cy="32" r="29" stroke="currentColor" stroke-opacity=".28" stroke-width="1" stroke-dasharray="2 5" stroke-linecap="round"/>' +
+        '<circle cx="32" cy="32" r="23" fill="rgba(226,190,125,.04)" stroke="rgba(226,190,125,.18)" stroke-width="1"/>' +
+        '<circle cx="29" cy="29" r="9.5" stroke="#e2be7d" stroke-width="1.8"/>' +
+        '<path d="M36 36l8.5 8.5" stroke="#e2be7d" stroke-width="2" stroke-linecap="round"/>' +
+        '<path d="M24.5 26h9M24.5 30h5.5" stroke="#f7e3b6" stroke-opacity=".6" stroke-width="1.3" stroke-linecap="round"/>' +
+        '<circle cx="46" cy="18" r="1.1" fill="#f7e3b6" opacity=".7"/>' +
+        '<circle cx="17" cy="43" r="1" fill="#e2be7d" opacity=".55"/>' +
+        '</svg>';
+
+    // Кольцо настроения в шапке: дуга заполняется пропорционально оценке 1..10.
+    // Вызывается из renderMoodScale(), т.е. при каждом выборе/сбросе настроения.
+    function renderMoodGauge() {
+        if (typeof document === "undefined" || !document.getElementById) return;
+        const box = document.getElementById("d-gauge");
+        const ring = document.getElementById("d-gauge-ring");
+        const num = document.getElementById("d-gauge-num");
+        if (!ring || !num) return;
+        const R = 37;                       // радиус дуги в viewBox 96×96
+        const C = 2 * Math.PI * R;          // длина окружности ≈ 232.48
+        const mood = normalizeMood(ui.mood);
+        const frac = mood === null ? 0 : Math.max(0, Math.min(1, mood / 10));
+        ring.style.strokeDasharray = C.toFixed(2);
+        ring.style.strokeDashoffset = (C * (1 - frac)).toFixed(2);
+        num.textContent = mood === null ? "—" : String(mood);
+        if (box) {
+            if (box.classList) box.classList.toggle("is-empty", mood === null);
+            box.setAttribute("aria-label", mood === null
+                ? "Настроение дня: не выбрано"
+                : "Настроение дня: " + mood + " из 10");
+        }
     }
 
     function ensureView() {
@@ -555,6 +826,7 @@
                 '" data-m="' + i + '" aria-pressed="' + (ui.mood === i ? "true" : "false") + '">' + i + '</button>';
         }
         box.innerHTML = html;
+        renderMoodGauge();
     }
 
     // Подсветка счётчика: длина считается по кодовым точкам, как в проверке
@@ -595,9 +867,19 @@
         const cur = selectedDate();
 
         if (!list.length) {
+            // data-u2art="1" — просим ui_screens.js не добавлять сюда свой
+            // рисунок: у дневника собственный пустой образ (блокнот / лупа).
             box.innerHTML = ui.query
-                ? '<div class="d-empty">Ничего не найдено по запросу «' + esc(ui.query) + '»</div>'
-                : '<div class="d-empty">Записей нет. Начни с сегодня: хватит одной строки.</div>';
+                ? '<div class="d-empty d-empty-search" data-u2art="1">' +
+                      '<span class="d-empty-art" aria-hidden="true">' + EMPTY_SEARCH_ART + '</span>' +
+                      '<div class="d-empty-t">Ничего не найдено по запросу «' + esc(ui.query) + '»</div>' +
+                      '<p class="d-empty-s">Попробуй другое слово или выбери другую дату.</p>' +
+                  '</div>'
+                : '<div class="d-empty" data-u2art="1">' +
+                      '<span class="d-empty-art" aria-hidden="true">' + EMPTY_ART + '</span>' +
+                      '<div class="d-empty-t">Пока пусто</div>' +
+                      '<p class="d-empty-s">Записей нет. Начни с сегодня: хватит одной строки.</p>' +
+                  '</div>';
             return;
         }
 
@@ -615,21 +897,23 @@
                 }).join("") + '</div>';
             }
             html += '' +
-                '<div class="d-entry' + (date === cur ? " current" : "") + '" data-date="' + date + '" role="button" tabindex="0">' +
+                '<div class="d-entry' + (date === cur ? " current" : "") + '" data-date="' + date + '" role="button" tabindex="0"' + (date === cur ? ' aria-current="true"' : "") + '>' +
                     '<div class="d-entry-head">' +
                         '<span class="d-entry-date"><svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>' + esc(humanDate(date)) + '</span>' +
                         (mood !== null ? '<span class="d-entry-mood"><svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg>' + mood + '/10</span>' : "") +
                     '</div>' +
-                    (badge ? '<div class="d-entry-badge">' + esc(badge) + '</div>' : "") +
+                    (badge ? '<span class="d-entry-badge">' + esc(badge) + '</span>' : "") +
                     // Текст дневника — самый свободный ввод в приложении:
                     // он ВСЕГДА проходит esc(); переводы строк сохраняет CSS
                     // (white-space: pre-wrap), а не <br>, иначе пришлось бы
                     // вставлять разметку в пользовательскую строку.
                     (e.text
                         ? '<div class="d-entry-text">' + esc(e.text) + '</div>'
-                        : '<div class="d-entry-empty">только настроение, без текста</div>') +
+                        : '<div class="d-entry-empty" data-u2art="1">только настроение, без текста</div>') +
                     tagsHtml +
-                    '<button type="button" class="d-entry-del" data-del="' + date + '"><svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>УДАЛИТЬ</button>' +
+                    '<div class="d-entry-foot">' +
+                        '<button type="button" class="d-entry-del" data-del="' + date + '"><svg class="d-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Удалить</button>' +
+                    '</div>' +
                 '</div>';
         }
         box.innerHTML = html;
@@ -651,7 +935,7 @@
         ui.moodPicked = false;
         renderMoodScale();
         updateCounter();
-        setText("d-card-date", humanDate(date));
+        setHeroDate(date);
     }
 
     function renderStats() {
@@ -660,6 +944,7 @@
         setText("d-count", list.length);
         const streak = diaryStreak(list);
         setText("d-streak", streak + " " + pluralDays(streak));
+        setText("d-streak-sub", streak > 0 ? "без пропусков" : "начни сегодня");
     }
 
     function renderSearchCount() {

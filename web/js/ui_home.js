@@ -128,7 +128,7 @@
 "min-width:0;margin:0;font:15.5px/1.45 var(--u2-sans);color:#f3eee3}",
 
 /* ---------- помощник: компактная строка-кнопка ---------- */
-  "#u2-assist-open{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:1200;display:flex;align-items:center;justify-content:center;gap:0;width:48px;min-width:48px;height:48px;min-height:48px;margin:0;padding:0;" +
+  "#u2-assist-open{position:fixed;right:18px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:1200;display:flex;align-items:center;justify-content:center;gap:0;width:48px;min-width:48px;height:48px;min-height:48px;margin:0;padding:0;" +
  "touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;" +
 "border:1px solid var(--u2-line);border-radius:18px;text-align:left;font-family:var(--u2-sans);color:var(--u2-text);" +
 "background:linear-gradient(180deg,var(--u2-panel-2),var(--u2-panel));cursor:pointer;" +
@@ -1252,6 +1252,45 @@
         void host.offsetWidth;
     }
 
+    /* Возврат из фона: Android WebView может сбросить часть состояния вёрстки,
+       а старая метка is-open оставляет кнопку невидимой. Восстанавливаем
+       триггер, если он пропал, снимаем устаревшее скрытие и заново
+       зажимаем сохранённую позицию в пределах актуального экрана. */
+    function recoverTrigger() {
+        var p = document.getElementById(ASSIST_ID);
+        if (!document.getElementById(TRIGGER_ID)) {
+            if (document.body) document.body.appendChild(createTrigger());
+            restoreTriggerPos();
+        }
+        if (p && !p.classList.contains("u2-open") && ASSIST_OPEN) {
+            ASSIST_OPEN = false;
+            try { document.body.style.overflow = ASSIST_BODY_OVERFLOW || ""; } catch (e) {}
+        }
+        var t = document.getElementById(TRIGGER_ID);
+        if (t) {
+            if (t.classList) t.classList.remove("u2-dragging");
+            if (!ASSIST_OPEN) {
+                if (t.classList) t.classList.remove("is-open");
+                t.style.opacity = "";
+                t.style.pointerEvents = "";
+                if (t.style.left) {
+                    var r = t.getBoundingClientRect();
+                    applyTriggerPos(r.left, r.top);
+                }
+            }
+        }
+        syncTrigger();
+        var panel = document.getElementById(ASSIST_ID);
+        if (panel && panel.classList.contains("u2-open") && !ASSIST_OPEN) {
+            panel.classList.remove("u2-open");
+            panel.setAttribute("aria-hidden", "true");
+        }
+        if (panel && !panel.classList.contains("u2-open") && ASSIST_OPEN) {
+            panel.classList.add("u2-open");
+            panel.setAttribute("aria-hidden", "false");
+        }
+    }
+
     function apply() {
         var host = document.getElementById(HOST_ID);
         if (!host) {
@@ -1288,6 +1327,20 @@
                 var r = t.getBoundingClientRect();
                 applyTriggerPos(r.left, r.top);
             });
+            document.addEventListener("visibilitychange", function () {
+                if (!document.hidden) recoverTrigger();
+            });
+            window.addEventListener("pageshow", recoverTrigger);
+            window.addEventListener("focus", recoverTrigger);
+            try {
+                document.addEventListener("resume", recoverTrigger, false);
+                if (window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform()) {
+                    var AppPlugin = window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+                    if (AppPlugin && AppPlugin.addListener) AppPlugin.addListener("appStateChange", function (st) {
+                        if (st && st.isActive) recoverTrigger();
+                    });
+                }
+            } catch (eResume) { /* ignore */ }
         }
         if (!document.__u2AssistKeyBound) {
             document.__u2AssistKeyBound = true;
