@@ -72,13 +72,14 @@
 
 /* серия: кольцо + знак «серии пока нет» */
  "#view-home #u2-hero .u2-streak{--u2-ring:78px;position:relative;flex:0 0 auto;width:96px;display:flex;flex-direction:column;align-items:center;gap:7px}",
- "#view-home #u2-hero .u2-streak-creature{position:absolute;z-index:3;top:1px;left:50%;width:38px;height:38px;margin-left:-19px;transform:scale(var(--u2-creature-scale,1));transform-origin:center top;transition:transform .45s var(--u2-ease),filter .3s;animation:u2-creature-float 3s ease-in-out infinite;pointer-events:none}",
+ "#view-home #u2-hero .u2-streak-creature{position:absolute;z-index:3;top:-2px;left:50%;width:calc(var(--u2-ring) * .46);height:calc(var(--u2-ring) * .46);margin-left:calc(var(--u2-ring) * -.23);transform:scale(var(--u2-creature-scale,1));transform-origin:center top;transition:transform .45s var(--u2-ease),filter .3s;animation:u2-creature-float 3s ease-in-out infinite;pointer-events:none}",
  "#view-home #u2-hero .u2-streak-creature svg{display:block;width:100%;height:100%;overflow:visible}",
- "#view-home #u2-hero .u2-streak-creature:before,#view-home #u2-hero .u2-streak-creature:after{content:'';position:absolute;top:9px;width:4px;height:5px;border-radius:50%;background:#352719}",
- "#view-home #u2-hero .u2-streak-creature:before{left:8px}#view-home #u2-hero .u2-streak-creature:after{right:8px}",
- "#view-home #u2-hero .u2-creature-face{display:none}",
-  "#view-home #u2-hero .u2-streak-creature[data-tier='1'] .u2-fox-body{fill:#d49b57}#view-home #u2-hero .u2-streak-creature[data-tier='2'] .u2-fox-body{fill:#b9683b}#view-home #u2-hero .u2-streak-creature[data-tier='3'] .u2-fox-body{fill:#7f6ac4}#view-home #u2-hero .u2-streak-creature[data-tier='4'] .u2-fox-body{fill:#d86b43}#view-home #u2-hero .u2-streak-creature[data-tier='5'] .u2-fox-body{fill:#9c67d7}#view-home #u2-hero .u2-streak-creature[data-tier='5'] .u2-fox-crown{opacity:1}",
-  "@media (prefers-reduced-motion: reduce){#view-home #u2-hero .u2-streak-creature{animation:none;transition:none}}",
+ "@keyframes foxRise{0%{opacity:0}35%{opacity:.58}100%{opacity:0;transform:translate(-2px,-9px)}}",
+ "@keyframes foxBurn{50%{transform:skewX(-5deg) scaleY(.78)}}",
+ ".u2-streak-creature .fx-fire{transform-origin:bottom;transform-box:fill-box;animation:foxBurn .58s ease-in-out infinite}",
+ ".u2-streak-creature .fx-smoke{animation:foxRise 2s linear infinite}.u2-streak-creature .fx-spark{animation:foxRise .92s linear infinite}",
+ ".u2-streak-creature g[transform] .fx-fire,.u2-streak-creature g[transform] .fx-smoke{animation-delay:-.8s}",
+ "@media (prefers-reduced-motion: reduce){#view-home #u2-hero .u2-streak-creature,#view-home #u2-hero .u2-streak-creature *{animation:none;transition:none}}",
 "#view-home #u2-hero .u2-ring{display:block;width:var(--u2-ring);height:var(--u2-ring);transform:rotate(-90deg)}",
 "#view-home #u2-hero .u2-ring-bg{fill:none;stroke:rgba(232,226,213,.1);stroke-width:4.5}",
 "#view-home #u2-hero .u2-ring-val{fill:none;stroke:url(#u2g-ring);stroke-width:4.5;stroke-linecap:round;" +
@@ -606,7 +607,7 @@
             '<div id="hero-weather" class="u2-hero-wx" aria-live="polite"></div>' +
             '</div>' +
          '<div class="u2-streak" role="img" aria-label="Серия дней">' +
-          '<span class="u2-streak-creature" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path class="u2-fox-tail" d="M37 30c8-1 9 7 3 10-3 2-7 1-9-1" fill="#b9683b" stroke="#f7e3b6" stroke-width="1.4"/><path class="u2-fox-body" d="M10 19 9 7l10 7c3-1 7-1 10 0l10-7-1 12c2 3 2 8 0 12-3 7-9 10-15 10S11 38 8 31c-2-4-2-9 2-12Z" fill="#d49b57" stroke="#f7e3b6" stroke-width="1.5"/><path d="M17 25h.5M31 25h.5" stroke="#352719" stroke-width="3" stroke-linecap="round"/><path d="M21 31c2 2 4 2 6 0" stroke="#6b4524" stroke-width="1.5" stroke-linecap="round"/><path class="u2-fox-crown" d="m21 14 3-6 3 6 3-3 1 7H18l1-7z" fill="#f7e3b6" opacity="0"/></svg></span>' +
+          '<span class="u2-streak-creature" aria-hidden="true"></span>' +
             '<span class="u2-streak-mark" aria-hidden="true">' + STREAK_MARK_SVG + '</span>' +
             RING_SVG +
             '<span class="u2-ring-num">0</span>' +
@@ -622,6 +623,33 @@
             '</span>' +
             '</div>';
         return hero;
+    }
+
+    var FOX_NAMES = ['Лисёнок', 'Настороже', 'Охотник', 'Оскал', 'Пламенная', 'Королева огня', 'Затмение'];
+    function foxTier(days) {
+        return [3, 7, 14, 30, 60, 100].filter(function (n) { return days >= n; }).length;
+    }
+    function foxSvg(t) {
+        var fur = ['#ffb853','#fc9239','#ef682b','#ce392b','#992137','#58204b','#221934'][t];
+        var glow = t === 6 ? '#65efff' : t === 5 ? '#ff66d9' : '#ffb629';
+        var fire = t === 6 ? '#764bff' : t === 5 ? '#cb245e' : '#ff441a';
+        var ink = '#251629', cream = t >= 4 ? '#ffb88a' : '#fff0cf';
+        var angle = [0,5,13,21,26,31,36][t];
+        var fx = '', eye = t < 2 ? '<ellipse cx="18" cy="25" rx="2.4" ry="3.1" fill="'+ink+'"/><circle cx="17.4" cy="24" r=".9" fill="white"/>' :
+            '<path d="M10 19L23 24Q15 34 10 19" fill="'+ink+'"/><path d="M12 21L21 24.5Q15 30 12 21" fill="'+(t<4?'#fff18a':glow)+'"/><path d="M16 22l2 1-1 4z" fill="'+ink+'"/>';
+        if (t >= 3) fx += '<path class="fx-smoke" d="M6 31C-6 19 10 16 1 5C16 15 1 20 12 29" fill="#aba6c1" opacity=".55"/>';
+        if (t >= 4) fx += '<g class="fx-fire"><path fill="'+fire+'" d="M17 38Q-3 37 0 18L5 23Q1 13 9 1Q6 13 15 15L21 38Z"/><path fill="'+glow+'" d="M14 36Q1 33 4 24L8 28L9 13L18 32Z"/></g>';
+        if (t >= 5) fx += '<path class="fx-spark" fill="'+glow+'" d="M1 16l2-6 1 5-2 3zM13 10l2-5 1 4-2 2z"/>';
+        var half = '<path d="M24 15L19 14L6 4L9 22L5 29L10 28L7 33L24 42" fill="'+fur+'" stroke="'+(t>=4?glow:'#ffda91')+'" stroke-width="1.2" stroke-linejoin="round"/>' +
+            '<path d="M9 9L16 16L11 19Z" fill="'+ink+'"/><path d="M7 29Q19 28 24 34V42L10 34L15 34Z" fill="'+cream+'"/>' + eye +
+            (t ? '<path transform="rotate('+angle+' 17 20)" d="M10 19L23 18L23 21Z" fill="'+ink+'"/>' : '');
+        function pair(s) { return s + '<g transform="translate(48 0) scale(-1 1)">'+s+'</g>'; }
+        var mouth = t < 3 ? '<path d="M20 35Q24 '+(38-2*t)+' 28 35" fill="none" stroke="'+ink+'" stroke-width="1.7"/>' :
+            '<path fill="'+ink+'" d="M15 36Q24 29 33 36Q24 '+(39+t)+' 15 36Z"/>' + pair('<path fill="white" d="M18 35L21 34L20 '+(35+t)+'Z"/>');
+        return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">'+pair(fx)+pair(half)+
+            '<path d="M20 30Q24 28 28 30L24 34Z" fill="'+ink+'"/>'+mouth+
+            (t>=5?'<path d="M18 15L15 6L21 10L24 2L27 10L33 6L30 15Z" fill="#ffda68" stroke="#733421"/>' : '')+
+            (t===6?'<path fill="'+glow+'" d="M24 8L27 13L24 20L21 13Z"/>':'')+'</svg>';
     }
 
     function updateHero(hero, s) {
@@ -645,10 +673,13 @@
          setText(hero.querySelector(".u2-ring-num"), String(streak));
          var creature = hero.querySelector(".u2-streak-creature");
          if (creature) {
-             var tier = streak >= 60 ? 5 : (streak >= 30 ? 4 : (streak >= 14 ? 3 : (streak >= 7 ? 2 : (streak >= 3 ? 1 : 0))));
-             creature.style.setProperty("--u2-creature-scale", String(1 + tier * .12));
+             var tier = foxTier(streak);
+             if (creature.getAttribute('data-tier') !== String(tier)) {
+                 creature.innerHTML = foxSvg(tier);
+                 creature.style.setProperty('--u2-creature-scale', String(.85 + tier * .055));
+             }
              creature.setAttribute("data-tier", String(tier));
-             creature.setAttribute("title", rewards.latest ? "Лиса-спутник · открыто до " + rewards.latest + " дней" : "Лиса-спутник · награда на 3 дня");
+             creature.setAttribute('title', 'Лиса · ' + FOX_NAMES[tier]);
          }
          var reward = hero.querySelector(".u2-streak-reward");
          if (reward) {

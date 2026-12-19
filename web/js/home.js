@@ -489,6 +489,27 @@
     }
 
     /* Отметки привычек по дням: {ISO-дата → суммарное количество}. */
+    function recordVisit() {
+        var st = rootState();
+        if (!st || document.hidden) return false;
+        var home = obj(st.home) || (st.home = {});
+        var days = arr(home.visit_days), today = todayIsoSafe();
+        if (days.indexOf(today) !== -1) return false;
+        home.visit_days = days.filter(function (d) {
+            return typeof d === 'string' && parseIso(d) && d < today;
+        }).sort().slice(-399).concat(today);
+        if (typeof saveState === 'function') saveState();
+        return true;
+    }
+
+    function activeDays(st, habits) {
+        var days = Object.assign({}, habits || habitDayCounts(st));
+        arr(st && st.home && st.home.visit_days).forEach(function (d) {
+            if (typeof d === 'string' && parseIso(d)) days[d] = 1;
+        });
+        return days;
+    }
+
     function habitDayCounts(st) {
         var hIdx = habitIndex(st);
         var counts = {};
@@ -518,7 +539,7 @@
             var nowD = new Date();
             todayTs = Date.UTC(nowD.getFullYear(), nowD.getMonth(), nowD.getDate());
         }
-        counts = counts || habitDayCounts(s);
+        counts = counts || activeDays(s);
         frozenSet = frozenSet || freezeDaySet(s);
         var yesterday = isoFromTs(todayTs - 86400000);
         var frozenDays = freezeDayList(s);
@@ -667,22 +688,21 @@
         /* --- серия привычек: подряд идущие дни с хотя бы одной отметкой --- */
         var habitCounts = habitDayCounts(st);
         var frozenSet = freezeDaySet(st);
-        var freeze = freezeStatus(st, today, todayTs, habitCounts, frozenSet);
-        var streak = int(st ? st.streak : null, 0, 100000);
-        if (streak === null) streak = 0;
+        var activity = activeDays(st, habitCounts);
+        var freeze = freezeStatus(st, today, todayTs, activity, frozenSet);
         var dayStreak = 0;
         for (var back = 0; back < 400; back++) {
             var dk = isoFromTs(todayTs - back * 86400000);
             /* Замороженный день продолжает серию, но не делает привычки
                выполненными: habitCounts и недельный пульс не меняются. */
-            if (!habitCounts[dk] && !frozenSet[dk]) {
+            if (!activity[dk] && !frozenSet[dk]) {
                 /* сегодня ещё не отмечено — серия считается от вчера */
                 if (back === 0) continue;
                 break;
             }
             dayStreak++;
         }
-        var shownStreak = Math.max(streak, dayStreak);
+        var shownStreak = dayStreak;
         /* Пока идёт «окно спасения» (предложение заморозки или риск без
            заморозки), hero показывает серию, которая ещё не сгорела: иначе
            он писал бы «серия не начата», а карточка — «серия из 3 дней может
@@ -2331,6 +2351,7 @@
                 p = panelEl();
                 if (!p) return false;
             }
+            recordVisit();
             var s = snapshot();
             var html;
             try {
@@ -2367,6 +2388,15 @@
             } catch (eWx) { /* тихо */ }
         }
         return ok;
+    }
+
+    if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden && panelEl() && recordVisit()) {
+                render();
+                if (window.UiHomeModule) window.UiHomeModule.apply();
+            }
+        });
     }
 
     /* Публичный API модуля. */
