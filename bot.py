@@ -68,7 +68,6 @@ import apk_store
 import assistant_store
 import device_auth
 import export_pdf
-import games
 import payment_flow
 import payments
 import reading
@@ -240,7 +239,6 @@ def main_menu_kb() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="⚡ Открыть приложение", web_app=WebAppInfo(url=webapp_url()))],
             [InlineKeyboardButton(text="📲 Скачать APK для Android", callback_data="apk")],
             [assistant_store.menu_button()],
-            [InlineKeyboardButton(text="🎮 Развивающие игры", callback_data="games")],
             [
                 InlineKeyboardButton(text="💎 Подписка", callback_data="plans"),
                 InlineKeyboardButton(text="ℹ️ О боте", callback_data="about"),
@@ -372,15 +370,6 @@ INTENTS = [
             "Заметил за всё время: бросают не те, у кого нет силы воли. Бросают те, "
             "кто начинает слишком бодро. Сделай сегодня минимум и разреши себе завтра "
             "бросить. Посмотри, что будет. /tip.",
-        ],
-    ),
-    (
-        "games",
-        r"(\bигр[аыу]|\bиграть\b|\bпоиграть\b|развивающ\w*\s+игр|"
-        r"трениров\w*\s+(мозг|память|внимание)|когнитивн)",
-        [
-            "🎮 Развивающие игры: /games. Там память слов, N-back 2, "
-            "цвета Струпа и счёт — короткие тренировки на 1–2 минуты.",
         ],
     ),
     (
@@ -866,7 +855,6 @@ async def _send_welcome(message: types.Message, referrer_id: Optional[int]) -> N
         "• <code>CAPITAL</code>: дело и деньги\n"
         "• <code>SOCIAL</code>: люди\n\n"
         "Всё живёт в приложении: /app. Там рейтинг, дуэли и арена.\n"
-        "🎮 В боте есть короткие развивающие игры: /games.\n"
         "Прокачивай по одному вектору. За все пять сразу берутся только в рекламе.\n"
         f"{bonus_line}"
         f"{trial_line}\n"
@@ -934,8 +922,6 @@ async def cmd_help(message: types.Message) -> None:
         "«Synapse, почему я не могу уснуть?» — отвечу без открытого приложения\n"
         "/report: PDF-отчёт с историей за всё время\n"
         "/about: зачем это всё и сколько стоит\n\n"
-        "<b>Развитие</b>\n"
-        "/games: развивающие игры — память, N-back, Струп, счёт\n\n"
         "<b>Деньги</b>\n"
         "/plans: тарифы и скидки\n"
         "/sub: что с моей подпиской\n"
@@ -962,8 +948,6 @@ async def cmd_help(message: types.Message) -> None:
                 [InlineKeyboardButton(text="📲 Скачать APK для Android",
                                       callback_data="apk")],
                 [assistant_store.menu_button()],
-                [InlineKeyboardButton(text="🎮 Развивающие игры",
-                                      callback_data="games")],
                 [InlineKeyboardButton(text="💎 Тарифы", callback_data="plans")],
             ]
         ),
@@ -2295,13 +2279,6 @@ async def on_text(message: types.Message) -> None:
         )
         return
 
-    # Развивающие игры: текст может быть ответом в игре «Память слов».
-    try:
-        if await games.handle_text(message, text):
-            return
-    except Exception:
-        logger.exception("Игры: не удалось обработать ответ")
-
     # ИИ-ассистент Synapse: обращение по имени («Synapse, почему я не могу
     # уснуть?», «Synapse добавь задачу...») или продолжение ИИ-диалога
     # (20 минут после обращения). Идёт ДО быстрых команд и помощника: так
@@ -2322,13 +2299,6 @@ async def on_text(message: types.Message) -> None:
         return
 
     intent = match_intent(text)
-    if intent == "games":
-        await message.answer(
-            games.menu_text(),
-            parse_mode=ParseMode.HTML,
-            reply_markup=games.menu_kb(),
-        )
-        return
     if intent:
         await message.answer(
             intent_reply(intent, message.from_user),
@@ -2786,7 +2756,6 @@ def build_bot_and_dispatcher():
               default=DefaultBotProperties(parse_mode=ParseMode.HTML),
               session=session)
     dp = Dispatcher()
-    dp.include_router(games.router)
     dp.include_router(router)
     # Помощник: свой роутер, обработчики зарегистрированы в assistant_store
     # при импорте. Свободный текст идёт через сборку on_text, чтобы не
@@ -2828,7 +2797,6 @@ async def main() -> None:
                 types.BotCommand(command="app", description="Открыть приложение"),
                 types.BotCommand(command="apk", description="Скачать APK для Android"),
                 types.BotCommand(command="assist", description="Скажи фразу, я запишу"),
-                types.BotCommand(command="games", description="Развивающие игры"),
                 types.BotCommand(command="report", description="PDF-отчёт об истории"),
                 types.BotCommand(command="plans", description="Тарифы и скидки"),
                 types.BotCommand(command="sub", description="Что с подпиской"),
