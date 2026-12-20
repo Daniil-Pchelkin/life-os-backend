@@ -67,13 +67,15 @@ MAX_MESSAGE = 1200
 #: Озвучка ответов ассистента женским нейроголосом, как в рекламном ролике.
 #: Синтез идёт на сервере (edge-tts): единый голос на всех устройствах.
 TTS_VOICE = "ru-RU-SvetlanaNeural"
-TTS_RATE = "+24%"
-TTS_PITCH = "+2Hz"
+TTS_RATE = "-8%"
+TTS_PITCH = "+3Hz"
 TTS_MAX_CHARS = 1500
 TTS_TIMEOUT_SECONDS = 25.0
 TTS_CACHE_LIMIT = 24
 _TTS_CACHE: "OrderedDict[str, bytes]" = OrderedDict()
 _TTS_CACHE_LOCK = threading.Lock()
+#: Если edge-tts недоступен с этого IP (VPS), не ждём таймаут на каждой озвучке.
+_EDGE_TTS_DOWN_UNTIL = 0.0
 #: Сколько прошлых реплик принимаем к контексту LLM (и сколько символов).
 MAX_HISTORY_TURNS = 16
 MAX_HISTORY_CHARS = 8000
@@ -2177,30 +2179,83 @@ def _tts_clean_text(text: str) -> str:
     return clean
 
 
-async def _synthesize_tts(text: str) -> bytes:
-    """Синтез речи женским нейроголосом (как в ролике Synapse)."""
+async def _synthesize_edge_tts(text: str) -> bytes:
+    """Основной голос — ru-RU-SvetlanaNeural, как в ролике Synapse."""
     import edge_tts
 
-    last_error: Optional[BaseException] = None
-    for attempt in range(2):
-        try:
-            communicate = edge_tts.Communicate(
-                text, voice=TTS_VOICE, rate=TTS_RATE, pitch=TTS_PITCH
+    communicate = edge_tts.Communicate(
+        text, voice=TTS_VOICE, rate=TTS_RATE, pitch=TTS_PITCH
+    )
+    audio = bytearray()
+    async for chunk in communicate.stream():
+        if chunk.get("type") == "audio" and chunk.get("data"):
+            audio.extend(chunk["data"])
+    if not audio:
+        raise RuntimeError("empty tts audio")
+    return bytes(audio)
+
+
+def _split_tts_chunks(text: str, limit: int = 180) -> List[str]:
+    """Режет текст на куски для Google TTS (лимит длины запроса ~200 символов)."""
+    parts: List[str] = []
+    for sentence in re.split(r"(?<=[.!?…])\s+", text):
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+        while len(sentence) > limit:
+            cut = sentence.rfind(" ", 0, limit)
+            if cut <= 0:
+                cut = limit
+            parts.append(sentence[:cut].strip())
+            sentence = sentence[cut:].strip()
+        if sentence:
+            parts.append(sentence)
+    return parts or [text]
+
+
+async def _synthesize_google_tts(text: str) -> bytes:
+    """Запасной женский голос: edge-tts бывает недоступен с VPS (обрыв 1006)."""
+    import httpx
+
+    chunks = _split_tts_chunks(text)
+    audio = bytearray()
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(12.0, connect=6.0),
+        headers={"User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36"},
+        follow_redirects=True,
+    ) as client:
+        for chunk in chunks:
+            response = await client.get(
+                "https://translate.google.com/translate_tts",
+                params={
+                    "ie": "UTF-8",
+                    "q": chunk,
+                    "tl": "ru",
+                    "client": "tw-ob",
+                    "ttsspeed": "0.9",
+                },
             )
-            audio = bytearray()
-            async for chunk in communicate.stream():
-                if chunk.get("type") == "audio" and chunk.get("data"):
-                    audio.extend(chunk["data"])
-            if not audio:
-                raise RuntimeError("empty tts audio")
-            return bytes(audio)
-        except Exception as exc:  # сеть edge-tts иногда рвёт поток
-            last_error = exc
-            if attempt == 0:
-                await asyncio.sleep(0.35)
-    if last_error is not None:
-        raise last_error
-    raise RuntimeError("tts failed")
+            response.raise_for_status()
+            if not response.content:
+                raise RuntimeError("empty google tts audio")
+            audio.extend(response.content)
+    return bytes(audio)
+
+
+async def _synthesize_tts(text: str) -> bytes:
+    """Синтез речи женским голосом: edge-tts, при недоступности — Google TTS."""
+    global _EDGE_TTS_DOWN_UNTIL
+    if time.monotonic() >= _EDGE_TTS_DOWN_UNTIL:
+        try:
+            result = await asyncio.wait_for(_synthesize_edge_tts(text), timeout=2.5)
+            return result
+        except Exception as exc:  # сеть edge-tts иногда рвёт поток / IP VPS заблокирован
+            _EDGE_TTS_DOWN_UNTIL = time.monotonic() + 600.0
+            logger.warning(
+                "ai_chat: edge-tts недоступен (%s), на 10 минут переключаюсь на запасной голос",
+                type(exc).__name__,
+            )
+    return await _synthesize_google_tts(text)
 
 
 router = APIRouter(tags=["ai"])

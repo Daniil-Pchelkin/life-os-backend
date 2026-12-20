@@ -961,6 +961,8 @@ class TestAIEndpoints(unittest.TestCase):
         sent_text = synth.await_args.args[0]
         self.assertEqual(sent_text, "Привет! Как ты?")
         self.assertEqual(ai_chat.TTS_VOICE, "ru-RU-SvetlanaNeural")
+        self.assertEqual(ai_chat.TTS_RATE, "-8%")
+        self.assertEqual(ai_chat.TTS_PITCH, "+3Hz")
         userstate.save_state.assert_not_called()
 
     def test_tts_strips_markdown_and_rejects_empty(self):
@@ -981,6 +983,26 @@ class TestAIEndpoints(unittest.TestCase):
         with mock.patch.object(ai_chat, "_synthesize_tts", new=synth):
             r = self.client.post("/api/ai/tts", json={"text": "Уникальный текст для ошибки"})
         self.assertEqual(r.status_code, 503)
+
+    def test_tts_falls_back_to_google_when_edge_fails(self):
+        edge = mock.AsyncMock(side_effect=RuntimeError("edge blocked"))
+        google = mock.AsyncMock(return_value=b"ID3fallback")
+        with mock.patch.object(ai_chat, "_synthesize_edge_tts", new=edge), \
+                mock.patch.object(ai_chat, "_synthesize_google_tts", new=google):
+            ai_chat._EDGE_TTS_DOWN_UNTIL = 0.0
+            audio = asyncio.run(ai_chat._synthesize_tts("Привет, это Synapse"))
+            audio2 = asyncio.run(ai_chat._synthesize_tts("И ещё раз"))
+        self.assertEqual(audio, b"ID3fallback")
+        self.assertEqual(audio2, b"ID3fallback")
+        edge.assert_awaited_once_with("Привет, это Synapse")
+        self.assertEqual(google.await_count, 2)
+        ai_chat._EDGE_TTS_DOWN_UNTIL = 0.0
+
+    def test_tts_google_chunks_long_text(self):
+        source = "Первое предложение. " * 30
+        chunks = ai_chat._split_tts_chunks(source)
+        self.assertTrue(all(len(c) <= 180 for c in chunks))
+        self.assertEqual(" ".join(" ".join(chunks).split()), " ".join(source.split()))
 
     def test_auth_is_required_without_override(self):
         """Без подмены зависимостей чужой запрос без initData не пройдёт."""
