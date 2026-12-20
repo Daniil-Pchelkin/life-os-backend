@@ -201,6 +201,35 @@
             })
         ];
 
+        var quotes = [
+            normalizeQuote({
+                id: "demo-quote-1", bookId: "demo-1", page: 27,
+                text: "Ты не поднимаешься до уровня своих целей. Ты опускаешься до уровня своих систем.",
+                note: "Система важнее мотивации: важен ежедневный ритуал, а не разовый рывок.",
+                createdAt: new Date().toISOString()
+            }),
+            normalizeQuote({
+                id: "demo-quote-2", bookId: "demo-1", page: 38,
+                text: "Каждое действие — голос за того, кем ты хочешь стать.",
+                note: "Привычки формируют идентичность.",
+                createdAt: new Date().toISOString()
+            })
+        ];
+        var cards = [
+            normalizeCard({
+                id: "demo-card-1", bookId: "demo-1",
+                front: "Почему системы важнее целей?",
+                back: "Цель задаёт направление, но результат дают ежедневные действия. Меняй системы — и результат придёт сам.",
+                createdAt: new Date().toISOString()
+            }),
+            normalizeCard({
+                id: "demo-card-2", bookId: "demo-1",
+                front: "«Каждое действие — голос за того, кем ты хочешь стать». Что это значит?",
+                back: "Привычки — это голоса за идентичность: каждое повторение делает тебя тем, кем ты хочешь быть.",
+                createdAt: new Date().toISOString()
+            })
+        ];
+
         var plan = [
             [0, "demo-1", 8, 24], [0, "demo-1", 4, 14],
             [1, "demo-1", 18, 52],
@@ -229,7 +258,11 @@
             }));
         }
 
-        return { books: books, notes: notes, logs: logs, goal: { year: year, targetBooks: 24 } };
+        return {
+            books: books, notes: notes, quotes: quotes, cards: cards, logs: logs,
+            goal: { year: year, targetBooks: 24 },
+            review: { total: 0, known: 0, again: 0, sessions: 0, lastAt: null }
+        };
     }
 
     /* ------------------------------------------------------------- storage -- */
@@ -237,6 +270,9 @@
     var DB = {
         books: [],
         notes: [],
+        quotes: [],
+        cards: [],
+        review: { total: 0, known: 0, again: 0, sessions: 0, lastAt: null },
         logs: [],
         goal: { year: new Date().getFullYear(), targetBooks: 24 }
     };
@@ -255,7 +291,19 @@
         completionShown: {},
         lastSummary: "",
         demoDismissed: false,
-        demoSaved: false
+        demoSaved: false,
+        review: {
+            active: false,
+            completed: false,
+            queue: [],
+            initial: 0,
+            revealed: false,
+            known: 0,
+            again: 0,
+            startedAt: 0,
+            finishedAt: 0,
+            bookId: null
+        }
     };
 
     var timer = {
@@ -310,6 +358,45 @@
         };
     }
 
+    function normalizeQuote(raw) {
+        var q = raw && typeof raw === "object" ? raw : {};
+        return {
+            id: q.id != null && q.id !== "" ? q.id : uid("quote"),
+            bookId: q.bookId,
+            page: q.page == null || q.page === "" ? null : Math.max(0, Math.round(num(q.page, 0))),
+            text: String(q.text || "").trim().slice(0, 2000),
+            note: String(q.note || "").trim().slice(0, 600),
+            createdAt: q.createdAt || new Date().toISOString()
+        };
+    }
+
+    function normalizeCard(raw) {
+        var c = raw && typeof raw === "object" ? raw : {};
+        return {
+            id: c.id != null && c.id !== "" ? c.id : uid("card"),
+            bookId: c.bookId == null || c.bookId === "" ? null : c.bookId,
+            front: String(c.front || "").trim().slice(0, 1000),
+            back: String(c.back || "").trim().slice(0, 2000),
+            createdAt: c.createdAt || new Date().toISOString(),
+            reviews: Math.max(0, Math.round(num(c.reviews, 0))),
+            known: Math.max(0, Math.round(num(c.known, 0))),
+            again: Math.max(0, Math.round(num(c.again, 0))),
+            lastResult: c.lastResult === "know" || c.lastResult === "again" ? c.lastResult : "",
+            lastReviewedAt: c.lastReviewedAt || null
+        };
+    }
+
+    function normalizeReview(raw) {
+        var r = raw && typeof raw === "object" ? raw : {};
+        return {
+            total: Math.max(0, Math.round(num(r.total, 0))),
+            known: Math.max(0, Math.round(num(r.known, 0))),
+            again: Math.max(0, Math.round(num(r.again, 0))),
+            sessions: Math.max(0, Math.round(num(r.sessions, 0))),
+            lastAt: r.lastAt || null
+        };
+    }
+
     function normalizeLog(raw) {
         var l = raw && typeof raw === "object" ? raw : {};
         return {
@@ -338,6 +425,9 @@
             if (!p || typeof p !== "object") return false;
             DB.books = Array.isArray(p.books) ? p.books.map(normalizeBook) : [];
             DB.notes = Array.isArray(p.notes) ? p.notes.map(normalizeNote) : [];
+            DB.quotes = Array.isArray(p.quotes) ? p.quotes.map(normalizeQuote) : [];
+            DB.cards = Array.isArray(p.cards) ? p.cards.map(normalizeCard) : [];
+            DB.review = normalizeReview(p.review);
             DB.logs = Array.isArray(p.logs) ? p.logs.map(normalizeLog) : [];
             DB.goal = normalizeGoal(p.goal);
             if (DB.books.some(function (b) { return b.demo; })) S.demoSaved = true;
@@ -352,6 +442,9 @@
             localStorage.setItem(LS_KEY, JSON.stringify({
                 books: DB.books,
                 notes: DB.notes,
+                quotes: DB.quotes,
+                cards: DB.cards,
+                review: DB.review,
                 logs: DB.logs,
                 goal: DB.goal
             }));
@@ -387,6 +480,39 @@
     function notesFor(bookId) {
         return DB.notes
             .filter(function (n) { return sameId(n.bookId, bookId); })
+            .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+    }
+
+    function findQuote(id) {
+        for (var i = 0; i < DB.quotes.length; i++) {
+            if (sameId(DB.quotes[i].id, id)) return DB.quotes[i];
+        }
+        return null;
+    }
+
+    function findCard(id) {
+        for (var i = 0; i < DB.cards.length; i++) {
+            if (sameId(DB.cards[i].id, id)) return DB.cards[i];
+        }
+        return null;
+    }
+
+    function findNote(id) {
+        for (var i = 0; i < DB.notes.length; i++) {
+            if (sameId(DB.notes[i].id, id)) return DB.notes[i];
+        }
+        return null;
+    }
+
+    function quotesFor(bookId) {
+        return DB.quotes
+            .filter(function (q) { return sameId(q.bookId, bookId); })
+            .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+    }
+
+    function cardsFor(bookId) {
+        return DB.cards
+            .filter(function (c) { return sameId(c.bookId, bookId); })
             .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
     }
 
@@ -429,6 +555,8 @@
                         if (!Object.keys(demoIds).length) {
                             DB.notes = DB.notes.filter(function (n) { return !/^demo-/.test(String(n.bookId)); });
                             DB.logs = DB.logs.filter(function (l) { return !/^demo-/.test(String(l.bookId)); });
+                            DB.quotes = DB.quotes.filter(function (q) { return !/^demo-/.test(String(q.bookId)); });
+                            DB.cards = DB.cards.filter(function (c) { return !/^demo-/.test(String(c.bookId)); });
                         }
                     }
                     var st = await apiJson("/books/stats?days=30");
@@ -493,6 +621,8 @@
         DB.books = DB.books.filter(function (b) { return !b.demo; });
         DB.notes = DB.notes.filter(function (n) { return !ids[String(n.bookId)]; });
         DB.logs = DB.logs.filter(function (l) { return !ids[String(l.bookId)]; });
+        DB.quotes = DB.quotes.filter(function (q) { return !ids[String(q.bookId)]; });
+        DB.cards = DB.cards.filter(function (c) { return !ids[String(c.bookId)]; });
         S.demoSaved = false;
         if (dismiss) S.demoDismissed = true;
         persistLocal();
@@ -599,6 +729,9 @@
         DB.books = DB.books.filter(function (x) { return !sameId(x.id, id); });
         DB.notes = DB.notes.filter(function (n) { return !sameId(n.bookId, id); });
         DB.logs = DB.logs.filter(function (l) { return !sameId(l.bookId, id); });
+        DB.quotes = DB.quotes.filter(function (q) { return !sameId(q.bookId, id); });
+        DB.cards = DB.cards.filter(function (c) { return !sameId(c.bookId, id); });
+        if (S.review.active) S.review.queue = S.review.queue.filter(function (cid) { return !!findCard(cid); });
         if (S.openId != null && sameId(S.openId, id)) S.openId = null;
         if (!persistLocal()) {
             DB = snap;
@@ -743,6 +876,311 @@
         return true;
     }
 
+    /* ------------------------------------------------- highlights & cards -- */
+
+    async function addQuote(bookId, text, page, note) {
+        var b = findBook(bookId);
+        if (!b) return null;
+        var body = String(text == null ? "" : text).trim();
+        if (!body) { toast("НАПИШИ ЦИТАТУ"); return null; }
+        var pg = page == null || String(page).trim() === "" ? null : Math.max(0, Math.round(num(page, 0)));
+        beginMutation(b.id);
+        var snap = clone(DB);
+        var quote = normalizeQuote({
+            id: uid("quote"), bookId: b.id, page: pg, text: body,
+            note: String(note == null ? "" : note).trim(), createdAt: new Date().toISOString()
+        });
+        DB.quotes.unshift(quote);
+        if (!persistLocal()) {
+            DB = snap;
+            toast("НЕ УДАЛОСЬ СОХРАНИТЬ ЦИТАТУ");
+            render();
+            return null;
+        }
+        haptic();
+        render();
+        return quote;
+    }
+
+    async function deleteQuote(id) {
+        var q = findQuote(id);
+        if (!q) return false;
+        beginMutation(q.bookId);
+        var snap = clone(DB);
+        DB.quotes = DB.quotes.filter(function (x) { return !sameId(x.id, id); });
+        if (!persistLocal()) {
+            DB = snap;
+            toast("НЕ УДАЛОСЬ УДАЛИТЬ ЦИТАТУ");
+            render();
+            return false;
+        }
+        ttsStopIfKey("quote:" + q.id);
+        haptic();
+        render();
+        return true;
+    }
+
+    async function addCard(front, back, bookId) {
+        var f = String(front == null ? "" : front).trim();
+        var bk = String(back == null ? "" : back).trim();
+        if (!f) { toast("ЗАПОЛНИ ВОПРОС"); return null; }
+        if (!bk) { toast("ЗАПОЛНИ ОТВЕТ"); return null; }
+        var bid = bookId == null || bookId === "" ? null : bookId;
+        var book = bid != null ? findBook(bid) : null;
+        if (bid != null && !book) bid = null;
+        if (bid != null) beginMutation(bid);
+        var snap = clone(DB);
+        var card = normalizeCard({ id: uid("card"), bookId: bid, front: f, back: bk, createdAt: new Date().toISOString() });
+        DB.cards.unshift(card);
+        if (!persistLocal()) {
+            DB = snap;
+            toast("НЕ УДАЛОСЬ СОХРАНИТЬ КАРТОЧКУ");
+            render();
+            return null;
+        }
+        haptic();
+        render();
+        return card;
+    }
+
+    async function deleteCard(id) {
+        var c = findCard(id);
+        if (!c) return false;
+        if (c.bookId != null) beginMutation(c.bookId);
+        var snap = clone(DB);
+        DB.cards = DB.cards.filter(function (x) { return !sameId(x.id, id); });
+        if (!persistLocal()) {
+            DB = snap;
+            toast("НЕ УДАЛОСЬ УДАЛИТЬ КАРТОЧКУ");
+            render();
+            return false;
+        }
+        haptic();
+        render();
+        return true;
+    }
+
+    /* ------------------------------------------------------ review + state -- */
+
+    function completeReview(st) {
+        if (!st || !st.active) return;
+        st.active = false;
+        if (st.completed) return;
+        st.completed = true;
+        st.finishedAt = Date.now();
+        st.revealed = false;
+        if (st.known + st.again > 0) {
+            DB.review = normalizeReview(DB.review);
+            DB.review.sessions += 1;
+            persistLocal();
+        }
+    }
+
+    function startReview(bookId) {
+        var filterId = bookId == null || bookId === "" ? null : bookId;
+        var list = DB.cards.filter(function (c) { return filterId == null || sameId(c.bookId, filterId); });
+        if (!list.length) { toast("ПОКА НЕТ КАРТОЧЕК"); return false; }
+        function rank(c) { return c.lastResult === "again" ? 0 : (c.lastResult === "know" ? 2 : 1); }
+        list.sort(function (a, b) {
+            var d = rank(a) - rank(b);
+            if (d !== 0) return d;
+            return String(a.lastReviewedAt || a.createdAt || "").localeCompare(String(b.lastReviewedAt || b.createdAt || ""));
+        });
+        ttsStop(true);
+        S.tab = "review";
+        S.openId = null;
+        S.review = {
+            active: true, completed: false, queue: list.map(function (c) { return c.id; }),
+            initial: list.length, revealed: false, known: 0, again: 0,
+            startedAt: Date.now(), finishedAt: 0, bookId: filterId
+        };
+        render();
+        try { window.scrollTo(0, 0); } catch (e) { }
+        return true;
+    }
+
+    function reviewAnswer(result) {
+        var st = S.review;
+        if (!st || !st.active) return;
+        var cid = st.queue.shift();
+        var card = findCard(cid);
+        if (!card) {
+            if (!st.queue.length) completeReview(st);
+            render();
+            return;
+        }
+        var know = result === "know";
+        card.reviews = Math.max(0, Math.round(num(card.reviews, 0))) + 1;
+        if (know) {
+            card.known = Math.max(0, Math.round(num(card.known, 0))) + 1;
+            st.known += 1;
+        } else {
+            card.again = Math.max(0, Math.round(num(card.again, 0))) + 1;
+            st.again += 1;
+            st.queue.push(cid);
+        }
+        card.lastResult = know ? "know" : "again";
+        card.lastReviewedAt = new Date().toISOString();
+        DB.review = normalizeReview(DB.review);
+        DB.review.total += 1;
+        if (know) DB.review.known += 1; else DB.review.again += 1;
+        DB.review.lastAt = card.lastReviewedAt;
+        st.revealed = false;
+        var finished = !st.queue.length;
+        if (finished) completeReview(st);
+        else persistLocal();
+        haptic();
+        render();
+        if (finished) toast("ПОВТОРЕНИЕ ЗАВЕРШЕНО");
+    }
+
+    function exitReview() {
+        var st = S.review;
+        st.active = false;
+        st.completed = false;
+        st.revealed = false;
+        st.initial = 0;
+        st.known = 0;
+        st.again = 0;
+        st.bookId = null;
+        st.queue = [];
+        ttsStop(true);
+        render();
+        try { window.scrollTo(0, 0); } catch (e) { }
+    }
+
+    /* -------------------------------------------------------- read aloud -- */
+
+    var TTS = { key: null, text: "", label: "", speaking: false, run: 0 };
+
+    function ttsSupported() {
+        return typeof window !== "undefined" && !!window.speechSynthesis &&
+            typeof window.SpeechSynthesisUtterance === "function";
+    }
+
+    function ttsPickVoice() {
+        var voices = [];
+        try { voices = window.speechSynthesis.getVoices() || []; } catch (e) { return null; }
+        var ru = [];
+        for (var i = 0; i < voices.length; i++) {
+            var v = voices[i];
+            if (!v || !v.lang) continue;
+            var lang = String(v.lang).toLowerCase().replace("_", "-");
+            if (lang === "ru-ru") ru.unshift(v);
+            else if (lang.indexOf("ru") === 0) ru.push(v);
+        }
+        if (!ru.length) return null;
+        for (var j = 0; j < ru.length; j++) { if (ru[j].localService) return ru[j]; }
+        return ru[0];
+    }
+
+    function ttsChunks(text) {
+        var clean = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+        if (!clean) return [];
+        var parts = clean.match(/[^.!?…]+[.!?…]*\s*/g) || [clean];
+        var chunks = [], cur = "";
+        for (var i = 0; i < parts.length; i++) {
+            var p = parts[i];
+            while (p.length > 230) {
+                if (cur) { chunks.push(cur); cur = ""; }
+                chunks.push(p.slice(0, 230));
+                p = p.slice(230);
+            }
+            if ((cur + p).length > 230 && cur) { chunks.push(cur); cur = p; }
+            else cur += p;
+        }
+        if (cur.trim()) chunks.push(cur);
+        return chunks.map(function (s) { return s.trim(); }).filter(function (s) { return !!s; });
+    }
+
+    function ttsSync() {
+        var btns = document.querySelectorAll("[data-tts]");
+        var ok = ttsSupported();
+        for (var i = 0; i < btns.length; i++) {
+            var b = btns[i];
+            if (!b.classList) continue;
+            var on = ok && TTS.speaking && TTS.key === b.getAttribute("data-tts");
+            b.classList.toggle("on", !!on);
+            b.classList.toggle("is-off", !ok);
+            b.setAttribute("aria-pressed", on ? "true" : "false");
+            if (!ok) b.setAttribute("title", "Озвучка недоступна в этом браузере");
+            var lab = b.querySelector(".bk-tts-txt");
+            var startLabel = b.getAttribute("data-tts-label") || "Слушать";
+            var stopLabel = b.getAttribute("data-tts-stop-label") || "Остановить";
+            if (lab) lab.textContent = on ? stopLabel : startLabel;
+            b.setAttribute("aria-label", on ? stopLabel : startLabel);
+        }
+    }
+
+    function ttsStop(quiet) {
+        TTS.run += 1;
+        var was = TTS.speaking;
+        TTS.speaking = false; TTS.key = null; TTS.text = ""; TTS.label = "";
+        if (ttsSupported()) { try { window.speechSynthesis.cancel(); } catch (e) { } }
+        ttsSync();
+        return was;
+    }
+
+    function ttsStopIfKey(key) {
+        if (TTS.speaking && TTS.key === key) ttsStop(true);
+    }
+
+    function ttsToggle(key, text, label) {
+        if (!ttsSupported()) { toast("ОЗВУЧКА НЕДОСТУПНА В ЭТОМ БРАУЗЕРЕ"); return false; }
+        var clean = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+        if (!clean) { toast("НЕТ ТЕКСТА ДЛЯ ОЗВУЧКИ"); return false; }
+        if (TTS.speaking && TTS.key === key) { ttsStop(true); return false; }
+        ttsStop(true);
+        var synth = window.speechSynthesis;
+        var chunks = ttsChunks(clean);
+        if (!chunks.length) { toast("НЕТ ТЕКСТА ДЛЯ ОЗВУЧКИ"); return false; }
+        var voice = ttsPickVoice();
+        TTS.run += 1;
+        var run = TTS.run;
+        TTS.key = key; TTS.text = clean; TTS.label = label || ""; TTS.speaking = true;
+
+        function finish(err) {
+            if (TTS.run !== run) return;
+            var code = err && err.error ? String(err.error) : "";
+            var failed = !!code && code !== "canceled" && code !== "interrupted";
+            TTS.run += 1;
+            TTS.speaking = false; TTS.key = null; TTS.text = ""; TTS.label = "";
+            ttsSync();
+            if (failed) {
+                try { synth.cancel(); } catch (e) { }
+                toast("ОЗВУЧКА НЕДОСТУПНА");
+            }
+        }
+
+        function speakNext(idx) {
+            if (TTS.run !== run) return;
+            if (idx >= chunks.length) { finish(null); return; }
+            try {
+                var u = new window.SpeechSynthesisUtterance(chunks[idx]);
+                u.lang = "ru-RU";
+                if (voice) u.voice = voice;
+                u.rate = 1; u.pitch = 1; u.volume = 1;
+                u.onend = function () { if (TTS.run === run) speakNext(idx + 1); };
+                u.onerror = function (ev) { finish(ev || { error: "error" }); };
+                synth.speak(u);
+            } catch (e) {
+                finish({ error: "error" });
+            }
+        }
+
+        ttsSync();
+        try { window.setTimeout(function () { speakNext(0); }, 30); }
+        catch (e) { speakNext(0); }
+        return true;
+    }
+
+    function ttsToggleFromButton(btn) {
+        if (!btn) return false;
+        var key = btn.getAttribute("data-tts") || "";
+        var text = btn.getAttribute("data-tts-text") || "";
+        return ttsToggle(key, text, btn.getAttribute("data-tts-label") || "");
+    }
+
     async function finishSession(bookId, pageEnd, minutes, startedAt) {
         var b = findBook(bookId);
         if (!b) return "";
@@ -862,7 +1300,13 @@
         finishSession: finishSession,
         setGoal: setGoal,
         loadNotes: loadNotes,
-        markDone: markDone
+        markDone: markDone,
+        addQuote: addQuote,
+        deleteQuote: deleteQuote,
+        addCard: addCard,
+        deleteCard: deleteCard,
+        startReview: startReview,
+        reviewAnswer: reviewAnswer
     };
 
     /* ----------------------------------------------------------------- css -- */
@@ -1277,6 +1721,138 @@
         ".bk-rd-busy{position:fixed;inset:0;z-index:420;display:flex;align-items:center;justify-content:center;gap:12px;background:rgba(8,9,12,.72);color:var(--bk-text);font-size:12px;}"
     ].join("");
 
+    CSS += [
+        ".bk-seg{grid-template-columns:repeat(3,minmax(0,1fr));}",
+        "@media(max-width:360px){.bk-seg button{font-size:10px;letter-spacing:.03em;}}",
+        ".bk-tts{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:29px;padding:0 9px;border-radius:8px;border:1px solid var(--bk-line);background:rgba(255,255,255,.025);color:var(--bk-muted);font:500 10.5px/1 var(--bk-sans);cursor:pointer;white-space:nowrap;transition:color .18s,border-color .18s,background .18s,transform .12s;}",
+        ".bk-tts svg{flex:none;width:13px;height:13px;display:block;}",
+        ".bk-tts:hover{color:var(--bk-amber-hi);border-color:rgba(226,190,125,.34);background:rgba(226,190,125,.08);}",
+        ".bk-tts:active{transform:scale(.96);}",
+        ".bk-tts.on{color:#17130b;border-color:transparent;font-weight:650;background:linear-gradient(180deg,var(--bk-amber-hi),var(--bk-amber));box-shadow:0 4px 16px rgba(226,190,125,.28);}",
+        ".bk-tts.on:hover{color:#17130b;background:linear-gradient(180deg,var(--bk-amber-hi),var(--bk-amber));}",
+        ".bk-tts.is-off{opacity:.55;}",
+        ".bk-tts.is-off:hover{opacity:.8;}",
+        ".bk-tts.bk-btn{min-height:38px;padding:0 14px;border-radius:10px;font-size:12px;}",
+        ".bk-tts.bk-btn svg{width:15px;height:15px;}",
+        ".bk-detail-listen{width:100%;margin-top:10px;}",
+        ".bk-sec-title{display:flex;align-items:center;gap:7px;min-width:0;}",
+        ".bk-sec-title svg{width:13px;height:13px;flex:none;color:var(--bk-amber);}",
+        ".bk-sec-head .bk-sec-title span{letter-spacing:.11em;color:var(--bk-text);font-weight:600;}",
+        ".bk-sec-head .bk-sec-count{color:var(--bk-amber);}",
+
+        ".bk-quoteform{margin-bottom:13px;padding:11px;border:1px solid var(--bk-line);border-radius:12px;background:rgba(255,255,255,.018);}",
+        ".bk-quoteform .bk-field{margin-bottom:8px;}",
+        ".bk-quoteform .bk-textarea{min-height:66px;}",
+        ".bk-quoteform-row{display:grid;grid-template-columns:96px 1fr;gap:8px;align-items:end;}",
+        ".bk-quoteform-row .bk-field{margin:0;}",
+        "@media(max-width:380px){.bk-quoteform-row{grid-template-columns:82px 1fr;}}",
+        ".bk-quoteform-acts{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:9px;flex-wrap:wrap;}",
+        ".bk-quoteform-hint{font-size:10px;line-height:1.4;color:var(--bk-muted);flex:1;min-width:110px;}",
+        ".bk-quotes{display:flex;flex-direction:column;gap:9px;}",
+        ".bk-quote{position:relative;padding:11px 12px 10px 14px;border:1px solid var(--bk-line);border-radius:12px;background:linear-gradient(135deg,rgba(226,190,125,.065),rgba(255,255,255,.012) 55%),var(--bk-panel2);overflow:hidden;}",
+        ".bk-quote::before{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;background:linear-gradient(180deg,var(--bk-amber),rgba(226,190,125,.15));}",
+        ".bk-quote-text{margin:0;font-size:13px;line-height:1.6;color:#f0eadc;font-weight:500;white-space:pre-wrap;overflow-wrap:break-word;}",
+        ".bk-quote-note{display:flex;gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--bk-line);font-size:11px;line-height:1.55;color:var(--bk-muted);white-space:pre-wrap;overflow-wrap:break-word;}",
+        ".bk-quote-note b{flex:none;font:600 8px/1.95 var(--bk-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--bk-amber-dim);}",
+        ".bk-quote-meta{display:flex;align-items:center;gap:7px;margin-top:9px;flex-wrap:wrap;}",
+        ".bk-quote-src{font:500 8.5px/1.4 var(--bk-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--bk-amber-dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px;}",
+        ".bk-quote-acts{display:flex;align-items:center;gap:6px;margin-left:auto;}",
+        ".bk-ibtn{flex:none;width:29px;height:29px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--bk-line);border-radius:8px;background:rgba(255,255,255,.025);color:rgba(139,133,122,.8);cursor:pointer;transition:color .18s,border-color .18s,background .18s,transform .12s;}",
+        ".bk-ibtn svg{width:13px;height:13px;display:block;}",
+        ".bk-ibtn:hover{color:var(--bk-amber-hi);border-color:rgba(226,190,125,.32);background:rgba(226,190,125,.08);}",
+        ".bk-ibtn:active{transform:scale(.94);}",
+        ".bk-ibtn.bk-card-del:hover{color:#e7a08a;border-color:rgba(217,107,67,.34);background:rgba(217,107,67,.1);}",
+        ".bk-ibtn.bk-card-make{color:var(--bk-amber);border-color:rgba(226,190,125,.22);}",
+        ".bk-quotes-empty{padding:12px;border:1px dashed var(--bk-line2);border-radius:11px;font-size:11px;line-height:1.55;color:var(--bk-muted);text-align:center;}",
+
+        ".bk-flash-list{display:flex;flex-direction:column;gap:8px;}",
+        ".bk-flash-row{display:flex;gap:10px;align-items:flex-start;padding:10px 11px;border:1px solid var(--bk-line);border-radius:11px;background:var(--bk-panel2);}",
+        ".bk-flash-main{flex:1;min-width:0;}",
+        ".bk-flash-front{font-size:12px;line-height:1.5;font-weight:600;color:var(--bk-text);word-break:break-word;white-space:pre-wrap;}",
+        ".bk-flash-back{margin-top:4px;font-size:11px;line-height:1.5;color:var(--bk-muted);word-break:break-word;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}",
+        ".bk-flash-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:7px;font:500 8px/1.4 var(--bk-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--bk-amber-dim);}",
+        ".bk-flash-dot{width:5px;height:5px;border-radius:50%;background:var(--bk-amber);flex:none;}",
+        ".bk-flash-acts{display:flex;flex-direction:column;gap:6px;align-items:center;}",
+        ".bk-flash-acts .bk-tts{min-height:29px;padding:0 8px;}",
+        ".bk-review-cta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:11px;padding:10px 11px;border:1px dashed rgba(226,190,125,.24);border-radius:12px;background:rgba(226,190,125,.04);}",
+        ".bk-review-cta-txt{font-size:10.5px;line-height:1.5;color:var(--bk-muted);min-width:120px;flex:1;}",
+        ".bk-review-cta-txt b{display:block;font:600 9px/1.5 var(--bk-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--bk-amber-hi);}",
+
+        ".bk-reviewpanel{padding:0;overflow:hidden;border-color:rgba(226,190,125,.24);background:radial-gradient(120% 100% at 100% 0,rgba(226,190,125,.12),transparent 55%),linear-gradient(180deg,#17181d,#101115);}",
+        ".bk-review-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--bk-line);}",
+        ".bk-review-head .bk-kicker{color:var(--bk-amber);}",
+        ".bk-review-close{flex:none;min-height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--bk-line);background:transparent;color:var(--bk-muted);font:500 10.5px/1 var(--bk-sans);cursor:pointer;}",
+        ".bk-review-close:hover{color:var(--bk-amber-hi);border-color:rgba(226,190,125,.32);}",
+        ".bk-review-bar{height:3px;background:rgba(255,255,255,.06);}",
+        ".bk-review-bar i{display:block;height:100%;background:linear-gradient(90deg,#8a7550,var(--bk-amber),var(--bk-amber-hi));transition:width .35s var(--bk-ease);}",
+        ".bk-review-body{padding:16px 14px 14px;}",
+        ".bk-review-kind{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;font:500 8.5px/1.4 var(--bk-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--bk-amber-dim);}",
+        ".bk-review-kind > span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
+        ".bk-review-count{color:var(--bk-amber);flex:none;}",
+        ".bk-review-card{position:relative;padding:20px 16px;min-height:170px;display:flex;flex-direction:column;justify-content:center;border:1px solid rgba(226,190,125,.18);border-radius:16px;background:linear-gradient(160deg,rgba(226,190,125,.09),rgba(255,255,255,.015) 45%),#0d0e12;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 14px 30px rgba(0,0,0,.3);}",
+        ".bk-review-label{font:600 8px/1.4 var(--bk-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--bk-amber-dim);margin-bottom:7px;}",
+        ".bk-review-front{font-size:18px;line-height:1.4;font-weight:600;letter-spacing:-.01em;color:#f4efe2;white-space:pre-wrap;overflow-wrap:break-word;}",
+        ".bk-review-answer{margin-top:15px;padding-top:13px;border-top:1px dashed rgba(226,190,125,.25);}",
+        ".bk-review-answer .bk-review-label{color:var(--bk-amber);}",
+        ".bk-review-back{font-size:13px;line-height:1.62;color:rgba(236,231,220,.92);white-space:pre-wrap;overflow-wrap:break-word;}",
+        "@media(max-width:380px){.bk-review-front{font-size:16px;}.bk-review-card{padding:16px 13px;}}",
+        ".bk-review-actions{display:flex;flex-direction:column;gap:8px;margin-top:13px;}",
+        ".bk-review-actions .bk-btn{width:100%;}",
+        ".bk-review-rate{display:grid;grid-template-columns:1fr 1fr;gap:8px;}",
+        ".bk-review-rate .bk-btn{min-height:46px;flex-direction:column;gap:2px;font-weight:600;white-space:normal;}",
+        ".bk-review-rate .bk-btn small{font:400 8.5px/1.3 var(--bk-mono);letter-spacing:.03em;opacity:.62;font-weight:400;}",
+        ".bk-btn-again{color:#e8c2a8;border-color:rgba(226,164,125,.28);background:rgba(255,255,255,.03);}",
+        ".bk-btn-know{color:#19150d;border-color:transparent;background:linear-gradient(180deg,var(--bk-amber-hi),var(--bk-amber));box-shadow:0 8px 20px rgba(226,190,125,.18);}",
+        ".bk-btn-know:hover{background:linear-gradient(180deg,#fbecc9,var(--bk-amber-hi));border-color:transparent;}",
+        ".bk-btn-know:active,.bk-btn-again:active{transform:scale(.975);}",
+        ".bk-review-hint{margin-top:10px;font-size:10px;line-height:1.5;color:var(--bk-muted);text-align:center;}",
+        ".bk-review-session{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px;font:500 9px/1.4 var(--bk-mono);letter-spacing:.05em;color:var(--bk-muted);}",
+        ".bk-review-session b{color:var(--bk-amber);font-weight:600;}",
+        ".bk-review-done{text-align:center;padding:22px 16px 18px;}",
+        ".bk-review-done-art{width:54px;height:54px;margin:0 auto 10px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#19150d;background:linear-gradient(180deg,var(--bk-amber-hi),var(--bk-amber));box-shadow:0 0 34px rgba(226,190,125,.35);}",
+        ".bk-review-done-art svg{width:24px;height:24px;}",
+        ".bk-review-done h3{margin:0 0 4px;font-size:19px;font-weight:650;letter-spacing:-.015em;color:var(--bk-text);}",
+        ".bk-review-done p{margin:0;font-size:11px;line-height:1.55;color:var(--bk-muted);}",
+        ".bk-review-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:14px 0 12px;}",
+        ".bk-review-stat{padding:10px 6px;border:1px solid var(--bk-line);border-radius:11px;background:rgba(255,255,255,.025);}",
+        ".bk-review-stat b{display:block;font:600 20px/1 var(--bk-mono);color:var(--bk-text);letter-spacing:-.02em;}",
+        ".bk-review-stat span{display:block;margin-top:5px;font:500 7.5px/1.4 var(--bk-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--bk-muted);}",
+        ".bk-review-stat.good b{color:var(--bk-amber-hi);}",
+        ".bk-review-done-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;}",
+        ".bk-review-done-acts .bk-btn{flex:1;min-width:120px;}",
+        ".bk-review-global{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px;}",
+        ".bk-review-global div{padding:9px 6px;border:1px solid var(--bk-line);border-radius:10px;background:rgba(255,255,255,.02);text-align:center;}",
+        ".bk-review-global b{display:block;font:600 15px/1 var(--bk-mono);color:var(--bk-amber-hi);}",
+        ".bk-review-global span{display:block;margin-top:4px;font:500 7.5px/1.4 var(--bk-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--bk-muted);}",
+        ".bk-review-empty{text-align:center;padding:24px 16px;border:1px dashed rgba(226,190,125,.22);border-radius:16px;background:radial-gradient(120% 120% at 50% 0,rgba(226,190,125,.07),transparent 70%);}",
+        ".bk-review-empty-art{width:48px;height:48px;margin:0 auto 10px;color:var(--bk-amber-dim);}",
+        ".bk-review-empty-art svg{width:48px;height:48px;}",
+        ".bk-review-empty h3{margin:0 0 5px;font-size:17px;font-weight:650;color:var(--bk-text);}",
+        ".bk-review-empty p{margin:0 auto 12px;max-width:280px;font-size:11.5px;line-height:1.55;color:var(--bk-muted);}",
+        ".bk-sourcepick{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow:auto;margin-bottom:10px;}",
+        ".bk-sourceopt{display:flex;align-items:flex-start;gap:8px;padding:8px 9px;border:1px solid var(--bk-line);border-radius:9px;cursor:pointer;font-size:11px;line-height:1.45;color:var(--bk-text);}",
+        ".bk-sourceopt input{margin:2px 0 0;accent-color:var(--bk-amber);flex:none;}",
+        ".bk-sourceopt span{min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word;}",
+        ".bk-sourceopt:has(input:checked){border-color:rgba(226,190,125,.4);background:rgba(226,190,125,.07);}"
+    ].join("");
+
+    CSS += [
+        ".bk-review-sub{font-size:10.5px;line-height:1.45;color:var(--bk-muted);margin-top:2px;}",
+        ".bk-review-intro{display:flex;gap:11px;align-items:flex-start;}",
+        ".bk-review-intro > svg{flex:none;width:26px;height:26px;color:var(--bk-amber);margin-top:2px;}",
+        ".bk-review-intro b{display:block;font-size:14px;line-height:1.35;font-weight:650;color:var(--bk-text);}",
+        ".bk-review-intro p{margin:4px 0 0;font-size:11px;line-height:1.55;color:var(--bk-muted);}",
+        ".bk-review-tts{width:100%;min-height:38px;font-size:11.5px;}",
+        ".bk-review-session{flex-wrap:wrap;}",
+        ".bk-modal-quote{margin:0 0 12px;}",
+        ".bk-modal-src{font:500 9.5px/1.5 var(--bk-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--bk-muted);margin:0 0 10px;word-break:break-word;}",
+        ".bk-rd-tts{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--bk-line);background:rgba(255,255,255,.03);color:var(--bk-text);font:600 10.5px/1 var(--bk-sans);cursor:pointer;}",
+        ".bk-rd-tts svg{width:14px;height:14px;flex:none;}",
+        ".bk-rd-tts .bk-tts-txt{display:inline;}",
+        ".bk-rd-tts[hidden]{display:none;}",
+        "@media(max-width:520px){.bk-rd-tts{width:36px;padding:0;}.bk-rd-tts .bk-tts-txt{display:none;}}"
+    ].join("");
+
     function injectCSS() {
         if (byId("bk-css")) return;
         var st = document.createElement("style");
@@ -1344,9 +1920,9 @@
         var o = opts || {};
         var total = DB.books.length;
         var done = DB.books.filter(function (b) { return b.status === "done"; }).length;
-        var sub = total
+        var sub = o.sub || (total
             ? total + " " + plural(total, ["книга", "книги", "книг"]) + " на полке · " + done + " " + plural(done, ["прочитана", "прочитаны", "прочитано"])
-            : "полка пока пуста";
+            : "полка пока пуста");
         var add = o.add === false ? "" : '<button type="button" class="bk-add" data-bk="add" aria-label="Добавить книгу">+</button>';
         var imp = o.import === false ? "" : '<button type="button" class="bk-add bk-add--file" data-bk="import" aria-label="Загрузить файл книги, PDF/EPUB/FB2/TXT">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -1361,7 +1937,8 @@
 
     function segHTML() {
         return '<div class="bk-seg" role="tablist" aria-label="Разделы книг">' +
-            '<button type="button" role="tab" aria-selected="' + (S.tab !== "stats") + '" class="' + (S.tab !== "stats" ? "on" : "") + '" data-bk="tab" data-tab="library">Библиотека</button>' +
+            '<button type="button" role="tab" aria-selected="' + (S.tab === "library") + '" class="' + (S.tab === "library" ? "on" : "") + '" data-bk="tab" data-tab="library">Библиотека</button>' +
+            '<button type="button" role="tab" aria-selected="' + (S.tab === "review") + '" class="' + (S.tab === "review" ? "on" : "") + '" data-bk="tab" data-tab="review">Повторение</button>' +
             '<button type="button" role="tab" aria-selected="' + (S.tab === "stats") + '" class="' + (S.tab === "stats" ? "on" : "") + '" data-bk="tab" data-tab="stats">Статистика</button>' +
             '</div>';
     }
@@ -1556,10 +2133,24 @@
             '</div></section>';
     }
 
+    var ICON_SOUND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.1l4.4 3.6V5.9L7.1 9.5H4z"/><path d="M15.3 9.2a4 4 0 0 1 0 5.6"/><path d="M17.9 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>';
+    var ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 7V4.8h5V7"/><path d="M6.5 7l.9 12.2h9.2L17.5 7"/><path d="M10.2 11v4.6M13.8 11v4.6"/></svg>';
+    var ICON_CARD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="6" width="17.6" height="12" rx="2.4"/><path d="M7 10.2h4.2M7 13.6h6.8M16.3 10.2h.9"/></svg>';
+    var ICON_QUOTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8.2C7.1 9.3 5.5 11.3 5.5 14.1V17h4.4v-4.1H7.6c.1-1.3.8-2.3 2.4-3V8.2z"/><path d="M19 8.2c-2.9 1.1-4.5 3.1-4.5 5.9V17h4.4v-4.1h-2.3c.1-1.3.8-2.3 2.4-3V8.2z"/></svg>';
+    var ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.4 4.4L19 7.2"/></svg>';
+
+    function ttsBtnHTML(key, text, label, stopLabel, extraClass) {
+        var t = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+        var start = label || "Слушать";
+        return '<button type="button" class="bk-tts' + (extraClass ? " " + extraClass : "") + '" data-bk="tts" data-tts="' + esc(key) + '" data-tts-text="' + esc(t) + '" data-tts-label="' + esc(start) + '" data-tts-stop-label="' + esc(stopLabel || "Остановить") + '" aria-label="' + esc(start) + '" aria-pressed="false">' +
+            ICON_SOUND + '<span class="bk-tts-txt">' + esc(start) + '</span></button>';
+    }
+
     function noteHTML(n) {
         return '<div class="bk-note">' +
             '<div class="bk-note-top">' +
             '<span class="bk-note-page">' + (n.page != null ? "стр. " + n.page : "без страницы") + '</span>' +
+            ttsBtnHTML("note:" + n.id, n.text, "Слушать", "Стоп") +
             '<span class="bk-note-date">' + esc(fmtDateDot(n.createdAt)) + '</span>' +
             '<button type="button" class="bk-note-del" data-bk="del-note" data-id="' + esc(n.id) + '" aria-label="Удалить заметку">×</button>' +
             '</div>' +
@@ -1570,16 +2161,87 @@
     function notesHTML(b, notes) {
         var total = num(b.totalPages, 0);
         return '<section class="bk-panel">' +
-            '<div class="bk-sec-head"><span>Главные мысли и цитаты</span><span>' + notes.length + ' ' + plural(notes.length, ["заметка", "заметки", "заметок"]) + '</span></div>' +
+            '<div class="bk-sec-head"><span>Заметки по ходу чтения</span><span>' + notes.length + ' ' + plural(notes.length, ["заметка", "заметки", "заметок"]) + '</span></div>' +
             '<form class="bk-noteform" data-bk-form="note" data-id="' + esc(b.id) + '">' +
-            '<textarea class="bk-textarea" name="text" rows="3" maxlength="4000" placeholder="Инсайт, цитата или мысль, которую хочется сохранить…" required></textarea>' +
+            '<textarea class="bk-textarea" name="text" rows="3" maxlength="4000" placeholder="Инсайт, вывод или мысль, которую хочется сохранить…" required></textarea>' +
             '<div class="bk-noteform-row">' +
             '<input class="bk-input" type="number" name="page" inputmode="numeric" min="0"' + (total > 0 ? ' max="' + total + '"' : "") + ' placeholder="Страница" aria-label="Страница заметки">' +
             '<button type="submit" class="bk-btn bk-btn-amber">Добавить мысль</button>' +
             '</div></form>' +
             (notes.length
                 ? '<div class="bk-notes">' + notes.map(noteHTML).join("") + '</div>'
-                : '<div class="bk-notes-empty">Пока пусто. Сохраняй цитаты и выводы по ходу чтения — они появятся здесь.</div>') +
+                : '<div class="bk-notes-empty">Пока пусто. Записывай выводы и мысли по ходу чтения — они появятся здесь.</div>') +
+            '</section>';
+    }
+
+    function quoteHTML(q) {
+        var txt = q.text + (q.note ? ". Заметка: " + q.note : "");
+        return '<article class="bk-quote">' +
+            '<p class="bk-quote-text">' + esc(q.text) + '</p>' +
+            (q.note ? '<div class="bk-quote-note"><b>Заметка</b><span>' + esc(q.note) + '</span></div>' : '') +
+            '<div class="bk-quote-meta">' +
+            '<span class="bk-quote-src">' + (q.page != null ? "стр. " + q.page + " · " : "") + esc(fmtDateDot(q.createdAt)) + '</span>' +
+            '<div class="bk-quote-acts">' +
+            ttsBtnHTML("quote:" + q.id, txt, "Слушать", "Стоп") +
+            '<button type="button" class="bk-ibtn bk-card-make" data-bk="quote-to-card" data-id="' + esc(q.id) + '" aria-label="Создать карточку из цитаты" title="Создать карточку">' + ICON_CARD + '</button>' +
+            '<button type="button" class="bk-ibtn bk-card-del" data-bk="del-quote" data-id="' + esc(q.id) + '" aria-label="Удалить цитату" title="Удалить цитату">' + ICON_TRASH + '</button>' +
+            '</div></div></article>';
+    }
+
+    function quotesHTML(b) {
+        var quotes = quotesFor(b.id);
+        var total = num(b.totalPages, 0);
+        return '<section class="bk-panel" id="bk-quotes">' +
+            '<div class="bk-sec-head"><div class="bk-sec-title">' + ICON_QUOTE + '<span>Цитаты и выделения</span></div><span class="bk-sec-count">' + quotes.length + '</span></div>' +
+            '<form class="bk-quoteform" data-bk-form="quote" data-id="' + esc(b.id) + '">' +
+            '<div class="bk-field"><label class="bk-label" for="bk-q-text">Цитата или фрагмент</label>' +
+            '<textarea class="bk-textarea" id="bk-q-text" name="text" rows="2" maxlength="2000" placeholder="Вставь фразу из книги или выдели её в тексте читалки…" required></textarea></div>' +
+            '<div class="bk-quoteform-row">' +
+            '<div class="bk-field"><label class="bk-label" for="bk-q-page">Страница</label>' +
+            '<input class="bk-input" id="bk-q-page" type="number" name="page" inputmode="numeric" min="0"' + (total > 0 ? ' max="' + total + '"' : "") + ' placeholder="—"></div>' +
+            '<div class="bk-field"><label class="bk-label" for="bk-q-note">Заметка · необязательно</label>' +
+            '<input class="bk-input" id="bk-q-note" type="text" name="note" maxlength="600" placeholder="Почему это важно"></div>' +
+            '</div>' +
+            '<div class="bk-quoteform-acts"><span class="bk-quoteform-hint">Цитата останется в книге — из неё можно создать карточку.</span>' +
+            '<button type="submit" class="bk-btn bk-btn-amber">Сохранить цитату</button></div>' +
+            '</form>' +
+            (quotes.length
+                ? '<div class="bk-quotes">' + quotes.map(quoteHTML).join("") + '</div>'
+                : '<div class="bk-quotes-empty">Пока нет цитат. Сохрани фразу, которая зацепила, — она появится здесь.</div>') +
+            '</section>';
+    }
+
+    function flashCardHTML(c) {
+        var bk = c.bookId != null ? findBook(c.bookId) : null;
+        var source = esc(bk ? bk.title : "Без книги");
+        var text = c.front + ". Ответ: " + c.back;
+        var meta = '<span>' + source + '</span>';
+        if (c.reviews > 0) {
+            meta += '<span>·</span><span>повторов: ' + c.reviews + (c.lastResult === "know" ? " · знаю" : (c.lastResult === "again" ? " · на повтор" : "")) + '</span>';
+        }
+        return '<div class="bk-flash-row" data-card-id="' + esc(c.id) + '">' +
+            '<div class="bk-flash-main">' +
+            '<div class="bk-flash-front">' + esc(c.front) + '</div>' +
+            '<div class="bk-flash-back">' + esc(c.back) + '</div>' +
+            '<div class="bk-flash-meta"><span class="bk-flash-dot"></span>' + meta + '</div>' +
+            '</div>' +
+            '<div class="bk-flash-acts">' +
+            ttsBtnHTML("card:" + c.id, text, "Слушать", "Стоп") +
+            '<button type="button" class="bk-ibtn bk-card-del" data-bk="del-card" data-id="' + esc(c.id) + '" aria-label="Удалить карточку" title="Удалить карточку">' + ICON_TRASH + '</button>' +
+            '</div></div>';
+    }
+
+    function cardsHTML(b) {
+        var cards = cardsFor(b.id);
+        return '<section class="bk-panel" id="bk-cards">' +
+            '<div class="bk-sec-head"><div class="bk-sec-title">' + ICON_CARD + '<span>Карточки для повторения</span></div><span class="bk-sec-count">' + cards.length + '</span></div>' +
+            '<div class="bk-hero-actions" style="margin-top:0;margin-bottom:10px">' +
+            '<button type="button" class="bk-btn bk-btn-amber" data-bk="card-add" data-id="' + esc(b.id) + '">+ Новая карточка</button>' +
+            (cards.length ? '<button type="button" class="bk-btn" data-bk="review-start" data-id="' + esc(b.id) + '">Повторить книгу</button>' : '') +
+            '</div>' +
+            (cards.length
+                ? '<div class="bk-flash-list">' + cards.map(flashCardHTML).join("") + '</div>'
+                : '<div class="bk-quotes-empty">Карточка — короткий вопрос и ответ. Создай вручную или из любой цитаты выше.</div>') +
             '</section>';
     }
 
@@ -1618,6 +2280,11 @@
 
     function viewDetail(b) {
         var notes = notesFor(b.id);
+        var summary = b.title + (b.author ? ", " + b.author : "") + ". " +
+            "Прочитано " + Math.round(num(b.currentPage, 0)) +
+            (num(b.totalPages, 0) > 0 ? " из " + Math.round(num(b.totalPages, 0)) + " страниц. " : " страниц. ") +
+            (b.description ? String(b.description).trim() + " " : "") +
+            "Цитат: " + quotesFor(b.id).length + ". Карточек: " + cardsFor(b.id).length + ".";
         return '<div class="bk-detail-top">' +
             '<button type="button" class="bk-back" data-bk="back">← Библиотека</button>' +
             '<button type="button" class="bk-btn bk-btn-sm" data-bk="edit" data-id="' + esc(b.id) + '">Изменить</button>' +
@@ -1630,8 +2297,11 @@
             '<div class="bk-detail-author">' + esc(b.author || "автор не указан") + '</div>' +
             '<div class="bk-detail-tags"><span class="bk-tag">' + esc(b.category) + '</span>' + starsHTML(b.rating, true) + '</div>' +
             '</div></div>' +
+            ttsBtnHTML("book:" + b.id, summary, "Слушать о книге", "Остановить", "bk-btn bk-detail-listen") +
             detailProgressHTML(b) +
             fileHTML(b) +
+            quotesHTML(b) +
+            cardsHTML(b) +
             notesHTML(b, notes) +
             timerHTML(b);
     }
@@ -1895,6 +2565,111 @@
             'Данные о сессиях хранятся на этом устройстве.</div>';
     }
 
+    /* ------------------------------------------------------------- review -- */
+
+    function reviewSort(list) {
+        function rank(c) { return c.lastResult === "again" ? 0 : (c.lastResult === "know" ? 2 : 1); }
+        return list.slice().sort(function (a, b) {
+            var d = rank(a) - rank(b);
+            if (d !== 0) return d;
+            return String(a.lastReviewedAt || a.createdAt || "").localeCompare(String(b.lastReviewedAt || b.createdAt || ""));
+        });
+    }
+
+    function reviewIntroHTML() {
+        var total = DB.cards.length;
+        var rv = normalizeReview(DB.review);
+        var learned = DB.cards.filter(function (c) { return c.lastResult === "know"; }).length;
+        var hard = DB.cards.filter(function (c) { return c.lastResult === "again"; }).length;
+        var intro = '<section class="bk-panel bk-anim">' +
+            '<div class="bk-sec-head"><span>Тренировка памяти</span><span>флеш-карточки</span></div>' +
+            '<div class="bk-review-intro">' + ICON_CARD + '<div><b>' + (total ? "Повтори главное из прочитанного" : "Повторить пока нечего") + '</b>' +
+            '<p>' + (total
+                ? "Открывай ответ и оценивай себя честно. Карточки «Повторить» возвращаются в конец круга, пока не отметишь «Знаю»."
+                : "Создай карточку из цитаты или вручную в книге, затем вернись сюда, чтобы проверить себя.") + '</p></div></div>' +
+            '<div class="bk-review-stats">' +
+            '<div class="bk-review-stat"><b>' + total + '</b><span>всего карточек</span></div>' +
+            '<div class="bk-review-stat good"><b>' + learned + '</b><span>знаю</span></div>' +
+            '<div class="bk-review-stat"><b>' + hard + '</b><span>на повтор</span></div>' +
+            '</div>' +
+            '<div class="bk-review-session"><span>Ответов: <b>' + fmtNum(rv.total) + '</b></span><span>Сессий: <b>' + fmtNum(rv.sessions) + '</b></span><span>Знаю: <b>' + fmtNum(rv.known) + '</b></span></div>' +
+            (total ? '<button type="button" class="bk-btn bk-btn-amber" style="width:100%" data-bk="review-start">Начать повторение · ' + total + '</button>' : '') +
+            '</section>';
+        if (!total) return intro;
+        return intro + '<section class="bk-panel bk-anim">' +
+            '<div class="bk-sec-head"><div class="bk-sec-title">' + ICON_CARD + '<span>Все карточки</span></div><span class="bk-sec-count">' + total + ' ' + plural(total, ["карточка", "карточки", "карточек"]) + '</span></div>' +
+            '<div class="bk-flash-list">' + reviewSort(DB.cards).map(flashCardHTML).join("") + '</div>' +
+            '</section>';
+    }
+
+    function reviewSessionHTML() {
+        var st = S.review;
+        var card = findCard(st.queue[0]);
+        if (!card) return "";
+        var bk = card.bookId != null ? findBook(card.bookId) : null;
+        var seen = {};
+        for (var i = 0; i < st.queue.length; i++) seen[String(st.queue[i])] = 1;
+        var left = 0;
+        for (var k in seen) if (Object.prototype.hasOwnProperty.call(seen, k)) left++;
+        var mastered = Math.max(0, st.initial - left);
+        var pct = st.initial > 0 ? Math.round(mastered / st.initial * 100) : 0;
+        var src = bk ? bk.title : "Общая карточка";
+        var listen = card.front + (st.revealed ? ". Ответ: " + card.back : "");
+        return '<section class="bk-panel bk-reviewpanel bk-anim">' +
+            '<div class="bk-review-head"><div><div class="bk-kicker">Сессия повторения</div>' +
+            '<div class="bk-review-sub">' + esc(src) + '</div></div>' +
+            '<button type="button" class="bk-review-close" data-bk="review-exit">Завершить</button></div>' +
+            '<div class="bk-review-bar"><i style="width:' + pct + '%"></i></div>' +
+            '<div class="bk-review-body">' +
+            '<div class="bk-review-kind"><span>' + esc(src) + '</span><span class="bk-review-count">Освоено ' + mastered + ' / ' + st.initial + '</span></div>' +
+            '<div class="bk-review-card">' +
+            '<div class="bk-review-label">Вопрос</div>' +
+            '<div class="bk-review-front">' + esc(card.front) + '</div>' +
+            (st.revealed ? '<div class="bk-review-answer"><div class="bk-review-label">Ответ</div><div class="bk-review-back">' + esc(card.back) + '</div></div>' : '') +
+            '</div>' +
+            '<div class="bk-review-actions">' +
+            (st.revealed
+                ? '<div class="bk-review-rate">' +
+                  '<button type="button" class="bk-btn bk-btn-again" data-bk="review-rate" data-result="again">Повторить<small>вернётся в конец круга</small></button>' +
+                  '<button type="button" class="bk-btn bk-btn-know" data-bk="review-rate" data-result="know">Знаю<small>больше не показывать сейчас</small></button>' +
+                  '</div>'
+                : '<button type="button" class="bk-btn bk-btn-amber" data-bk="review-reveal">Показать ответ</button>') +
+            ttsBtnHTML("card:" + card.id, listen, st.revealed ? "Озвучить вопрос и ответ" : "Озвучить вопрос", "Остановить", "bk-review-tts") +
+            '</div>' +
+            '<div class="bk-review-hint">Ответь вслух или про себя, затем открой ответ и оцени себя честно.</div>' +
+            '<div class="bk-review-session"><span>В круге: <b>' + st.queue.length + '</b></span><span>Ответов: <b>' + (st.known + st.again) + '</b></span><span>Знаю: <b>' + st.known + '</b></span><span>На повтор: <b>' + st.again + '</b></span></div>' +
+            '</div></section>';
+    }
+
+    function reviewDoneHTML() {
+        var st = S.review;
+        var total = st.known + st.again;
+        return '<section class="bk-panel bk-reviewpanel bk-anim"><div class="bk-review-done">' +
+            '<div class="bk-review-done-art">' + ICON_CHECK + '</div>' +
+            '<div class="bk-kicker" style="color:var(--bk-amber);margin-bottom:5px">Сессия завершена</div>' +
+            '<h3>Круг замкнут</h3>' +
+            '<p>' + (total ? "Ты дал " + total + " " + plural(total, ["ответ", "ответа", "ответов"]) + " и разобрал все карточки этой сессии." : "В этой сессии не осталось карточек.") + '</p>' +
+            '<div class="bk-review-stats">' +
+            '<div class="bk-review-stat good"><b>' + st.known + '</b><span>знаю</span></div>' +
+            '<div class="bk-review-stat"><b>' + st.again + '</b><span>повторить</span></div>' +
+            '<div class="bk-review-stat"><b>' + st.initial + '</b><span>карточек</span></div>' +
+            '</div>' +
+            '<div class="bk-review-done-acts">' +
+            '<button type="button" class="bk-btn bk-btn-amber" data-bk="review-again" data-id="' + esc(st.bookId == null ? "" : st.bookId) + '">Начать ещё раз</button>' +
+            '<button type="button" class="bk-btn" data-bk="review-exit">К повторению</button>' +
+            '</div></div></section>';
+    }
+
+    function viewReview() {
+        var st = S.review;
+        st.queue = st.queue.filter(function (cid) { return !!findCard(cid); });
+        if (st.active && !st.queue.length) completeReview(st);
+        var head = headerHTML({ title: "Повторение", sub: "Флеш-карточки по книгам", add: false, import: false }) + segHTML();
+        if (st.active && st.queue.length) return head + reviewSessionHTML();
+        if (st.completed) return head + reviewDoneHTML();
+        return head + reviewIntroHTML();
+    }
+
     function skeletonHTML() {
         return '<div class="bk-root">' + headerHTML() + segHTML() +
             '<div class="bk-skel bk-skel-hero"></div>' +
@@ -1917,12 +2692,22 @@
             var open = S.openId != null ? findBook(S.openId) : null;
             if (S.openId != null && !open) S.openId = null;
             var html;
-            if (S.tab === "stats") html = viewStats();
+            if (S.tab === "review") html = viewReview();
+            else if (S.tab === "stats") html = viewStats();
             else if (open) html = viewDetail(open);
             else html = viewLibrary();
             host.innerHTML = '<div class="bk-root">' + html + '</div>';
+            if (TTS.speaking && TTS.key !== "reader") {
+                var keepTts = false;
+                var ttsLeft = host.querySelectorAll("[data-tts]");
+                for (var ti = 0; ti < ttsLeft.length; ti++) {
+                    if (ttsLeft[ti].getAttribute("data-tts") === TTS.key) { keepTts = true; break; }
+                }
+                if (!keepTts) ttsStop(true);
+            }
             bindRoot(host);
             if (S.tab === "stats") bindStats(host);
+            ttsSync();
             fixHeader();
         } catch (e) {
             try { console.warn("[books] render", e); } catch (e2) { }
@@ -1985,6 +2770,29 @@
                 finishFlow();
             } else if (act === "del-note") {
                 deleteNote(id);
+            } else if (act === "tts") {
+                ttsToggleFromButton(t);
+            } else if (act === "del-quote") {
+                deleteQuote(id);
+            } else if (act === "quote-to-card") {
+                openQuoteToCard(id);
+            } else if (act === "card-add") {
+                openCardModal(id || null, null);
+            } else if (act === "del-card") {
+                deleteCard(id);
+            } else if (act === "review-start") {
+                startReview(id || null);
+            } else if (act === "review-exit") {
+                exitReview();
+            } else if (act === "review-reveal") {
+                ttsStop(true);
+                S.review.revealed = true;
+                render();
+            } else if (act === "review-rate") {
+                ttsStop(true);
+                reviewAnswer(t.getAttribute("data-result") === "again" ? "again" : "know");
+            } else if (act === "review-again") {
+                startReview(id || null);
             } else if (act === "goal") {
                 openGoalModal();
             } else if (act === "range") {
@@ -2028,6 +2836,19 @@
                 }
                 var pg = pageEl && String(pageEl.value || "").trim() !== "" ? pageEl.value : null;
                 addNote(id, pg, text);
+            } else if (kind === "quote") {
+                var qTextEl = f.querySelector('textarea[name="text"]');
+                var qPageEl = f.querySelector('input[name="page"]');
+                var qNoteEl = f.querySelector('input[name="note"]');
+                var qText = qTextEl ? qTextEl.value : "";
+                if (!String(qText || "").trim()) {
+                    toast("НАПИШИ ЦИТАТУ");
+                    if (qTextEl) qTextEl.focus();
+                    return;
+                }
+                var qPg = qPageEl && String(qPageEl.value || "").trim() !== "" ? qPageEl.value : null;
+                var qNote = qNoteEl ? qNoteEl.value : "";
+                addQuote(id, qText, qPg, qNote);
             }
         });
 
@@ -2088,9 +2909,19 @@
     /* ------------------------------------------------------------------ nav -- */
 
     function setTab(tab) {
-        S.tab = tab === "stats" ? "stats" : "library";
-        if (S.tab === "stats") S.openId = null;
+        S.tab = tab === "stats" || tab === "review" ? tab : "library";
+        if (S.tab === "stats" || S.tab === "review") S.openId = null;
+        if (S.tab === "review" && !S.review.active) {
+            S.review.completed = false;
+            S.review.revealed = false;
+            S.review.known = 0;
+            S.review.again = 0;
+        }
+        ttsStop(true);
         render();
+        if (S.tab === "review") {
+            try { window.scrollTo(0, 0); } catch (e) { }
+        }
     }
 
     function openBook(id) {
@@ -2123,6 +2954,7 @@
         var wrapped = function () {
             var r;
             try {
+                if (arguments[0] !== "books") ttsStop(true);
                 r = orig.apply(this, arguments);
                 if (arguments[0] === "books") openBooksView();
             } catch (e) {
@@ -2327,6 +3159,73 @@
                 if (ok) ok.addEventListener("click", function () {
                     closeModal();
                     onConfirm();
+                });
+            });
+    }
+
+    function openCardModal(bookId, preset) {
+        var sel = bookId != null ? String(bookId) : "";
+        var books = DB.books.slice().sort(function (a, b) { return String(a.title).localeCompare(String(b.title), "ru"); });
+        var opts = '<option value=""' + (sel === "" ? " selected" : "") + '>Без книги — общая карточка</option>' +
+            books.map(function (b) {
+                return '<option value="' + esc(String(b.id)) + '"' + (String(b.id) === sel ? " selected" : "") + '>' + esc(b.title) + '</option>';
+            }).join("");
+        var p = preset || {};
+        showModal(
+            modalHead("Флеш-карточка", "Новая карточка для повторения") +
+            '<form class="bk-form" novalidate>' +
+            '<label class="bk-field"><span class="bk-label">Книга</span><select class="bk-input" name="bookId">' + opts + '</select></label>' +
+            '<label class="bk-field"><span class="bk-label">Вопрос · лицевая сторона</span>' +
+            '<textarea class="bk-textarea" name="front" rows="2" maxlength="1000" required placeholder="О чём хочешь вспомнить?">' + esc(p.front || "") + '</textarea></label>' +
+            '<label class="bk-field"><span class="bk-label">Ответ · оборотная сторона</span>' +
+            '<textarea class="bk-textarea" name="back" rows="3" maxlength="2000" required placeholder="Ключевая мысль своими словами">' + esc(p.back || "") + '</textarea></label>' +
+            '<div class="bk-form-actions">' +
+            '<button type="button" class="bk-btn" data-bk-close>Отмена</button>' +
+            '<button type="submit" class="bk-btn bk-btn-amber">Создать карточку</button>' +
+            '</div></form>', function (wrap, panel) {
+                var form = panel.querySelector("form");
+                form.addEventListener("submit", async function (e) {
+                    e.preventDefault();
+                    var fd = new FormData(form);
+                    var bookVal = String(fd.get("bookId") || "");
+                    var bk = bookVal ? findBook(bookVal) : null;
+                    var card = await addCard(fd.get("front"), fd.get("back"), bk ? bk.id : null);
+                    if (card) {
+                        closeModal();
+                        toast("КАРТОЧКА СОЗДАНА");
+                    }
+                });
+            });
+    }
+
+    function openQuoteToCard(quoteId) {
+        var q = findQuote(quoteId);
+        if (!q) { toast("ЦИТАТА НЕ НАЙДЕНА"); return; }
+        var bk = findBook(q.bookId);
+        var front = q.text.length > 280 ? q.text.slice(0, 277).trim() + "…" : q.text;
+        showModal(
+            modalHead("Карточка из цитаты", "Что запомнить?") +
+            '<div class="bk-quote bk-modal-quote"><p class="bk-quote-text">' + esc(q.text) + '</p>' +
+            (q.note ? '<div class="bk-quote-note"><b>Заметка</b><span>' + esc(q.note) + '</span></div>' : '') + '</div>' +
+            '<form class="bk-form" novalidate>' +
+            '<div class="bk-modal-src">Книга: ' + esc(bk ? bk.title : "Без книги") + '</div>' +
+            '<label class="bk-field"><span class="bk-label">Вопрос · лицевая сторона</span>' +
+            '<textarea class="bk-textarea" name="front" rows="2" maxlength="1000" required>' + esc(front) + '</textarea></label>' +
+            '<label class="bk-field"><span class="bk-label">Ответ · оборотная сторона</span>' +
+            '<textarea class="bk-textarea" name="back" rows="3" maxlength="2000" required placeholder="Своими словами: в чём суть цитаты?">' + esc(q.note || "") + '</textarea></label>' +
+            '<div class="bk-form-actions">' +
+            '<button type="button" class="bk-btn" data-bk-close>Отмена</button>' +
+            '<button type="submit" class="bk-btn bk-btn-amber">Создать карточку</button>' +
+            '</div></form>', function (wrap, panel) {
+                var form = panel.querySelector("form");
+                form.addEventListener("submit", async function (e) {
+                    e.preventDefault();
+                    var fd = new FormData(form);
+                    var card = await addCard(fd.get("front"), fd.get("back"), bk ? bk.id : null);
+                    if (card) {
+                        closeModal();
+                        toast("КАРТОЧКА СОЗДАНА");
+                    }
                 });
             });
     }
@@ -3350,10 +4249,34 @@
         if (canvas) canvas.hidden = true;
         textEl.innerHTML = rd.textPages[rd.page - 1] || "";
         rdLoading(false);
+        rdSyncTts();
+    }
+
+    function rdPageText() {
+        if (!rd.open || rd.format === "pdf" || !rd.textPages || !rd.textPages.length) return "";
+        var html = rd.textPages[rd.page - 1] || "";
+        if (!html) return "";
+        var tmp = document.createElement("div");
+        tmp.innerHTML = html;
+        return String(tmp.textContent || "").replace(/\s+/g, " ").trim();
+    }
+
+    function rdSyncTts() {
+        if (!rd.open || !rd.el) return;
+        var btn = rd.el.querySelector('[data-rd="tts"]');
+        if (!btn) return;
+        var text = rdPageText();
+        if (TTS.key === "reader" && TTS.speaking && TTS.text !== text) ttsStop(true);
+        btn.hidden = !text;
+        btn.setAttribute("data-tts-text", text);
+        btn.setAttribute("data-tts-label", "Слушать страницу");
+        btn.setAttribute("data-tts-stop-label", "Остановить");
+        ttsSync();
     }
 
     function rdRenderPdf() {
         if (!rd.open || !rd.pdf) return;
+        rdSyncTts();
         var gen = ++rd.renderGen;
         var canvas = byId("bk-rd-canvas");
         var stage = byId("bk-rd-stage");
@@ -3491,6 +4414,7 @@
         if (p === rd.page && !(opts && opts.force)) return;
         rdVisitCommit();
         rd.page = p;
+        if (TTS.key === "reader") ttsStop(true);
         if (p > rd.maxPage) rd.maxPage = p;
         rdPersistPage();
         rdRenderPage();
@@ -3569,6 +4493,7 @@
         rd.total = rd.textPages.length;
         var p = clamp(Math.round(frac * (rd.total - 1)) + 1, 1, rd.total);
         rd.page = p;
+        if (TTS.key === "reader") ttsStop(true);
         if (p > rd.maxPage) rd.maxPage = p;
         rdRenderText();
         rdUpdateChrome();
@@ -3584,7 +4509,14 @@
 
     function rdOnKey(e) {
         if (!rd.open) return;
+        var tag = e.target && e.target.tagName ? String(e.target.tagName).toLowerCase() : "";
+        if (tag === "input" || tag === "textarea" || tag === "select" || (e.target && e.target.isContentEditable)) return;
         var k = e.key;
+        if (k === " " && TTS.key === "reader" && TTS.speaking) {
+            e.preventDefault();
+            ttsStop(true);
+            return;
+        }
         if (k === "ArrowRight" || k === "PageDown" || k === " ") {
             e.preventDefault();
             rdGoto(rd.page + 1);
@@ -3632,6 +4564,7 @@
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Полка</span></button>' +
             '<div class="bk-rd-meta"><div class="bk-rd-title" id="bk-rd-title"></div><div class="bk-rd-sub" id="bk-rd-sub"></div></div>' +
             '<span class="bk-rd-badge" id="bk-rd-badge"></span>' +
+            '<button type="button" class="bk-tts bk-rd-tts" data-rd="tts" data-tts="reader" data-tts-text="" data-tts-label="Слушать страницу" data-tts-stop-label="Остановить" aria-label="Слушать страницу" aria-pressed="false" hidden>' + ICON_SOUND + '<span class="bk-tts-txt">Слушать страницу</span></button>' +
             '</div>' +
             '<div class="bk-rd-stage" id="bk-rd-stage">' +
             '<canvas id="bk-rd-canvas" class="bk-rd-canvas" hidden></canvas>' +
@@ -3743,6 +4676,13 @@
             if (act === "close") closeReader();
             else if (act === "prev") rdGoto(rd.page - 1);
             else if (act === "next") rdGoto(rd.page + 1);
+            else if (act === "tts") {
+                var sel = "";
+                try { sel = String(window.getSelection ? window.getSelection() : "").replace(/\s+/g, " ").trim(); } catch (e) { sel = ""; }
+                var pageTxt = rdPageText();
+                var useSel = sel && pageTxt && pageTxt.indexOf(sel.slice(0, 80)) >= 0;
+                ttsToggle("reader", useSel ? sel : pageTxt, useSel ? "Выделенный фрагмент" : "Слушать страницу");
+            }
         });
 
         var range = byId("bk-rd-range");
@@ -3786,13 +4726,14 @@
 
         rd.visHandler = function () {
             if (!rd.open) return;
-            if (document.hidden) rdVisitCommit();
+            if (document.hidden) { rdVisitCommit(); if (TTS.key === "reader") ttsStop(true); }
             else rdVisitStart(rd.page);
         };
         document.addEventListener("visibilitychange", rd.visHandler);
 
         rd.pageHideHandler = function () {
             if (!rd.open) return;
+            ttsStop(true);
             rdVisitCommit();
             rdPersistPage();
             rdFlush(true);
@@ -3811,6 +4752,7 @@
 
     function closeReader(silent) {
         if (!rd.open) return;
+        ttsStop(true);
         rdVisitCommit();
         var b = findBook(rd.bookId);
         var sessionPages = Math.max(0, rd.maxPage - rd.startPage);
@@ -3879,6 +4821,12 @@
         try { injectCSS(); } catch (e) { }
         try { wrapSwitch(); } catch (e) { }
         try { watchHeader(); } catch (e) { }
+        try {
+            window.addEventListener("pagehide", function () { ttsStop(true); });
+            document.addEventListener("visibilitychange", function () {
+                if (document.hidden) ttsStop(true);
+            });
+        } catch (e) { }
         var v = byId("view-books");
         if (v && v.classList.contains("active")) openBooksView();
     }
@@ -3900,10 +4848,20 @@
         openReader: openReader,
         closeReader: function () { closeReader(); },
         timings: sanitizeTimings,
+        addQuote: addQuote,
+        deleteQuote: deleteQuote,
+        addCard: addCard,
+        deleteCard: deleteCard,
+        startReview: startReview,
+        exitReview: exitReview,
+        ttsStop: function () { ttsStop(true); },
         getState: function () {
             return {
                 books: clone(DB.books),
                 notes: clone(DB.notes),
+                quotes: clone(DB.quotes),
+                cards: clone(DB.cards),
+                review: clone(DB.review),
                 logs: clone(DB.logs),
                 goal: clone(DB.goal),
                 demo: currentDemoState(),

@@ -48,6 +48,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 import ai
+import ai_insights
 import llm
 import userstate
 
@@ -1913,6 +1914,8 @@ def fallback_answer(state: Any, message: str, today: Optional[dt.date] = None) -
     today = _today(today)
     st = _as_dict(state)
     msg = _one_line(message, MAX_MESSAGE)
+    if ai_insights.is_insight_question(msg):
+        return insights_answer(st, today)
     actions: List[Dict[str, Any]] = []
     if is_action_request(msg):
         try:
@@ -1933,6 +1936,21 @@ def fallback_answer(state: Any, message: str, today: Optional[dt.date] = None) -
                  "или попроси записать что-то простым текстом, например «настроение 7».")
     return {"reply": reply, "actions": [], "rejected": [], "source": "fallback",
             "notice": NOTICE_FALLBACK, "model": None}
+
+
+def insights_answer(state: Any, today: Optional[dt.date] = None) -> Dict[str, Any]:
+    """Ответ на вопрос «что ты замечаешь» — только наблюдения по данным.
+
+    Детерминированно и без LLM: цифры берутся из state, поэтому модель не
+    может ничего придумать. Если данных мало — честно говорит об этом.
+    """
+    try:
+        reply = ai_insights.insights_reply(state, _today(today))
+    except Exception:  # pragma: no cover — фолбэк не должен падать
+        logger.exception("ai_chat: не удалось собрать наблюдения")
+        reply = ai_insights.EMPTY_TEXT
+    return {"reply": reply, "actions": [], "rejected": [], "source": "fallback",
+            "notice": None, "model": None}
 
 
 # ===========================================================================
@@ -1969,6 +1987,8 @@ def answer(state: Any, message: Any, history: Any = None,
     if not msg:
         return {"reply": "Напиши, что хочешь спросить или записать.", "actions": [],
                 "rejected": [], "source": "fallback", "notice": None, "model": None}
+    if ai_insights.is_insight_question(msg):
+        return insights_answer(state, day)
     if not use_llm:
         return fallback_answer(state, msg, day)
     messages = build_messages(state, msg, history, day)
@@ -1991,6 +2011,8 @@ async def answer_async(state: Any, message: Any, history: Any = None,
     if not msg:
         return {"reply": "Напиши, что хочешь спросить или записать.", "actions": [],
                 "rejected": [], "source": "fallback", "notice": None, "model": None}
+    if ai_insights.is_insight_question(msg):
+        return insights_answer(state, day)
     if not use_llm:
         return fallback_answer(state, msg, day)
     messages = build_messages(state, msg, history, day)
@@ -2203,4 +2225,33 @@ async def ai_examples_endpoint(
         "greeting": GREETING,
         "max_len": MAX_MESSAGE,
         "daily_limit": _daily_limit(),
+    }
+
+
+@router.get("/api/ai/insights")
+@router.get("/api/assistant/insights", include_in_schema=False)
+@router.get("/assistant/insights", include_in_schema=False)
+@router.get("/ai/insights", include_in_schema=False)
+async def ai_insights_endpoint(
+    request: Request,
+    identity: Tuple[int, str] = Depends(require_active_access),
+) -> Dict[str, Any]:
+    """Наблюдения Synapse по реальным данным пользователя (без LLM).
+
+    Отдаёт до трёх детерминированных наблюдений: сон, настроение, привычки,
+    расходы. Ничего не сохраняет и не меняет. Если данных мало — пустой
+    список, фронтенд показывает только быстрые действия.
+    """
+    tg_id, _username = identity
+    await _rate_limit(request, tg_id, write=False)
+    state, _saved = _load_state(tg_id)
+    try:
+        items = ai_insights.build_insights(state)
+    except Exception:  # pragma: no cover — модуль сам ловит ошибки данных
+        logger.exception("ai_chat: не удалось собрать наблюдения")
+        items = []
+    return {
+        "status": "success",
+        "ok": True,
+        "insights": items[:ai_insights.MAX_INSIGHTS],
     }

@@ -871,6 +871,81 @@ class TestAIEndpoints(unittest.TestCase):
         self.assertEqual(self.client.post("/ai/chat", json={"message": "привет"}).status_code in (200, 429), True)
         self.assertEqual(self.client.get("/ai/examples").status_code, 200)
 
+    # --- наблюдения Synapse (ai_insights) --------------------------------
+
+    def _with_sleep_history(self):
+        today = dt.date.today()
+        self.saved_state["sleepLog"] = [
+            {"date": (today - dt.timedelta(days=i)).isoformat(), "hours": h}
+            for i, h in ((2, 5.5), (1, 6.0), (0, 6.5))
+        ]
+
+    def test_insights_endpoint_returns_real_observations(self):
+        self._with_sleep_history()
+        resp = self.client.get("/api/ai/insights")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        data = resp.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["status"], "success")
+        self.assertIsInstance(data["insights"], list)
+        self.assertLessEqual(len(data["insights"]), 3)
+        sleep = [it for it in data["insights"] if it["kind"] == "sleep_deficit"]
+        self.assertEqual(len(sleep), 1)
+        self.assertEqual(sleep[0]["evidence"]["nights"], 3)
+        self.assertIn("7 ч", sleep[0]["text"])
+        for key in ("text", "reason", "action", "prompt", "evidence"):
+            self.assertTrue(sleep[0][key])
+        # наблюдения ничего не сохраняют и не расходуют лимит LLM
+        userstate.save_state.assert_not_called()
+        self.assertEqual(ai_chat._DAILY, {})
+
+    def test_insights_endpoint_sparse_state_is_empty_not_error(self):
+        resp = self.client.get("/api/ai/insights")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        data = resp.json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["insights"], [])
+
+    def test_insights_alias_paths_work(self):
+        for path in ("/api/ai/insights", "/api/assistant/insights",
+                     "/assistant/insights", "/ai/insights"):
+            resp = self.client.get(path)
+            self.assertEqual(resp.status_code, 200, path)
+            self.assertTrue(resp.json()["ok"])
+
+    def test_insights_endpoint_requires_auth(self):
+        self.app.dependency_overrides.clear()
+        for path in ("/api/ai/insights", "/assistant/insights"):
+            resp = self.client.get(path)
+            self.assertIn(resp.status_code, (401, 403, 503), resp.text)
+
+    def test_chat_question_what_do_you_notice_uses_insights_without_llm(self):
+        self._with_sleep_history()
+        achat = mock.AsyncMock(side_effect=AssertionError("LLM не должен вызываться"))
+        with mock.patch.object(llm, "achat", new=achat):
+            resp = self.client.post("/api/ai/chat", json={"message": "Что ты замечаешь?"})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        data = resp.json()
+        self.assertEqual(data["actions"], [])
+        self.assertEqual(data["rejected"], [])
+        self.assertEqual(data["source"], "fallback")
+        self.assertIsNone(data["notice"])
+        self.assertIsNone(data["model"])
+        self.assertIn("Сон короче ориентира", data["reply"])
+        self.assertIn("а не диагноз", data["reply"])
+        achat.assert_not_called()
+
+    def test_chat_question_with_sparse_data_is_honest(self):
+        achat = mock.AsyncMock(side_effect=AssertionError("LLM не должен вызываться"))
+        with mock.patch.object(llm, "achat", new=achat):
+            resp = self.client.post("/api/ai/chat", json={"message": "что ты замечаешь?"})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        data = resp.json()
+        self.assertEqual(data["reply"], ai_chat.ai_insights.EMPTY_TEXT)
+        self.assertEqual(data["source"], "fallback")
+        self.assertIsNone(data["notice"])
+        achat.assert_not_called()
+
     def test_auth_is_required_without_override(self):
         """Без подмены зависимостей чужой запрос без initData не пройдёт."""
         self.app.dependency_overrides.clear()

@@ -1224,6 +1224,8 @@
         if (/настроен/.test(t)) return "smile";
         if (/сон/.test(t)) return "moon";
         if (/^ритм недел/.test(t)) return "calendar";
+        if (/связ|корреляц/.test(t)) return "graph";
+        if (/врач|сводк/.test(t)) return "notes";
         if (/активн|карта|баланс дня/.test(t)) return "pulse";
         if (/пульс|давлен|тепл|уровень пар/.test(t)) return "heart";
         if (/вод/.test(t)) return "drop";
@@ -2005,8 +2007,420 @@
         return "ожирение";
     }
 
+    /* ---------- Здоровье: связи, динамика давления, сводка для врача ---------- */
+
+    /* Минимум парных дней, чтобы говорить о связи: на меньшей выборке
+       корреляция слишком случайна и только вводила бы в заблуждение. */
+    var CORR_MIN = 5;
+
+    function fmtDateFull(iso) {
+        var s = fmtDate(iso);
+        if (!s) return "";
+        var y = String(iso || "").slice(0, 4);
+        return /^\d{4}$/.test(y) ? s + "." + y : s;
+    }
+
+    /* r в виде «+0,62» / «−0,41»: знак и десятичная запятая. */
+    function fmtCorr(x) {
+        if (x === null || x === undefined || !isFinite(x)) return "—";
+        var rounded = Math.round(x * 100) / 100;
+        var s = Math.abs(rounded).toFixed(2).replace(".", ",");
+        if (rounded > 0) return "+" + s;
+        if (rounded < 0) return "−" + s;
+        return "0,00";
+    }
+
+    /* Корреляция Пирсона по парам [x, y]; r === null — если пар мало или
+       разброса нет (все значения одинаковые). Ничего не досчитываем. */
+    function pearson(pairs) {
+        var n = pairs ? pairs.length : 0;
+        var out = { n: n, r: null, flat: false };
+        if (n < CORR_MIN) return out;
+        var sx = 0, sy = 0, i;
+        for (i = 0; i < n; i++) { sx += pairs[i][0]; sy += pairs[i][1]; }
+        var mx = sx / n, my = sy / n, cov = 0, vx = 0, vy = 0;
+        for (i = 0; i < n; i++) {
+            var dx = pairs[i][0] - mx, dy = pairs[i][1] - my;
+            cov += dx * dy; vx += dx * dx; vy += dy * dy;
+        }
+        if (vx <= 1e-9 || vy <= 1e-9) { out.flat = true; return out; }
+        var rr = cov / Math.sqrt(vx * vy);
+        if (!isFinite(rr)) { out.flat = true; return out; }
+        out.r = Math.max(-1, Math.min(1, rr));
+        return out;
+    }
+
+    /* Словесный ориентир силы связи (не медицинская норма). */
+    function corrStrength(r) {
+        var a = Math.abs(r || 0);
+        if (a >= 0.6) return { word: "заметная связь", weak: false };
+        if (a >= 0.3) return { word: "умеренная связь", weak: false };
+        if (a >= 0.15) return { word: "слабая связь", weak: true };
+        return { word: "связи почти нет", weak: true };
+    }
+
+    /* Перевод корреляции на обычный язык: сравниваем средний показатель
+       в двух группах дней по понятному порогу (сон 7 ч, настроение 6/10 …). */
+    function corrInterpret(def, res) {
+        var n = res.n, r = res.r, i;
+        if (r === null) return "";
+        var hi = [], lo = [];
+        for (i = 0; i < n; i++) {
+            var p = def.pairs[i];
+            if (def.group(p)) hi.push(p[1]); else lo.push(p[1]);
+        }
+        var tail = " (r = " + fmtCorr(r) + "; " + n + " " + plural(n, "день", "дня", "дней") + ").";
+        if (hi.length && lo.length) {
+            var diff = avg(hi) - avg(lo);
+            var d1 = Math.round(diff * 10) / 10;
+            if (d1 !== 0) {
+                return "В дни, когда " + def.hiDay + ", " + def.yNom + " в среднем на " + fmt1(Math.abs(d1)) + " " + (d1 > 0 ? "выше" : "ниже")
+                    + ", чем когда " + def.loDay + " (" + hi.length + " и " + lo.length + " дн.).";
+            }
+            return "Средние значения " + def.yNom + " почти не отличаются: " + fmt1(avg(hi)) + " и " + fmt1(avg(lo))
+                + " (" + hi.length + " и " + lo.length + " дн.).";
+        }
+        if (Math.abs(r) < 0.15) return "Связи между этими показателями почти нет" + tail;
+        return (r >= 0 ? def.up : def.down) + " — " + corrStrength(r).word + tail;
+    }
+
+    function healthCorrHtml(r, d) {
+        var rows = (r && r.rows) || [], i, k;
+        var qualByIso = {};
+        var sl = (d && d.sleeps) || [];
+        for (i = 0; i < sl.length; i++) {
+            if (sl[i] && sl[i].quality !== null && sl[i].quality !== undefined && sl[i].iso) qualByIso[sl[i].iso] = sl[i].quality;
+        }
+        var pSM = [], pSE = [], pME = [], pQM = [];
+        for (i = 0; i < rows.length; i++) {
+            var iso = rows[i].iso;
+            var h = rows[i].sleep, mood = rows[i].mood;
+            var me = (d.moodByIso && d.moodByIso[iso]) || {};
+            var en = (me.energy === null || me.energy === undefined) ? null : me.energy;
+            var q = (qualByIso[iso] === undefined || qualByIso[iso] === null) ? null : qualByIso[iso];
+            var hasH = h !== null && h !== undefined, hasMood = mood !== null && mood !== undefined;
+            if (hasH && hasMood) pSM.push([h, mood]);
+            if (hasH && en !== null) pSE.push([h, en]);
+            if (hasMood && en !== null) pME.push([mood, en]);
+            if (q !== null && hasMood) pQM.push([q, mood]);
+        }
+        var defs = [
+            { title: "Сон и настроение", pairs: pSM, group: function (p) { return p[0] >= 7; },
+                hiDay: "сон был 7 ч и больше", loDay: "сон был меньше 7 ч", yNom: "настроение",
+                up: "Чем больше сон, тем выше настроение", down: "Чем меньше сон, тем ниже настроение" },
+            { title: "Сон и энергия", pairs: pSE, group: function (p) { return p[0] >= 7; },
+                hiDay: "сон был 7 ч и больше", loDay: "сон был меньше 7 ч", yNom: "энергия",
+                up: "Чем больше сон, тем выше энергия", down: "Чем меньше сон, тем ниже энергия" },
+            { title: "Настроение и энергия", pairs: pME, group: function (p) { return p[0] >= 6; },
+                hiDay: "настроение было 6 из 10 и выше", loDay: "настроение было ниже 6 из 10", yNom: "энергия",
+                up: "Чем выше настроение, тем выше энергия", down: "Чем выше настроение, тем ниже энергия" },
+            { title: "Качество сна и настроение", pairs: pQM, group: function (p) { return p[0] >= 4; },
+                hiDay: "качество сна было 4 из 5 и выше", loDay: "качество сна было ниже 4 из 5", yNom: "настроение",
+                up: "Чем выше качество сна, тем выше настроение", down: "Чем выше качество сна, тем ниже настроение" }
+        ];
+        var html = "", pending = [], okCount = 0, nearCount = 0, flatCount = 0;
+        for (k = 0; k < defs.length; k++) {
+            var def = defs[k];
+            var res = pearson(def.pairs);
+            def.res = res;
+            if (res.n > 0 && res.n < CORR_MIN) nearCount++;
+            if (res.r === null && res.flat && res.n >= CORR_MIN) flatCount++;
+            if (res.r === null) continue;
+            okCount++;
+            var st = corrStrength(res.r);
+            var w = Math.min(50, Math.max(1.5, Math.abs(res.r) * 50));
+            var left = res.r >= 0 ? 50 : 50 - w;
+            html += '<div class="rp-corr">'
+                + '<div class="rp-corr-h"><span class="rp-corr-t">' + esc(def.title) + '</span>'
+                + '<span class="rp-corr-tag' + (st.weak ? " rp-corr-weak" : "") + '">' + esc(st.word) + '</span></div>'
+                + '<div class="rp-corr-bar-row"><span class="rp-corr-track" aria-hidden="true">'
+                + '<i class="rp-corr-zero"></i><i class="rp-corr-fill ' + (res.r >= 0 ? "pos" : "neg") + '" style="left:' + left.toFixed(1) + '%;width:' + w.toFixed(1) + '%"></i></span>'
+                + '<span class="rp-corr-r">r = ' + esc(fmtCorr(res.r)) + '</span></div>'
+                + '<div class="rp-corr-v">' + esc(corrInterpret(def, res)) + '</div></div>';
+        }
+        if (!okCount) {
+            /* Честный пустой экран вместо «связи» на двух-трёх днях. */
+            var hint;
+            if (r.period === "day") hint = "Сейчас открыт один день, а для связей нужны записи хотя бы за 5 дней. Переключи период на «Месяц» или «Год».";
+            else if (flatCount) hint = "Пока все значения одинаковые — сравнивать нечего. Связи появятся, когда сон, настроение или энергия начнут меняться.";
+            else if (!nearCount) hint = "Отмечай сон, настроение и энергию в один и тот же день — нужно минимум 5 таких дней, и здесь появятся связи.";
+            else hint = "Нужно минимум 5 дней, где оба показателя отмечены в один день. Пока мало подходящих дней — продолжай вести дневник.";
+            return emptyBox("Пока мало данных для связей…", hint);
+        }
+        for (k = 0; k < defs.length; k++) {
+            var rr = defs[k].res;
+            if (rr.r !== null) continue;
+            pending.push("«" + defs[k].title + "» — " + (rr.flat && rr.n >= CORR_MIN ? "все значения одинаковые" : "подходящих дней " + rr.n + " из " + CORR_MIN));
+        }
+        html = '<div class="rp-corr-list">' + html + '</div>';
+        html += '<div class="rp-corr-legend"><i aria-hidden="true"></i>Полоса показывает силу и направление связи (r от −1 до +1): вправо — показатели растут вместе, влево — один растёт, другой снижается. Слова в плашке — ориентир, а не медицинская норма.</div>';
+        if (pending.length) html += '<div class="rp-chart-note">Пока нельзя оценить: ' + esc(pending.join("; ")) + '. Нужны дни, где оба показателя отмечены в один день.</div>';
+        html += '<div class="rp-chart-note rp-corr-disc">Это наблюдения по твоим записям, а не диагноз и не доказанная причинно-следственная связь: совпадение может объясняться другими причинами.</div>';
+        return html;
+    }
+
+    function bpStats(d) {
+        var list = (d && d.bp) || [];
+        var sys = [], dia = [], pulse = [];
+        var bpCount = 0, lastSys = null, lastDia = null, lastPulse = null;
+        var firstBpIso = "", lastBpIso = "", firstPulseIso = "", lastPulseIso = "";
+        for (var i = 0; i < list.length; i++) {
+            var m = list[i] || {};
+            var s = (m.sys === null || m.sys === undefined) ? null : m.sys;
+            var di = (m.dia === null || m.dia === undefined) ? null : m.dia;
+            var pu = (m.pulse === null || m.pulse === undefined) ? null : m.pulse;
+            var iso = m.iso || "";
+            if (s !== null) sys.push(s);
+            if (di !== null) dia.push(di);
+            if (s !== null || di !== null) {
+                if (!bpCount) firstBpIso = iso;
+                bpCount++;
+                lastBpIso = iso; lastSys = s; lastDia = di;
+            }
+            if (pu !== null) {
+                if (!pulse.length) firstPulseIso = iso;
+                pulse.push(pu);
+                lastPulseIso = iso; lastPulse = pu;
+            }
+        }
+        return {
+            total: list.length, bpCount: bpCount, sysCount: sys.length, diaCount: dia.length, pulseCount: pulse.length,
+            avgSys: sys.length ? avg(sys) : null, avgDia: dia.length ? avg(dia) : null, avgPulse: pulse.length ? avg(pulse) : null,
+            firstBpIso: firstBpIso, lastBpIso: lastBpIso, lastSys: lastSys, lastDia: lastDia,
+            firstPulseIso: firstPulseIso, lastPulseIso: lastPulseIso, lastPulse: lastPulse
+        };
+    }
+
+    function bpDateAxis(a, b) {
+        var fa = fmtDate(a), fb = fmtDate(b);
+        if (!fa && !fb) return "";
+        return '<div class="rp-bars-x"><span>' + esc(fa || "—") + '</span><span>' + esc(fb || "—") + '</span></div>';
+    }
+
+    /* Карточка «Пульс и давление»: верхнее и нижнее давление одной шкалой
+       (общие оси и масштаб), пульс — отдельным графиком. Если замер один,
+       вместо линии показываем значение и подсказку. */
+    function healthBpHtml(d) {
+        var list = (d && d.bp) || [], i;
+        var bp = bpStats(d);
+        if (!bp.bpCount && !bp.pulseCount) {
+            return emptyBox("Пока нет замеров давления и пульса…", "Добавь замер в разделе Здоровье.");
+        }
+        var sysPts = [], diaPts = [], pulsePts = [], vals = [];
+        for (i = 0; i < list.length; i++) {
+            var m = list[i] || {};
+            var s = (m.sys === null || m.sys === undefined) ? null : m.sys;
+            var di = (m.dia === null || m.dia === undefined) ? null : m.dia;
+            sysPts.push({ v: s });
+            diaPts.push({ v: di });
+            if (s !== null) vals.push(s);
+            if (di !== null) vals.push(di);
+            if (m.pulse !== null && m.pulse !== undefined) pulsePts.push({ v: m.pulse, label: fmtDate(m.iso) });
+        }
+        /* Хвостовые пропуски (замер только с пульсом) не растягиваем:
+           линия давления должна занимать всю ширину графика. */
+        while (sysPts.length && sysPts[sysPts.length - 1].v === null) sysPts.pop();
+        while (diaPts.length && diaPts[diaPts.length - 1].v === null) diaPts.pop();
+        var out = "";
+        if (bp.bpCount > 0) {
+            if ((bp.sysCount >= 2 || bp.diaCount >= 2) && vals.length >= 2) {
+                var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+                var pad = Math.max(4, Math.round((hi - lo) * 0.15));
+                var series = [];
+                if (bp.sysCount) series.push({ cls: "rp-s-sys", points: sysPts });
+                if (bp.diaCount) series.push({ cls: "rp-s-dia", points: diaPts });
+                var bpChart = multiLineChart(series, { aria: "Верхнее и нижнее давление по замерам, мм рт. ст.", h: 124, min: Math.max(0, lo - pad), max: hi + pad });
+                if (bpChart) {
+                    out += '<div class="rp-legend2"><span><i class="rp-dot rp-c-sys"></i>Верхнее</span>'
+                        + '<span><i class="rp-dot rp-c-dia"></i>Нижнее</span><span>мм рт. ст.</span></div>'
+                        + bpChart + bpDateAxis(bp.firstBpIso, bp.lastBpIso);
+                }
+            }
+            var pLine = "Последнее: " + (bp.lastSys !== null ? bp.lastSys : "—") + "/" + (bp.lastDia !== null ? bp.lastDia : "—") + " (" + fmtDate(bp.lastBpIso) + ")";
+            if (bp.bpCount > 1 && bp.avgSys !== null && bp.avgDia !== null) pLine += " · в среднем " + fmt1(bp.avgSys) + "/" + fmt1(bp.avgDia);
+            pLine += " · замеров: " + bp.bpCount;
+            if (bp.bpCount === 1) pLine += ". Добавь ещё замер — появится график";
+            out += '<div class="rp-chart-note">' + esc(pLine) + '</div>';
+        }
+        if (bp.pulseCount > 0) {
+            var pulseBlock = "";
+            if (bp.pulseCount >= 2) {
+                var pv = [];
+                for (i = 0; i < pulsePts.length; i++) pv.push(pulsePts[i].v);
+                var pLo = Math.min.apply(null, pv), pHi = Math.max.apply(null, pv);
+                var pPad = Math.max(2, Math.round((pHi - pLo) * 0.2));
+                var pChart = lineChart(pulsePts, {
+                    cls: "rp-pulse-line", unit: "уд/мин", aria: "Пульс по замерам", fill: false, h: 96,
+                    min: Math.max(0, pLo - pPad), max: pHi + pPad,
+                    labels: [fmtDate(bp.firstPulseIso), fmtDate(bp.lastPulseIso)]
+                });
+                if (pChart) {
+                    pulseBlock += '<div class="rp-legend2"><span><i class="rp-dot rp-c-pulse"></i>Пульс</span><span>уд/мин</span></div>' + pChart;
+                }
+            }
+            var uLine = "Последний пульс: " + bp.lastPulse + " уд/мин (" + fmtDate(bp.lastPulseIso) + ")";
+            if (bp.pulseCount > 1 && bp.avgPulse !== null) uLine += " · в среднем " + fmt1(bp.avgPulse);
+            uLine += " · замеров: " + bp.pulseCount;
+            if (bp.pulseCount === 1) uLine += ". Добавь ещё замер — появится график";
+            pulseBlock += '<div class="rp-chart-note">' + esc(uLine) + '</div>';
+            if (out) out += '<div class="rp-subsep"></div>';
+            out += pulseBlock;
+        }
+        return out;
+    }
+
+    /* Краткая сводка «для врача»: только фактические средние и последние
+       значения из отчёта, без выводов и предположений. */
+    function doctorSummary(r, d) {
+        var lines = [];
+        lines.push("Сводка для врача");
+        var range = fmtDateFull(r.from);
+        if (r.to && r.to !== r.from) range += "–" + fmtDateFull(r.to);
+        lines.push("Период: " + (r.label || "—") + (range ? " · " + range : ""));
+        var missing = [], any = false, i;
+        if (r.sleep.avg !== null) { any = true; lines.push("Сон: в среднем " + fmt1(r.sleep.avg) + " ч (записей: " + r.sleep.count + ")"); }
+        else missing.push("сон");
+        var qual = [];
+        for (i = 0; i < d.sleeps.length; i++) if (d.sleeps[i].quality !== null) qual.push(d.sleeps[i].quality);
+        var qavg = mean(qual);
+        if (qavg !== null) { any = true; lines.push("Качество сна: в среднем " + fmt1(qavg) + " из 5 (оценок: " + qual.length + ")"); }
+        else missing.push("качество сна");
+        if (r.water.avgMl !== null) { any = true; lines.push("Вода: в среднем " + r.water.avgMl + " мл в день (дней: " + r.water.count + ")"); }
+        else missing.push("вода");
+        if (r.kcal.avg !== null) { any = true; lines.push("Калории: в среднем " + r.kcal.avg + " ккал в день (дней: " + r.kcal.count + ")"); }
+        else missing.push("калории");
+        var wl = d.weightLog || [];
+        var curW = d.weight !== null ? d.weight : (wl.length ? wl[wl.length - 1].kg : null);
+        if (curW !== null) {
+            any = true;
+            var wLine = "Вес: " + fmt1(curW) + " кг";
+            if (d.weight === null && wl.length) wLine += " (последний замер, " + fmtDate(wl[wl.length - 1].iso) + ")";
+            if (d.bmi !== null) wLine += " · ИМТ " + fmt1(d.bmi) + " (" + bmiWord(d.bmi) + ")";
+            lines.push(wLine);
+        } else missing.push("вес");
+        var bp = bpStats(d);
+        if (bp.bpCount > 0 || bp.pulseCount > 0) {
+            any = true;
+            if (bp.bpCount > 0) {
+                var pLine = "Давление: последнее " + (bp.lastSys !== null ? bp.lastSys : "—") + "/" + (bp.lastDia !== null ? bp.lastDia : "—") + " мм рт. ст. (" + fmtDate(bp.lastBpIso) + ")";
+                if (bp.bpCount > 1 && bp.avgSys !== null && bp.avgDia !== null) pLine += " · среднее " + fmt1(bp.avgSys) + "/" + fmt1(bp.avgDia);
+                pLine += " · замеров: " + bp.bpCount;
+                lines.push(pLine);
+            } else missing.push("давление");
+            if (bp.pulseCount > 0) {
+                var uLine = "Пульс: последний " + bp.lastPulse + " уд/мин (" + fmtDate(bp.lastPulseIso) + ")";
+                if (bp.pulseCount > 1 && bp.avgPulse !== null) uLine += " · среднее " + fmt1(bp.avgPulse);
+                uLine += " · замеров: " + bp.pulseCount;
+                lines.push(uLine);
+            } else missing.push("пульс");
+        } else missing.push("давление и пульс");
+        if (r.mood.avg !== null) { any = true; lines.push("Настроение: в среднем " + fmt1(r.mood.avg) + " из 10 (отметок: " + r.mood.count + ")"); }
+        else missing.push("настроение");
+        if (r.symptoms.days > 0) { any = true; lines.push("Симптомы: " + r.symptoms.days + " " + plural(r.symptoms.days, "день", "дня", "дней") + " с жалобами"); }
+        else missing.push("симптомы");
+        if (!any) return { text: "", hasData: false };
+        if (missing.length) lines.push("Не отмечено за период: " + missing.join(", ") + ".");
+        lines.push("Наблюдения по дневниковым записям в приложении Synapse. Не является диагнозом или медицинским заключением.");
+        return { text: lines.join("\n"), hasData: true };
+    }
+
+    function doctorHtml(r, d) {
+        var s = doctorSummary(r, d);
+        if (!s.hasData) return emptyBox("Пока нечего подытожить…", "Добавь сон, давление, вес или настроение — здесь соберётся краткая сводка по твоим записям для врача.");
+        return '<div class="rp-doctor-txt" id="rp-doctor-txt" tabindex="0">' + esc(s.text) + '</div>'
+            + '<div class="rp-doctor-act"><button type="button" class="rp-pdf rp-copy" data-rp-act="copy-summary">СКОПИРОВАТЬ</button>'
+            + '<span class="rp-copy-hint" id="rp-copy-status" role="status" aria-live="polite">Вставь в чат врачу или сохрани в заметки.</span></div>';
+    }
+
+    function toastMsg(msg) {
+        try {
+            if (typeof showToast === "function") { showToast(msg); return true; }
+        } catch (e) {}
+        try {
+            if (window.showToast && typeof window.showToast === "function") { window.showToast(msg); return true; }
+        } catch (e2) {}
+        return false;
+    }
+
+    function setCopyStatus(msg, cls) {
+        try {
+            var el = document.getElementById("rp-copy-status");
+            if (!el) return;
+            el.textContent = msg;
+            el.className = "rp-copy-hint" + (cls ? " " + cls : "");
+        } catch (e) {}
+    }
+
+    /* Запасной путь, если Clipboard API недоступен (http, старый WebView). */
+    function legacyCopyText(text, cb) {
+        var ok = false, ta = null;
+        try {
+            ta = document.createElement("textarea");
+            ta.value = text;
+            ta.setAttribute("readonly", "readonly");
+            ta.setAttribute("aria-hidden", "true");
+            ta.style.position = "fixed";
+            ta.style.left = "-9999px";
+            ta.style.top = "0";
+            ta.style.opacity = "0";
+            (document.body || document.documentElement).appendChild(ta);
+            try { ta.focus(); ta.select(); } catch (e0) {}
+            try { ta.setSelectionRange(0, text.length); } catch (e1) {}
+            ok = !!(document.execCommand && document.execCommand("copy"));
+        } catch (e) { ok = false; }
+        try { if (ta && ta.parentNode) ta.parentNode.removeChild(ta); } catch (e2) {}
+        try { cb(!!ok); } catch (e3) {}
+    }
+
+    function copyDoctorSummary() {
+        var sum;
+        try {
+            var st = rootState();
+            var rr = buildReport(st, period());
+            sum = doctorSummary(rr, hubData(st, rr));
+        } catch (e) { sum = { text: "", hasData: false }; }
+        if (!sum || !sum.hasData || !sum.text) {
+            toastMsg("Пока нечего копировать: в сводке нет данных");
+            return;
+        }
+        var text = sum.text;
+        function done(ok) {
+            if (ok) {
+                setCopyStatus("Скопировано — можно вставлять.", "ok");
+                toastMsg("Сводка для врача скопирована");
+                return;
+            }
+            /* Не вышло автоматически — выделяем текст, чтобы человек скопировал сам. */
+            var block = null;
+            try { block = document.getElementById("rp-doctor-txt"); } catch (e1) {}
+            if (block) {
+                try {
+                    var range = document.createRange();
+                    range.selectNodeContents(block);
+                    var sel = window.getSelection ? window.getSelection() : null;
+                    if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+                    try { block.focus(); } catch (e2) {}
+                } catch (e3) {}
+            }
+            setCopyStatus("Не удалось скопировать автоматически — текст выделен, скопируй вручную.", "bad");
+            toastMsg("Не удалось скопировать: текст сводки выделен — нажми «Копировать»");
+        }
+        try {
+            if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+                var p = navigator.clipboard.writeText(text);
+                if (p && typeof p.then === "function") {
+                    p.then(function () { done(true); }, function () { legacyCopyText(text, done); });
+                } else {
+                    done(true);
+                }
+                return;
+            }
+        } catch (e) {}
+        legacyCopyText(text, done);
+    }
+
     function healthHtml(r, d) {
-        var tiles = [], i;
+        var tiles = [], i, bpS = bpStats(d);
         if (r.sleep.avg !== null) tiles.push({ k: "СОН", v: fmt1(r.sleep.avg) + " ч", note: "записей " + r.sleep.count });
         var qual = [];
         for (i = 0; i < d.sleeps.length; i++) if (d.sleeps[i].quality !== null) qual.push(d.sleeps[i].quality);
@@ -2015,10 +2429,9 @@
         if (r.water.avgMl !== null) tiles.push({ k: "ВОДА", v: r.water.avgMl + " мл", note: "в день" });
         if (r.kcal.avg !== null) tiles.push({ k: "КАЛОРИИ", v: r.kcal.avg + " ккал", note: "в день" });
         if (d.weight !== null) tiles.push({ k: "ВЕС", v: fmt1(d.weight) + " кг", note: d.bmi !== null ? "ИМТ " + fmt1(d.bmi) : "" });
-        if (d.bp.length) {
-            var lastBp = d.bp[d.bp.length - 1];
-            tiles.push({ k: "ДАВЛЕНИЕ", v: (lastBp.sys !== null ? lastBp.sys : "—") + "/" + (lastBp.dia !== null ? lastBp.dia : "—"),
-                note: lastBp.pulse !== null ? "пульс " + lastBp.pulse : "последний замер" });
+        if (bpS.bpCount > 0) {
+            tiles.push({ k: "ДАВЛЕНИЕ", v: (bpS.lastSys !== null ? bpS.lastSys : "—") + "/" + (bpS.lastDia !== null ? bpS.lastDia : "—"),
+                note: bpS.lastPulse !== null ? "пульс " + bpS.lastPulse : "последний замер" });
         }
         if (r.symptoms.days > 0) tiles.push({ k: "СИМПТОМЫ", v: r.symptoms.days + " дн.", note: "дней с жалобами" });
 
@@ -2049,18 +2462,7 @@
         out += card("Сон по дням", sleepBody, "rp-wide");
 
         /* Пульс и давление */
-        var pulsePts = [];
-        for (i = 0; i < d.bp.length; i++) {
-            if (d.bp[i].pulse !== null) pulsePts.push({ v: d.bp[i].pulse, label: fmtDate(d.bp[i].iso) });
-        }
-        var bpBody;
-        if (pulsePts.length) {
-            bpBody = lineChart(pulsePts, { unit: "уд/мин", aria: "Пульс", fill: false, labels: [fmtDate(d.bp[0].iso), fmtDate(d.bp[d.bp.length - 1].iso)] })
-                + '<div class="rp-chart-note">последнее давление: ' + (lastBp.sys !== null ? lastBp.sys : "—") + "/" + (lastBp.dia !== null ? lastBp.dia : "—") + '</div>';
-        } else {
-            bpBody = emptyBox("Пока нет замеров пульса и давления…", "Добавь замер в разделе Здоровье.");
-        }
-        out += card("Пульс и давление", bpBody);
+        out += card("Пульс и давление", healthBpHtml(d));
 
         /* Вода */
         var waterPts = [];
@@ -2129,6 +2531,10 @@
             moodBody2 = emptyBox("Пока мало данных о самочувствии…", "Отмечай настроение, энергию и тревогу в разделе Настроение.");
         }
         out += card("Настроение и самочувствие", moodBody2, "rp-wide");
+
+        /* Связи между показателями и краткая сводка для врача */
+        out += card("Связи и закономерности", healthCorrHtml(r, d), "rp-wide");
+        out += card("Сводка для врача", doctorHtml(r, d), "rp-wide");
 
         out += '</div>';
         return out;
@@ -2948,6 +3354,41 @@
             "#reports-panel .rp-pdf-note.ok{color:var(--rp-good);}",
             "#reports-panel .rp-pdf-note.bad{color:var(--rp-bad);}",
             "",
+            "/* ---------- Здоровье: давление, связи, сводка для врача ---------- */",
+            "#reports-panel .rp-line-path.rp-s-sys{stroke:var(--rp-amber);}",
+            "#reports-panel .rp-line-path.rp-s-dia{stroke:var(--rp-blue);}",
+            "#reports-panel .rp-dot-pt.rp-s-sys{fill:var(--rp-amber);}",
+            "#reports-panel .rp-dot-pt.rp-s-dia{fill:var(--rp-blue);}",
+            "#reports-panel .rp-c-sys{background:var(--rp-amber);}",
+            "#reports-panel .rp-c-dia{background:var(--rp-blue);}",
+            "#reports-panel .rp-c-pulse{background:var(--rp-pink);}",
+            "#reports-panel .rp-line.rp-pulse-line .rp-pt{fill:var(--rp-pink);}",
+            "#reports-panel .rp-subsep{height:1px;margin:13px 0 1px;background:var(--rp-line);}",
+            "#reports-panel .rp-corr-list{display:flex;flex-direction:column;gap:10px;}",
+            "#reports-panel .rp-corr{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--rp-line);border-radius:14px;background:var(--rp-chip);}",
+            "#reports-panel .rp-corr-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;}",
+            "#reports-panel .rp-corr-t{font-size:12.5px;font-weight:600;line-height:1.35;color:var(--rp-text);}",
+            "#reports-panel .rp-corr-tag{flex:0 0 auto;padding:2px 8px;border-radius:999px;background:var(--rp-chip-strong);color:var(--rp-amber-bright);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:8.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;line-height:1.5;}",
+            "#reports-panel .rp-corr-tag.rp-corr-weak{color:var(--rp-dim);}",
+            "#reports-panel .rp-corr-bar-row{display:flex;align-items:center;gap:9px;}",
+            "#reports-panel .rp-corr-track{position:relative;flex:1 1 auto;min-width:0;height:8px;border-radius:999px;background:var(--rp-track);overflow:hidden;}",
+            "#reports-panel .rp-corr-zero{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--rp-line-2);}",
+            "#reports-panel .rp-corr-fill{position:absolute;top:0;bottom:0;border-radius:999px;}",
+            "#reports-panel .rp-corr-fill.pos{background:linear-gradient(90deg,var(--rp-green),var(--rp-amber-bright));}",
+            "#reports-panel .rp-corr-fill.neg{background:linear-gradient(90deg,var(--rp-pink),var(--rp-violet));}",
+            "#reports-panel .rp-corr-r{flex:0 0 auto;min-width:72px;text-align:right;white-space:nowrap;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:600;color:var(--rp-ash);font-variant-numeric:tabular-nums;}",
+            "#reports-panel .rp-corr-v{font-size:12px;line-height:1.5;color:var(--rp-text);overflow-wrap:anywhere;}",
+            "#reports-panel .rp-corr-legend{margin-top:11px;font-size:10.5px;line-height:1.5;color:var(--rp-ash);}",
+            "#reports-panel .rp-corr-legend i{display:inline-block;width:22px;height:6px;margin-right:6px;border-radius:999px;vertical-align:middle;background:linear-gradient(90deg,var(--rp-pink),var(--rp-violet) 30%,var(--rp-amber-bright) 70%,var(--rp-green));opacity:.75;}",
+            "#reports-panel .rp-corr-disc{margin-top:8px;}",
+            "#reports-panel .rp-doctor-txt{padding:12px 13px;border:1px solid var(--rp-line);border-radius:14px;background:var(--rp-chip);font-size:12px;line-height:1.62;color:var(--rp-text);white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;font-variant-numeric:tabular-nums;cursor:text;}",
+            "#reports-panel .rp-doctor-txt:focus-visible{outline:2px solid var(--rp-amber-dim);outline-offset:2px;}",
+            "#reports-panel .rp-doctor-act{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:11px;}",
+            "#reports-panel .rp-copy{min-height:42px;padding:0 20px;letter-spacing:.1em;}",
+            "#reports-panel .rp-copy-hint{flex:1 1 190px;min-width:0;font-size:10.5px;line-height:1.45;color:var(--rp-ash);overflow-wrap:anywhere;}",
+            "#reports-panel .rp-copy-hint.ok{color:var(--rp-good);}",
+            "#reports-panel .rp-copy-hint.bad{color:var(--rp-bad);}",
+            "",
             "/* ---------- Анимации ---------- */",
             "@keyframes rp-fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}",
             "@keyframes rp-meter{from{transform:scaleX(0);}to{transform:scaleX(1);}}",
@@ -2988,6 +3429,8 @@
             "  #reports-panel .rp-row{font-size:12.5px;}",
             "  #reports-panel .rp-item{font-size:12.5px;}",
             "  #reports-panel .rp-actions{margin-top:20px;}",
+            "  #reports-panel .rp-doctor-txt{font-size:12.5px;padding:14px 16px;}",
+            "  #reports-panel .rp-corr-v{font-size:12.5px;}",
             "}",
             "@media (max-width:400px){",
             "  #reports-panel .rp-kpi{padding:12px 11px 11px;border-radius:16px;}",
@@ -3004,6 +3447,10 @@
             "  #reports-panel .rp-card-t{font-size:9.5px;letter-spacing:.08em;}",
             "  #reports-panel .rp-mini-3{grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:6px;}",
             "  #reports-panel .rp-mini-3 > div{padding:8px 8px 7px;}",
+            "  #reports-panel .rp-doctor-txt{font-size:11.5px;padding:10px 11px;}",
+            "  #reports-panel .rp-copy{flex:1 1 100%;}",
+            "  #reports-panel .rp-corr{padding:10px;}",
+            "  #reports-panel .rp-corr-legend{font-size:10px;}",
             "}",
             "@media (prefers-reduced-motion:reduce){",
             "  #reports-panel *,",
@@ -3129,6 +3576,8 @@
                                 if (setTab(t.getAttribute("data-tab"))) render();
                             } else if (act === "pdf") {
                                 downloadPdf();
+                            } else if (act === "copy-summary") {
+                                copyDoctorSummary();
                             }
                             return;
                         }

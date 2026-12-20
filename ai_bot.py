@@ -39,6 +39,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 import access
 import ai_chat
+import ai_insights
 import userstate
 
 logger = logging.getLogger("axiom.ai_bot")
@@ -400,6 +401,47 @@ async def cmd_ai(message: types.Message) -> None:
 async def cmd_stop_ai(message: types.Message) -> None:
     leave_ai_mode(_chat_key(message))
     await message.answer("Вышел из ИИ-чата. Снова позови Synapse, если понадоблюсь.")
+
+
+@router.message(Command("insights"))
+async def cmd_insights(message: types.Message) -> None:
+    """«/insights» — что Synapse замечает в данных пользователя.
+
+    Наблюдения детерминированные (ai_insights), без LLM: коротко, с опорой
+    на реальные записи и без диагнозов. Ничего не сохраняем.
+    """
+    user = getattr(message, "from_user", None)
+    if user is None:
+        return
+    if not _has_access(user.id):
+        await message.answer(
+            "ИИ-ассистент Synapse доступен на активном тарифе или в пробном периоде. Тарифы: /plans",
+            reply_markup=_paywall_kb())
+        return
+    state = _load_state(user.id)
+    try:
+        items = ai_insights.build_insights(state)
+    except Exception:
+        logger.exception("ИИ-бот: не удалось собрать наблюдения")
+        items = []
+    if not items:
+        await message.answer(ai_insights.EMPTY_TEXT)
+        return
+    try:
+        html = ai_insights.insights_telegram(state)
+    except Exception:
+        logger.exception("ИИ-бот: не удалось собрать текст наблюдений")
+        html = ""
+    if html:
+        try:
+            await message.answer(html, parse_mode=ParseMode.HTML)
+            return
+        except Exception:
+            logger.exception("ИИ-бот: не удалось отправить наблюдения, пробую простым текстом")
+    try:
+        await message.answer(ai_insights.insights_reply(state))
+    except Exception:
+        logger.exception("ИИ-бот: не удалось отправить наблюдения")
 
 
 # ---------------------------------------------------------------------------

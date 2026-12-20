@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0b0d">
+<title>Synapse — одна система на всю жизнь</title>
+<meta name="description" content="Synapse — личная система: утренний план из трёх дел, быстрые отметки днём, вечерние итоги и разбор. Здоровье, дневник, аналитика, граф мыслей, книги, игры и ИИ-ассистент. Telegram Mini App и Android APK.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Synapse — одна система на всю жизнь">
+<meta property="og:description" content="Утро — три дела. День — быстрые отметки. Вечер — итоги и разбор. Здоровье, дневник, аналитика, граф мыслей, книги, игры и ИИ-ассистент в одном месте.">
+<meta property="og:locale" content="ru_RU">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0b0d'/%3E%3Cpath d='M16 16V4.5M16 16l10.5 5.5M16 16 5.5 21.5' fill='none' stroke='%23e2be7d' stroke-width='1.6' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='3.6' fill='%23f5dfb0'/%3E%3Ccircle cx='16' cy='4.5' r='2' fill='%23e2be7d'/%3E%3Ccircle cx='26.5' cy='21.5' r='2' fill='%23e2be7d'/%3E%3Ccircle cx='5.5' cy='21.5' r='2' fill='%23e2be7d'/%3E%3C/svg%3E">
+<style>
+/* Synapse · welcome.html — публичный лендинг. Один файл, без внешних зависимостей. */
+:root{
+  --bg:#0b0b0d;
+  --panel:#111115;
+  --panel-2:#16151a;
+  --amber:#e2be7d;
+  --amber-bright:#f5dfb0;
+  --amber-dim:#8d7148;
+  --text:#e8e2d5;
+  --muted:#a29b8e;
+  --muted-2:#7d776d;
+  --line:#24211d;
+  --line-bright:#3e372d;
+  --radius:22px;
+  --gutter:clamp(20px,5vw,40px);
+  --font-sans:"Inter","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --font-mono:"JetBrains Mono","Cascadia Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:96px;-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  font-family:var(--font-sans);
+  color:var(--text);
+  line-height:1.5;
+  background:
+    radial-gradient(58% 44% at 82% 0%,rgba(226,190,125,.13),transparent 70%),
+    radial-gradient(40% 34% at 4% 18%,rgba(122,167,255,.055),transparent 70%),
+    radial-gradient(60% 42% at 50% 104%,rgba(180,140,242,.065),transparent 70%),
+    var(--bg);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  overflow-x:clip;
+}
+h1,h2,h3,p,ul,ol,figure{margin:0}
+ul,ol{padding:0;list-style:none}
+a{color:inherit}
+svg{display:block;max-width:100%}
+::selection{background:var(--amber);color:#14100a}
+:focus-visible{outline:2px solid var(--amber-bright);outline-offset:3px;border-radius:6px}
+.wrap{width:min(1180px,calc(100% - 2*var(--gutter)));margin-inline:auto}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.skip{position:absolute;left:16px;top:-80px;z-index:100;padding:.65rem 1rem;border-radius:10px;background:var(--amber);color:#14100a;font-size:.85rem;font-weight:600;text-decoration:none;transition:top .2s ease}
+.skip:focus{top:12px}
+
+/* ── Текст и служебные элементы ─────────────────────────────── */
+.gold-text,.h1-gold{
+  background:linear-gradient(105deg,#fbeccd 0%,#f1d294 38%,#e2be7d 58%,#b7864c 100%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  -webkit-text-fill-color:transparent;
+}
+@supports not ((-webkit-background-clip:text) or (background-clip:text)){
+  .gold-text,.h1-gold{color:var(--amber);-webkit-text-fill-color:var(--amber)}
+}
+.kicker{display:inline-flex;align-items:center;gap:12px;font-family:var(--font-mono);font-size:.7rem;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:var(--amber)}
+.kicker::before{content:"";width:26px;height:1px;background:linear-gradient(90deg,var(--amber),rgba(226,190,125,0))}
+.kicker--center::after{content:"";width:26px;height:1px;background:linear-gradient(270deg,var(--amber),rgba(226,190,125,0))}
+.lead{margin-top:18px;max-width:58ch;color:var(--muted);font-size:clamp(1rem,1.25vw,1.1rem);line-height:1.66;text-wrap:pretty}
+.hl{color:var(--text)}
+
+/* ── Кнопки ─────────────────────────────────────────────────── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.6rem;padding:.95rem 1.45rem;border-radius:999px;border:1px solid transparent;font-size:.97rem;font-weight:600;line-height:1.2;letter-spacing:-.005em;text-decoration:none;white-space:nowrap;transition:transform .22s ease,box-shadow .25s ease,background .25s ease,border-color .25s ease}
+.btn svg{flex:none;width:18px;height:18px}
+.btn:active{transform:translateY(1px)}
+.btn--primary{color:#17120a;background:linear-gradient(135deg,#f7e4bb 0%,#e2be7d 50%,#c99a55 100%);box-shadow:0 12px 36px -12px rgba(226,190,125,.6),inset 0 1px 0 rgba(255,255,255,.45)}
+.btn--primary:hover{transform:translateY(-2px);box-shadow:0 18px 44px -12px rgba(226,190,125,.72),inset 0 1px 0 rgba(255,255,255,.45)}
+.btn--ghost{color:var(--text);border-color:var(--line-bright);background:rgba(255,255,255,.025)}
+.btn--ghost:hover{transform:translateY(-2px);border-color:rgba(226,190,125,.6);background:rgba(226,190,125,.07)}
+.btn--lg{padding:1.08rem 1.95rem;font-size:1.04rem}
+
+/* ── Шапка ──────────────────────────────────────────────────── */
+.site-header{position:sticky;top:0;z-index:60;border-bottom:1px solid transparent;transition:background .3s ease,border-color .3s ease}
+.site-header.is-scrolled{background:rgba(11,11,13,.78);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-bottom-color:var(--line)}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:16px;height:72px}
+.brand{display:inline-flex;align-items:center;gap:10px;flex-shrink:0;color:var(--text);text-decoration:none}
+.brand-mark{width:30px;height:30px;color:var(--amber);filter:drop-shadow(0 0 10px rgba(226,190,125,.35))}
+.brand-name{font-family:var(--font-mono);font-size:.95rem;font-weight:700;letter-spacing:.22em}
+.brand-tag{margin-left:2px;padding-left:10px;border-left:1px solid var(--line-bright);font-family:var(--font-mono);font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted-2)}
+.nav-links{display:flex;align-items:center;gap:clamp(18px,2.4vw,34px)}
+.nav-links a{position:relative;padding:.4rem 0;color:var(--muted);font-size:.88rem;text-decoration:none;transition:color .2s ease}
+.nav-links a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--amber);transform:scaleX(0);transform-origin:left;transition:transform .25s ease}
+.nav-links a:hover{color:var(--amber-bright)}
+.nav-links a:hover::after{transform:scaleX(1)}
+.nav-cta{display:inline-flex;align-items:center;gap:8px;flex:none;padding:.62rem 1rem;border:1px solid rgba(226,190,125,.38);border-radius:999px;background:rgba(226,190,125,.06);color:var(--amber-bright);font-size:.82rem;font-weight:600;line-height:1.2;white-space:nowrap;text-decoration:none;transition:background .2s ease,border-color .2s ease,transform .2s ease}
+.nav-cta svg{width:15px;height:15px}
+.nav-cta:hover{background:rgba(226,190,125,.14);border-color:rgba(226,190,125,.65);transform:translateY(-1px)}
+
+/* ── Hero ───────────────────────────────────────────────────── */
+.hero{position:relative;isolation:isolate;overflow:hidden;padding-block:clamp(48px,7vw,92px) clamp(70px,9vw,120px)}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(rgba(226,190,125,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(226,190,125,.05) 1px,transparent 1px);background-size:64px 64px;-webkit-mask-image:radial-gradient(70% 66% at 68% 46%,#000 0%,transparent 72%);mask-image:radial-gradient(70% 66% at 68% 46%,#000 0%,transparent 72%)}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero-copy{min-width:0}
+.eyebrow{display:inline-flex;align-items:center;gap:10px;padding:.5rem .85rem;border:1px solid var(--line);border-radius:999px;background:rgba(17,17,21,.6);color:var(--muted);font-family:var(--font-mono);font-size:.68rem;letter-spacing:.16em;text-transform:uppercase}
+.eyebrow-dot{position:relative;flex:none;width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 10px rgba(226,190,125,.8)}
+.eyebrow-dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid rgba(226,190,125,.5);animation:ping 2.8s ease-out infinite}
+@keyframes ping{0%{transform:scale(.6);opacity:.9}80%,100%{transform:scale(1.7);opacity:0}}
+.hero h1{margin-top:clamp(20px,2.6vw,28px);font-size:clamp(2.55rem,6.2vw,5.15rem);font-weight:700;line-height:1;letter-spacing:-.045em}
+.h1-mark{letter-spacing:-.05em}
+.h1-dash{color:var(--amber-dim);font-weight:400}
+.hero-lead{margin-top:clamp(18px,2vw,24px);max-width:50ch;color:var(--muted);font-size:clamp(1.02rem,1.3vw,1.16rem);line-height:1.66;text-wrap:pretty}
+.hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:clamp(26px,3vw,36px)}
+.hero-stats{display:flex;flex-wrap:wrap;gap:10px 26px;max-width:520px;margin-top:30px;padding-top:22px;border-top:1px solid var(--line)}
+.hero-stat{display:inline-flex;align-items:baseline;gap:8px;color:var(--muted-2);font-size:.84rem}
+.hero-stat b{font-family:var(--font-mono);font-size:1rem;font-weight:600;color:var(--amber)}
+
+/* ── Hero: орбита Synapse и парящие мини-карточки ───────────── */
+.hero-visual{position:relative;width:min(100%,540px);aspect-ratio:1/1;margin-inline:auto;min-width:0}
+.orb{position:absolute;left:50%;top:50%;width:82%;aspect-ratio:1/1;transform:translate(-50%,-50%)}
+.orb-core{position:absolute;inset:11%;border-radius:50%;background:radial-gradient(circle at 38% 30%,rgba(68,57,40,.92) 0%,rgba(27,25,25,.96) 34%,rgba(14,14,17,.98) 68%,#0b0b0d 100%);box-shadow:inset 0 0 70px rgba(226,190,125,.16),inset 0 0 0 1px rgba(226,190,125,.2),0 0 110px rgba(226,190,125,.12),0 40px 90px -30px rgba(0,0,0,.9)}
+.orb-ring{position:absolute;border-radius:50%;pointer-events:none}
+.orb-ring--outer{inset:0;border:1px solid rgba(226,190,125,.1)}
+.orb-ring--outer::before{content:"";position:absolute;inset:5%;border-radius:50%;border:1px dashed rgba(226,190,125,.16)}
+.orb-ring--arc{inset:6.5%;background:conic-gradient(from 210deg,transparent 0 8%,rgba(226,190,125,.62) 13%,transparent 25%,transparent 58%,rgba(226,190,125,.28) 64%,transparent 72%);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 1.5px),#000 calc(100% - 1px));mask:radial-gradient(farthest-side,transparent calc(100% - 1.5px),#000 calc(100% - 1px));animation:spin 42s linear infinite}
+.orb-orbit{position:absolute;inset:3%;border-radius:50%;animation:spin 28s linear infinite}
+.orb-orbit::before{content:"";position:absolute;top:0;left:50%;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:#f5dfb0;box-shadow:0 0 14px 4px rgba(226,190,125,.7)}
+.orb-orbit--b{inset:14%;animation:spin 19s linear infinite reverse}
+.orb-orbit--b::before{width:5px;height:5px;background:#9cc0ff;box-shadow:0 0 12px 3px rgba(122,167,255,.55)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.orb-glyph{position:absolute;left:50%;top:50%;width:57%;height:57%;transform:translate(-50%,-50%);overflow:visible;filter:drop-shadow(0 0 18px rgba(226,190,125,.22))}
+.float{position:absolute;z-index:2;display:flex;flex-direction:column;gap:3px;min-width:138px;padding:12px 14px;border-radius:14px;border:1px solid rgba(226,190,125,.24);background:linear-gradient(160deg,rgba(26,24,29,.94),rgba(13,13,16,.94));box-shadow:0 18px 40px -18px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.05);animation:floaty 7s ease-in-out infinite}
+.float--sleep{left:0;top:4%}
+.float--plan{right:0;top:20%;animation-delay:-2.4s}
+.float--pulse{left:6%;bottom:4%;animation-delay:-4.1s}
+.float-label{font-family:var(--font-mono);font-size:.6rem;letter-spacing:.16em;text-transform:uppercase;color:var(--amber)}
+.float-value{font-size:1.32rem;font-weight:650;line-height:1.15;letter-spacing:-.02em;color:var(--text)}
+.float-value small{margin-left:.25rem;font-size:.7rem;font-weight:500;letter-spacing:0;color:var(--muted)}
+.float-sub{font-size:.68rem;line-height:1.35;color:var(--muted-2)}
+.float-dots{display:flex;gap:4px;margin-top:4px}
+.float-dots i{flex:1;height:3px;border-radius:99px;background:var(--line-bright)}
+.float-dots i.on{background:var(--amber)}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+
+/* ── Секции ─────────────────────────────────────────────────── */
+.section{position:relative;padding-block:clamp(56px,8vw,104px)}
+.section-head{max-width:780px;margin-bottom:clamp(32px,4vw,52px)}
+.section-head h2{margin-top:16px;font-size:clamp(2rem,4.2vw,3.35rem);font-weight:700;line-height:1.06;letter-spacing:-.035em;text-wrap:balance}
+
+/* ── Три круга дня ──────────────────────────────────────────── */
+.loops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.loop{--mx:50%;--my:0%;position:relative;isolation:isolate;display:flex;flex-direction:column;overflow:hidden;padding:clamp(22px,2.5vw,30px);border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(170deg,rgba(22,21,26,.92) 0%,rgba(14,14,17,.94) 55%);transition:transform .35s ease,border-color .35s ease,box-shadow .35s ease}
+.loop::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--edge) 35%,transparent 90%);pointer-events:none}
+.loop::after,.card::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(340px circle at var(--mx,50%) var(--my,0%),var(--spot,rgba(226,190,125,.09)),transparent 65%);opacity:0;transition:opacity .35s ease}
+.loop:hover,.card:hover{border-color:var(--edge,var(--line-bright))}
+.loop:hover{transform:translateY(-4px);box-shadow:0 28px 60px -36px rgba(0,0,0,.9)}
+.loop:hover::after,.card:hover::after{opacity:1}
+.loop--morning{--accent:#f6c98a;--tint:rgba(246,201,138,.1);--edge:rgba(246,201,138,.34);--spot:rgba(246,201,138,.1)}
+.loop--day{--accent:#8fd9b6;--tint:rgba(143,217,182,.09);--edge:rgba(143,217,182,.32);--spot:rgba(143,217,182,.09)}
+.loop--evening{--accent:#b6a4f5;--tint:rgba(182,164,245,.1);--edge:rgba(182,164,245,.34);--spot:rgba(182,164,245,.1)}
+.loop-top{display:flex;justify-content:space-between;align-items:center}
+.loop-when{display:inline-flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:.7rem;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:var(--accent)}
+.loop-when::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+.loop-num{font-family:var(--font-mono);font-size:.76rem;letter-spacing:.12em;color:var(--muted-2)}
+.loop-icon{display:grid;place-items:center;width:48px;height:48px;margin-top:24px;border-radius:14px;border:1px solid var(--edge);background:var(--tint);color:var(--accent)}
+.loop-icon svg{width:25px;height:25px}
+.loop h3{margin-top:20px;font-size:clamp(1.3rem,1.8vw,1.62rem);font-weight:700;line-height:1.15;letter-spacing:-.025em}
+.loop-text{margin-top:10px;color:var(--muted);font-size:.95rem;line-height:1.64;text-wrap:pretty}
+.loop-demo{display:flex;flex-direction:column;justify-content:center;gap:10px;min-height:128px;margin-top:22px;padding:15px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(8,8,10,.66);color:#cfc8ba;font-size:.82rem}
+.loop-foot{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);color:var(--muted-2);font-family:var(--font-mono);font-size:.65rem;letter-spacing:.13em;text-transform:uppercase}
+.demo-tasks{display:flex;flex-direction:column;gap:10px}
+.demo-task{display:flex;align-items:center;gap:10px;line-height:1.35}
+.demo-box{display:grid;place-items:center;flex:none;width:18px;height:18px;border:1.5px solid var(--line-bright);border-radius:6px}
+.demo-box svg{width:12px;height:12px}
+.demo-task.done .demo-box{border-color:var(--edge);background:var(--tint);color:var(--accent)}
+.demo-task.done > span:last-child{color:var(--muted-2);text-decoration:line-through;text-decoration-color:rgba(162,155,142,.4)}
+.demo-pills{display:flex;flex-wrap:wrap;gap:7px}
+.demo-pill{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.025);color:#d5cec1;font-size:.74rem;line-height:1.2;white-space:nowrap}
+.demo-dot{flex:none;width:6px;height:6px;border-radius:50%}
+.demo-dot--green{background:#8fd9b6}
+.demo-dot--amber{background:#f6c98a}
+.demo-dot--rose{background:#ef9aa8}
+.demo-pill--add{border-style:dashed;border-color:var(--edge);background:var(--tint);color:var(--accent)}
+.demo-caption{color:var(--muted-2);font-size:.71rem}
+.demo-review{display:flex;flex-direction:column;gap:12px;width:100%}
+.demo-review-head{display:flex;justify-content:space-between;align-items:baseline;color:var(--muted);font-size:.77rem}
+.demo-review-head strong{font-family:var(--font-mono);font-size:.72rem;font-weight:600;letter-spacing:.04em;color:var(--accent)}
+.demo-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}
+.demo-bar span{display:block;width:66%;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--accent),#f5dfb0)}
+.demo-lines{display:flex;flex-direction:column;gap:8px;color:#cfc8ba;font-size:.79rem}
+.demo-lines li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:8px;border-bottom:1px dashed var(--line)}
+.demo-lines li:last-child{padding-bottom:0;border-bottom:0}
+.demo-lines i{font-style:normal;color:var(--accent);opacity:.8}
+
+/* ── Bento: всё в одной системе ─────────────────────────────── */
+.bento{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
+.card{--mx:50%;--my:0%;position:relative;isolation:isolate;display:flex;flex-direction:column;overflow:hidden;padding:clamp(22px,2.4vw,30px);border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(160deg,rgba(22,21,26,.92) 0%,rgba(13,13,17,.94) 62%);transition:transform .3s ease,border-color .3s ease,box-shadow .3s ease}
+.card:hover{transform:translateY(-3px);box-shadow:0 26px 56px -38px rgba(0,0,0,.9)}
+.card--health,.card--diary{grid-column:span 3}
+.card--analytics,.card--graph,.card--books{grid-column:span 2}
+.card--games,.card--ai{grid-column:span 3}
+.c-health{--accent:#8fe0ae;--tint:rgba(127,209,154,.1);--edge:rgba(127,209,154,.3);--spot:rgba(127,209,154,.09)}
+.c-diary{--accent:#f0b57f;--tint:rgba(239,178,122,.1);--edge:rgba(239,178,122,.3);--spot:rgba(239,178,122,.09)}
+.c-analytics{--accent:#9cc0ff;--tint:rgba(122,167,255,.1);--edge:rgba(122,167,255,.3);--spot:rgba(122,167,255,.09)}
+.c-graph{--accent:#cdb3ff;--tint:rgba(180,140,242,.11);--edge:rgba(180,140,242,.32);--spot:rgba(180,140,242,.1)}
+.c-books{--accent:#f3a9b6;--tint:rgba(239,154,168,.1);--edge:rgba(239,154,168,.3);--spot:rgba(239,154,168,.09)}
+.c-games{--accent:#8fe3da;--tint:rgba(127,216,207,.09);--edge:rgba(127,216,207,.28);--spot:rgba(127,216,207,.08)}
+.c-ai{--accent:#f5dfb0;--tint:rgba(226,190,125,.11);--edge:rgba(226,190,125,.34);--spot:rgba(226,190,125,.1)}
+.card-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.card-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;border:1px solid var(--edge);background:var(--tint);color:var(--accent)}
+.card-icon svg{width:24px;height:24px}
+.card-index{font-family:var(--font-mono);font-size:.66rem;letter-spacing:.14em;color:var(--muted-2)}
+.card h3{font-size:clamp(1.18rem,1.5vw,1.36rem);font-weight:700;line-height:1.2;letter-spacing:-.02em}
+.card p{margin-top:9px;color:var(--muted);font-size:.94rem;line-height:1.62;text-wrap:pretty}
+.card .spark{flex:none;width:100%;height:54px;margin-top:18px;overflow:visible}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:18px}
+.tag{padding:5px 9px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.02);color:#a9a294;font-family:var(--font-mono);font-size:.63rem;line-height:1.2;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
+
+/* ── Платформы ──────────────────────────────────────────────── */
+.platform{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);align-items:center;gap:clamp(28px,4vw,56px);overflow:hidden;padding:clamp(26px,4vw,56px);border:1px solid rgba(226,190,125,.22);border-radius:30px;background:radial-gradient(110% 120% at 100% 0%,rgba(226,190,125,.14),transparent 55%),linear-gradient(145deg,#17151a 0%,#100f13 55%,#0d0d10 100%)}
+.platform::before{content:"";position:absolute;right:-12%;top:50%;z-index:-1;width:560px;height:560px;max-width:80vw;border:1px solid rgba(226,190,125,.14);border-radius:50%;transform:translateY(-50%);box-shadow:0 0 0 40px rgba(226,190,125,.025),0 0 0 120px rgba(226,190,125,.018);pointer-events:none}
+.platform h2{margin-top:16px;font-size:clamp(1.9rem,3.7vw,3rem);font-weight:700;line-height:1.07;letter-spacing:-.035em;text-wrap:balance}
+.platform .lead{max-width:48ch}
+.apk-note{display:flex;align-items:flex-start;gap:12px;max-width:50ch;margin-top:24px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:.9rem;line-height:1.6}
+.apk-note svg{flex:none;width:20px;height:20px;margin-top:2px;color:var(--amber)}
+.apk-note strong{color:var(--text);font-weight:600}
+.apk-note code{padding:2px 6px;border:1px solid rgba(226,190,125,.25);border-radius:6px;background:rgba(226,190,125,.1);color:var(--amber-bright);font-family:var(--font-mono);font-size:.8em}
+.devices{display:flex;flex-direction:column;gap:12px;min-width:0}
+.device{display:flex;align-items:center;gap:14px;padding:16px 18px;border:1px solid var(--line-bright);border-radius:16px;background:rgba(11,11,13,.66)}
+.device:first-child{border-color:rgba(226,190,125,.34);background:linear-gradient(140deg,rgba(30,27,22,.8),rgba(13,13,16,.8))}
+.device-icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:13px}
+.device-icon svg{width:22px;height:22px}
+.device-icon--tg{color:#9fc9ff;background:rgba(122,167,255,.1);border:1px solid rgba(122,167,255,.3)}
+.device-icon--apk{color:#8fd9b6;background:rgba(143,217,182,.09);border:1px solid rgba(143,217,182,.3)}
+.device div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.device strong{font-size:.98rem;font-weight:650;letter-spacing:-.01em}
+.device div span{color:var(--muted);font-size:.84rem;line-height:1.45;text-wrap:pretty}
+.device-foot{margin-top:6px;text-align:center;color:var(--muted-2);font-family:var(--font-mono);font-size:.63rem;letter-spacing:.14em;text-transform:uppercase}
+.device-foot span{padding:0 2px;color:var(--amber-dim)}
+
+/* ── Финал ──────────────────────────────────────────────────── */
+.closing{position:relative;isolation:isolate;overflow:hidden;padding-block:clamp(72px,10vw,140px);text-align:center}
+.closing::before{content:"";position:absolute;left:50%;top:50%;z-index:-1;width:min(920px,120vw);aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(226,190,125,.13) 0%,rgba(226,190,125,.04) 38%,transparent 68%);pointer-events:none}
+.closing::after{content:"";position:absolute;left:15%;right:15%;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(226,190,125,.35),transparent)}
+.closing h2{margin-top:18px;font-size:clamp(2.1rem,5.2vw,4.2rem);font-weight:700;line-height:1.04;letter-spacing:-.04em;text-wrap:balance}
+.closing-lead{max-width:50ch;margin:20px auto 0;color:var(--muted);font-size:clamp(1rem,1.3vw,1.12rem);line-height:1.65;text-wrap:pretty}
+.rhythm-line{display:flex;align-items:center;justify-content:center;gap:12px;margin:30px auto 0;font-family:var(--font-mono);font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted-2)}
+.rhythm-line span{display:inline-flex;align-items:center;gap:7px}
+.rhythm-line span::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+.rhythm-line span:nth-child(1){color:#f6c98a}
+.rhythm-line span:nth-child(3){color:#8fd9b6}
+.rhythm-line span:nth-child(5){color:#b6a4f5}
+.rhythm-line i{display:block;width:26px;height:1px;background:linear-gradient(90deg,var(--line-bright),var(--amber-dim))}
+.closing-actions{display:flex;justify-content:center;margin-top:28px}
+.closing-note{margin-top:18px;color:var(--muted-2);font-size:.8rem}
+
+/* ── Подвал ─────────────────────────────────────────────────── */
+.site-footer{padding:28px 0 36px;border-top:1px solid var(--line)}
+.footer-inner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px}
+.brand--footer .brand-mark{width:24px;height:24px}
+.brand--footer .brand-name{font-size:.82rem}
+.footer-line{color:var(--muted-2);font-size:.82rem}
+.footer-links{display:flex;flex-wrap:wrap;gap:8px 22px}
+.footer-links a{color:var(--muted);font-size:.82rem;text-decoration:none;transition:color .2s ease}
+.footer-links a:hover{color:var(--amber-bright)}
+
+/* ── Появление при скролле (translate — отдельно от hover-transform) ── */
+.js .reveal{opacity:0;translate:0 24px}
+.js .reveal.is-visible{opacity:1;translate:0 0;transition:opacity .8s cubic-bezier(.22,.75,.25,1) var(--d,0ms),translate .8s cubic-bezier(.22,.75,.25,1) var(--d,0ms),transform .35s ease,border-color .35s ease,box-shadow .35s ease}
+
+/* ── Адаптив ────────────────────────────────────────────────── */
+@media (max-width:980px){
+  .hero-grid{grid-template-columns:1fr;gap:36px}
+  .hero-copy{max-width:720px}
+  .hero-visual{width:min(100%,430px)}
+  .bento{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bento .card{grid-column:auto}
+  .bento .card--ai{grid-column:1/-1}
+  .platform{grid-template-columns:1fr}
+  .platform .lead{max-width:56ch}
+  .devices{max-width:520px}
+}
+@media (max-width:900px){
+  .loops{grid-template-columns:1fr;max-width:640px}
+  .loop-demo{min-height:0}
+}
+@media (max-width:860px){
+  .nav-links{display:none}
+  .brand-tag{display:none}
+}
+@media (max-width:620px){
+  .bento{grid-template-columns:1fr}
+  .bento .card--ai{grid-column:auto}
+  .float{min-width:0;padding:10px 12px;border-radius:12px}
+  .float--sleep{left:0;top:2%}
+  .float--plan{right:0;top:15%}
+  .float--pulse{left:2%;bottom:2%}
+  .float-label{font-size:.55rem}
+  .float-value{font-size:1.1rem}
+  .float-value small{font-size:.62rem}
+  .float-sub{font-size:.63rem}
+  .platform{padding:24px 20px;border-radius:24px}
+  .closing .btn--lg{width:100%;max-width:340px}
+  .rhythm-line{gap:9px;font-size:.62rem}
+  .rhythm-line i{width:16px}
+}
+@media (max-width:420px){
+  .nav{height:64px;gap:10px}
+  .brand{gap:8px}
+  .brand-mark{width:26px;height:26px}
+  .brand-name{font-size:.82rem;letter-spacing:.18em}
+  .nav-cta{gap:6px;padding:.55rem .8rem;font-size:.74rem}
+  .eyebrow{padding:.45rem .7rem;font-size:.6rem;letter-spacing:.12em}
+  .hero-stats{gap:8px 18px}
+  .hero-stat{font-size:.8rem}
+  .btn{padding:.9rem 1.2rem;font-size:.92rem}
+  .btn--lg{padding:1rem 1.4rem;font-size:.98rem}
+  .loop{padding:22px 18px}
+  .card{padding:22px 18px}
+  .device{padding:13px 14px;gap:12px}
+  .device-icon{width:40px;height:40px}
+  .kicker{font-size:.64rem;letter-spacing:.16em;gap:9px}
+  .kicker::before,.kicker--center::after{width:18px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
+  .js .reveal{opacity:1 !important;translate:none !important}
+  .float{animation:none}
+}
+</style>
+</head>
+<body id="top">
+
+<a class="skip" href="#main">Перейти к содержанию</a>
+
+<!-- SVG-спрайт: все иконки инлайновые, без внешних файлов -->
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-mark" viewBox="0 0 32 32">
+    <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M16 16V4.5M16 16l10.5 5.5M16 16 5.5 21.5"/>
+      <path d="M16 4.5 26.5 21.5 5.5 21.5Z" opacity=".42"/>
+      <circle cx="16" cy="16" r="3.4" fill="currentColor" stroke="none"/>
+      <circle cx="16" cy="4.5" r="2" fill="currentColor" stroke="none"/>
+      <circle cx="26.5" cy="21.5" r="2" fill="currentColor" stroke="none"/>
+      <circle cx="5.5" cy="21.5" r="2" fill="currentColor" stroke="none"/>
+    </g>
+  </symbol>
+  <symbol id="i-arrow-up-right" viewBox="0 0 24 24">
+    <path d="M7 17 17 7M8 7h9v9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-arrow-down" viewBox="0 0 24 24">
+    <path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24">
+    <path d="M5 12.5l4.3 4.3L19 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-sunrise" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.5 19h19"/>
+      <path d="M7.5 19a4.5 4.5 0 0 1 9 0"/>
+      <path d="M12 4v3M5.2 8.3l2 2M18.8 8.3l-2 2"/>
+    </g>
+  </symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24">
+    <path d="M13 2.5 5.5 13.5h5.6L10 21.5l7.5-11h-5.6L13 2.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 14.6A8.6 8.6 0 0 1 9.4 4a8.6 8.6 0 1 0 10.6 10.6Z"/>
+      <path d="M17.6 4.6v3M16.1 6.1h3" stroke-width="1.4"/>
+    </g>
+  </symbol>
+  <symbol id="i-health" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 20.5S4.5 16 4.5 10.5A3.9 3.9 0 0 1 12 8.1a3.9 3.9 0 0 1 7.5 2.4c0 5.5-7.5 10-7.5 10Z"/>
+      <path d="M6.5 12.4h3l1.4-2.6 2.1 4.6 1.5-2h3"/>
+    </g>
+  </symbol>
+  <symbol id="i-diary" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="5" y="3.5" width="14" height="17" rx="2.6"/>
+      <path d="M9 8h6M9 12h6M9 16h3.5"/>
+      <path d="M5 7H3.5M5 12H3.5M5 17H3.5" stroke-width="1.3" opacity=".6"/>
+    </g>
+  </symbol>
+  <symbol id="i-analytics" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 19.5V12M12 19.5V6M19 19.5V9.5"/>
+      <path d="M3 21h18" stroke-width="1.4" opacity=".5"/>
+    </g>
+  </symbol>
+  <symbol id="i-graph" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+      <path d="M6.5 7 17.5 6.5 12 17.5 6.5 7Z"/>
+      <path d="M17.5 6.5 19.5 18.5M12 17.5l7.5 1" opacity=".5"/>
+    </g>
+    <g fill="currentColor">
+      <circle cx="6.5" cy="7" r="2.3"/>
+      <circle cx="17.5" cy="6.5" r="2.3"/>
+      <circle cx="12" cy="17.5" r="2.3"/>
+      <circle cx="19.5" cy="18.5" r="1.6"/>
+    </g>
+  </symbol>
+  <symbol id="i-book" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 6.2C10.3 4.7 7.8 4.3 4 4.5v13.7c3.8-.2 6.3.2 8 1.8 1.7-1.6 4.2-2 8-1.8V4.5c-3.8-.2-6.3.2-8 1.7Z"/>
+      <path d="M12 6.2V20"/>
+      <path d="M7 9h2.5M7 12.5h2.5M14.5 9H17M14.5 12.5H17" stroke-width="1.4" opacity=".65"/>
+    </g>
+  </symbol>
+  <symbol id="i-games" viewBox="0 0 24 24">
+    <rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    <g fill="currentColor">
+      <circle cx="8.6" cy="8.6" r="1.15"/>
+      <circle cx="15.4" cy="8.6" r="1.15"/>
+      <circle cx="12" cy="12" r="1.15"/>
+      <circle cx="8.6" cy="15.4" r="1.15"/>
+      <circle cx="15.4" cy="15.4" r="1.15"/>
+    </g>
+  </symbol>
+  <symbol id="i-ai" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10.5 3.5 12.4 9l5.5 1.9-5.5 1.9-1.9 5.5-1.9-5.5L3.1 10.9 8.6 9l1.9-5.5Z"/>
+      <path d="M18.8 14.6l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"/>
+    </g>
+  </symbol>
+  <symbol id="i-telegram" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21.2 4.2 2.8 11.4l5.6 2 2.1 5.7 3.1-3.8 4.5 3.2 3.1-14.3Z"/>
+      <path d="M8.4 13.4 21.2 4.2" opacity=".7"/>
+    </g>
+  </symbol>
+  <symbol id="i-android" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5.5 11.5a6.5 6.5 0 0 1 13 0v7a1.8 1.8 0 0 1-1.8 1.8H7.3a1.8 1.8 0 0 1-1.8-1.8v-7Z"/>
+      <path d="M8 4.5l1.8 3.4M16 4.5l-1.8 3.4"/>
+    </g>
+    <g fill="currentColor"><circle cx="9.6" cy="11" r="1"/><circle cx="14.4" cy="11" r="1"/></g>
+  </symbol>
+</svg>
+
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="brand" href="#top" aria-label="Synapse — наверх">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><use href="#i-mark"/></svg>
+      <span class="brand-name">SYNAPSE</span>
+      <span class="brand-tag">одна система</span>
+    </a>
+    <nav class="nav-links" aria-label="Разделы страницы">
+      <a href="#rhythm">Ритм дня</a>
+      <a href="#system">Возможности</a>
+      <a href="#android">Приложения</a>
+    </nav>
+    <a class="nav-cta" href="https://t.me/Obsession_Learn_Bot" target="_blank" rel="noopener noreferrer">
+      Открыть в Telegram
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-arrow-up-right"/></svg>
+    </a>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- HERO -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow reveal"><span class="eyebrow-dot" aria-hidden="true"></span>Личная система · Telegram Mini App · Android</p>
+        <h1 id="hero-title" class="reveal" style="--d:70ms"><span class="h1-mark">Synapse</span> <span class="h1-dash">—</span><br><span class="h1-gold">одна система</span><br>на всю жизнь</h1>
+        <p class="hero-lead reveal" style="--d:140ms">Сон, состояние, планы, дневник, книги и ИИ — <span class="hl">в одном пространстве</span>. Не ещё одно приложение, которое надо помнить, а спокойный ритм, который держит главное в фокусе.</p>
+        <div class="hero-actions reveal" style="--d:210ms">
+          <a class="btn btn--primary" href="https://t.me/Obsession_Learn_Bot" target="_blank" rel="noopener noreferrer">
+            Открыть в Telegram
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-arrow-up-right"/></svg>
+          </a>
+          <a class="btn btn--ghost" href="#rhythm">
+            Как устроен день
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-arrow-down"/></svg>
+          </a>
+        </div>
+        <div class="hero-stats reveal" style="--d:280ms" aria-label="Synapse в трёх цифрах">
+          <span class="hero-stat"><b>3</b> ритма в день</span>
+          <span class="hero-stat"><b>7</b> инструментов</span>
+          <span class="hero-stat"><b>1</b> система</span>
+        </div>
+      </div>
+
+      <div class="hero-visual reveal" style="--d:180ms">
+        <div class="orb" aria-hidden="true">
+          <div class="orb-core"></div>
+          <div class="orb-ring orb-ring--outer"></div>
+          <div class="orb-ring orb-ring--arc"></div>
+          <div class="orb-orbit"></div>
+          <div class="orb-orbit orb-orbit--b"></div>
+          <svg class="orb-glyph" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="glyphGold" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#f5dfb0"/>
+                <stop offset=".5" stop-color="#e2be7d"/>
+                <stop offset="1" stop-color="#8b6a3e"/>
+              </linearGradient>
+              <radialGradient id="glyphCore" cx=".4" cy=".35" r=".8">
+                <stop offset="0" stop-color="#f5dfb0" stop-opacity=".55"/>
+                <stop offset="1" stop-color="#e2be7d" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <circle cx="100" cy="100" r="88" fill="none" stroke="url(#glyphGold)" stroke-opacity=".28" stroke-width="1" stroke-dasharray="1 6" stroke-linecap="round"/>
+            <g fill="none" stroke="url(#glyphGold)" stroke-width="1.2" stroke-linecap="round">
+              <path d="M100 100 100 26M100 100l62-36M100 100l74 22M100 100l38 66M100 100l-38 66M100 100l-74 22M100 100 38 64"/>
+              <path d="M100 26 162 64 174 122 138 166 62 166 26 122 38 64Z" stroke-opacity=".42"/>
+            </g>
+            <g fill="#e2be7d">
+              <circle cx="100" cy="22" r="5"/>
+              <circle cx="162" cy="64" r="3.2"/>
+              <circle cx="174" cy="122" r="4.2"/>
+              <circle cx="138" cy="166" r="3"/>
+              <circle cx="62" cy="166" r="3.4"/>
+              <circle cx="26" cy="122" r="4.6"/>
+              <circle cx="38" cy="64" r="3.2"/>
+            </g>
+            <circle cx="100" cy="100" r="34" fill="url(#glyphCore)"/>
+            <circle cx="100" cy="100" r="24" fill="#0f0e11" fill-opacity=".78" stroke="url(#glyphGold)" stroke-width="1.4"/>
+            <circle cx="100" cy="100" r="13" fill="none" stroke="#f5dfb0" stroke-opacity=".45" stroke-width="1"/>
+            <circle cx="100" cy="100" r="7" fill="#f5dfb0"/>
+          </svg>
+        </div>
+        <div class="float float--sleep" aria-hidden="true">
+          <span class="float-label">Сон</span>
+          <span class="float-value">7:40</span>
+          <span class="float-sub">этой ночью</span>
+        </div>
+        <div class="float float--plan" aria-hidden="true">
+          <span class="float-label">Сегодня</span>
+          <span class="float-value">2<small>из 3 дел</small></span>
+          <span class="float-dots"><i class="on"></i><i class="on"></i><i></i></span>
+        </div>
+        <div class="float float--pulse" aria-hidden="true">
+          <span class="float-label">Здоровье</span>
+          <span class="float-value">8<small>/10</small></span>
+          <span class="float-sub">давление 119/76</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ТРИ КРУГА ДНЯ -->
+  <section class="section" id="rhythm" aria-labelledby="rhythm-title">
+    <div class="wrap">
+      <header class="section-head reveal">
+        <p class="kicker">Дневной ритм</p>
+        <h2 id="rhythm-title">Три коротких круга.<br><span class="gold-text">Целый день</span> под контролем.</h2>
+        <p class="lead">Synapse не требует вести жизнь идеально. Он помогает её замечать: утром — намерение, днём — факты, вечером — вывод. И так по кругу, пока ясность не станет привычкой.</p>
+      </header>
+
+      <ol class="loops">
+        <li class="loop loop--morning reveal" style="--d:0ms">
+          <div class="loop-top">
+            <span class="loop-when">Утро</span>
+            <span class="loop-num">01</span>
+          </div>
+          <span class="loop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-sunrise"/></svg></span>
+          <h3>План из трёх дел</h3>
+          <p class="loop-text">Три главных дела на день. Не двадцать. Ровно столько, чтобы к вечеру было что закрыть, а не о чём сожалеть.</p>
+          <div class="loop-demo" aria-hidden="true">
+            <ul class="demo-tasks">
+              <li class="demo-task done"><span class="demo-box"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-check"/></svg></span><span>Позвонить врачу</span></li>
+              <li class="demo-task done"><span class="demo-box"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-check"/></svg></span><span>40 минут на главный проект</span></li>
+              <li class="demo-task"><span class="demo-box"></span><span>Вечером — прогулка</span></li>
+            </ul>
+          </div>
+          <p class="loop-foot">Начни с главного</p>
+        </li>
+
+        <li class="loop loop--day reveal" style="--d:90ms">
+          <div class="loop-top">
+            <span class="loop-when">День</span>
+            <span class="loop-num">02</span>
+          </div>
+          <span class="loop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-bolt"/></svg></span>
+          <h3>Быстрые отметки</h3>
+          <p class="loop-text">Сон, состояние, давление, привычка — короткая отметка на ходу, в пару касаний. Записал и пошёл дальше: ритм не должен превращаться в ещё одну работу.</p>
+          <div class="loop-demo" aria-hidden="true">
+            <div class="demo-pills">
+              <span class="demo-pill"><i class="demo-dot demo-dot--green"></i>Сон 7:40</span>
+              <span class="demo-pill"><i class="demo-dot demo-dot--amber"></i>Состояние 8/10</span>
+              <span class="demo-pill"><i class="demo-dot demo-dot--rose"></i>Давление 119/76</span>
+              <span class="demo-pill demo-pill--add">+ Привычка</span>
+            </div>
+            <span class="demo-caption">Одна-две секунды на отметку</span>
+          </div>
+          <p class="loop-foot">Отмечай на ходу</p>
+        </li>
+
+        <li class="loop loop--evening reveal" style="--d:180ms">
+          <div class="loop-top">
+            <span class="loop-when">Вечер</span>
+            <span class="loop-num">03</span>
+          </div>
+          <span class="loop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-moon"/></svg></span>
+          <h3>Итоги и разбор</h3>
+          <p class="loop-text">Закрой день: что получилось, что дало силы, что их забрало. Вечерний разбор превращает прожитый день в опыт, с которым завтра будет проще.</p>
+          <div class="loop-demo" aria-hidden="true">
+            <div class="demo-review">
+              <div class="demo-review-head"><span>Итоги дня</span><strong>2 из 3</strong></div>
+              <div class="demo-bar"><span></span></div>
+              <ul class="demo-lines">
+                <li><span>Что дало силы</span><i>→</i></li>
+                <li><span>Что забрало</span><i>→</i></li>
+              </ul>
+            </div>
+          </div>
+          <p class="loop-foot">Закрой день</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- BENTO: ВСЁ В ОДНОЙ СИСТЕМЕ -->
+  <section class="section" id="system" aria-labelledby="system-title">
+    <div class="wrap">
+      <header class="section-head reveal">
+        <p class="kicker">Одна система</p>
+        <h2 id="system-title">Всё, что раньше жило<br>в <span class="gold-text">разных местах</span>.</h2>
+        <p class="lead">Здоровье, записи, цифры, книги и планы больше не разбросаны по десятку приложений. Они рядом — и видят друг друга.</p>
+      </header>
+
+      <div class="bento">
+        <article class="card card--health c-health reveal" style="--d:0ms">
+          <div class="card-top">
+            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-health"/></svg></span>
+            <span class="card-index">01</span>
+          </div>
+          <h3>Здоровье</h3>
+          <p>Сон, давление и пульс, общее состояние — в одной картине. Утром видно, откуда силы, вечером — что их забрало.</p>
+          <svg class="spark" viewBox="0 0 260 54" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#7fd19a" stop-opacity=".3"/>
+                <stop offset="1" stop-color="#7fd19a" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <path d="M0 44 26 40 52 42 78 32 104 35 130 24 156 28 182 18 208 22 234 10 260 14V54H0Z" fill="url(#sparkFill)"/>
+            <path d="M0 44 26 40 52 42 78 32 104 35 130 24 156 28 182 18 208 22 234 10 260 14" fill="none" stroke="#7fd19a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+            <circle cx="234" cy="10" r="3" fill="#0b0b0d" stroke="#a6e6bf" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div class="tags"><span class="tag">Сон</span><span class="tag">Давление</span><span class="tag">Состояние</span></div>
+        </article>
+
+        <article class="card card--diary c-diary reveal" style="--d:70ms">
+          <div class="card-top">
+            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-diary"/></svg></span>
+            <span class="card-index">02</span>
+          </div>
+          <h3>Дневник</h3>
+          <p>Записи о дне, мыслях и событиях. Не отчёт ради галочки, а честный след, по которому видно себя — и то, что меняется.</p>
+          <div class="tags"><span class="tag">Записи дня</span><span class="tag">Итоги и разбор</span><span class="tag">Мысли</span></div>
+        </article>
+
+        <article class="card card--analytics c-analytics reveal" style="--d:140ms">
+          <div class="card-top">
+            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-analytics"/></svg></span>
+            <span class="card-index">03</span>
+          </div>
+          <h3>Аналитика</h3>
+          <p>Динамика сна, состояния, привычек и расходов на одном экране. Не просто цифры, а закономерности.</p>
+          <div class="tags"><span class="tag">Тренды</span><span class="tag">Закономерности</span></div>
+        </article>
+
+        <article class="card card--graph c-graph reveal" style="--d:210ms">
+          <div class="card-top">
+            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-graph"/></svg></span>
+            <span class="card-index">04</span>
+          </div>
+          <h3>Граф мыслей</h3>
+          <p>Заметки, теги и ссылки <span class="hl">[[…]]</span> складываются в живую карту связей. Видно, что с чем связано.</p>
+          <div class="tags"><span class="tag">Заметки</span><span class="tag">Теги</span><span class="tag">[[связи]]</span></div>
+        </article>
+
+        <article class="card card--books c-books reveal" style="--d:280ms">
+          <div class="card-top">
+            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-book"/></svg></span>
+            <span class="card-index">05</span>
+          </div>
+          <h3>Книги</h3>
+          <p>Библиотека, заметки к прочитанному, таймер чтения, годовая цель и статистика.</p>
+          <div class="tags"><span class="tag">Библиотека</span><span class="tag">Заметки</span><span class="tag">Цель</span></div>
+        </article>
+
+        <article class="card card--games c-games reveal" style="--d:350ms">
+          <div class="card-top">
+            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-games"/></svg></span>
+            <span class="card-index">06</span>
+          </div>
+          <h3>Игры</h3>
+          <p>Шесть коротких тренажёров для памяти и внимания. Разминка для головы вместо бесконечной ленты.</p>
+          <div class="tags"><span class="tag">6 игр</span><span class="tag">Память</span><span class="tag">Внимание</span></div>
+        </article>
+
+        <article class="card card--ai c-ai reveal" style="--d:420ms">
+          <div class="card-top">
+            <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-ai"/></svg></span>
+            <span class="card-index">07</span>
+          </div>
+          <h3>ИИ-ассистент</h3>
+          <p>Опирается на твой контекст — сон, состояние, планы, привычки, финансы — и отвечает по делу. Спроси: «Как я спал эту неделю?» Ничего не сохраняет без твоего подтверждения.</p>
+          <div class="tags"><span class="tag">Контекст</span><span class="tag">Вопросы</span><span class="tag">Подтверждение</span></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ПЛАТФОРМЫ -->
+  <section class="section" id="android" aria-labelledby="platform-title">
+    <div class="wrap">
+      <div class="platform reveal">
+        <div class="platform-copy">
+          <p class="kicker">Всегда под рукой</p>
+          <h2 id="platform-title">Telegram Mini App<br>и <span class="gold-text">Android APK</span></h2>
+          <p class="lead">Попробовать можно сразу в Telegram — без установки. А если хочешь Synapse отдельным приложением на Android, APK приходит файлом прямо в чат с ботом.</p>
+          <div class="hero-actions">
+            <a class="btn btn--primary" href="https://t.me/Obsession_Learn_Bot" target="_blank" rel="noopener noreferrer">
+              Открыть в Telegram
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-arrow-up-right"/></svg>
+            </a>
+            <a class="btn btn--ghost" href="https://t.me/Obsession_Learn_Bot?start=get_apk" target="_blank" rel="noopener noreferrer">Получить APK в Telegram</a>
+          </div>
+          <p class="apk-note">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-android"/></svg>
+            <span><strong>Android APK</strong> — в том же боте: отправь команду <code>/apk</code>, и файл придёт прямо в чат Telegram.</span>
+          </p>
+        </div>
+        <div class="devices" aria-label="Два способа открыть Synapse">
+          <div class="device">
+            <span class="device-icon device-icon--tg" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-telegram"/></svg></span>
+            <div>
+              <strong>Telegram Mini App</strong>
+              <span>Один тап — и Synapse уже в чате. Ставить ничего не нужно.</span>
+            </div>
+          </div>
+          <div class="device">
+            <span class="device-icon device-icon--apk" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="#i-android"/></svg></span>
+            <div>
+              <strong>Android APK</strong>
+              <span>Тот же Synapse отдельным приложением на телефоне.</span>
+            </div>
+          </div>
+          <p class="device-foot">Telegram Mini App <span>·</span> Android APK <span>·</span> одна система</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ФИНАЛЬНЫЙ ПРИЗЫВ -->
+  <section class="closing" aria-labelledby="closing-title">
+    <div class="wrap reveal">
+      <p class="kicker kicker--center">Начать сегодня</p>
+      <h2 id="closing-title">Один тап до системы,<br><span class="gold-text">которая держит всё вместе.</span></h2>
+      <p class="closing-lead">Synapse уже ждёт в Telegram. Открой в один тап — и начни с трёх дел на сегодня.</p>
+      <div class="rhythm-line" aria-hidden="true">
+        <span>Утро</span><i></i><span>День</span><i></i><span>Вечер</span>
+      </div>
+      <div class="closing-actions">
+        <a class="btn btn--primary btn--lg" href="https://t.me/Obsession_Learn_Bot" target="_blank" rel="noopener noreferrer">
+          Открыть в Telegram
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-arrow-up-right"/></svg>
+        </a>
+      </div>
+      <p class="closing-note">Telegram Mini App · Android APK — в том же боте</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <a class="brand brand--footer" href="#top" aria-label="Synapse — наверх">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><use href="#i-mark"/></svg>
+      <span class="brand-name">SYNAPSE</span>
+    </a>
+    <p class="footer-line">Одна система на всю жизнь.</p>
+    <nav class="footer-links" aria-label="Ссылки в подвале">
+      <a href="https://t.me/Obsession_Learn_Bot" target="_blank" rel="noopener noreferrer">Telegram</a>
+      <a href="https://t.me/Obsession_Learn_Bot?start=get_apk" target="_blank" rel="noopener noreferrer">Android APK</a>
+      <a href="#top">Наверх ↑</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+
+  document.documentElement.classList.add('js');
+
+  const header = document.querySelector('.site-header');
+  const onScroll = () => {
+    if (header) header.classList.toggle('is-scrolled', window.scrollY > 12);
+  };
+  onScroll();
+  window.addEventListener('scroll', onScroll, { passive: true });
+
+  const revealEls = Array.from(document.querySelectorAll('.reveal'));
+  const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (reduce || !('IntersectionObserver' in window)) {
+    revealEls.forEach((el) => el.classList.add('is-visible'));
+  } else {
+    const io = new IntersectionObserver((entries, observer) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('is-visible');
+        observer.unobserve(entry.target);
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+    revealEls.forEach((el) => io.observe(el));
+  }
+
+  const finePointer = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+  if (finePointer) {
+    document.querySelectorAll('.loop, .card').forEach((el) => {
+      el.addEventListener('pointermove', (event) => {
+        const rect = el.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        el.style.setProperty('--mx', ((event.clientX - rect.left) / rect.width * 100).toFixed(1) + '%');
+        el.style.setProperty('--my', ((event.clientY - rect.top) / rect.height * 100).toFixed(1) + '%');
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>

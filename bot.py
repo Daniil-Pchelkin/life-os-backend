@@ -920,6 +920,8 @@ async def cmd_help(message: types.Message) -> None:
         "«потратил 1500 на еду»\n"
         "/ai: ИИ-чат Synapse о саморазвитии по твоим данным. Или просто позови "
         "«Synapse, почему я не могу уснуть?» — отвечу без открытого приложения\n"
+        "/insights: наблюдения Synapse по твоим записям — сон, настроение, "
+        "привычки, расходы\n"
         "/report: PDF-отчёт с историей за всё время\n"
         "/about: зачем это всё и сколько стоит\n\n"
         "<b>Деньги</b>\n"
@@ -2273,6 +2275,12 @@ async def on_text(message: types.Message) -> None:
             except Exception:
                 logger.exception("ИИ-ассистент: команда /stop_ai не удалась")
             return
+        if first_cmd == "/insights":
+            try:
+                await ai_bot.cmd_insights(message)
+            except Exception:
+                logger.exception("ИИ-ассистент: команда /insights не удалась")
+            return
         await message.answer(
             "Нет такой команды. Смотри /help.",
             reply_markup=main_menu_kb(),
@@ -2798,6 +2806,7 @@ async def main() -> None:
                 types.BotCommand(command="apk", description="Скачать APK для Android"),
                 types.BotCommand(command="assist", description="Скажи фразу, я запишу"),
                 types.BotCommand(command="report", description="PDF-отчёт об истории"),
+                types.BotCommand(command="insights", description="Наблюдения Synapse"),
                 types.BotCommand(command="plans", description="Тарифы и скидки"),
                 types.BotCommand(command="sub", description="Что с подпиской"),
                 types.BotCommand(command="promo", description="Промокод"),

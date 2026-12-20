@@ -470,11 +470,10 @@
         }).join("");
         return '<div class="onb-res">' +
             '<div class="onb-res-h">' + esc(rec.dayWord) + '</div>' +
-            '<div class="onb-res-t">Твой старт</div>' +
+            '<div class="onb-res-t">Твой первый день</div>' +
             '<div class="onb-res-s">' + esc(rec.goalLabel) + ' · ' + rec.minutes + ' мин в день · ' + esc(rec.planTime) + '</div>' +
-            '<div class="onb-cards">' + cards + '</div>' +
             '<div class="onb-hab">' +
-            '<div class="onb-hab-k">ОДНА ПРИВЫЧКА</div>' +
+            '<div class="onb-hab-k">ГЛАВНОЕ НА СЕГОДНЯ</div>' +
             '<div class="onb-hab-t">' + esc(rec.habit.title) + '</div>' +
             '<div class="onb-hab-s">' + esc(rec.habit.how) + '</div>' +
             '<div class="onb-hab-w">почему именно она: ' + esc(rec.habit.why) + '</div>' +
@@ -483,7 +482,9 @@
             '<div class="onb-time-w">' + esc(rec.planTimeWhy) + '</div>' +
             (rec.tip ? '<div class="onb-tip">' + esc(rec.tip) + '</div>' : '') +
             (rec.blockTip ? '<div class="onb-tip">' + esc(rec.blockTip) + '</div>' : '') +
-            '<div class="onb-res-done">Это можно поменять в любой момент. Ничего не закреплено навсегда.</div>' +
+            '<div class="onb-hab-k" style="margin-top:12px;">ЕСЛИ ЗАХОЧЕТСЯ ЗАГЛЯНУТЬ</div>' +
+            '<div class="onb-cards" style="margin-top:6px;">' + cards + '</div>' +
+            '<div class="onb-res-done">Первый шаг уже будет ждать на экране «Сегодня» — в карточке «Главное на сегодня». Всё можно поменять в любой момент.</div>' +
             '</div>';
     }
 
@@ -491,14 +492,14 @@
         var last = UI.step >= QUESTIONS.length;
         return '<div class="onb-wrap">' +
             '<div class="onb-top">' +
-            '<div class="onb-brand">' + artSvg() + '<span>SYNAPSE // НАСТРОЙКА ЗА 90 СЕКУНД</span></div>' +
+            '<div class="onb-brand">' + artSvg() + '<span>SYNAPSE // ПЕРВЫЙ ДЕНЬ · 4 ВОПРОСА</span></div>' +
             '<button type="button" class="onb-skip" data-onb-act="skip">ПРОПУСТИТЬ</button>' +
             '</div>' +
             (last ? "" : stepDots(UI.step)) +
             '<div class="onb-body">' + (last ? resultHtml() : questionHtml()) + '</div>' +
             (last ?
                 '<div class="onb-nav"><button type="button" class="onb-btn ghost" data-onb-act="back">НАЗАД</button>' +
-                '<button type="button" class="onb-btn pri" data-onb-act="finish">ПОЕХАЛИ</button></div>' :
+                '<button type="button" class="onb-btn pri" data-onb-act="finish">НАЧАТЬ ПЕРВЫЙ ДЕНЬ</button></div>' :
                 '<div class="onb-nav"><button type="button" class="onb-btn ghost" data-onb-act="back"' + (UI.step === 0 ? ' disabled' : '') + '>НАЗАД</button>' +
                 '<button type="button" class="onb-btn pri" data-onb-act="next"' + (UI.answers[QUESTIONS[UI.step].id] ? '' : ' disabled') + '>ДАЛЬШЕ</button></div>') +
             '</div>';
@@ -749,7 +750,7 @@
                 ok = false;
             }
             closeOverlay();
-            toast("НАСТРОЙКА СОХРАНЕНА");
+            toast("ПЕРВЫЙ ДЕНЬ НАЧАЛСЯ");
             return ok;
         } catch (e) { return false; }
     }

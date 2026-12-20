@@ -516,5 +516,130 @@ class TestBotIntegration(_BotCase):
         self.assertEqual(hist[-1]["content"], "ответ %d" % (ai_bot.HISTORY_TURNS + 4))
 
 
+# ---------------------------------------------------------------------------
+# Наблюдения Synapse: /insights и вопрос «что ты замечаешь?»
+# ---------------------------------------------------------------------------
+
+
+def _insights_state():
+    """state с тремя короткими ночами — гарантированное наблюдение про сон."""
+    today = dt.date.today()
+    state = _state()
+    state["sleepLog"] = [
+        {"date": (today - dt.timedelta(days=i)).isoformat(), "hours": h}
+        for i, h in ((2, 5.5), (1, 6.0), (0, 6.5))
+    ]
+    return state
+
+
+def _skipped_habit_state(name):
+    today = dt.date.today()
+    iso = lambda ago: (today - dt.timedelta(days=ago)).isoformat()
+    return {
+        "habits": [{"id": "h1", "name": name, "kind": "good", "startedAt": iso(40)}],
+        "habitLog": [{"habitId": "h1", "date": iso(a), "count": 1} for a in (11, 9, 8)],
+    }
+
+
+class TestInsightsCommand(_BotCase):
+    async def test_insights_with_data_returns_html_observation(self):
+        self.store["state"] = _insights_state()
+        msg = FakeMessage("/insights")
+        await ai_bot.cmd_insights(msg)
+        self.assertEqual(len(msg.answers), 1)
+        text, kwargs = msg.answers[0]
+        self.assertIn("Synapse замечает", text)
+        self.assertIn("Сон короче ориентира", text)
+        self.assertIn("7 ч", text)
+        self.assertIn("не диагноз", text)
+        self.assertEqual(kwargs.get("parse_mode"), "HTML")
+        self.save_mock.assert_not_called()
+        self.assertEqual(msg.chat_actions, [], "/insights не должен звать LLM/typing")
+        self.assertFalse(ai_bot.in_ai_mode(CHAT_ID), "команда не открывает ИИ-диалог")
+
+    async def test_insights_sparse_data_is_honest(self):
+        msg = FakeMessage("/insights")
+        await ai_bot.cmd_insights(msg)
+        self.assertEqual(msg.last_text, ai_bot.ai_insights.EMPTY_TEXT)
+        self.assertNotIn("parse_mode", msg.answers[0][1])
+        self.assertEqual(len(msg.answers), 1)
+        self.save_mock.assert_not_called()
+
+    async def test_insights_escapes_habit_name_in_html(self):
+        self.store["state"] = _skipped_habit_state('<script>alert("x")</script> & \'q\'')
+        msg = FakeMessage("/insights")
+        await ai_bot.cmd_insights(msg)
+        text, kwargs = msg.answers[0]
+        self.assertEqual(kwargs.get("parse_mode"), "HTML")
+        self.assertNotIn("<script>", text)
+        self.assertIn("&lt;script&gt;", text)
+        self.assertIn("&amp;", text)
+        self.assertIn("Привычка", text)
+
+    async def test_insights_requires_access(self):
+        self.access.stop()
+        self.access = mock.patch.object(ai_bot.access, "check_access",
+                                        return_value=SimpleNamespace(allowed=False))
+        self.access.start()
+        msg = FakeMessage("/insights")
+        await ai_bot.cmd_insights(msg)
+        self.assertIn("/plans", msg.last_text)
+        self.assertNotIn("Сон короче ориентира", msg.last_text)
+        self.assertIn("reply_markup", msg.answers[0][1])
+        self.save_mock.assert_not_called()
+
+    async def test_question_what_do_you_notice_returns_insights_without_llm(self):
+        self.store["state"] = _insights_state()
+        msg = FakeMessage("Synapse, что ты замечаешь?")
+        with mock.patch.object(llm, "achat", new=mock.AsyncMock(side_effect=AssertionError("LLM не должен вызываться"))):
+            handled = await ai_bot.handle_ai_message(msg, msg.text, addressed=True)
+        self.assertTrue(handled)
+        text, kwargs = msg.answers[0]
+        self.assertEqual(kwargs.get("parse_mode"), "HTML")
+        self.assertIn("Сон короче ориентира", text)
+        self.assertIn("не диагноз", text)
+        self.assertNotIn("ИИ сейчас временно недоступен", text)
+        self.assertNotIn("Подтвердить", text)
+        self.assertIsNone(kwargs.get("reply_markup"))
+        self.save_mock.assert_not_called()
+        self.assertEqual(len(ai_bot.get_history(CHAT_ID)), 2)
+
+    async def test_question_with_sparse_data_is_honest(self):
+        msg = FakeMessage("Synapse, что ты замечаешь?")
+        with mock.patch.object(llm, "achat", new=mock.AsyncMock(side_effect=AssertionError("LLM не должен вызываться"))):
+            await ai_bot.handle_ai_message(msg, msg.text, addressed=True)
+        self.assertEqual(msg.last_text, ai_bot.ai_insights.EMPTY_TEXT)
+
+    async def test_on_text_routes_slash_insights(self):
+        self.store["state"] = _insights_state()
+        msg = FakeMessage("/insights")
+        with mock.patch.object(bot_module, "_try_quick_commands", new=mock.AsyncMock()) as quick, \
+             mock.patch.object(bot_module, "match_intent") as intent, \
+             mock.patch.object(ai_bot, "handle_ai_message", new=mock.AsyncMock()) as hm:
+            await bot_module.on_text(msg)
+        quick.assert_not_called()
+        intent.assert_not_called()
+        hm.assert_not_called()
+        self.assertTrue(msg.answers, "на /insights должен ответить бот")
+        self.assertIn("Synapse замечает", msg.last_text)
+
+    async def test_on_text_insights_works_with_bot_username_suffix(self):
+        self.store["state"] = _insights_state()
+        msg = FakeMessage("/insights@my_synapse_bot")
+        await bot_module.on_text(msg)
+        self.assertIn("Synapse замечает", msg.last_text)
+
+    def test_insights_registered_in_bot_help_and_commands(self):
+        src = inspect.getsource(bot_module.on_text)
+        self.assertIn('first_cmd == "/insights"', src)
+        self.assertIn("ai_bot.cmd_insights", src)
+        cmd_src = inspect.getsource(bot_module.main)
+        self.assertIn('command="insights"', cmd_src)
+        self.assertTrue(
+            any(getattr(h.callback, "__name__", "") == "cmd_insights"
+                for h in ai_bot.router.message.handlers),
+            "ai_bot.router должен знать команду /insights")
+
+
 if __name__ == "__main__":
     unittest.main()

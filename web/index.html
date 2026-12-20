@@ -2263,6 +2263,14 @@
                 <button class="t-btn active" id="sw-fx" onclick="toggleFx()">ВКЛ</button>
             </div>
 
+            <div class="setting-row" id="row-focus-mode">
+                <div>
+                    <div style="color:var(--amber-bright); font-weight:600;">РЕЖИМ // ТОЛЬКО ГЛАВНОЕ</div>
+                    <div style="font-size:9px; color:var(--ash);">Меньше лишнего на «Сегодня»: главные дела, следующий шаг и итоги дня. Переключатель также есть в карточке «Главное на сегодня».</div>
+                </div>
+                <button class="t-btn" id="sw-focus-mode" type="button" aria-pressed="false">ВЫКЛ</button>
+            </div>
+
             <div style="padding:10px 0;">
                 <label style="font-size:10px; color:var(--ash);">ПОЗЫВНОЙ ОПЕРАТОРА</label>
                 <input class="t-input" id="inp-username" placeholder="как тебя звать" oninput="updateUsername(this.value)">
@@ -12220,6 +12228,7 @@ const COURSE_QUIZ_FIX = {
             "nav",         // навигация: 4 главных вкладки + меню «ЕЩЁ»
             "hudbar",      // главная: крупные SVG-кнопки уровней на самом верху
             "home",        // главная: командный центр дня (блоки на #view-home)
+            "focus_today", // главная: «Только главное» + карточка «Главное на сегодня»
             "arena",       // арена: блиц, споры, рейтинг
             "course_icons",// SVG-иконки курсов
             "vocab_data",  // речь: базовый материал (данные, грузится первым)
@@ -12258,6 +12267,7 @@ const COURSE_QUIZ_FIX = {
             "avatars",
             "theme", "fin_ui", "streak", "consent", "nav", "hudbar",
             "home", "ui_base", "ui_screens", "ui_home", "onboarding",
+            "focus_today", /* «Только главное» + карточка «Главное на сегодня» (после ui_home/onboarding: их и хукает) */
             "course_icons", "course_plan_data",
             /* Рендер курсов вынесен в отдельные модули: карточки списка и
                содержимое урока/модалки. Грузятся в ядре, до первого

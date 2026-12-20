@@ -1234,7 +1234,12 @@
         }
         if (trig && trig.parentNode !== document.body) document.body.appendChild(trig);
         if (panel && hero && panel.previousElementSibling !== hero) host.insertBefore(panel, hero.nextSibling);
-        if (hud && panel && panel.nextElementSibling !== hud) host.insertBefore(hud, panel.nextSibling);
+        /* «Главное на сегодня» (focus_today.js) живёт сразу после панели дня:
+           держим его в потоке и ставим hud/note уже после карточки. */
+        var ft = document.getElementById("ft-today");
+        if (ft && ft.parentNode === host && panel && ft.previousElementSibling !== panel) host.insertBefore(ft, panel.nextSibling);
+        var afterPanel = (ft && ft.parentNode === host) ? ft : panel;
+        if (hud && afterPanel && afterPanel.nextElementSibling !== hud) host.insertBefore(hud, afterPanel.nextSibling);
         if (hud && note && hud.nextElementSibling !== note) host.insertBefore(note, hud.nextSibling);
     }
 

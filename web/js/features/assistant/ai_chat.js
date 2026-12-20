@@ -14,6 +14,9 @@
         -> { applied, skipped, items: [summary...], state, updated_at }
      GET  /api/ai/examples
         -> { examples, greeting, max_len, daily_limit }
+     GET  /assistant/insights
+        -> { ok, insights: [{ text, prompt, ... }] }  (до 3 наблюдений; может
+            отсутствовать на старом сервере — тогда просто не показываем)
 
    Ничего не сохраняется в данные приложения без нажатия «СОХРАНИТЬ»:
    сервер возвращает только предложенные действия, а применяет их
@@ -28,6 +31,31 @@
     var HISTORY_TURNS = 8;
     var REPLY_LIMIT = 2000;
     var MAX_ACTIONS = 12;
+    var INSIGHTS_PATH = '/assistant/insights';
+    var INSIGHTS_TIMEOUT_MS = 8000;
+    var MAX_INSIGHTS = 3;
+
+    /* Быстрые действия всегда доступны, даже если наблюдения не загрузились. */
+    var QUICK_ACTIONS = [
+        { label: 'Разбор дня', prompt: 'Разбери мой сегодняшний день по моим записям: что получилось, что мешает и что стоит учесть завтра?' },
+        { label: 'План на завтра', prompt: 'Составь план на завтра с учётом моих задач, сна, энергии и привычек: с чего начать и какие 2–3 шага важнее всего?' }
+    ];
+
+    var INSIGHTS_CSS = [
+        '#assist-insights{display:flex;flex-direction:column;gap:6px;margin:8px 0 0;flex:0 0 auto}',
+        '#assist-insights [hidden]{display:none!important}',
+        '#assist-insight-list{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid var(--u2-line-2, rgba(232,226,213,.16));border-left:2px solid var(--u2-amber, #e2be7d);border-radius:10px;background:rgba(226,190,125,.05)}',
+        '.assist-insight-head{font-family:var(--u2-mono, "JetBrains Mono", monospace);font-size:10px;font-weight:600;line-height:1.3;letter-spacing:.08em;text-transform:uppercase;color:var(--u2-amber, #e2be7d)}',
+        '.assist-insight-chip{display:flex;align-items:baseline;justify-content:space-between;gap:8px;width:100%;padding:6px 8px;border:1px solid rgba(226,190,125,.18);border-radius:8px;background:rgba(255,255,255,.02);color:var(--u2-text, #ede8dd);font-family:var(--u2-sans, "Segoe UI", system-ui, sans-serif);font-size:12.5px;font-weight:400;line-height:1.4;text-align:left;cursor:pointer;transition:border-color .15s ease, background .15s ease}',
+        '.assist-insight-chip:hover,.assist-insight-chip:focus-visible{border-color:var(--u2-amber, #e2be7d);background:rgba(226,190,125,.09);outline:none}',
+        '.assist-insight-chip:disabled{opacity:.5;cursor:default}',
+        '.assist-insight-text{min-width:0;overflow-wrap:anywhere}',
+        '.assist-insight-arrow{flex:0 0 auto;font-family:var(--u2-mono, "JetBrains Mono", monospace);font-size:12px;color:var(--u2-amber, #e2be7d)}',
+        '.assist-quick{display:flex;flex-wrap:wrap;gap:6px}',
+        '.assist-quick-chip{padding:6px 10px;border:1px solid rgba(226,190,125,.3);border-radius:8px;background:rgba(226,190,125,.05);color:var(--u2-amber, #e2be7d);font-family:var(--u2-mono, "JetBrains Mono", monospace);font-size:10px;font-weight:500;line-height:1.3;letter-spacing:.03em;cursor:pointer;transition:background .15s ease, border-color .15s ease}',
+        '.assist-quick-chip:hover,.assist-quick-chip:focus-visible{background:rgba(226,190,125,.14);border-color:var(--u2-amber, #e2be7d);color:var(--u2-amber-hi, #f7e3b6);outline:none}',
+        '.assist-quick-chip:disabled{opacity:.5;cursor:default}'
+    ].join('\n');
 
     var DEFAULT_GREETING = 'Привет! Я Synapse — твой ИИ-помощник. Вижу твои записи в приложении: ' +
         'сон, настроение, энергию, питание, привычки, финансы, план и цели. Спрашивай что угодно ' +
@@ -52,7 +80,11 @@
         examplesHidden: false,
         greeting: DEFAULT_GREETING,
         rec: null,
-        bound: false
+        bound: false,
+        insights: [],
+        insightsState: 'idle',
+        insightsSeq: 0,
+        insightsWasOpen: false
     };
 
     function el(id) {
@@ -90,6 +122,19 @@
     function validAction(a) {
         return !!(a && typeof a === 'object' && typeof a.type === 'string' && a.type &&
             typeof a.summary === 'string' && a.summary);
+    }
+
+    function cleanInsight(item) {
+        if (!item || typeof item !== 'object') return null;
+        var squash = function (s) {
+            return String(s == null ? '' : s)
+                .replace(/[\u0000-\u001f\u007f\s]+/g, ' ')
+                .trim();
+        };
+        var text = squash(item.text).slice(0, 200);
+        var prompt = typeof item.prompt === 'string' ? squash(item.prompt).slice(0, MAX_TEXT) : '';
+        if (!text || !prompt) return null;
+        return { text: text, prompt: prompt };
     }
 
     function errText(res) {
@@ -287,6 +332,7 @@
                 ? (CHAT.busyLabel === 'СОХРАНЯЮ' ? 'СОХРАНЯЮ…' : 'ПЕЧАТАЕТ…')
                 : 'ИИ-ЧАТ';
         }
+        syncSuggestionControls();
     }
 
     function renderExamples() {
@@ -310,6 +356,178 @@
             box.style.height = 'auto';
             box.style.height = Math.min(132, Math.max(46, box.scrollHeight || 46)) + 'px';
         } catch (e) { /* ignore */ }
+    }
+
+    /* ---------- наблюдения Synapse и быстрые действия ---------- */
+
+    function injectInsightsCss() {
+        if (el('assist-insights-style')) return;
+        var style = document.createElement('style');
+        style.id = 'assist-insights-style';
+        style.textContent = INSIGHTS_CSS;
+        (document.head || document.documentElement).appendChild(style);
+    }
+
+    function ensureInsightsUi(panel) {
+        injectInsightsCss();
+        var box = el('assist-insights');
+        if (box) return box;
+        box = document.createElement('div');
+        box.id = 'assist-insights';
+        box.className = 'assist-insights';
+        var list = document.createElement('div');
+        list.id = 'assist-insight-list';
+        list.className = 'assist-insight-list';
+        list.hidden = true;
+        box.appendChild(list);
+        var quick = document.createElement('div');
+        quick.id = 'assist-quick';
+        quick.className = 'assist-quick';
+        quick.setAttribute('role', 'group');
+        quick.setAttribute('aria-label', 'Быстрые действия Synapse');
+        box.appendChild(quick);
+        var row = panel.querySelector ? panel.querySelector('.assist-input-row') : null;
+        if (row && row.parentNode === panel) panel.insertBefore(box, row);
+        else panel.appendChild(box);
+        return box;
+    }
+
+    function renderInsights() {
+        var list = el('assist-insight-list');
+        if (!list) return;
+        while (list.firstChild) list.removeChild(list.firstChild);
+        var items = CHAT.insights;
+        if (!items.length) { list.hidden = true; return; }
+        var head = document.createElement('div');
+        head.className = 'assist-insight-head';
+        head.textContent = 'Synapse замечает';
+        list.appendChild(head);
+        items.slice(0, MAX_INSIGHTS).forEach(function (item) {
+            var chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'assist-insight-chip';
+            chip.title = 'Спросить Synapse об этом';
+            var label = document.createElement('span');
+            label.className = 'assist-insight-text';
+            label.textContent = item.text;
+            chip.appendChild(label);
+            var arrow = document.createElement('span');
+            arrow.className = 'assist-insight-arrow';
+            arrow.setAttribute('aria-hidden', 'true');
+            arrow.textContent = '→';
+            chip.appendChild(arrow);
+            chip.addEventListener('click', function () { send(item.prompt); });
+            list.appendChild(chip);
+        });
+        list.hidden = false;
+    }
+
+    function renderQuickActions() {
+        var wrap = el('assist-quick');
+        if (!wrap) return;
+        while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
+        QUICK_ACTIONS.forEach(function (action) {
+            var chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'assist-quick-chip';
+            chip.setAttribute('data-assist-quick', action.label);
+            chip.textContent = action.label;
+            chip.addEventListener('click', function () { send(action.prompt); });
+            wrap.appendChild(chip);
+        });
+    }
+
+    function syncSuggestionControls() {
+        var box = el('assist-insights');
+        if (!box) return;
+        var buttons = box.querySelectorAll('button');
+        for (var i = 0; i < buttons.length; i++) buttons[i].disabled = !!CHAT.busy;
+    }
+
+    function chatIsOpen() {
+        var panel = el('assistant-panel');
+        return !!(panel && panel.classList && panel.classList.contains('u2-open'));
+    }
+
+    function ensureInsightsLoaded() {
+        if (!chatIsOpen()) return;
+        if (CHAT.insightsWasOpen) return;
+        CHAT.insightsWasOpen = true;
+        fetchInsights();
+    }
+
+    function watchChatOpen(panel) {
+        if (!panel || typeof MutationObserver !== 'function') return;
+        try {
+            var observer = new MutationObserver(function () {
+                if (chatIsOpen()) ensureInsightsLoaded();
+                else CHAT.insightsWasOpen = false;
+            });
+            observer.observe(panel, { attributes: true, attributeFilter: ['class'] });
+        } catch (e) { /* без наблюдателя попробуем по клику на кнопку */ }
+        document.addEventListener('click', function (ev) {
+            var t = ev && ev.target;
+            var trigger = t && typeof t.closest === 'function'
+                ? t.closest('#u2-assist-open, [aria-controls="assistant-panel"]')
+                : null;
+            if (!trigger) return;
+            setTimeout(ensureInsightsLoaded, 60);
+        }, true);
+    }
+
+    function fetchWithTimeout(path, ms) {
+        return new Promise(function (resolve) {
+            var settled = false;
+            var timer = setTimeout(function () {
+                if (settled) return;
+                settled = true;
+                resolve(null);
+            }, ms);
+            var call = null;
+            try { call = window.apiFetch(path, { timeoutMs: ms }); } catch (e) { call = null; }
+            if (!call || typeof call.then !== 'function') {
+                clearTimeout(timer);
+                if (!settled) { settled = true; resolve(null); }
+                return;
+            }
+            call.then(function (value) {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                resolve(value);
+            }, function () {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                resolve(null);
+            });
+        });
+    }
+
+    async function fetchInsights() {
+        CHAT.insightsState = 'loading';
+        var seq = ++CHAT.insightsSeq;
+        var res = await fetchWithTimeout(INSIGHTS_PATH, INSIGHTS_TIMEOUT_MS);
+        if (seq !== CHAT.insightsSeq) return;
+        if (!chatIsOpen()) { CHAT.insightsState = 'idle'; return; }
+        var data = res && res.ok && res.data && typeof res.data === 'object' ? res.data : null;
+        var raw = data && Array.isArray(data.insights) ? data.insights : null;
+        if (!raw) {
+            /* 404 старого сервера, таймаут или сеть: молча оставляем то, что уже есть. */
+            CHAT.insightsState = 'error';
+            renderInsights();
+            return;
+        }
+        var cleaned = [];
+        raw.forEach(function (item) {
+            if (cleaned.length >= MAX_INSIGHTS) return;
+            var c = cleanInsight(item);
+            if (c) cleaned.push(c);
+        });
+        CHAT.insights = cleaned;
+        CHAT.insightsState = 'ready';
+        renderInsights();
+        syncSuggestionControls();
     }
 
     /* ---------- сервер: подсказки ---------- */
@@ -581,6 +799,10 @@
 
         loadStored();
 
+        ensureInsightsUi(panel);
+        renderQuickActions();
+        renderInsights();
+
         var box = el('assist-text');
         if (box) {
             box.addEventListener('input', function () { resizeBox(box); });
@@ -613,6 +835,9 @@
         renderExamples();
         render();
         fetchExamples();
+        CHAT.insightsWasOpen = chatIsOpen();
+        watchChatOpen(panel);
+        if (CHAT.insightsWasOpen) fetchInsights();
         consumeNativeAssistantShortcut();
     }
 
