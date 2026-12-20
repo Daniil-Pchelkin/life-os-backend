@@ -26,6 +26,34 @@
     var rt = null;
     var timers = [];
 
+    /* Уровни сложности: время показа, число жизней и нагрузка.
+       Базовые таймеры уже увеличены; множитель time делает показ ещё
+       комфортнее на лёгком уровне и строже на сложном. */
+    var DIFFS = {
+        easy: {
+            key: "easy", label: "Лёгкий",
+            desc: "Больше времени · 4 жизни",
+            short: "+70% времени, меньше элементов",
+            time: 1.7, lives: 4, targets: -1, items: -1,
+            n: 1, total: 12, badge: "лёгкий"
+        },
+        medium: {
+            key: "medium", label: "Средний",
+            desc: "Больше времени · 3 жизни",
+            short: "+30% времени, привычный темп",
+            time: 1.3, lives: 3, targets: 0, items: 0,
+            n: 2, total: 14, badge: "средний"
+        },
+        hard: {
+            key: "hard", label: "Сложный",
+            desc: "Короткий показ · 2 жизни",
+            short: "Мало времени, больше элементов",
+            time: 1.0, lives: 2, targets: 1, items: 1,
+            n: 3, total: 16, badge: "сложный"
+        }
+    };
+    var DIFF_ORDER = ["easy", "medium", "hard"];
+
     var GAMES = [
         {
             id: "matrix", title: "Матрица памяти", en: "Memory Matrix",
@@ -35,7 +63,7 @@
         {
             id: "phone", title: "Номер телефона", en: "Phone Number",
             tag: "Память", icon: "phone", color: "#7fb3c8",
-            desc: "Визитка или уведомление банка на 4–5 секунд. Вспомни и введи, что видел."
+            desc: "Визитка или уведомление банка. Вспомни и введи, что видел — время зависит от сложности."
         },
         {
             id: "names", title: "Имена в лицо", en: "Name Recall",
@@ -43,9 +71,9 @@
             desc: "Запомни лица и имена, затем правильно сопоставь их."
         },
         {
-            id: "nback", title: "N-back 2", en: "Memory Match",
+            id: "nback", title: "N-back", en: "Memory Match",
             tag: "Рабочая память", icon: "layers", color: "#e39b8a",
-            desc: "Идут символы. Совпадает ли текущий с тем, что был два шага назад?", hard: true
+            desc: "Идут символы. Совпадает ли текущий с тем, что был N шагов назад? Сложность меняет N.", hard: true
         },
         {
             id: "path", title: "Тропа сквозь мины", en: "Perilous Path",
@@ -89,18 +117,23 @@
 
     var S = {
         activeGame: null,
-        stats: null
+        stats: null,
+        diff: "medium"
     };
 
     /* ------------------------------------------------------------- storage -- */
     function loadStats() {
-        var def = { plays: 0, best: {} };
+        var def = { plays: 0, best: {}, diff: "medium" };
         try {
             var raw = localStorage.getItem(LS_KEY);
             if (!raw) return def;
             var o = JSON.parse(raw);
             if (!o || typeof o !== "object") return def;
-            var out = { plays: Number(o.plays) || 0, best: (o.best && typeof o.best === "object") ? o.best : {} };
+            var out = {
+                plays: Number(o.plays) || 0,
+                best: (o.best && typeof o.best === "object") ? o.best : {},
+                diff: DIFFS[o.diff] ? o.diff : "medium"
+            };
             return out;
         } catch (e) { return def; }
     }
@@ -109,18 +142,27 @@
         try { localStorage.setItem(LS_KEY, JSON.stringify(S.stats)); } catch (e) { }
     }
 
-    function bestOf(id) {
-        return (S.stats.best && S.stats.best[id]) || {};
+    function bestOf(id, diff) {
+        if (!S.stats || !S.stats.best) return {};
+        var d = diff || S.diff || "medium";
+        var key = id + ":" + d;
+        if (S.stats.best[key]) return S.stats.best[key];
+        // Старые рекорды (до появления сложности) считаем рекордами
+        // среднего уровня — история не теряется.
+        if (d === "medium" && S.stats.best[id]) return S.stats.best[id];
+        return {};
     }
 
-    function maxBest(id, patch) {
-        var b = bestOf(id);
+    function maxBest(id, patch, diff) {
+        var d = diff || S.diff || "medium";
+        var key = id + ":" + d;
+        var b = (S.stats.best && S.stats.best[key]) || {};
         Object.keys(patch).forEach(function (k) {
             var cur = Number(b[k]) || 0;
             var nv = Number(patch[k]) || 0;
             b[k] = Math.max(cur, nv);
         });
-        S.stats.best[id] = b;
+        S.stats.best[key] = b;
         saveStats();
         return b;
     }
@@ -137,6 +179,23 @@
             return b.accuracy ? "Рекорд: " + Math.round(b.accuracy * 100) + "% точности" : "Ещё не играл";
         }
         return "Ещё не играл";
+    }
+
+    function curDiff() {
+        return DIFFS[S.diff] || DIFFS.medium;
+    }
+
+    function diffChip(diff) {
+        var d = DIFFS[diff || S.diff] || DIFFS.medium;
+        return '<span class="gm-chip gm-chip-amber">' + icon("spark", 13) +
+            '<span>' + esc(d.label) + '</span></span>';
+    }
+
+    function nbackWord(n) {
+        n = Math.abs(Number(n) || 0) % 100;
+        if (n === 1) return "шаг";
+        if (n >= 2 && n <= 4) return "шага";
+        return "шагов";
     }
 
     /* ------------------------------------------------------------- helpers -- */
@@ -287,6 +346,17 @@
 
             ".gm-sec-head{display:flex;align-items:center;justify-content:space-between;margin:0 3px 10px;font-family:var(--gm-mono);font-size:9px;" +
             "letter-spacing:.14em;text-transform:uppercase;color:var(--gm-amber-dim);}" +
+            ".gm-diffs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 2px 16px;}" +
+            ".gm-diff-btn{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:82px;padding:11px 10px;border-radius:14px;" +
+            "border:1px solid var(--gm-line);background:linear-gradient(160deg,rgba(27,28,33,.96),rgba(16,17,21,.97));color:var(--gm-text);text-align:left;cursor:pointer;" +
+            "transition:transform .12s ease,border-color .16s ease,background .16s ease,box-shadow .16s ease;}" +
+            ".gm-diff-btn b{font-size:12px;line-height:1.2;font-weight:650;}" +
+            ".gm-diff-btn span{font:500 8.5px/1.35 var(--gm-mono);letter-spacing:.02em;color:var(--gm-muted);}" +
+            ".gm-diff-btn:active{transform:scale(.98);}" +
+            ".gm-diff-btn.is-on{border-color:rgba(226,190,125,.55);background:radial-gradient(120% 120% at 100% 0,rgba(226,190,125,.2),transparent 65%),linear-gradient(160deg,#1d1e24,#14151a);" +
+            "box-shadow:0 8px 24px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.05);}" +
+            ".gm-diff-btn.is-on b{color:var(--gm-amber-hi);}" +
+            ".gm-diff-btn.is-on span{color:var(--gm-amber-dim);}" +
             ".gm-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}" +
             ".gm-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;min-height:210px;width:100%;padding:13px 12px 11px;" +
             "text-align:left;cursor:pointer;border:1px solid var(--gm-line);border-radius:18px;color:var(--gm-text);overflow:hidden;" +
@@ -525,10 +595,20 @@
         if (!root) return;
         var plays = Number(S.stats.plays) || 0;
         var withBest = 0;
+        var bestKeys = (S.stats.best && typeof S.stats.best === "object") ? Object.keys(S.stats.best) : [];
         GAMES.forEach(function (g) {
-            var b = bestOf(g.id);
-            if (b && Object.keys(b).length) withBest++;
+            var has = bestKeys.some(function (k) {
+                return (k === g.id || k.indexOf(g.id + ":") === 0) &&
+                    S.stats.best[k] && Object.keys(S.stats.best[k]).length;
+            });
+            if (has) withBest++;
         });
+        var diffsHtml = DIFF_ORDER.map(function (key) {
+            var d = DIFFS[key];
+            return '<button type="button" class="gm-diff-btn' + (S.diff === key ? ' is-on' : '') +
+                '" data-g-diff="' + key + '" aria-pressed="' + (S.diff === key ? 'true' : 'false') + '">' +
+                '<b>' + esc(d.label) + '</b><span>' + esc(d.desc) + '</span></button>';
+        }).join('');
         var html = '<div class="gm-root">' +
             '<div class="gm-hero">' +
             '<div class="gm-hero-orb">' + icon("spark", 66) + '</div>' +
@@ -540,6 +620,8 @@
             '<div><b>' + withBest + '</b><span>игр с рекордом</span></div>' +
             '<div><b>' + GAMES.length + '</b><span>игр в наборе</span></div>' +
             '</div></div>' +
+            '<div class="gm-sec-head"><span>Сложность</span><span>' + esc(curDiff().badge) + '</span></div>' +
+            '<div class="gm-diffs">' + diffsHtml + '</div>' +
             '<div class="gm-sec-head"><span>Выбери игру</span><span>' + GAMES.length + ' игр</span></div>' +
             '<div class="gm-grid">' + GAMES.map(cardHtml).join('') + '</div>' +
             '<div class="gm-note">' + icon("info", 13) +
@@ -573,21 +655,23 @@
 
     /* ============================================================== MATRIX == */
     function startMatrix() {
-        rt = { id: "matrix", level: 1, score: 0, phase: "show", size: 3, targets: [], chosen: {}, showMs: 3000 };
+        rt = { id: "matrix", diff: S.diff, level: 1, score: 0, phase: "show", size: 3, targets: [], chosen: {}, showMs: 5000 };
         setupMatrixRound();
     }
 
     function setupMatrixRound() {
         var lvl = rt.level;
+        var D = curDiff();
         var size = lvl <= 2 ? 3 : lvl <= 4 ? 4 : lvl <= 7 ? 5 : lvl <= 10 ? 6 : 7;
-        var targets = Math.min(Math.floor(size * size / 2) - 1, 3 + Math.floor((lvl - 1) / 2));
+        var baseTargets = 3 + Math.floor((lvl - 1) / 2);
+        var targets = Math.min(Math.floor(size * size / 2) - 1, Math.max(2, baseTargets + D.targets));
         var all = [];
         for (var i = 0; i < size * size; i++) all.push(i);
         rt.size = size;
         rt.targets = pick(all, targets);
         rt.chosen = {};
         rt.phase = "show";
-        rt.showMs = 3000;
+        rt.showMs = Math.round(5000 * D.time);
         renderGame();
         startCountdown(rt.showMs, function () {
             if (!rt || rt.id !== "matrix" || rt.phase !== "show") return;
@@ -605,14 +689,14 @@
                 if (!rt.chosen[rt.targets[i]]) { ok = false; break; }
             }
         }
-        var b = bestOf("matrix");
+        var b = bestOf("matrix", rt.diff);
         if (ok) {
             rt.phase = "ok";
             rt.score += 15 * rt.level;
-            maxBest("matrix", { level: rt.level, score: rt.score });
+            maxBest("matrix", { level: rt.level, score: rt.score }, rt.diff);
         } else {
             rt.phase = "over";
-            maxBest("matrix", { level: Math.max(0, rt.level - 1), score: rt.score });
+            maxBest("matrix", { level: Math.max(0, rt.level - 1), score: rt.score }, rt.diff);
         }
         renderGame();
     }
@@ -655,6 +739,7 @@
             '<span class="gm-chip gm-chip-amber">' + icon("grid", 13) + '<span>Уровень ' + rt.level + '</span></span>' +
             '<span class="gm-chip">Поле ' + s + '×' + s + '</span>' +
             '<span class="gm-chip">' + icon("trophy", 13) + '<span>' + rt.score + ' очк.</span></span>' +
+            diffChip(rt.diff) +
             '</div>';
         var body = '<div class="gm-stage"><div class="gm-board-wrap"><div class="gm-board" style="--gm-cols:' + s + '">' +
             cells + '</div></div>';
@@ -678,7 +763,7 @@
             body += resultBox({
                 icon: "rotate", title: "Не в этот раз", score: rt.score,
                 sub: "Клетки, которые нужно было запомнить, подсвечены.",
-                lines: ["Уровень " + rt.level, "Рекорд: ур. " + (bestOf("matrix").level || 0)],
+                lines: ["Уровень " + rt.level, "Рекорд: ур. " + (bestOf("matrix", rt.diff).level || 0)],
                 buttons: [{ act: "retry", label: "Ещё раз", primary: true }, { back: true, label: "Все игры" }]
             });
         }
@@ -686,12 +771,13 @@
     }
 
     /* =============================================================== PHONE == */
-    function makePhoneCard(level) {
+    function makePhoneCard(level, timeScale) {
+        var k = Number(timeScale) || 1;
         if (level % 3 === 0) {
             var len = level >= 6 ? 6 : 4;
             var code = "";
             for (var i = 0; i < len; i++) code += String(randInt(10));
-            return { kind: "code", code: code, showMs: 4500 };
+            return { kind: "code", code: code, showMs: Math.round(4500 * k) };
         }
         var digits = "7";
         for (var j = 0; j < 10; j++) digits += String(randInt(10));
@@ -699,7 +785,7 @@
         var role = ROLES[randInt(ROLES.length)];
         return {
             kind: "phone", digits: digits, formatted: formatPhone(digits),
-            name: name, role: role, showMs: 5000
+            name: name, role: role, showMs: Math.round(5000 * k)
         };
     }
 
@@ -709,13 +795,14 @@
     }
 
     function startPhone() {
-        rt = { id: "phone", level: 1, score: 0, solved: 0, lives: 3, phase: "show", card: null, showMs: 5000 };
+        var D = curDiff();
+        rt = { id: "phone", diff: S.diff, level: 1, score: 0, solved: 0, lives: D.lives, phase: "show", card: null, showMs: 5000 };
         nextPhoneCard();
     }
 
     function nextPhoneCard() {
         if (!rt || rt.id !== "phone") return;
-        rt.card = makePhoneCard(rt.level);
+        rt.card = makePhoneCard(rt.level, curDiff().time);
         rt.showMs = rt.card.showMs;
         rt.phase = "show";
         renderGame();
@@ -758,12 +845,12 @@
         if (ok) {
             rt.solved++;
             rt.score += (rt.card.kind === "code" ? 70 : 120) + rt.level * 5;
-            maxBest("phone", { round: rt.solved, score: rt.score });
+            maxBest("phone", { round: rt.solved, score: rt.score }, rt.diff);
             rt.phase = "ok";
         } else {
             rt.lives--;
             if (rt.lives <= 0) {
-                maxBest("phone", { round: rt.solved, score: rt.score });
+                maxBest("phone", { round: rt.solved, score: rt.score }, rt.diff);
                 rt.phase = "over";
             } else {
                 rt.phase = "wrong";
@@ -787,6 +874,7 @@
             '<span class="gm-chip gm-chip-amber">' + icon("phone", 13) + '<span>Раунд ' + (rt.solved + 1) + '</span></span>' +
             '<span class="gm-chip">' + icon("heart", 13) + '<span>Жизни: ' + rt.lives + '</span></span>' +
             '<span class="gm-chip">' + icon("trophy", 13) + '<span>' + rt.score + ' очк.</span></span>' +
+            diffChip(rt.diff) +
             '</div>';
         var body = "";
         if (rt.phase === "show") {
@@ -836,7 +924,7 @@
             body = resultBox({
                 icon: "rotate", title: "Карточки закончились", score: rt.score,
                 sub: "Правильный ответ был: " + phoneAnswer(),
-                lines: ["Верно подряд: " + rt.solved, "Рекорд: " + (bestOf("phone").round || 0)],
+                lines: ["Верно подряд: " + rt.solved, "Рекорд: " + (bestOf("phone", rt.diff).round || 0)],
                 buttons: [{ act: "retry", label: "Ещё раз", primary: true }, { back: true, label: "Все игры" }]
             });
         }
@@ -884,22 +972,24 @@
     }
 
     function startNames() {
+        var D = curDiff();
         rt = {
-            id: "names", level: 1, score: 0, done: 0, lives: 3,
+            id: "names", diff: S.diff, level: 1, score: 0, done: 0, lives: D.lives,
             phase: "study", people: [], quiz: [], qi: 0, options: [], selected: -1, showMs: 5000
         };
         setupNamesLevel();
     }
 
     function setupNamesLevel() {
-        var n = Math.min(9, 3 + (rt.level - 1));
+        var D = curDiff();
+        var n = Math.min(9, Math.max(3, 3 + (rt.level - 1) + D.items));
         var chosen = pick(NAMES, n);
         rt.people = chosen.map(function (nm, i) { return makePerson(nm, i + rt.level); });
         rt.quiz = shuffle(rt.people);
         rt.qi = 0;
         rt.selected = -1;
         rt.phase = "study";
-        rt.showMs = Math.min(8200, 3200 + n * 750);
+        rt.showMs = Math.round(Math.min(9000, 3600 + n * 800) * D.time);
         renderGame();
         startCountdown(rt.showMs, function () {
             if (!rt || rt.id !== "names" || rt.phase !== "study") return;
@@ -924,7 +1014,7 @@
             rt.phase = "ok";
             rt.done++;
             rt.score += 20 * rt.level;
-            maxBest("names", { level: rt.done, score: rt.score });
+            maxBest("names", { level: rt.done, score: rt.score }, rt.diff);
             renderGame();
         } else {
             askNameQuestion();
@@ -959,7 +1049,7 @@
                 rt.lives--;
                 if (rt.lives <= 0) {
                     rt.phase = "over";
-                    maxBest("names", { level: rt.done, score: rt.score });
+                    maxBest("names", { level: rt.done, score: rt.score }, rt.diff);
                 } else {
                     rt.phase = "wrong";
                 }
@@ -973,6 +1063,7 @@
             '<span class="gm-chip gm-chip-amber">' + icon("users", 13) + '<span>Уровень ' + rt.level + '</span></span>' +
             '<span class="gm-chip">' + icon("heart", 13) + '<span>Жизни: ' + rt.lives + '</span></span>' +
             '<span class="gm-chip">' + icon("trophy", 13) + '<span>' + rt.score + ' очк.</span></span>' +
+            diffChip(rt.diff) +
             '</div>';
         var body = "";
         if (rt.phase === "study") {
@@ -1020,7 +1111,7 @@
             body = resultBox({
                 icon: "rotate", title: "Имена закончились", score: rt.score,
                 sub: "Попробуй ещё — с новыми лицами.",
-                lines: ["Пройдено уровней: " + rt.done, "Рекорд: ур. " + (bestOf("names").level || 0)],
+                lines: ["Пройдено уровней: " + rt.done, "Рекорд: ур. " + (bestOf("names", rt.diff).level || 0)],
                 buttons: [{ act: "retry", label: "Ещё раз", primary: true }, { back: true, label: "Все игры" }]
             });
         }
@@ -1046,8 +1137,9 @@
     }
 
     function startNback() {
+        var D = curDiff();
         rt = {
-            id: "nback", n: 2, total: 14, idx: 0, seq: makeNbackSeq(14),
+            id: "nback", diff: S.diff, n: D.n, total: D.total, idx: 0, seq: makeNbackSeq(D.total),
             correct: 0, started: Date.now(), score: 0, accuracy: 0
         };
         renderGame();
@@ -1061,12 +1153,7 @@
         rt.score = score;
         rt.elapsed = elapsed;
         rt.phase = "done";
-        var b = bestOf("nback");
-        maxBest("nback", { score: score, accuracy: acc });
-        if ((Number(b.accuracy) || 0) < acc) {
-            S.stats.best.nback.accuracy = acc;
-        }
-        saveStats();
+        maxBest("nback", { score: score, accuracy: acc }, rt.diff);
         renderGame();
     }
 
@@ -1090,18 +1177,20 @@
     function nbackHtml(g) {
         var head = '<div class="gm-status">' +
             '<span class="gm-chip gm-chip-amber">' + icon("layers", 13) + '<span>Шаг ' + (rt.idx + 1) + ' / ' + rt.total + '</span></span>' +
+            '<span class="gm-chip">N = ' + rt.n + '</span>' +
             '<span class="gm-chip">Совпало: ' + rt.correct + '</span>' +
             '<span class="gm-chip">' + icon("trophy", 13) + '<span>' + rt.correct + ' × 10 очк.</span></span>' +
+            diffChip(rt.diff) +
             '</div>';
         if (rt.phase === "done") {
             var body = resultBox({
                 icon: "check", title: "Серия завершена", score: rt.score,
-                sub: "Сравнение текущего символа с тем, что был два шага назад.",
+                sub: "Сравнение текущего символа с тем, что был " + rt.n + " " + nbackWord(rt.n) + " назад.",
                 lines: [
                     "Точно: " + rt.correct + " из " + rt.total,
                     "Точность: " + Math.round(rt.accuracy * 100) + "%",
                     "Время: " + rt.elapsed + " с",
-                    "Рекорд: " + Math.round((Number(bestOf("nback").accuracy) || 0) * 100) + "%"
+                    "Рекорд: " + Math.round((Number(bestOf("nback", rt.diff).accuracy) || 0) * 100) + "%"
                 ],
                 buttons: [{ act: "retry", label: "Ещё раз", primary: true }, { back: true, label: "Все игры" }]
             });
@@ -1111,10 +1200,12 @@
         var body2 = '<div class="gm-stage gm-stage-center">' +
             '<div class="gm-nb-symbol" aria-live="polite">' + esc(rt.seq[rt.idx]) + '</div>';
         if (rt.idx < rt.n) {
-            body2 += '<p class="gm-hint">Запомни символ. Дальше нужно будет сравнивать с тем, что был два шага назад.</p>' +
+            body2 += '<p class="gm-hint">Запомни символ. Дальше нужно будет сравнивать с тем, что был ' +
+                rt.n + ' ' + nbackWord(rt.n) + ' назад.</p>' +
                 '<div class="gm-actions" style="width:100%"><button type="button" class="gm-btn gm-btn-amber" style="width:100%" data-g-act="nback-next">Дальше</button></div>';
         } else {
-            body2 += '<h2 class="gm-quiz-q gm-nb-q">Совпадает с символом, который был два шага назад?</h2>' +
+            body2 += '<h2 class="gm-quiz-q gm-nb-q">Совпадает с символом, который был ' +
+                rt.n + ' ' + nbackWord(rt.n) + ' назад?</h2>' +
                 '<div class="gm-answers">' +
                 '<button type="button" class="gm-btn gm-btn-amber" data-g-act="nback-yes">Совпадает</button>' +
                 '<button type="button" class="gm-btn" data-g-act="nback-no">Не совпадает</button>' +
@@ -1140,23 +1231,24 @@
     }
 
     function startPath() {
-        rt = { id: "path", level: 1, done: 0, score: 0, phase: "show", size: 4, path: [], mines: [], pos: 0, hit: -1, showMs: 3000 };
+        rt = { id: "path", diff: S.diff, level: 1, done: 0, score: 0, phase: "show", size: 4, path: [], mines: [], pos: 0, hit: -1, showMs: 5000 };
         setupPathLevel();
     }
 
     function setupPathLevel() {
+        var D = curDiff();
         var size = rt.level <= 2 ? 4 : rt.level <= 4 ? 5 : rt.level <= 6 ? 6 : 7;
         var path = makeSafePath(size);
         var free = [];
         for (var i = 0; i < size * size; i++) if (path.indexOf(i) < 0) free.push(i);
-        var mineCount = Math.min(free.length - 1, Math.max(3, size - 1));
+        var mineCount = Math.min(free.length - 1, Math.max(2, Math.max(3, size - 1) + D.targets));
         rt.size = size;
         rt.path = path;
         rt.mines = pick(free, Math.max(1, mineCount));
         rt.pos = path[0];
         rt.hit = -1;
         rt.phase = "show";
-        rt.showMs = 3000;
+        rt.showMs = Math.round(5000 * D.time);
         renderGame();
         startCountdown(rt.showMs, function () {
             if (!rt || rt.id !== "path" || rt.phase !== "show") return;
@@ -1182,7 +1274,7 @@
             if (rt.mines.indexOf(idx) >= 0) {
                 rt.hit = idx;
                 rt.phase = "over";
-                maxBest("path", { level: rt.done, score: rt.score });
+                maxBest("path", { level: rt.done, score: rt.score }, rt.diff);
                 renderGame();
                 return;
             }
@@ -1191,7 +1283,7 @@
                 rt.phase = "ok";
                 rt.done++;
                 rt.score += 20 * rt.level;
-                maxBest("path", { level: rt.done, score: rt.score });
+                maxBest("path", { level: rt.done, score: rt.score }, rt.diff);
                 renderGame();
                 return;
             }
@@ -1224,6 +1316,7 @@
             '<span class="gm-chip gm-chip-amber">' + icon("route", 13) + '<span>Уровень ' + rt.level + '</span></span>' +
             '<span class="gm-chip">Поле ' + s + '×' + s + '</span>' +
             '<span class="gm-chip">' + icon("trophy", 13) + '<span>' + rt.score + ' очк.</span></span>' +
+            diffChip(rt.diff) +
             '</div>';
         var body = '<div class="gm-stage"><div class="gm-board-wrap"><div class="gm-board" style="--gm-cols:' + s + '">' +
             cells + '</div></div>';
@@ -1245,7 +1338,7 @@
             body += resultBox({
                 icon: "rotate", title: "Наступил на мину", score: rt.score,
                 sub: "Зелёным показан безопасный путь, красным — мины.",
-                lines: ["Уровень " + rt.level, "Рекорд: ур. " + (bestOf("path").level || 0)],
+                lines: ["Уровень " + rt.level, "Рекорд: ур. " + (bestOf("path", rt.diff).level || 0)],
                 buttons: [{ act: "retry", label: "Ещё раз", primary: true }, { back: true, label: "Все игры" }]
             });
         }
@@ -1259,12 +1352,14 @@
     }
 
     function startBag() {
-        rt = { id: "bag", level: 1, done: 0, score: 0, lives: 3, phase: "show", bag: [], options: [], selected: {}, showMs: 4800, changeNote: "" };
+        var D = curDiff();
+        rt = { id: "bag", diff: S.diff, level: 1, done: 0, score: 0, lives: D.lives, phase: "show", bag: [], options: [], selected: {}, showMs: 5600, changeNote: "" };
         setupBagRound(true);
     }
 
     function setupBagRound(first) {
-        var targetSize = Math.min(7, 3 + (rt.level - 1));
+        var D = curDiff();
+        var targetSize = Math.min(8, Math.max(3, 3 + (rt.level - 1) + D.items));
         if (first || !rt.bag.length) {
             rt.bag = pick(ITEMS, targetSize).map(function (it) { return it.id; });
             rt.changeNote = "Собери сумку в дорогу";
@@ -1284,14 +1379,14 @@
             rt.bag = bag;
         }
         var decoys = ITEMS.filter(function (it) { return rt.bag.indexOf(it.id) < 0; }).map(function (it) { return it.id; });
-        var total = Math.min(10, Math.max(8, rt.bag.length + 4));
+        var total = Math.min(11, Math.max(8, rt.bag.length + 4 + D.targets));
         var opts = rt.bag.slice();
         var extra = pick(decoys, Math.max(0, total - opts.length));
         opts = opts.concat(extra);
         rt.options = shuffle(opts);
         rt.selected = {};
         rt.phase = "show";
-        rt.showMs = Math.max(2400, 4800 - (rt.level - 1) * 300);
+        rt.showMs = Math.round(Math.max(3600, 5600 - (rt.level - 1) * 260) * D.time);
         renderGame();
         startCountdown(rt.showMs, function () {
             if (!rt || rt.id !== "bag" || rt.phase !== "show") return;
@@ -1328,12 +1423,12 @@
             if (ok) {
                 rt.done++;
                 rt.score += 15 * rt.level;
-                maxBest("bag", { level: rt.done, score: rt.score });
+                maxBest("bag", { level: rt.done, score: rt.score }, rt.diff);
                 rt.phase = "ok";
             } else {
                 rt.lives--;
                 if (rt.lives <= 0) {
-                    maxBest("bag", { level: rt.done, score: rt.score });
+                    maxBest("bag", { level: rt.done, score: rt.score }, rt.diff);
                     rt.phase = "over";
                 } else {
                     rt.phase = "wrong";
@@ -1352,6 +1447,7 @@
             '<span class="gm-chip gm-chip-amber">' + icon("bag", 13) + '<span>Уровень ' + rt.level + '</span></span>' +
             '<span class="gm-chip">' + icon("heart", 13) + '<span>Жизни: ' + rt.lives + '</span></span>' +
             '<span class="gm-chip">' + icon("trophy", 13) + '<span>' + rt.score + ' очк.</span></span>' +
+            diffChip(rt.diff) +
             '</div>';
         var body = "";
         if (rt.phase === "show") {
@@ -1411,7 +1507,7 @@
             body += resultBox({
                 icon: "rotate", title: "Сумка закрылась", score: rt.score,
                 sub: "Правильный состав: " + bagCorrectText(),
-                lines: ["Пройдено уровней: " + rt.done, "Рекорд: ур. " + (bestOf("bag").level || 0)],
+                lines: ["Пройдено уровней: " + rt.done, "Рекорд: ур. " + (bestOf("bag", rt.diff).level || 0)],
                 buttons: [{ act: "retry", label: "Ещё раз", primary: true }, { back: true, label: "Все игры" }]
             });
         }
@@ -1499,6 +1595,17 @@
                         backToHub();
                         return;
                     }
+                    var diffKey = t.getAttribute("data-g-diff");
+                    if (diffKey && DIFFS[diffKey]) {
+                        ev.preventDefault();
+                        if (!S.activeGame) {
+                            S.diff = diffKey;
+                            S.stats.diff = diffKey;
+                            saveStats();
+                            renderHub();
+                        }
+                        return;
+                    }
                     var act = t.getAttribute("data-g-act");
                     if (act) {
                         ev.preventDefault();
@@ -1549,13 +1656,22 @@
         open: function (id) { if (gameById(id)) startGame(id); },
         stop: function () { backToHub(); },
         games: GAMES.map(function (g) { return g.id; }),
-        stats: function () { return { plays: S.stats.plays, best: S.stats.best }; }
+        stats: function () { return { plays: S.stats.plays, best: S.stats.best, diff: S.diff }; },
+        difficulty: function (key) {
+            if (!DIFFS[key]) return S.diff;
+            S.diff = key;
+            S.stats.diff = key;
+            saveStats();
+            if (!S.activeGame) renderHub();
+            return S.diff;
+        }
     };
     window.__GAMES = window.GamesModule;
     /* loader/renderAll ищут модуль по имени <view>Module */
     window.gamesModule = window.GamesModule;
 
     if (!S.stats) S.stats = loadStats();
+    S.diff = (S.stats && DIFFS[S.stats.diff]) ? S.stats.diff : "medium";
 
     // Модуль может загрузиться до/после появления #view-games.
     if (document.readyState === "loading") {
