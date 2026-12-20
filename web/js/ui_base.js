@@ -50,6 +50,7 @@
         diary: "Дневник",
         habits: "Привычки",
         books: "Книги",
+        games: "Игры",
         graph: "Граф мыслей",
         friends: "Друзья",
         relationship: "Отношения"

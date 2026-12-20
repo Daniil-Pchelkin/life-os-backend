@@ -36,6 +36,12 @@
     /* Шторка: группы плиток. view — data-view существующей кнопки. */
     var GROUPS = [
         {
+            title: "Игры",
+            items: [
+                { view: "games", name: "Игры разума", hint: "память, внимание и скорость", icon: "game" }
+            ]
+        },
+        {
             title: "Учёба",
             items: [
                 { view: "vocab", name: "Речь",  hint: "слова и дикция",  icon: "speech" },
@@ -175,6 +181,12 @@
                 break;
             case "star":
                 p = '<path d="m12 4 2.35 4.9 5.15.7-3.8 3.6.95 5.2L12 15.9 7.35 18.4l.95-5.2-3.8-3.6 5.15-.7z"/>';
+                break;
+            case "game":
+                p = '<path d="M7.2 8.4h9.6a4.4 4.4 0 0 1 4.3 5.3l-.7 3.2a2.4 2.4 0 0 1-4.1 1.1l-1.7-1.9H9.4l-1.7 1.9a2.4 2.4 0 0 1-4.1-1.1l-.7-3.2a4.4 4.4 0 0 1 4.3-5.3z"/>' +
+                    '<path d="M8 11.4v3M6.5 12.9h3"/>' +
+                    '<circle cx="15.6" cy="12" r=".9" fill="currentColor" stroke="none"/>' +
+                    '<circle cx="17.7" cy="14" r=".9" fill="currentColor" stroke="none"/>';
                 break;
             case "people":
                 p = '<circle cx="9" cy="8.4" r="3.3"/>' +
@@ -340,6 +352,7 @@
             "font-size:9px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;" +
             "color:var(--u2-amber-dim);}" +
             ".nav-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}" +
+            ".nav-grid > .nav-tile:only-child{grid-column:1 / -1;}" +
 
             /* плитка */
             ".nav-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;" +

@@ -2160,6 +2160,8 @@
         </section>
         <!-- КНИГИ: трекер чтения со статистикой (рендерит js/books.js) -->
         <section id="view-books" class="view"></section>
+        <!-- ИГРЫ: тренировка памяти и внимания (рендерит js/games.js) -->
+        <section id="view-games" class="view"></section>
         <!-- ГРАФ МЫСЛЕЙ: левитирующие заметки-узлы (рендерит js/graph.js) -->
         <section id="view-graph" class="view"></section>
         <!-- ЛЮДИ: друзья, заявки, поиск и чат (рендерит js/friends.js) -->
@@ -12210,6 +12212,7 @@ const COURSE_QUIZ_FIX = {
             "ui_screens",  // UI v2: спокойное оформление внутренних экранов
             "ui_home",     // UI v2: главная — hero, помощник, день
             "books",       // книги: трекер чтения + статистика
+            "games",       // игры: тренировка памяти, внимания и скорости
             "graph",       // граф мыслей: заметки-узлы
             "friends",     // люди: друзья, заявки, чат и шеринг результатов
             "data/relationship_content", // отношения: задания, вопросы, настроения (данные)
@@ -12257,6 +12260,7 @@ const COURSE_QUIZ_FIX = {
             records: [],
             coach: ["coach2", "course_quiz_extra", "course_quiz_8"],
             books: ["vendor/pdfjs/pdf.min", "books"],
+            games: ["games"],
             graph: ["graph"],
             friends: ["friends"],
             relationship: ["data/relationship_content", "relationship"],
