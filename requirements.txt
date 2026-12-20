@@ -23,6 +23,10 @@ aiohttp-socks==0.12.0
 # из assets/fonts (лицензия DejaVu — см. assets/fonts/DejaVu-LICENSE.txt).
 reportlab==5.1.0
 
+# Озвучка ответов ИИ-помощника женским нейроголосом (как в ролике Synapse).
+# Сервер отдаёт mp3 через /api/ai/tts, клиент воспроизводит без системного TTS.
+edge-tts==7.4.2
+
 # Тестовые зависимости (не нужны в проде — можно ставить отдельно)
 # httpx нужен для fastapi.testclient
 httpx==0.28.1

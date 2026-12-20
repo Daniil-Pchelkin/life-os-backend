@@ -33,7 +33,9 @@ API (роутер подключается в main.py: ``app.include_router(ai_c
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
+import hashlib
 import json
 import logging
 import os
@@ -42,9 +44,11 @@ import secrets
 import string
 import threading
 import time
+from collections import OrderedDict
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 import ai
@@ -60,6 +64,16 @@ logger = logging.getLogger("axiom.ai_chat")
 
 #: Максимальная длина сообщения пользователя (как у голосового помощника).
 MAX_MESSAGE = 1200
+#: Озвучка ответов ассистента женским нейроголосом, как в рекламном ролике.
+#: Синтез идёт на сервере (edge-tts): единый голос на всех устройствах.
+TTS_VOICE = "ru-RU-SvetlanaNeural"
+TTS_RATE = "+24%"
+TTS_PITCH = "+2Hz"
+TTS_MAX_CHARS = 1500
+TTS_TIMEOUT_SECONDS = 25.0
+TTS_CACHE_LIMIT = 24
+_TTS_CACHE: "OrderedDict[str, bytes]" = OrderedDict()
+_TTS_CACHE_LOCK = threading.Lock()
 #: Сколько прошлых реплик принимаем к контексту LLM (и сколько символов).
 MAX_HISTORY_TURNS = 16
 MAX_HISTORY_CHARS = 8000
@@ -2088,6 +2102,19 @@ class ChatIn(Strict):
         return text
 
 
+class TtsIn(Strict):
+    text: str = Field(min_length=1, max_length=TTS_MAX_CHARS)
+
+    @field_validator("text")
+    @classmethod
+    def _clean_text(cls, value: str) -> str:
+        text = _CTRL_RE.sub(" ", value)
+        text = re.sub(r"\s+", " ", text).strip()
+        if not text:
+            raise ValueError("empty text")
+        return text
+
+
 class ApplyIn(Strict):
     actions: List[Dict[str, Any]] = Field(default_factory=list, max_length=32)
 
@@ -2133,6 +2160,49 @@ def _load_state(tg_id: int) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     return state, saved
 
 
+def _tts_clean_text(text: str) -> str:
+    """Убирает markdown/эмодзи, чтобы голос читал обычную речь, а не звёздочки."""
+    clean = re.sub(r"```.*?```", " ", text, flags=re.S)
+    clean = re.sub(r"`([^`]*)`", r"\1", clean)
+    clean = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", clean)
+    clean = re.sub(r"https?://\S+", "ссылка", clean)
+    clean = re.sub(r"[*_#~>|]+", " ", clean)
+    # Эмодзи и пиктограммы не читаем вслух.
+    clean = re.sub(
+        "[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U0001F1E6-\U0001F1FF\uFE0F\u200D]+",
+        " ",
+        clean,
+    )
+    clean = re.sub(r"\s+", " ", clean).strip()
+    return clean
+
+
+async def _synthesize_tts(text: str) -> bytes:
+    """Синтез речи женским нейроголосом (как в ролике Synapse)."""
+    import edge_tts
+
+    last_error: Optional[BaseException] = None
+    for attempt in range(2):
+        try:
+            communicate = edge_tts.Communicate(
+                text, voice=TTS_VOICE, rate=TTS_RATE, pitch=TTS_PITCH
+            )
+            audio = bytearray()
+            async for chunk in communicate.stream():
+                if chunk.get("type") == "audio" and chunk.get("data"):
+                    audio.extend(chunk["data"])
+            if not audio:
+                raise RuntimeError("empty tts audio")
+            return bytes(audio)
+        except Exception as exc:  # сеть edge-tts иногда рвёт поток
+            last_error = exc
+            if attempt == 0:
+                await asyncio.sleep(0.35)
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError("tts failed")
+
+
 router = APIRouter(tags=["ai"])
 
 
@@ -2166,6 +2236,54 @@ async def ai_chat_endpoint(
         "notice": result.get("notice"),
         "model": result.get("model"),
     }
+
+
+@router.post("/api/ai/tts")
+@router.post("/ai/tts", include_in_schema=False)
+async def ai_tts_endpoint(
+    data: TtsIn,
+    request: Request,
+    identity: Tuple[int, str] = Depends(require_active_access),
+) -> Response:
+    """Озвучка ответа ИИ женским голосом (mp3). Кэширует повторы в памяти."""
+    tg_id, _username = identity
+    await _rate_limit(request, tg_id, write=False)
+    clean = _tts_clean_text(data.text)
+    if not clean:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="empty text")
+    cache_key = hashlib.sha256(
+        f"{TTS_VOICE}|{TTS_RATE}|{TTS_PITCH}|{clean}".encode("utf-8")
+    ).hexdigest()
+    with _TTS_CACHE_LOCK:
+        cached = _TTS_CACHE.get(cache_key)
+        if cached is not None:
+            _TTS_CACHE.move_to_end(cache_key)
+    if cached is None:
+        try:
+            audio = await asyncio.wait_for(
+                _synthesize_tts(clean), timeout=TTS_TIMEOUT_SECONDS
+            )
+        except Exception:
+            logger.exception("ai_chat: не удалось озвучить ответ")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="TTS unavailable",
+            )
+        with _TTS_CACHE_LOCK:
+            _TTS_CACHE[cache_key] = audio
+            _TTS_CACHE.move_to_end(cache_key)
+            while len(_TTS_CACHE) > TTS_CACHE_LIMIT:
+                _TTS_CACHE.popitem(last=False)
+        cached = audio
+    return Response(
+        content=cached,
+        media_type="audio/mpeg",
+        headers={
+            "Cache-Control": "private, max-age=86400",
+            "Content-Disposition": 'inline; filename="synapse-voice.mp3"',
+        },
+    )
 
 
 @router.post("/api/ai/apply")

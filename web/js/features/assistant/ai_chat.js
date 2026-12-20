@@ -34,6 +34,11 @@
     var INSIGHTS_PATH = '/assistant/insights';
     var INSIGHTS_TIMEOUT_MS = 8000;
     var MAX_INSIGHTS = 3;
+    var VOICE_KEY = 'synapse_ai_voice_v1';
+    var TTS_PATH = '/api/ai/tts';
+    var voiceAudio = null;
+    var voiceUrl = null;
+    var voiceSeq = 0;
 
     /* Быстрые действия всегда доступны, даже если наблюдения не загрузились. */
     var QUICK_ACTIONS = [
@@ -84,7 +89,8 @@
         insights: [],
         insightsState: 'idle',
         insightsSeq: 0,
-        insightsWasOpen: false
+        insightsWasOpen: false,
+        speakingKey: null
     };
 
     function el(id) {
@@ -147,6 +153,97 @@
         if (status === 429) return 'Слишком часто. Подожди немного и попробуй снова.';
         if (status === 503) return 'Сервер на паузе (просыпается). Повтори через минуту.';
         return 'Не получилось. Код ответа: ' + status + '.';
+    }
+
+    /* ---------- озвучка женским голосом (сервер edge-tts) ---------- */
+
+    function voiceOn() {
+        try { return localStorage.getItem(VOICE_KEY) !== '0'; } catch (e) { return true; }
+    }
+
+    function syncVoiceToggle() {
+        var btn = el('assist-voice-toggle');
+        if (!btn) return;
+        var on = voiceOn();
+        btn.classList.toggle('is-on', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        btn.title = on ? 'Озвучивать ответы голосом' : 'Озвучка выключена';
+    }
+
+    function markSpeakButtons() {
+        var all = document.querySelectorAll('.assist-speak');
+        for (var i = 0; i < all.length; i++) {
+            var b = all[i];
+            var playing = b.getAttribute('data-voice-key') === CHAT.speakingKey;
+            b.classList.toggle('is-playing', playing);
+            var label = b.querySelector('.assist-speak-label');
+            if (label) label.textContent = playing ? 'Стоп' : 'Голос';
+        }
+    }
+
+    function stopVoice() {
+        voiceSeq += 1;
+        var a = voiceAudio;
+        voiceAudio = null;
+        if (a) {
+            try { a.onended = null; a.onerror = null; a.pause(); a.src = ''; } catch (e) { /* ignore */ }
+        }
+        if (voiceUrl) {
+            try { URL.revokeObjectURL(voiceUrl); } catch (e) { /* ignore */ }
+            voiceUrl = null;
+        }
+        CHAT.speakingKey = null;
+        markSpeakButtons();
+    }
+
+    async function speak(text, key, auto) {
+        if (!text) return;
+        if (auto && !voiceOn()) return;
+        var clean = String(text).replace(/\s+/g, ' ').trim().slice(0, 1500);
+        if (!clean) return;
+        stopVoice();
+        var seq = ++voiceSeq;
+        CHAT.speakingKey = key == null ? '' : String(key);
+        markSpeakButtons();
+        try {
+            var base = (typeof window.API_BASE_URL === 'string') ? window.API_BASE_URL : '';
+            var headers = { 'Content-Type': 'application/json' };
+            if (typeof window.authHeaders === 'function') {
+                var auth = window.authHeaders() || {};
+                Object.keys(auth).forEach(function (k) { headers[k] = auth[k]; });
+            }
+            var res = await fetch(base + TTS_PATH, {
+                method: 'POST',
+                headers: headers,
+                body: JSON.stringify({ text: clean })
+            });
+            if (!res || !res.ok) throw new Error('tts ' + (res ? res.status : 0));
+            var blob = await res.blob();
+            if (seq !== voiceSeq) return;
+            var url = URL.createObjectURL(blob);
+            voiceUrl = url;
+            var audio = new Audio(url);
+            voiceAudio = audio;
+            audio.onended = function () { if (seq === voiceSeq) stopVoice(); };
+            audio.onerror = function () {
+                if (seq === voiceSeq) {
+                    stopVoice();
+                    if (!auto) toast('НЕ УДАЛОСЬ ОЗВУЧИТЬ');
+                }
+            };
+            await audio.play();
+        } catch (e) {
+            if (seq === voiceSeq) {
+                stopVoice();
+                if (!auto) toast('НЕ УДАЛОСЬ ОЗВУЧИТЬ');
+            }
+        }
+    }
+
+    function autoSpeak(msg) {
+        if (!msg || msg.error || !voiceOn()) return;
+        var idx = CHAT.messages.indexOf(msg);
+        speak(msg.text, idx >= 0 ? String(idx) : '', true);
     }
 
     /* ---------- локальная история ---------- */
@@ -253,9 +350,27 @@
         return card;
     }
 
-    function messageBubble(m, isActive) {
+    function messageBubble(m, isActive, idx) {
         var wrap = baseBubble(m.role, m.error ? 'assist-msg-error' : '');
         wrap.appendChild(textBlock(m.text));
+        if (m.role === 'assistant' && !m.error) {
+            var voiceKey = String(idx);
+            var spk = document.createElement('button');
+            spk.type = 'button';
+            spk.className = 'assist-speak';
+            spk.setAttribute('data-voice-key', voiceKey);
+            spk.setAttribute('aria-label', 'Прослушать ответ');
+            spk.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+                'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M4 9.5v5h3.2L12 18V6L7.2 9.5H4z"></path>' +
+                '<path d="M15.5 9.2a4 4 0 0 1 0 5.6"></path><path d="M18.3 6.8a7.6 7.6 0 0 1 0 10.4"></path>' +
+                '</svg><span class="assist-speak-label">Голос</span>';
+            spk.onclick = function () {
+                if (CHAT.speakingKey === voiceKey) stopVoice();
+                else speak(m.text, voiceKey, false);
+            };
+            wrap.appendChild(spk);
+        }
         if (m.role === 'assistant' && Array.isArray(m.actions) && m.actions.length) {
             wrap.appendChild(proposalCard(m.actions, isActive));
         }
@@ -310,7 +425,7 @@
             if (CHAT.greeting) log.appendChild(welcomeBubble());
             var activeIdx = activeProposalIndex();
             CHAT.messages.forEach(function (m, idx) {
-                log.appendChild(messageBubble(m, idx === activeIdx));
+                log.appendChild(messageBubble(m, idx === activeIdx, idx));
             });
             if (CHAT.busy) log.appendChild(typingBubble());
             log.scrollTop = log.scrollHeight;
@@ -577,6 +692,7 @@
         CHAT.messages.push({ role: 'user', text: text, ts: Date.now() });
         CHAT.pending = [];
         if (box) { box.value = ''; resizeBox(box); }
+        stopVoice();
         CHAT.busy = true;
         CHAT.busyLabel = 'ПЕЧАТАЕТ';
         // Подсказки нужны в пустом чате; когда разговор пошёл — прячем, но кнопка «ПОДСКАЗКИ» вернёт их.
@@ -617,6 +733,7 @@
         trimMessages();
         render();
         persist();
+        autoSpeak(msg);
     }
 
     /* ---------- сервер: применение действий ---------- */
@@ -702,12 +819,14 @@
         trimMessages();
         render();
         persist();
+        autoSpeak(CHAT.messages[CHAT.messages.length - 1]);
         toast(items.length ? 'ЗАПИСАНО' : 'НЕ ЗАПИСАНО');
     }
 
     function cancel() {
         if (CHAT.busy) return;
         if (!CHAT.pending.length) return;
+        stopVoice();
         CHAT.pending = [];
         render();
         persist();
@@ -716,6 +835,7 @@
 
     function clear() {
         if (CHAT.busy) return;
+        stopVoice();
         CHAT.messages = [];
         CHAT.pending = [];
         try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
@@ -738,6 +858,7 @@
 
     function listen() {
         if (CHAT.busy) return;
+        stopVoice();
         var box = el('assist-text');
         var mic = el('assist-mic');
         if (!micSupported()) {
@@ -824,6 +945,17 @@
         if (bClear) bClear.onclick = function () { clear(); };
         var bEx = el('assist-examples');
         if (bEx) bEx.onclick = function () { toggleExamples(); };
+        var bVoice = el('assist-voice-toggle');
+        if (bVoice) {
+            syncVoiceToggle();
+            bVoice.onclick = function () {
+                var next = !voiceOn();
+                try { localStorage.setItem(VOICE_KEY, next ? '1' : '0'); } catch (e) { /* ignore */ }
+                syncVoiceToggle();
+                if (!next) stopVoice();
+                toast(next ? 'ГОЛОС ВКЛЮЧЁН' : 'ГОЛОС ВЫКЛЮЧЕН');
+            };
+        }
         var mic = el('assist-mic');
         if (mic) {
             if (!micSupported()) mic.title = 'Голос здесь не работает. Напиши текстом';
@@ -879,6 +1011,8 @@
         clear: clear,
         examples: toggleExamples,
         listen: listen,
+        speak: speak,
+        stopVoice: stopVoice,
         state: CHAT,
         storageKey: STORAGE_KEY
     };

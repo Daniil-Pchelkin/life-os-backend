@@ -946,6 +946,42 @@ class TestAIEndpoints(unittest.TestCase):
         self.assertIsNone(data["notice"])
         achat.assert_not_called()
 
+    def test_tts_endpoint_returns_mp3_and_caches(self):
+        audio = b"ID3" + b"fake-mp3" * 64
+        synth = mock.AsyncMock(return_value=audio)
+        with mock.patch.object(ai_chat, "_synthesize_tts", new=synth):
+            r1 = self.client.post("/api/ai/tts", json={"text": "Привет! Как ты?"})
+            r2 = self.client.post("/api/ai/tts", json={"text": "Привет! Как ты?"})
+        self.assertEqual(r1.status_code, 200, r1.text)
+        self.assertEqual(r1.headers.get("content-type"), "audio/mpeg")
+        self.assertEqual(r1.content, audio)
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.content, audio)
+        self.assertEqual(synth.await_count, 1)
+        sent_text = synth.await_args.args[0]
+        self.assertEqual(sent_text, "Привет! Как ты?")
+        self.assertEqual(ai_chat.TTS_VOICE, "ru-RU-SvetlanaNeural")
+        userstate.save_state.assert_not_called()
+
+    def test_tts_strips_markdown_and_rejects_empty(self):
+        synth = mock.AsyncMock(return_value=b"mp3")
+        with mock.patch.object(ai_chat, "_synthesize_tts", new=synth):
+            r = self.client.post("/api/ai/tts", json={"text": "**Готово!** `код` https://x.ru"})
+        self.assertEqual(r.status_code, 200, r.text)
+        spoken = synth.await_args.args[0]
+        self.assertNotIn("*", spoken)
+        self.assertNotIn("`", spoken)
+        self.assertNotIn("http", spoken)
+        self.assertIn("ссылка", spoken)
+        r_empty = self.client.post("/api/ai/tts", json={"text": "   "})
+        self.assertEqual(r_empty.status_code, 422)
+
+    def test_tts_failure_returns_503(self):
+        synth = mock.AsyncMock(side_effect=RuntimeError("edge down"))
+        with mock.patch.object(ai_chat, "_synthesize_tts", new=synth):
+            r = self.client.post("/api/ai/tts", json={"text": "Уникальный текст для ошибки"})
+        self.assertEqual(r.status_code, 503)
+
     def test_auth_is_required_without_override(self):
         """Без подмены зависимостей чужой запрос без initData не пройдёт."""
         self.app.dependency_overrides.clear()
@@ -953,6 +989,8 @@ class TestAIEndpoints(unittest.TestCase):
         self.assertIn(resp.status_code, (401, 403, 503), resp.text)
         resp2 = self.client.post("/api/ai/apply", json={"actions": [{"type": "mood", "value": 7}]})
         self.assertIn(resp2.status_code, (401, 403, 503), resp2.text)
+        resp3 = self.client.post("/api/ai/tts", json={"text": "привет"})
+        self.assertIn(resp3.status_code, (401, 403, 503), resp3.text)
         userstate.save_state.assert_not_called()
 
 

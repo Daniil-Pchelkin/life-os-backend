@@ -1587,7 +1587,12 @@
 <link rel="stylesheet" href="css/evening_ritual.css">
 <link rel="stylesheet" href="css/health_connect.css">
 <link rel="stylesheet" href="css/view_loading.css">
-<link rel="stylesheet" href="css/settings_fullscreen.css">
+    <link rel="stylesheet" href="css/settings_fullscreen.css">
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#0B0A0E">
 <link rel="stylesheet" href="css/fx_plus.css">
   <link rel="stylesheet" href="css/intro.css">
   <link rel="stylesheet" href="css/tutorial.css">
@@ -1847,6 +1852,17 @@
                     <button type="button" class="t-btn assist-btn" id="assist-save" hidden>СОХРАНИТЬ</button>
                     <button type="button" class="t-btn assist-btn assist-btn-ghost" id="assist-cancel" hidden>ОТМЕНА</button>
                     <button type="button" class="t-btn assist-btn assist-btn-ghost" id="assist-examples">ПОДСКАЗКИ</button>
+                    <button type="button" class="t-btn assist-btn assist-btn-ghost assist-voice-btn is-on" id="assist-voice-toggle"
+                            title="Озвучивать ответы голосом" aria-label="Озвучивать ответы голосом"
+                            aria-pressed="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 9.5v5h3.2L12 18V6L7.2 9.5H4z"></path>
+                            <path d="M15.5 9.2a4 4 0 0 1 0 5.6"></path>
+                            <path d="M18.3 6.8a7.6 7.6 0 0 1 0 10.4"></path>
+                        </svg>
+                        <span>ГОЛОС</span>
+                    </button>
                 </div>
                 <div class="assist-result" id="assist-result" hidden></div>
                 <div class="assist-examples" id="assist-example-list"></div>
@@ -2271,6 +2287,14 @@
                 <button class="t-btn" id="sw-focus-mode" type="button" aria-pressed="false">ВЫКЛ</button>
             </div>
 
+            <div class="setting-row" id="row-voice-overlay">
+                <div>
+                    <div style="color:var(--amber-bright); font-weight:600;">ПЛАВАЮЩАЯ КНОПКА ИИ</div>
+                    <div style="font-size:9px; color:var(--ash);">Голосовой чат поверх других приложений. Продолжает работать после закрытия Synapse. Нужны разрешения «поверх окон», микрофон и уведомления.</div>
+                </div>
+                <button class="t-btn" id="sw-voice-overlay" type="button" aria-pressed="false">ВЫКЛ</button>
+            </div>
+
             <div style="padding:10px 0;">
                 <label style="font-size:10px; color:var(--ash);">ПОЗЫВНОЙ ОПЕРАТОРА</label>
                 <input class="t-input" id="inp-username" placeholder="как тебя звать" oninput="updateUsername(this.value)">
@@ -2318,6 +2342,7 @@
     <script src="js/native/telegram_link.js"></script>
     <script src="js/native/background.js"></script>
     <script src="js/features/assistant/ai_chat.js"></script>
+    <script src="js/features/assistant/voice_overlay.js"></script>
     <script>
         const PILLARS = [
             { id: "mind", code: "CL-1", short: "РАЗУМ", ru: "Разум и Интеллект", archetype: "СТРАТЕГ РАЗУМА", nx: 52, ny: 92, tx: 162, ty: 82 },
@@ -10336,6 +10361,7 @@ const COURSE_QUIZ_FIX = {
         function openSettings() {
             playOpenModal();
             syncSettingsUI();
+            try { if (window.VoiceOverlayUI) window.VoiceOverlayUI.refresh(); } catch (e) { }
             /* Светлая/тёмная тема: переключатель живёт в модуле theme.js. */
             try {
                 if (window.ThemeModule && typeof window.ThemeModule.mount === "function") {

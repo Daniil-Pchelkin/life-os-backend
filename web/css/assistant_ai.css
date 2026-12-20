@@ -327,3 +327,60 @@
 
 /* Старый блок результата оставлен для совместимости, в ИИ-чате скрыт. */
 .assist-chat-panel .assist-result[hidden] { display: none; }
+
+/* Голос ИИ: переключатель озвучки и кнопка «прослушать» у ответа. */
+.assist-actions .assist-voice-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    height: auto;
+    padding: 0 11px;
+    color: #8d8679;
+    transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+.assist-actions .assist-voice-btn svg { width: 14px; height: 14px; }
+.assist-actions .assist-voice-btn:hover, .assist-actions .assist-voice-btn:focus-visible {
+    color: #f2dfb8;
+    border-color: rgba(226, 190, 125, 0.55);
+    outline: none;
+}
+.assist-actions .assist-voice-btn.is-on {
+    color: #f4dfb6;
+    border-color: rgba(226, 190, 125, 0.55);
+    background: linear-gradient(140deg, rgba(226, 190, 125, 0.2), rgba(226, 190, 125, 0.05));
+    box-shadow: 0 0 14px rgba(226, 190, 125, 0.14);
+}
+.assist-speak {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 7px;
+    padding: 4px 9px;
+    border: 1px solid rgba(226, 190, 125, 0.18);
+    border-radius: 999px;
+    background: rgba(226, 190, 125, 0.05);
+    color: #c7b38e;
+    font: 500 10px/1.2 'JetBrains Mono', monospace;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+.assist-speak:hover, .assist-speak:focus-visible {
+    color: #f6e3bd;
+    border-color: rgba(226, 190, 125, 0.5);
+    outline: none;
+}
+.assist-speak svg { width: 13px; height: 13px; }
+.assist-speak.is-playing {
+    color: #1a160f;
+    background: linear-gradient(135deg, #f3dca9, #d2a55f);
+    border-color: transparent;
+}
+.assist-speak.is-playing svg { animation: assist-voice-pulse 0.9s ease-in-out infinite; }
+@keyframes assist-voice-pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.18); opacity: 0.7; }
+}

@@ -128,25 +128,27 @@
 "#view-home #u2-hero .u2-focus-t{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;" +
 "min-width:0;margin:0;font:15.5px/1.45 var(--u2-sans);color:#f3eee3}",
 
-/* ---------- помощник: компактная строка-кнопка ---------- */
-  "#u2-assist-open{position:fixed;right:18px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:1200;display:flex;align-items:center;justify-content:center;gap:0;width:48px;min-width:48px;height:48px;min-height:48px;margin:0;padding:0;" +
+/* ---------- помощник: фирменный голосовой орб ---------- */
+  "#u2-assist-open{position:fixed;right:18px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:1200;display:flex;align-items:center;justify-content:center;gap:0;width:58px;min-width:58px;height:58px;min-height:58px;margin:0;padding:0;" +
  "touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;" +
-"border:1px solid var(--u2-line);border-radius:18px;text-align:left;font-family:var(--u2-sans);color:var(--u2-text);" +
-"background:linear-gradient(180deg,var(--u2-panel-2),var(--u2-panel));cursor:pointer;" +
-"box-shadow:0 8px 22px rgba(0,0,0,.26);transition:border-color .2s var(--u2-ease),transform .2s var(--u2-ease),box-shadow .2s}",
- "#u2-assist-open:hover{border-color:rgba(226,190,125,.3);transform:translateY(-1px);box-shadow:0 12px 26px rgba(0,0,0,.34)}",
- "#u2-assist-open:active{transform:scale(.988)}",
- "#u2-assist-open:focus-visible{outline:2px solid rgba(226,190,125,.6);outline-offset:2px}",
- "#u2-assist-open .u2-as-ico{flex:0 0 auto;display:flex;width:24px;height:24px;align-items:center;justify-content:center;" +
-"border-radius:13px;background:rgba(226,190,125,.1);border:1px solid rgba(226,190,125,.24);color:var(--u2-amber)}",
- "#u2-assist-open .u2-as-ico svg{width:19px;height:19px}",
+"border:1px solid rgba(255,239,203,.65);border-radius:50%;text-align:left;font-family:var(--u2-sans);color:#1b150d;" +
+"background:radial-gradient(circle at 30% 22%,rgba(255,248,226,.95),rgba(255,248,226,0) 35%),linear-gradient(145deg,#f7e2b1 0%,#e5b76c 46%,#a9732f 100%);cursor:pointer;" +
+"box-shadow:0 0 0 4px rgba(226,190,125,.14),0 14px 32px rgba(0,0,0,.46),0 0 26px rgba(226,190,125,.36);transition:transform .2s var(--u2-ease),box-shadow .2s var(--u2-ease),opacity .2s}",
+ "#u2-assist-open:before{content:'';position:absolute;inset:-7px;border-radius:50%;border:1px solid rgba(226,190,125,.32);animation:u2-orb-ring 2.6s ease-out infinite;pointer-events:none}",
+ "@keyframes u2-orb-ring{0%{transform:scale(.84);opacity:.85}70%{transform:scale(1.18);opacity:0}100%{transform:scale(1.18);opacity:0}}",
+ "#u2-assist-open:hover{transform:translateY(-1px) scale(1.03);box-shadow:0 0 0 5px rgba(226,190,125,.17),0 18px 36px rgba(0,0,0,.5),0 0 32px rgba(226,190,125,.44)}",
+ "#u2-assist-open:active{transform:scale(.97)}",
+ "#u2-assist-open:focus-visible{outline:2px solid rgba(226,190,125,.75);outline-offset:3px}",
+ "#u2-assist-open .u2-as-ico{flex:0 0 auto;display:flex;width:58px;height:58px;align-items:center;justify-content:center;" +
+"border-radius:50%;background:transparent;border:0;color:#1a140c;pointer-events:none}",
+ "#u2-assist-open .u2-as-ico svg{width:27px;height:27px}",
  "#u2-assist-open .u2-as-body{display:none}",
 "#u2-assist-open .u2-as-k{display:block;font:600 12px/1.25 var(--u2-sans);letter-spacing:.01em;text-transform:none;color:var(--u2-amber-dim)}",
 "#u2-assist-open .u2-as-ph{display:block;margin-top:2px;font:15px/1.35 var(--u2-sans);color:#f0ebe0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
  "#u2-assist-open .u2-as-chev{display:none}",
 "#u2-assist-open .u2-as-chev svg{width:15px;height:15px}",
  "#u2-assist-open.is-open{border-color:rgba(226,190,125,.28);opacity:0;pointer-events:none}",
- "#u2-assist-open.u2-dragging{transition:none;cursor:grabbing;transform:scale(1.04);box-shadow:0 14px 30px rgba(0,0,0,.42)}",
+  "#u2-assist-open.u2-dragging{transition:none;cursor:grabbing;transform:scale(1.07);box-shadow:0 16px 34px rgba(0,0,0,.46),0 0 30px rgba(226,190,125,.4)}",
 
 /* ---------- помощник: раскрытая панель ---------- */
  "#assistant-panel{position:fixed;inset:0;z-index:1300;display:flex;flex-direction:column;max-height:none;overflow:auto;opacity:0;visibility:hidden;pointer-events:none;" +
@@ -554,6 +556,12 @@
         '<path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" stroke-linecap="round"/>' +
         '</svg>';
 
+    var ORB_SVG = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+        '<path d="M12 2.4l1.95 5.2 5.2 1.95-5.2 1.95L12 16.7l-1.95-5.2L4.85 9.55l5.2-1.95L12 2.4z" fill="currentColor"/>' +
+        '<path d="M4.6 18.3c2 2.2 4.4 3.3 7.4 3.3s5.4-1.1 7.4-3.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' +
+        '<circle cx="12" cy="21.2" r="1" fill="currentColor"/>' +
+        '</svg>';
+
     var CHEV_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">' +
         '<path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -807,7 +815,7 @@
         b.title = "ИИ-помощник";
         b.setAttribute("aria-expanded", "false");
         b.innerHTML =
-            '<span class="u2-as-ico">' + MIC_SVG + '</span>' +
+            '<span class="u2-as-ico">' + ORB_SVG + '</span>' +
             '<span class="u2-as-body">' +
             '<span class="u2-as-k">Помощник</span>' +
             '<span class="u2-as-ph">Скажи, что случилось…</span>' +
@@ -891,6 +899,9 @@
         syncTrigger();
         p.classList.toggle("u2-open", ASSIST_OPEN);
         p.setAttribute("aria-hidden", ASSIST_OPEN ? "false" : "true");
+        if (!ASSIST_OPEN && window.SynapseAIChat && typeof window.SynapseAIChat.stopVoice === "function") {
+            try { window.SynapseAIChat.stopVoice(); } catch (e) { /* ignore */ }
+        }
         if (ASSIST_OPEN && focus) {
             setTimeout(function () {
                 var i = document.getElementById("assist-text");
