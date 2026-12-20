@@ -765,6 +765,26 @@
         return true;
     }
 
+    /* Пройти знакомство заново по кнопке из настроек. */
+    function reopen() {
+        try {
+            var box = ensureBox();
+            if (!box) return false;
+            box.done = false;
+            box.skipped = false;
+            box.answers = {};
+            box.rec = null;
+            box.version = VERSION;
+            try { delete box.completedAt; } catch (e) { box.completedAt = ""; }
+            UI.step = 0;
+            UI.answers = {};
+            UI.open = false;
+            UI.closing = false;
+            save();
+            return render(window.state);
+        } catch (e) { return false; }
+    }
+
     function onEnter(normalized) {
         try {
             var shown = render(normalized);
@@ -781,6 +801,7 @@
         shouldShow: function (normalized) { try { return shouldShow(normalized); } catch (e) { return false; } },
         complete: function (answers) { return complete(answers); },
         skip: function () { return skip(); },
+        reopen: function () { return reopen(); },
         normalizeState: function (v) { return normalizeState(v); },
         recs: function (answers) { return recs(answers); },
         questions: function () { return QUESTIONS; },

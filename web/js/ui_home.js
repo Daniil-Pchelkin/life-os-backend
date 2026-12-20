@@ -922,6 +922,20 @@
         }
     }
 
+    /* Открыть чат Synapse и при желании подставить готовый вопрос. */
+    function openAssistant(text) {
+        setAssist(true, true);
+        if (typeof text === "string" && text) {
+            setTimeout(function () {
+                var box = document.getElementById("assist-text");
+                if (!box) return;
+                box.value = text.slice(0, 1200);
+                try { box.dispatchEvent(new Event("input", { bubbles: true })); } catch (e) {}
+                try { box.focus(); } catch (e2) {}
+            }, 90);
+        }
+    }
+
     function defaultNote() {
         return "Нажми на сферу — покажу уровень";
     }
@@ -1436,6 +1450,7 @@
     window.UiHomeModule = {
         apply: apply,
         setAssist: setAssist,
+        openAssistant: openAssistant,
         version: "2.0"
     };
 })();

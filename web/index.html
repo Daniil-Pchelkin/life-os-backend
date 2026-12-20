@@ -2276,6 +2276,32 @@
                 <div id="settings-interests" class="interest-grid" style="margin-top:8px;"></div>
             </div>
 
+            <div style="padding:10px 0; border-top:1px solid var(--line); margin-top:4px;">
+                <div class="micro-row" style="margin-bottom:6px;">
+                    <span>ЗНАКОМСТВО // НАСТРОЙКА ПОД ЦЕЛЬ</span>
+                    <span>4 ВОПРОСА</span>
+                </div>
+                <div style="font-size:9px; color:var(--ash); line-height:1.55; margin-bottom:8px;">
+                    Хочешь заново выбрать цель, время и главный барьер? Пройди короткую настройку снова — текущие записи останутся на месте.
+                </div>
+                <button class="t-btn" style="width:100%;" onclick="closeModals(); if(window.OnboardingModule)OnboardingModule.reopen()">ПРОЙТИ ЗНАКОМСТВО ЗАНОВО</button>
+            </div>
+
+            <div style="padding:10px 0; border-top:1px solid var(--line); margin-top:4px;">
+                <div class="micro-row" style="margin-bottom:6px;">
+                    <span>ДАННЫЕ // РЕЗЕРВНАЯ КОПИЯ</span>
+                    <span>БЕЗОПАСНО</span>
+                </div>
+                <div style="font-size:9px; color:var(--ash); line-height:1.55; margin-bottom:8px;">
+                    Сохрани все записи приложения в один файл и восстанови их на новом устройстве.
+                    Файл не зашифрован — храни его в надёжном месте. Токен входа в копию не попадает.
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button class="t-btn t-btn-amber" style="flex:1; min-width:150px;" onclick="if(window.SynapseBackup)SynapseBackup.export()">СКАЧАТЬ КОПИЮ</button>
+                    <button class="t-btn" style="flex:1; min-width:150px;" onclick="if(window.SynapseBackup)SynapseBackup.pick()">ВОССТАНОВИТЬ</button>
+                </div>
+            </div>
+
             <button class="t-btn" style="width:100%; color:var(--danger); border-color:var(--danger);" onclick="resetProgress()">СБРОСИТЬ ПРОГРЕСС</button>
         </div>
     </div>
@@ -12807,6 +12833,7 @@ const COURSE_QUIZ_FIX = {
     })();
     </script>
     <script src="js/features/widgets/widget_sync.js" defer></script>
+    <script src="js/features/backup/backup.js" defer></script>
     <script src="js/features/motion/haptics.js" defer></script>
     <script src="js/features/motion/motion.js" defer></script>
     <script src="js/features/ritual/evening_ritual.js" defer></script>

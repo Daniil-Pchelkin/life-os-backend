@@ -1892,6 +1892,58 @@
 
     /* ---------- Вкладка «Обзор» ---------- */
 
+    function focusWeekHtml(r, d) {
+        var findings = [], experiments = [];
+        var sleepLow = r.sleep.avg !== null && r.sleep.avg < 7;
+        var moodLow = r.mood.avg !== null && r.mood.avg < 5.5;
+        var waterLow = r.water.avgMl !== null && r.water.avgMl < 1400;
+        var habitsLow = r.habits.days > 0 && r.elapsedDays > 0 && r.habits.days / r.elapsedDays < 0.5;
+        var activeLow = r.elapsedDays > 0 && r.activeDays / r.elapsedDays < 0.5;
+
+        if (r.sleep.avg !== null) {
+            if (sleepLow) findings.push('<b>Сон:</b> в среднем ' + fmt1(r.sleep.avg) + ' ч — ниже ориентира в 7–8 часов.');
+            else findings.push('<b>Сон:</b> в среднем ' + fmt1(r.sleep.avg) + ' ч — хороший запас восстановления.');
+        }
+        if (r.mood.avg !== null) {
+            if (moodLow) findings.push('<b>Настроение:</b> среднее ' + fmt1(r.mood.avg) + ' из 10 — фон проседает, стоит присмотреться, что его вытягивает.');
+            else findings.push('<b>Настроение:</b> среднее ' + fmt1(r.mood.avg) + ' из 10 — устойчивый фон.');
+        }
+        if (habitsLow) findings.push('<b>Привычки:</b> отметки есть в ' + r.habits.days + ' из ' + r.elapsedDays + ' дней — пока держится меньше половины дней.');
+        else if (r.habits.days > 0) findings.push('<b>Привычки:</b> отмечены в ' + r.habits.days + ' из ' + r.elapsedDays + ' дней.');
+        if (waterLow) findings.push('<b>Вода:</b> в среднем ' + r.water.avgMl + ' мл в день — ниже комфортных 1500–2000 мл.');
+        if (activeLow) findings.push('<b>Активность:</b> записи есть в ' + r.activeDays + ' из ' + r.elapsedDays + ' дней периода.');
+        if (!findings.length) findings.push('<b>Данных пока мало.</b> Отмечай сон, настроение, воду или привычки — обзор станет точнее.');
+        if (d && d.streak >= 3 && findings.length < 3) findings.push('<b>Серия:</b> ' + d.streak + ' ' + plural(d.streak, 'день', 'дня', 'дней') + ' подряд — хороший момент закрепить ритм.');
+
+        if (sleepLow) experiments.push('Сдвинь отход ко сну на 20 минут раньше на 4 дня подряд и сравни самочувствие утром.');
+        if (waterLow) experiments.push('Выпивай два стакана воды до обеда — без напоминаний, просто поставь стакан на видное место.');
+        if (habitsLow) experiments.push('Выбери одну привычку и отмечай её сразу после утреннего действия, к которому она привязана.');
+        if (moodLow) experiments.push('Вечером записывай 2–3 предложения о дне и ставь настроение 3 дня подряд — станет видно, что влияет сильнее всего.');
+        if (activeLow) experiments.push('Ставь себе одно маленькое действие на день и отмечай его — даже если это 5 минут.');
+        if (!experiments.length) experiments.push('Попробуй новый ритуал: 10 минут без экрана перед сном в течение 4 дней.');
+        if (experiments.length < 2) experiments.push('В конце дня коротко запиши, что получилось, — это укрепит привычку замечать прогресс.');
+        experiments = experiments.slice(0, 2);
+
+        function list(items, cls) {
+            var html = '<ul style="list-style:none;margin:0;padding:0;display:grid;gap:7px;">';
+            for (var i = 0; i < items.length; i++) {
+                html += '<li style="display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;color:var(--ash);">'
+                    + '<span style="flex:0 0 6px;width:6px;height:6px;border-radius:50%;margin-top:6px;background:' + cls + ';"></span>'
+                    + '<span>' + items[i] + '</span></li>';
+            }
+            return html + '</ul>';
+        }
+
+        var body = '<div style="font-size:11px;color:var(--ash);line-height:1.55;margin-bottom:10px;">Короткий разбор без лишних графиков: что видно по отметкам и что можно попробовать на этой неделе.</div>'
+            + '<div style="display:grid;gap:10px;">'
+            + '<div><div style="font-size:9px;letter-spacing:.08em;color:var(--amber);margin-bottom:6px;">ЧТО ГОВОРЯТ ДАННЫЕ</div>' + list(findings.slice(0, 3), 'var(--amber)') + '</div>'
+            + '<div><div style="font-size:9px;letter-spacing:.08em;color:var(--amber);margin-bottom:6px;">ДВА ЭКСПЕРИМЕНТА</div>' + list(experiments, 'var(--rp-blue,#8fb8ff)') + '</div>'
+            + '</div>'
+            + '<div style="margin-top:12px;"><button type="button" class="t-btn" data-rp-act="ask-ai" style="width:100%;">СПРОСИТЬ SYNAPSE ОБ ЭТОМ</button></div>'
+            + '<div class="rp-chart-note">Это подсказки по твоим отметкам, а не медицинские рекомендации.</div>';
+        return card('Фокус на неделю', body, 'rp-wide');
+    }
+
     function overviewHtml(r, d) {
         var tiles = [], i;
         tiles.push({ k: "УРОВЕНЬ", v: String(r.xp.level), note: "опыт " + r.xp.total + " XP" });
@@ -1933,6 +1985,7 @@
         }
 
         var out = kpiGrid(tiles);
+        out += focusWeekHtml(r, d);
         out += '<div class="rp-grid2">';
         out += card("Настроение", moodBody, "rp-wide");
         out += card("Сон", sleepBody);
@@ -3063,7 +3116,13 @@
                     while (t && guard < 6) {
                         var act = t.getAttribute ? t.getAttribute("data-rp-act") : null;
                         if (act) {
-                            if (act === "period") {
+                            if (act === "ask-ai") {
+                                try {
+                                    if (window.UiHomeModule && typeof window.UiHomeModule.openAssistant === "function") {
+                                        window.UiHomeModule.openAssistant("Разбери, что стоит улучшить на этой неделе: сон, настроение, воду и привычки. Опирайся на мои данные в приложении и дай 2 конкретных шага.");
+                                    }
+                                } catch (eAsk) {}
+                            } else if (act === "period") {
                                 setPeriod(t.getAttribute("data-period"));
                                 render();
                             } else if (act === "tab") {
