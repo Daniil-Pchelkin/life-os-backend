@@ -22,21 +22,41 @@
         } catch (e) { /* noop */ }
     }
 
+    /* Пока нативный overlay запущен, веб-кнопка #u2-assist-open не нужна:
+       прячем её классом на body (CSS живёт в ui_home.js). Как только overlay
+       останавливается — класс снимается, и кнопка снова видна. */
+    function applyRunning(st) {
+        var on = !!(st && st.running);
+        try {
+            if (document.body) document.body.classList.toggle('u2-vo-native', on);
+        } catch (e) { /* noop */ }
+        return on;
+    }
+
+    function paintRow(row) {
+        if (!row) return;
+        var p = plugin();
+        row.hidden = !p;
+        /* .setting-row{display:flex} перебивает атрибут hidden — дублируем инлайном. */
+        row.style.display = p ? '' : 'none';
+    }
+
     function paint(btn, row, st) {
+        applyRunning(st);
+        paintRow(row);
         if (!btn) return;
         var on = !!(st && st.running);
         btn.innerText = on ? 'ВКЛ' : 'ВЫКЛ';
         btn.classList.toggle('active', on);
         btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-        if (row) row.hidden = !plugin();
     }
 
     function refresh() {
         var btn = document.getElementById('sw-voice-overlay');
         var row = document.getElementById('row-voice-overlay');
         var p = plugin();
-        if (row) row.hidden = !p;
-        if (!btn || !p) return;
+        paintRow(row);
+        if (!p) { applyRunning(null); return; }
         try {
             var res = p.getState();
             if (res && typeof res.then === 'function') {
@@ -50,6 +70,21 @@
         } catch (e) {
             paint(btn, row, { running: false });
         }
+    }
+
+    /* Сервис поднимается асинхронно: после start() несколько раз перечитываем
+       состояние, чтобы скрыть веб-кнопку сразу, как только overlay реально ожил. */
+    function refreshUntilRunning(tries) {
+        var p = plugin();
+        if (!p) return;
+        Promise.resolve().then(function () { return p.getState(); }).then(function (st) {
+            var btn = document.getElementById('sw-voice-overlay');
+            var row = document.getElementById('row-voice-overlay');
+            paint(btn, row, st);
+            var on = !!(st && st.running);
+            if (!on && tries < 12) setTimeout(function () { refreshUntilRunning(tries + 1); }, 250);
+            return st;
+        }).catch(function () { /* следующий focus/visibility обновит состояние */ });
     }
 
     function requestPermissionAndWait() {
@@ -90,6 +125,7 @@
                 return p.getState();
             }).then(function (st2) {
                 paint(btn, row, st2);
+                if (!(st2 && st2.running)) refreshUntilRunning(1);
                 toast('Кнопка включена — работает даже после закрытия Synapse');
             });
         }).catch(function (err) {
@@ -148,7 +184,8 @@
         var row = document.getElementById('row-voice-overlay');
         var p = plugin();
         if (!p) {
-            if (row) row.hidden = true;
+            paintRow(row);
+            applyRunning(null);
             return;
         }
         if (btn && !btn.getAttribute('data-voice-overlay-bound')) {

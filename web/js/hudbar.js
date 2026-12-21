@@ -270,6 +270,19 @@
             + '</div>';
     }
 
+    /* Огненный ореол сферы: языки пламени и искры вокруг орба.
+       Только декор (aria-hidden); форма, цвета и анимации — в ui_home.js
+       (стиль #u2-home-gold-css). Узлы живут внутри кнопки, поэтому штатный
+       перерендер полосы (paint() пересобирает innerHTML) их не теряет. */
+    function fireHtml() {
+        return '<span class="hb-fire" aria-hidden="true">'
+            + '<i class="hb-flame f5"></i><i class="hb-flame f4"></i><i class="hb-flame f1"></i>'
+            + '<i class="hb-flame f2"></i><i class="hb-flame f3"></i>'
+            + '<i class="hb-ember e1"></i><i class="hb-ember e2"></i><i class="hb-ember e3"></i>'
+            + '<i class="hb-ember e4"></i><i class="hb-ember e5"></i><i class="hb-ember e6"></i>'
+            + '</span>';
+    }
+
     function stripHtml(s, active) {
         var html = '<div class="hb-strip" role="group" aria-label="Сферы и общий уровень">';
         for (var i = 0; i < s.pillars.length; i++) {
@@ -278,26 +291,26 @@
             var cls = active === p.id ? " hb-p-" + p.id : "";
             html += '<button type="button" class="hb-tile' + cls + (active === p.id ? " on" : "")
                 + '" data-act="pillar" data-pillar="' + p.id + '" aria-pressed="' + (active === p.id ? "true" : "false")
-                + '" aria-label="' + esc("Уровень: " + p.ru) + '">'
+                + '" aria-label="' + esc("Уровень: " + p.ru) + '">' + fireHtml()
                 + '<span class="hb-tile-ico">' + icon(p.id) + '</span>'
                 + '<span class="hb-tile-lbl">' + esc(p.label) + '</span>'
                 + '<span class="hb-tile-lv">LVL ' + lv + '</span>'
                 + '</button>';
         }
         html += '<button type="button" class="hb-tile hb-tile-pair' + (active === "pair" ? " on" : "")
-            + '" data-act="relationship" aria-label="Открыть сферу Отношения">'
+            + '" data-act="relationship" aria-label="Открыть сферу Отношения">' + fireHtml()
             + '<span class="hb-tile-ico">' + icon("pair") + '</span>'
             + '<span class="hb-tile-lbl">ПАРА</span>'
             + '<span class="hb-tile-lv">ВМЕСТЕ</span>'
             + '</button>';
         html += '<button type="button" class="hb-tile hb-tile-assist' + (active === "assist" ? " on" : "")
-            + '" data-act="assist" aria-label="Открыть помощника">'
+            + '" data-act="assist" aria-label="Открыть помощника">' + fireHtml()
             + '<span class="hb-tile-ico">' + icon("assist") + '</span>'
             + '<span class="hb-tile-lbl">ПОМОЩНИК</span>'
             + '<span class="hb-tile-lv">ГОЛОС</span>'
             + '</button>';
         html += '<button type="button" class="hb-tile hb-tile-level' + (active === "level" ? " on" : "")
-            + '" data-act="level" aria-label="Общий уровень">'
+            + '" data-act="level" aria-label="Общий уровень">' + fireHtml()
             + '<span class="hb-tile-ico">' + icon("level") + '</span>'
             + '<span class="hb-tile-lbl">УРОВЕНЬ</span>'
             + '<span class="hb-tile-lv">LVL ' + levelOf(s.total) + '</span>'

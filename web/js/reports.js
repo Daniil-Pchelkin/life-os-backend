@@ -16,16 +16,16 @@
      * симптомы             state.modules.health2.symptoms [{date, items:[{sid,level}]}]
      * курсы и опыт         state.completedCourses, state.courseProgress,
                             state.stats.{mind,body,inner_state,career,connections}.xp
-   Если за период данных нет — честное «нет данных за период». Ни одного
+   Если данных нет — честное пустое состояние с подсказкой. Ни одного
    выдуманного числа: пустой график не рисуется, вместо него подпись.
 
-   UI:
-     * переключатель ДЕНЬ / МЕСЯЦ / ГОД — выбор хранится в
-       state.modules.reports.period и переживает перезапуск;
-     * SVG-графики без библиотек: линия настроения, столбики по дням,
-       кольца долей трат, тепловая карта дней месяца (CSS-сетка), таблица
-       показателей с изменением к прошлому периоду (%, SVG-стрелка);
-     * сводка 3–5 строк простым русским языком;
+   UI (инфографика «за всё время»):
+     * никаких переключателей периода: охват всегда один — от первой
+       записи до сегодняшнего дня;
+     * SVG-инфографика без библиотек: KPI-плитки с иконками, кольцевые
+       диаграммы, столбики по месяцам, спарклайны, тепловая карта
+       активности, полосы прогресса привычек/целей/сфер/книг;
+     * главное — короткими строками с маркерами;
      * кнопка «СКАЧАТЬ PDF» — POST /export/pdf, Blob, честные ошибки.
 
    ПРАВИЛА:
@@ -44,8 +44,7 @@
     var VIEW_ID = "view-reports";
     var STYLE_ID = "reports-css";
 
-    var PERIODS = ["day", "month", "year"];
-    var PERIOD_RU = { day: "ДЕНЬ", month: "МЕСЯЦ", year: "ГОД" };
+    var ALL_TIME = "all";
 
     /* =================================================================
        0. ХЕЛПЕРЫ
@@ -199,120 +198,93 @@
     var DAYS_SHORT = ["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС"];
 
     /* =================================================================
-       1. ВЫБОР ПЕРИОДА
+       1. ЕДИНЫЙ ОХВАТ — ВСЁ ВРЕМЯ
+       Отчёт всегда строится за всё время: от самой ранней записи в
+       состоянии до сегодняшнего дня. Выбора периода больше нет.
        ================================================================= */
 
-    /* Текущий период. Хранится в state.modules.reports.period, с проверкой.
-       Если модуля нет, смотрим ещё и голую запись state.reportsPeriod —
-       состояние могло прийти из старой версии бэкапа. */
-    function period() {
-        var st = rootState();
-        var rep = moduleOf(st, "reports");
-        var p = rep ? str(rep.period) : str(st ? st.reportsPeriod : "");
-        return PERIODS.indexOf(p) >= 0 ? p : "month";
-    }
+    function period() { return "all"; }
 
-    /* Сохранить выбор. Пишем ТОЛЬКО в state.modules.reports.period.
-       Возвращает фактический период: незнакомое значение (опечатка, старые
-       данные) честно превращается в «месяц», а не падает. Экран обновляем
-       сразу, не дожидаясь switchView: иначе кнопки показывали бы старый
-       выбор до следующего перерисовывания. */
-    function setPeriod(p) {
-        var raw = str(p);
-        var next = PERIODS.indexOf(raw) >= 0 ? raw : "month";
-        try {
-            var st = rootState();
-            if (!st) return next;
-            if (!obj(st.modules)) st.modules = {};
-            if (!obj(st.modules.reports)) st.modules.reports = { v: 1 };
-            st.modules.reports.period = next;
-            if (typeof saveState === "function") {
-                try { saveState(); } catch (eSave) { /* тихо */ }
-            }
-        } catch (e) { /* тихо */ }
-        try { render(); } catch (eRedraw) { /* тихо */ }
-        return next;
-    }
-
-    /* Границы периода в ISO. nowIso — «сегодня»; для проверок можно задать. */
-    function bounds(p, nowIso) {
-        var today = parseIso(nowIso || todayIsoSafe());
-        if (today === null) return null;
-        var d = new Date(today);
-        var y = d.getUTCFullYear(), mo = d.getUTCMonth(), day = d.getUTCDate();
-        var fromTs, toTs;
-        if (p === "day") {
-            fromTs = today; toTs = today;
-        } else if (p === "year") {
-            fromTs = Date.UTC(y, 0, 1);
-            toTs = Date.UTC(y, 11, 31);
-        } else {
-            fromTs = Date.UTC(y, mo, 1);
-            toTs = Date.UTC(y, mo + 1, 0);
-        }
-        return {
-            period: p,
-            from: isoFromTs(fromTs),
-            to: isoFromTs(toTs),
-            fromTs: fromTs,
-            toTs: toTs,
-            days: Math.round((toTs - fromTs) / 86400000) + 1,
-            /* Дней текущего периода, которые уже прошли (год 31.12 не
-               засчитывает будущее): по ним считается «активных из N». */
-            elapsedDays: Math.max(1, Math.min(
-                Math.round((today - fromTs) / 86400000) + 1,
-                Math.round((toTs - fromTs) / 86400000) + 1
-            )),
-            year: y,
-            month: mo + 1,
-            day: day,
-            nowIso: isoFromTs(today)
-        };
-    }
-
-    /* Предыдущий период той же длины (день → вчера, месяц → прошлый месяц,
-       год → прошлый год). Нужен для колонки «изменение». */
-    function prevBounds(b) {
-        if (!b) return null;
-        if (b.period === "day") {
-            var a = b.fromTs - 86400000;
-            return { from: isoFromTs(a), to: isoFromTs(a), fromTs: a, toTs: a, days: 1 };
-        }
-        if (b.period === "year") {
-            var y = b.year - 1;
-            return { from: y + "-01-01", to: y + "-12-31", fromTs: Date.UTC(y, 0, 1), toTs: Date.UTC(y, 11, 31), days: (isLeap(y) ? 366 : 365) };
-        }
-        var m = b.month - 2, yy = b.year;
-        if (m < 0) { m = 11; yy--; }
-        var f = Date.UTC(yy, m, 1), t = Date.UTC(yy, m + 1, 0);
-        return { from: isoFromTs(f), to: isoFromTs(t), fromTs: f, toTs: t, days: Math.round((t - f) / 86400000) + 1 };
-    }
-
-    function isLeap(y) {
-        return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-    }
+    /* Совместимость со старым API: выбор периода ничего не меняет. */
+    function setPeriod() { return "all"; }
 
     function inRange(iso, from, to) {
         return !!iso && iso >= from && iso <= to;
     }
 
-    function periodLabel(b) {
-        if (!b) return "";
-        if (b.period === "day") {
-            var d = new Date(b.fromTs);
-            return d.getUTCDate() + " " + MONTH_GEN[d.getUTCMonth()] + " " + b.year;
+    /* Самая ранняя дата среди реальных записей состояния (не позже today).
+       Если записей нет — диапазон схлопывается в сегодняшний день. */
+    function earliestDataIso(st, todayIso) {
+        var earliest = todayIso;
+        function take(v) {
+            var iso = toIso(v);
+            if (iso && iso <= todayIso && iso < earliest) earliest = iso;
         }
-        if (b.period === "year") return "весь " + b.year + " год";
-        return MONTH_NOM[b.month - 1] + " " + b.year;
+        try {
+            var maps = [moodMap(st), sleepMap(st), kcalMap(st), waterMap(st), symptomMap(st), habitDayMap(st)];
+            for (var mi = 0; mi < maps.length; mi++) {
+                var m = maps[mi];
+                for (var k in m) {
+                    if (Object.prototype.hasOwnProperty.call(m, k)) {
+                        var isoKey = toIso(k);
+                        if (isoKey) take(isoKey);
+                    }
+                }
+            }
+            var ops = financeOps(st);
+            for (var oi = 0; oi < ops.length; oi++) take(ops[oi].date);
+            var diary = arr(st ? st.diary : null);
+            for (var di = 0; di < diary.length; di++) {
+                var de = obj(diary[di]);
+                if (!de) continue;
+                take(de.date); take(de.ts); take(de.at);
+            }
+            var hs = arr(st ? st.habits : null);
+            for (var hi = 0; hi < hs.length; hi++) {
+                var h = obj(hs[hi]);
+                if (!h) continue;
+                take(h.startDate); take(h.createdAt); take(h.start); take(h.since);
+            }
+        } catch (e) { /* тихо: диапазон остаётся сегодняшним днём */ }
+        return earliest;
     }
 
-    function prevLabel(b) {
-        var pb = prevBounds(b);
-        if (!pb) return "";
-        if (b.period === "day") return "позавчера";
-        if (b.period === "year") return String(b.year - 1);
-        return "прошлый месяц";
+    /* Границы отчёта в ISO: [самая ранняя запись … сегодня].
+       nowIso — «сегодня» (для проверок можно задать); stForRange — состояние,
+       по которому ищем первую запись. */
+    function bounds(nowIso, stForRange) {
+        var todayIso = todayIsoSafe();
+        if (typeof nowIso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(nowIso)) todayIso = nowIso;
+        var today = parseIso(todayIso);
+        if (today === null) return null;
+        var st = stForRange || rootState() || {};
+        var from = earliestDataIso(st, isoFromTs(today));
+        var fromTs = parseIso(from), toTs = today;
+        if (fromTs === null) { from = isoFromTs(today); fromTs = today; }
+        var days = Math.round((toTs - fromTs) / 86400000) + 1;
+        var d = new Date(toTs);
+        return {
+            period: "all",
+            from: from,
+            to: isoFromTs(today),
+            fromTs: fromTs,
+            toTs: toTs,
+            days: days,
+            elapsedDays: days,
+            year: d.getUTCFullYear(),
+            month: d.getUTCMonth() + 1,
+            day: d.getUTCDate(),
+            nowIso: isoFromTs(today)
+        };
     }
+
+    /* Сравнения с прошлым периодом больше нет — функция оставлена для
+       совместимости и всегда возвращает null. */
+    function prevBounds() { return null; }
+
+    function periodLabel(b) { return "за всё время"; }
+
+    function prevLabel() { return ""; }
 
     /* =================================================================
        2. ЧТЕНИЕ ДАННЫХ ПО ПЕРИОДУ
@@ -635,16 +607,13 @@
         return n ? s / n : null;
     }
 
-    /* Сводка по периоду и сравнение с прошлым. Возвращает плоский объект:
-       {range, prevRange, label, days, hasData, mood:{avg,count,series,prev},
-        sleep:{avg,count}, habits:{days,total,prevDays}, kcal:{avg,count},
-        water:{avgMl,count}, money:{expense,income,byCat,savedPct,prevExpense},
-        symptoms:{days}, xp:{total,level,courses,prevCourses}, activeDays,
-        bestDay, summary:[строки]} */
+    /* Сводка за всё время. Возвращает плоский объект:
+       {label, days, hasData, mood:{avg,count}, sleep:{avg,count},
+        habits:{days,total,avgPerDay}, kcal:{avg,count}, water:{avgMl,count},
+        money:{expense,income,byCat,savedPct}, symptoms:{days},
+        xp:{total,level,courses}, activeDays, bestDay, summary:[строки]} */
     function summarize(st, b) {
         var rows = dailyRows(st, b);
-        var prev = prevBounds(b);
-        var prevRows = prev ? dailyRows(st, prev) : [];
 
         var moodVals = [], sleepVals = [], kcalVals = [], waterVals = [], hbDays = 0, hbTotal = 0;
         var series = [], i;
@@ -657,18 +626,11 @@
             if (r.habits > 0) { hbDays++; hbTotal += r.habits; }
             series.push({ iso: r.iso, mood: r.mood, habits: r.habits, kcal: r.kcal, spent: r.spent });
         }
-        var prevMood = [], prevHbDays = 0;
-        for (i = 0; i < prevRows.length; i++) {
-            if (prevRows[i].mood !== null) prevMood.push(prevRows[i].mood);
-            if (prevRows[i].habits > 0) prevHbDays++;
-        }
-
         /* --- деньги --- */
-        var ops = financeOps(st), expense = 0, income = 0, byCat = {}, prevExpense = 0;
+        var ops = financeOps(st), expense = 0, income = 0, byCat = {};
         for (i = 0; i < ops.length; i++) {
             var o = ops[i];
             var inCur = inRange(o.date, b.from, b.to);
-            var inPrev = prev && inRange(o.date, prev.from, prev.to);
             if (inCur) {
                 if (o.kind === "expense") {
                     expense += o.amount;
@@ -677,7 +639,6 @@
                     income += o.amount;
                 }
             }
-            if (inPrev && o.kind === "expense") prevExpense += o.amount;
         }
         var cats = [];
         for (var c in byCat) {
@@ -727,12 +688,12 @@
             toDate: b.to,
             hasData: hasData,
             rows: rows,
-            prevRows: prevRows,
+            prevRows: [],
             mood: {
                 avg: moodVals.length ? round1(avg(moodVals)) : null,
                 count: moodVals.length,
-                prevAvg: prevMood.length ? round1(avg(prevMood)) : null,
-                prevCount: prevMood.length
+                prevAvg: null,
+                prevCount: 0
             },
             sleep: {
                 avg: sleepVals.length ? round1(avg(sleepVals)) : null,
@@ -742,7 +703,7 @@
             habits: {
                 days: hbDays,
                 total: hbTotal,
-                prevDays: prevHbDays,
+                prevDays: 0,
                 avgPerDay: (b.elapsedDays || b.days) > 0 ? round1(hbTotal / (b.elapsedDays || b.days)) : 0
             },
             kcal: {
@@ -756,7 +717,7 @@
             money: {
                 expense: Math.round(expense * 100) / 100,
                 income: Math.round(income * 100) / 100,
-                prevExpense: Math.round(prevExpense * 100) / 100,
+                prevExpense: 0,
                 byCat: cats,
                 savedPct: income > 0 ? Math.round(clamp((income - expense) / income) * 100) : null
             },
@@ -812,17 +773,10 @@
     function summaryLines(r, b) {
         var out = [];
         if (!r.hasData) {
-            return ["Пока нет данных: " + periodLabel(b) + ". Ни одной записи.",
-                "Отметь настроение, привычку или трату, и отчёт соберётся сам."];
+            return [];
         }
         if (r.mood.avg !== null) {
             var s = "Настроение в среднем " + String(r.mood.avg).replace(".", ",") + " из 10";
-            if (r.mood.prevAvg !== null) {
-                var dm = round1(r.mood.avg - r.mood.prevAvg);
-                if (dm > 0) s += ", лучше на " + String(dm).replace(".", ",");
-                else if (dm < 0) s += ", ниже на " + String(Math.abs(dm)).replace(".", ",");
-                else s += ", ровно как в прошлом периоде";
-            }
             out.push(s + " (отметок: " + r.mood.count + ").");
         }
         if (r.habits.days > 0) {
@@ -839,11 +793,6 @@
             var m = "Траты " + money(r.money.expense);
             if (r.money.income > 0) m += ", приход " + money(r.money.income);
             if (r.money.savedPct !== null) m += ", отложено " + r.money.savedPct + "%";
-            if (r.money.prevExpense > 0) {
-                var ch = changePct(r.money.expense, r.money.prevExpense);
-                if (ch !== null) m += ch > 0 ? ", больше прошлого на " + ch + "%"
-                    : (ch < 0 ? ", меньше прошлого на " + Math.abs(ch) + "%" : ", как в прошлом");
-            }
             out.push(m + ".");
         }
         if (r.kcal.count > 0 || r.water.count > 0) {
@@ -857,35 +806,28 @@
                 ", пройдено курсов: " + r.xp.courses + ".");
         }
         if (!out.length) {
-            out.push("Записи за период есть, но для сводки мало.");
+            out.push("Записи уже есть — графики оживут, когда накопится больше данных.");
         }
         return out.slice(0, 5);
     }
 
     /* Публичная чистая функция:
-       buildReport(state, periodOrNowIso) → отчёт. Второй аргумент — либо
-       «day»/«month»/«year», либо ISO-дата «сегодня» (для проверок). */
-    function buildReport(st, periodOrNowIso) {
-        var p = periodOrNowIso;
+       buildReport(state, nowIsoOrLegacyPeriod) → отчёт за всё время.
+       Второй аргумент — ISO-дата «сегодня» для проверок; устаревшие
+       «day»/«month»/«year» игнорируются и дают тот же охват. */
+    function buildReport(st, nowIsoOrLegacyPeriod) {
         var nowIso = null;
-        if (PERIODS.indexOf(p) < 0) {
-            if (typeof p === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p)) nowIso = p;
-            p = "month";
-        } else {
+        if (typeof nowIsoOrLegacyPeriod === "string" && /^\d{4}-\d{2}-\d{2}$/.test(nowIsoOrLegacyPeriod)) {
+            nowIso = nowIsoOrLegacyPeriod;
+        } else if (!nowIso) {
             var stp = moduleOf(st, "reports");
             if (stp && str(stp.now) && /^\d{4}-\d{2}-\d{2}$/.test(str(stp.now))) nowIso = str(stp.now);
         }
-        var b = bounds(p, nowIso || todayIsoSafe());
-        if (!b) return { period: p, label: "", hasData: false, summary: ["За этот период записей нет."] };
+        var b = bounds(nowIso || todayIsoSafe(), st || {});
+        if (!b) return { period: "all", label: "за всё время", hasData: false, summary: [] };
         var norm = normalizeState(st);
         var rep = summarize(norm, b);
-        /* Добавляем сводку прошлого периода — колонка «прошлый период». */
-        try {
-            var prev = prevBounds(b);
-            rep.prev = prev ? summarizeRows(norm, prev, rep.prevRows || []) : null;
-        } catch (ePrev) {
-            rep.prev = null;
-        }
+        rep.prev = null;
         return rep;
     }
 
@@ -1136,18 +1078,6 @@
         return [fmtDate(r.rows[0].iso), fmtDate(r.rows[Math.floor(n / 2)].iso), fmtDate(r.rows[n - 1].iso)];
     }
 
-    function periodSwitch(cur) {
-        var out = '<div class="rp-switch" role="tablist" aria-label="Период отчёта">';
-        for (var i = 0; i < PERIODS.length; i++) {
-            var p = PERIODS[i], on = (p === cur);
-            out += '<button type="button" role="tab" data-period="' + p + '" aria-selected="' + (on ? "true" : "false") +
-                '" class="rp-sw' + (on ? " on" : "") + '" aria-current="' + (on ? "true" : "false") +
-                '" data-rp-act="period">'
-                + esc(PERIOD_RU[p]) + '</button>';
-        }
-        return out + '</div>';
-    }
-
     var RP_ICON_PATHS = {
         grid: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
         star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9Z"/>',
@@ -1323,12 +1253,13 @@
         for (i = 0; i < pts.length; i++) xy.push({ x: x(i), y: y(pts[i].v) });
         var d = smoothPath(xy);
         var uid = rpChartId("rp-line-grad-");
+        var lcol = tx(opts.color) || "var(--amber,#e2be7d)";
         var out = '<svg class="rp-line' + (opts.cls ? " " + opts.cls : "") + '" viewBox="0 0 ' + W + ' ' + H +
             '" role="img" aria-label="' + esc(tx(opts.aria || "График")) + '">';
         out += '<defs><linearGradient id="' + uid + '" x1="0" y1="0" x2="0" y2="1">'
-            + '<stop offset="0" style="stop-color:var(--amber,#e2be7d);stop-opacity:.34"></stop>'
-            + '<stop offset=".6" style="stop-color:var(--amber,#e2be7d);stop-opacity:.09"></stop>'
-            + '<stop offset="1" style="stop-color:var(--amber,#e2be7d);stop-opacity:0"></stop></linearGradient></defs>';
+            + '<stop offset="0" style="stop-color:' + lcol + ';stop-opacity:.34"></stop>'
+            + '<stop offset=".6" style="stop-color:' + lcol + ';stop-opacity:.09"></stop>'
+            + '<stop offset="1" style="stop-color:' + lcol + ';stop-opacity:0"></stop></linearGradient></defs>';
         for (i = 1; i <= 3; i++) {
             var gy = (padT + (H - padT - padB) * (i / 4)).toFixed(1);
             out += '<line class="rp-grid-line" x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '"></line>';
@@ -1337,11 +1268,11 @@
             out += '<path class="rp-area" fill="url(#' + uid + ')" d="' + d + ' L' + xy[xy.length - 1].x.toFixed(1) + ' ' + (H - padB) +
                 ' L' + xy[0].x.toFixed(1) + ' ' + (H - padB) + ' Z"></path>';
         }
-        out += '<path class="rp-line-path' + (opts.pathCls ? " " + opts.pathCls : "") + '" d="' + d + '"></path>';
+        out += '<path class="rp-line-path' + (opts.pathCls ? " " + opts.pathCls : "") + '"' + (opts.color ? ' style="stroke:' + lcol + '"' : '') + ' d="' + d + '"></path>';
         for (i = 0; i < pts.length; i++) {
             var tip = (pts[i].label ? pts[i].label + ": " : "") + fmt1(pts[i].v) + (opts.unit ? " " + opts.unit : "");
             out += '<circle class="rp-pt" cx="' + xy[i].x.toFixed(1) + '" cy="' + xy[i].y.toFixed(1) +
-                '" r="' + (pts.length > 40 ? 1.5 : 2.4) + '"><title>' + esc(tip) + '</title></circle>';
+                '" r="' + (pts.length > 40 ? 1.5 : 2.4) + '"' + (opts.color ? ' style="fill:' + lcol + '"' : '') + '><title>' + esc(tip) + '</title></circle>';
         }
         out += '</svg>';
         var labels = opts.labels || [];
@@ -1415,10 +1346,11 @@
         function x(ix) { return padL + ix * (bw + gap); }
         function yH(v) { return Math.max(0, (v / max)) * (H - padT - padB); }
         var uid = rpChartId("rp-bar-grad-");
+        var bcol = tx(opts.color) || "var(--amber,#e2be7d)";
         var out = '<svg class="rp-bars' + (opts.cls ? " " + opts.cls : "") + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(tx(opts.aria || "Столбцы")) + '">';
         out += '<defs><linearGradient id="' + uid + '" x1="0" y1="0" x2="0" y2="1">'
-            + '<stop offset="0" style="stop-color:var(--amber-bright,#f5dfb0)"></stop>'
-            + '<stop offset="1" style="stop-color:var(--amber,#e2be7d);stop-opacity:.5"></stop></linearGradient></defs>';
+            + '<stop offset="0" style="stop-color:' + bcol + '"></stop>'
+            + '<stop offset="1" style="stop-color:' + bcol + ';stop-opacity:.45"></stop></linearGradient></defs>';
         out += '<line class="rp-base" x1="' + padL + '" y1="' + (H - padB) + '" x2="' + (W - padR) + '" y2="' + (H - padB) + '"></line>';
         for (i = 0; i < n; i++) {
             var val = vals[i];
@@ -1426,7 +1358,7 @@
             var h = Math.max(1.8, yH(val));
             var tip = (tx(points[i].label) ? tx(points[i].label) + ": " : "") + fmt1(val) + (opts.unit ? " " + opts.unit : "");
             out += '<rect class="rp-bar" x="' + x(i).toFixed(1) + '" y="' + (H - padB - h).toFixed(1) +
-                '" width="' + Math.max(0.8, bw).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="' + Math.min(3.2, bw / 2.2).toFixed(1) + '" fill="url(#' + uid + ')"><title>' + esc(tip) + '</title></rect>';
+                '" width="' + Math.max(0.8, bw).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="' + Math.min(3.2, bw / 2.2).toFixed(1) + '" fill="url(#' + uid + ')" style="fill:url(#' + uid + ')"><title>' + esc(tip) + '</title></rect>';
         }
         if (opts.target !== undefined && opts.target > 0) {
             var ty = (H - padB - yH(opts.target)).toFixed(1);
@@ -1892,391 +1824,12 @@
         return out;
     }
 
-    /* ---------- Вкладка «Обзор» ---------- */
-
-    function focusWeekHtml(r, d) {
-        var findings = [], experiments = [];
-        var sleepLow = r.sleep.avg !== null && r.sleep.avg < 7;
-        var moodLow = r.mood.avg !== null && r.mood.avg < 5.5;
-        var waterLow = r.water.avgMl !== null && r.water.avgMl < 1400;
-        var habitsLow = r.habits.days > 0 && r.elapsedDays > 0 && r.habits.days / r.elapsedDays < 0.5;
-        var activeLow = r.elapsedDays > 0 && r.activeDays / r.elapsedDays < 0.5;
-
-        if (r.sleep.avg !== null) {
-            if (sleepLow) findings.push('<b>Сон:</b> в среднем ' + fmt1(r.sleep.avg) + ' ч — ниже ориентира в 7–8 часов.');
-            else findings.push('<b>Сон:</b> в среднем ' + fmt1(r.sleep.avg) + ' ч — хороший запас восстановления.');
-        }
-        if (r.mood.avg !== null) {
-            if (moodLow) findings.push('<b>Настроение:</b> среднее ' + fmt1(r.mood.avg) + ' из 10 — фон проседает, стоит присмотреться, что его вытягивает.');
-            else findings.push('<b>Настроение:</b> среднее ' + fmt1(r.mood.avg) + ' из 10 — устойчивый фон.');
-        }
-        if (habitsLow) findings.push('<b>Привычки:</b> отметки есть в ' + r.habits.days + ' из ' + r.elapsedDays + ' дней — пока держится меньше половины дней.');
-        else if (r.habits.days > 0) findings.push('<b>Привычки:</b> отмечены в ' + r.habits.days + ' из ' + r.elapsedDays + ' дней.');
-        if (waterLow) findings.push('<b>Вода:</b> в среднем ' + r.water.avgMl + ' мл в день — ниже комфортных 1500–2000 мл.');
-        if (activeLow) findings.push('<b>Активность:</b> записи есть в ' + r.activeDays + ' из ' + r.elapsedDays + ' дней периода.');
-        if (!findings.length) findings.push('<b>Данных пока мало.</b> Отмечай сон, настроение, воду или привычки — обзор станет точнее.');
-        if (d && d.streak >= 3 && findings.length < 3) findings.push('<b>Серия:</b> ' + d.streak + ' ' + plural(d.streak, 'день', 'дня', 'дней') + ' подряд — хороший момент закрепить ритм.');
-
-        if (sleepLow) experiments.push('Сдвинь отход ко сну на 20 минут раньше на 4 дня подряд и сравни самочувствие утром.');
-        if (waterLow) experiments.push('Выпивай два стакана воды до обеда — без напоминаний, просто поставь стакан на видное место.');
-        if (habitsLow) experiments.push('Выбери одну привычку и отмечай её сразу после утреннего действия, к которому она привязана.');
-        if (moodLow) experiments.push('Вечером записывай 2–3 предложения о дне и ставь настроение 3 дня подряд — станет видно, что влияет сильнее всего.');
-        if (activeLow) experiments.push('Ставь себе одно маленькое действие на день и отмечай его — даже если это 5 минут.');
-        if (!experiments.length) experiments.push('Попробуй новый ритуал: 10 минут без экрана перед сном в течение 4 дней.');
-        if (experiments.length < 2) experiments.push('В конце дня коротко запиши, что получилось, — это укрепит привычку замечать прогресс.');
-        experiments = experiments.slice(0, 2);
-
-        function list(items, cls) {
-            var html = '<ul style="list-style:none;margin:0;padding:0;display:grid;gap:7px;">';
-            for (var i = 0; i < items.length; i++) {
-                html += '<li style="display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;color:var(--ash);">'
-                    + '<span style="flex:0 0 6px;width:6px;height:6px;border-radius:50%;margin-top:6px;background:' + cls + ';"></span>'
-                    + '<span>' + items[i] + '</span></li>';
-            }
-            return html + '</ul>';
-        }
-
-        var body = '<div style="font-size:11px;color:var(--ash);line-height:1.55;margin-bottom:10px;">Короткий разбор без лишних графиков: что видно по отметкам и что можно попробовать на этой неделе.</div>'
-            + '<div style="display:grid;gap:10px;">'
-            + '<div><div style="font-size:9px;letter-spacing:.08em;color:var(--amber);margin-bottom:6px;">ЧТО ГОВОРЯТ ДАННЫЕ</div>' + list(findings.slice(0, 3), 'var(--amber)') + '</div>'
-            + '<div><div style="font-size:9px;letter-spacing:.08em;color:var(--amber);margin-bottom:6px;">ДВА ЭКСПЕРИМЕНТА</div>' + list(experiments, 'var(--rp-blue,#8fb8ff)') + '</div>'
-            + '</div>'
-            + '<div style="margin-top:12px;"><button type="button" class="t-btn" data-rp-act="ask-ai" style="width:100%;">СПРОСИТЬ SYNAPSE ОБ ЭТОМ</button></div>'
-            + '<div class="rp-chart-note">Это подсказки по твоим отметкам, а не медицинские рекомендации.</div>';
-        return card('Фокус на неделю', body, 'rp-wide');
-    }
-
-    function overviewHtml(r, d) {
-        var tiles = [], i;
-        tiles.push({ k: "УРОВЕНЬ", v: String(r.xp.level), note: "опыт " + r.xp.total + " XP" });
-        tiles.push({ k: "СЕРИЯ", v: d.streak + " " + plural(d.streak, "день", "дня", "дней"), note: "дней подряд" });
-        tiles.push({ k: "АКТИВНОСТЬ", v: r.activeDays + "/" + r.elapsedDays, note: "дней с записями" });
-        if (r.mood.avg !== null) {
-            tiles.push({ k: "НАСТРОЕНИЕ", v: fmt1(r.mood.avg) + "/10", note: "отметок " + r.mood.count,
-                delta: changeCell(changePct(r.mood.avg, r.mood.prevAvg), true) });
-        }
-        if (r.sleep.avg !== null) tiles.push({ k: "СОН", v: fmt1(r.sleep.avg) + " ч", note: "записей " + r.sleep.count });
-        if (r.habits.days > 0) tiles.push({ k: "ПРИВЫЧКИ", v: r.habits.days + "/" + r.elapsedDays, note: "дней с отметками" });
-
-        var moodPts = [], sleepPts = [];
-        for (i = 0; i < r.rows.length; i++) {
-            moodPts.push({ v: r.rows[i].mood, label: fmtDate(r.rows[i].iso) });
-            sleepPts.push({ v: r.rows[i].sleep, label: fmtDate(r.rows[i].iso) });
-        }
-        var moodBody = r.mood.avg !== null
-            ? lineChart(moodPts, { cls: "rp-mood-line", aria: "Настроение по дням", unit: "из 10", min: 1, max: 10, fill: true, labels: chartLabels(r) })
-                + '<div class="rp-chart-note">среднее ' + fmt1(r.mood.avg) + ' из 10 · отметок ' + r.mood.count + '</div>'
-            : emptyBox("Пока мало данных о настроении…", "Отметь настроение — здесь появится линия.");
-        var sleepBody = r.sleep.count > 0
-            ? barChart(sleepPts, { unit: "ч", aria: "Сон по дням", target: 8, labels: chartLabels(r) })
-                + '<div class="rp-chart-note">в среднем ' + fmt1(r.sleep.avg) + ' ч · записей ' + r.sleep.count + '</div>'
-            : emptyBox("Пока мало данных о сне…", "Добавь сон в разделе Здоровье.");
-        var heat = heatmapHtml(r.rows, parseIso(r.from) || 0);
-        var heatBody = heat
-            ? heat + '<div class="rp-chart-note">чем ярче клетка, тем больше отметок в этот день.</div>'
-            : emptyBox("Карта активности пока пустая…", "Отмечай привычки, сон, настроение или траты.");
-
-        var wk = weekdayBars(r);
-        var wkBody;
-        if (wk.any && wk.max > 0) {
-            var wdNames = ["понедельник", "вторник", "среду", "четверг", "пятницу", "субботу", "воскресенье"];
-            wkBody = barChart(wk.points, { aria: "Среднее число отметок по дням недели", labels: wk.labels, unit: "сигналов", h: 110 })
-                + '<div class="rp-chart-note">среднее число отметок в день · чаще всего активность в ' + wdNames[wk.best] + '</div>';
-        } else {
-            wkBody = emptyBox("Пока мало данных о ритме недели…", "Отмечай настроение, сон или привычки — увидишь свои сильные дни.");
-        }
-
-        var out = kpiGrid(tiles);
-        out += focusWeekHtml(r, d);
-        out += '<div class="rp-grid2">';
-        out += card("Настроение", moodBody, "rp-wide");
-        out += card("Сон", sleepBody);
-        out += card("Ритм недели", wkBody);
-        out += card("Карта активности", heatBody, "rp-wide");
-        out += '</div>';
-        return out;
-    }
-
-    /* ---------- Вкладка «Здоровье» ---------- */
-
-    function bmiWord(bmi) {
-        if (bmi === null) return "";
-        if (bmi < 18.5) return "недостаточный вес";
-        if (bmi < 25) return "норма";
-        if (bmi < 30) return "избыточный вес";
-        return "ожирение";
-    }
-
-    /* ---------- Здоровье: связи, динамика давления, сводка для врача ---------- */
-
-    /* Минимум парных дней, чтобы говорить о связи: на меньшей выборке
-       корреляция слишком случайна и только вводила бы в заблуждение. */
-    var CORR_MIN = 5;
-
-    function fmtDateFull(iso) {
-        var s = fmtDate(iso);
-        if (!s) return "";
-        var y = String(iso || "").slice(0, 4);
-        return /^\d{4}$/.test(y) ? s + "." + y : s;
-    }
-
-    /* r в виде «+0,62» / «−0,41»: знак и десятичная запятая. */
-    function fmtCorr(x) {
-        if (x === null || x === undefined || !isFinite(x)) return "—";
-        var rounded = Math.round(x * 100) / 100;
-        var s = Math.abs(rounded).toFixed(2).replace(".", ",");
-        if (rounded > 0) return "+" + s;
-        if (rounded < 0) return "−" + s;
-        return "0,00";
-    }
-
-    /* Корреляция Пирсона по парам [x, y]; r === null — если пар мало или
-       разброса нет (все значения одинаковые). Ничего не досчитываем. */
-    function pearson(pairs) {
-        var n = pairs ? pairs.length : 0;
-        var out = { n: n, r: null, flat: false };
-        if (n < CORR_MIN) return out;
-        var sx = 0, sy = 0, i;
-        for (i = 0; i < n; i++) { sx += pairs[i][0]; sy += pairs[i][1]; }
-        var mx = sx / n, my = sy / n, cov = 0, vx = 0, vy = 0;
-        for (i = 0; i < n; i++) {
-            var dx = pairs[i][0] - mx, dy = pairs[i][1] - my;
-            cov += dx * dy; vx += dx * dx; vy += dy * dy;
-        }
-        if (vx <= 1e-9 || vy <= 1e-9) { out.flat = true; return out; }
-        var rr = cov / Math.sqrt(vx * vy);
-        if (!isFinite(rr)) { out.flat = true; return out; }
-        out.r = Math.max(-1, Math.min(1, rr));
-        return out;
-    }
-
-    /* Словесный ориентир силы связи (не медицинская норма). */
-    function corrStrength(r) {
-        var a = Math.abs(r || 0);
-        if (a >= 0.6) return { word: "заметная связь", weak: false };
-        if (a >= 0.3) return { word: "умеренная связь", weak: false };
-        if (a >= 0.15) return { word: "слабая связь", weak: true };
-        return { word: "связи почти нет", weak: true };
-    }
-
-    /* Перевод корреляции на обычный язык: сравниваем средний показатель
-       в двух группах дней по понятному порогу (сон 7 ч, настроение 6/10 …). */
-    function corrInterpret(def, res) {
-        var n = res.n, r = res.r, i;
-        if (r === null) return "";
-        var hi = [], lo = [];
-        for (i = 0; i < n; i++) {
-            var p = def.pairs[i];
-            if (def.group(p)) hi.push(p[1]); else lo.push(p[1]);
-        }
-        var tail = " (r = " + fmtCorr(r) + "; " + n + " " + plural(n, "день", "дня", "дней") + ").";
-        if (hi.length && lo.length) {
-            var diff = avg(hi) - avg(lo);
-            var d1 = Math.round(diff * 10) / 10;
-            if (d1 !== 0) {
-                return "В дни, когда " + def.hiDay + ", " + def.yNom + " в среднем на " + fmt1(Math.abs(d1)) + " " + (d1 > 0 ? "выше" : "ниже")
-                    + ", чем когда " + def.loDay + " (" + hi.length + " и " + lo.length + " дн.).";
-            }
-            return "Средние значения " + def.yNom + " почти не отличаются: " + fmt1(avg(hi)) + " и " + fmt1(avg(lo))
-                + " (" + hi.length + " и " + lo.length + " дн.).";
-        }
-        if (Math.abs(r) < 0.15) return "Связи между этими показателями почти нет" + tail;
-        return (r >= 0 ? def.up : def.down) + " — " + corrStrength(r).word + tail;
-    }
-
-    function healthCorrHtml(r, d) {
-        var rows = (r && r.rows) || [], i, k;
-        var qualByIso = {};
-        var sl = (d && d.sleeps) || [];
-        for (i = 0; i < sl.length; i++) {
-            if (sl[i] && sl[i].quality !== null && sl[i].quality !== undefined && sl[i].iso) qualByIso[sl[i].iso] = sl[i].quality;
-        }
-        var pSM = [], pSE = [], pME = [], pQM = [];
-        for (i = 0; i < rows.length; i++) {
-            var iso = rows[i].iso;
-            var h = rows[i].sleep, mood = rows[i].mood;
-            var me = (d.moodByIso && d.moodByIso[iso]) || {};
-            var en = (me.energy === null || me.energy === undefined) ? null : me.energy;
-            var q = (qualByIso[iso] === undefined || qualByIso[iso] === null) ? null : qualByIso[iso];
-            var hasH = h !== null && h !== undefined, hasMood = mood !== null && mood !== undefined;
-            if (hasH && hasMood) pSM.push([h, mood]);
-            if (hasH && en !== null) pSE.push([h, en]);
-            if (hasMood && en !== null) pME.push([mood, en]);
-            if (q !== null && hasMood) pQM.push([q, mood]);
-        }
-        var defs = [
-            { title: "Сон и настроение", pairs: pSM, group: function (p) { return p[0] >= 7; },
-                hiDay: "сон был 7 ч и больше", loDay: "сон был меньше 7 ч", yNom: "настроение",
-                up: "Чем больше сон, тем выше настроение", down: "Чем меньше сон, тем ниже настроение" },
-            { title: "Сон и энергия", pairs: pSE, group: function (p) { return p[0] >= 7; },
-                hiDay: "сон был 7 ч и больше", loDay: "сон был меньше 7 ч", yNom: "энергия",
-                up: "Чем больше сон, тем выше энергия", down: "Чем меньше сон, тем ниже энергия" },
-            { title: "Настроение и энергия", pairs: pME, group: function (p) { return p[0] >= 6; },
-                hiDay: "настроение было 6 из 10 и выше", loDay: "настроение было ниже 6 из 10", yNom: "энергия",
-                up: "Чем выше настроение, тем выше энергия", down: "Чем выше настроение, тем ниже энергия" },
-            { title: "Качество сна и настроение", pairs: pQM, group: function (p) { return p[0] >= 4; },
-                hiDay: "качество сна было 4 из 5 и выше", loDay: "качество сна было ниже 4 из 5", yNom: "настроение",
-                up: "Чем выше качество сна, тем выше настроение", down: "Чем выше качество сна, тем ниже настроение" }
-        ];
-        var html = "", pending = [], okCount = 0, nearCount = 0, flatCount = 0;
-        for (k = 0; k < defs.length; k++) {
-            var def = defs[k];
-            var res = pearson(def.pairs);
-            def.res = res;
-            if (res.n > 0 && res.n < CORR_MIN) nearCount++;
-            if (res.r === null && res.flat && res.n >= CORR_MIN) flatCount++;
-            if (res.r === null) continue;
-            okCount++;
-            var st = corrStrength(res.r);
-            var w = Math.min(50, Math.max(1.5, Math.abs(res.r) * 50));
-            var left = res.r >= 0 ? 50 : 50 - w;
-            html += '<div class="rp-corr">'
-                + '<div class="rp-corr-h"><span class="rp-corr-t">' + esc(def.title) + '</span>'
-                + '<span class="rp-corr-tag' + (st.weak ? " rp-corr-weak" : "") + '">' + esc(st.word) + '</span></div>'
-                + '<div class="rp-corr-bar-row"><span class="rp-corr-track" aria-hidden="true">'
-                + '<i class="rp-corr-zero"></i><i class="rp-corr-fill ' + (res.r >= 0 ? "pos" : "neg") + '" style="left:' + left.toFixed(1) + '%;width:' + w.toFixed(1) + '%"></i></span>'
-                + '<span class="rp-corr-r">r = ' + esc(fmtCorr(res.r)) + '</span></div>'
-                + '<div class="rp-corr-v">' + esc(corrInterpret(def, res)) + '</div></div>';
-        }
-        if (!okCount) {
-            /* Честный пустой экран вместо «связи» на двух-трёх днях. */
-            var hint;
-            if (r.period === "day") hint = "Сейчас открыт один день, а для связей нужны записи хотя бы за 5 дней. Переключи период на «Месяц» или «Год».";
-            else if (flatCount) hint = "Пока все значения одинаковые — сравнивать нечего. Связи появятся, когда сон, настроение или энергия начнут меняться.";
-            else if (!nearCount) hint = "Отмечай сон, настроение и энергию в один и тот же день — нужно минимум 5 таких дней, и здесь появятся связи.";
-            else hint = "Нужно минимум 5 дней, где оба показателя отмечены в один день. Пока мало подходящих дней — продолжай вести дневник.";
-            return emptyBox("Пока мало данных для связей…", hint);
-        }
-        for (k = 0; k < defs.length; k++) {
-            var rr = defs[k].res;
-            if (rr.r !== null) continue;
-            pending.push("«" + defs[k].title + "» — " + (rr.flat && rr.n >= CORR_MIN ? "все значения одинаковые" : "подходящих дней " + rr.n + " из " + CORR_MIN));
-        }
-        html = '<div class="rp-corr-list">' + html + '</div>';
-        html += '<div class="rp-corr-legend"><i aria-hidden="true"></i>Полоса показывает силу и направление связи (r от −1 до +1): вправо — показатели растут вместе, влево — один растёт, другой снижается. Слова в плашке — ориентир, а не медицинская норма.</div>';
-        if (pending.length) html += '<div class="rp-chart-note">Пока нельзя оценить: ' + esc(pending.join("; ")) + '. Нужны дни, где оба показателя отмечены в один день.</div>';
-        html += '<div class="rp-chart-note rp-corr-disc">Это наблюдения по твоим записям, а не диагноз и не доказанная причинно-следственная связь: совпадение может объясняться другими причинами.</div>';
-        return html;
-    }
-
-    function bpStats(d) {
-        var list = (d && d.bp) || [];
-        var sys = [], dia = [], pulse = [];
-        var bpCount = 0, lastSys = null, lastDia = null, lastPulse = null;
-        var firstBpIso = "", lastBpIso = "", firstPulseIso = "", lastPulseIso = "";
-        for (var i = 0; i < list.length; i++) {
-            var m = list[i] || {};
-            var s = (m.sys === null || m.sys === undefined) ? null : m.sys;
-            var di = (m.dia === null || m.dia === undefined) ? null : m.dia;
-            var pu = (m.pulse === null || m.pulse === undefined) ? null : m.pulse;
-            var iso = m.iso || "";
-            if (s !== null) sys.push(s);
-            if (di !== null) dia.push(di);
-            if (s !== null || di !== null) {
-                if (!bpCount) firstBpIso = iso;
-                bpCount++;
-                lastBpIso = iso; lastSys = s; lastDia = di;
-            }
-            if (pu !== null) {
-                if (!pulse.length) firstPulseIso = iso;
-                pulse.push(pu);
-                lastPulseIso = iso; lastPulse = pu;
-            }
-        }
-        return {
-            total: list.length, bpCount: bpCount, sysCount: sys.length, diaCount: dia.length, pulseCount: pulse.length,
-            avgSys: sys.length ? avg(sys) : null, avgDia: dia.length ? avg(dia) : null, avgPulse: pulse.length ? avg(pulse) : null,
-            firstBpIso: firstBpIso, lastBpIso: lastBpIso, lastSys: lastSys, lastDia: lastDia,
-            firstPulseIso: firstPulseIso, lastPulseIso: lastPulseIso, lastPulse: lastPulse
-        };
-    }
-
-    function bpDateAxis(a, b) {
-        var fa = fmtDate(a), fb = fmtDate(b);
-        if (!fa && !fb) return "";
-        return '<div class="rp-bars-x"><span>' + esc(fa || "—") + '</span><span>' + esc(fb || "—") + '</span></div>';
-    }
-
-    /* Карточка «Пульс и давление»: верхнее и нижнее давление одной шкалой
-       (общие оси и масштаб), пульс — отдельным графиком. Если замер один,
-       вместо линии показываем значение и подсказку. */
-    function healthBpHtml(d) {
-        var list = (d && d.bp) || [], i;
-        var bp = bpStats(d);
-        if (!bp.bpCount && !bp.pulseCount) {
-            return emptyBox("Пока нет замеров давления и пульса…", "Добавь замер в разделе Здоровье.");
-        }
-        var sysPts = [], diaPts = [], pulsePts = [], vals = [];
-        for (i = 0; i < list.length; i++) {
-            var m = list[i] || {};
-            var s = (m.sys === null || m.sys === undefined) ? null : m.sys;
-            var di = (m.dia === null || m.dia === undefined) ? null : m.dia;
-            sysPts.push({ v: s });
-            diaPts.push({ v: di });
-            if (s !== null) vals.push(s);
-            if (di !== null) vals.push(di);
-            if (m.pulse !== null && m.pulse !== undefined) pulsePts.push({ v: m.pulse, label: fmtDate(m.iso) });
-        }
-        /* Хвостовые пропуски (замер только с пульсом) не растягиваем:
-           линия давления должна занимать всю ширину графика. */
-        while (sysPts.length && sysPts[sysPts.length - 1].v === null) sysPts.pop();
-        while (diaPts.length && diaPts[diaPts.length - 1].v === null) diaPts.pop();
-        var out = "";
-        if (bp.bpCount > 0) {
-            if ((bp.sysCount >= 2 || bp.diaCount >= 2) && vals.length >= 2) {
-                var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
-                var pad = Math.max(4, Math.round((hi - lo) * 0.15));
-                var series = [];
-                if (bp.sysCount) series.push({ cls: "rp-s-sys", points: sysPts });
-                if (bp.diaCount) series.push({ cls: "rp-s-dia", points: diaPts });
-                var bpChart = multiLineChart(series, { aria: "Верхнее и нижнее давление по замерам, мм рт. ст.", h: 124, min: Math.max(0, lo - pad), max: hi + pad });
-                if (bpChart) {
-                    out += '<div class="rp-legend2"><span><i class="rp-dot rp-c-sys"></i>Верхнее</span>'
-                        + '<span><i class="rp-dot rp-c-dia"></i>Нижнее</span><span>мм рт. ст.</span></div>'
-                        + bpChart + bpDateAxis(bp.firstBpIso, bp.lastBpIso);
-                }
-            }
-            var pLine = "Последнее: " + (bp.lastSys !== null ? bp.lastSys : "—") + "/" + (bp.lastDia !== null ? bp.lastDia : "—") + " (" + fmtDate(bp.lastBpIso) + ")";
-            if (bp.bpCount > 1 && bp.avgSys !== null && bp.avgDia !== null) pLine += " · в среднем " + fmt1(bp.avgSys) + "/" + fmt1(bp.avgDia);
-            pLine += " · замеров: " + bp.bpCount;
-            if (bp.bpCount === 1) pLine += ". Добавь ещё замер — появится график";
-            out += '<div class="rp-chart-note">' + esc(pLine) + '</div>';
-        }
-        if (bp.pulseCount > 0) {
-            var pulseBlock = "";
-            if (bp.pulseCount >= 2) {
-                var pv = [];
-                for (i = 0; i < pulsePts.length; i++) pv.push(pulsePts[i].v);
-                var pLo = Math.min.apply(null, pv), pHi = Math.max.apply(null, pv);
-                var pPad = Math.max(2, Math.round((pHi - pLo) * 0.2));
-                var pChart = lineChart(pulsePts, {
-                    cls: "rp-pulse-line", unit: "уд/мин", aria: "Пульс по замерам", fill: false, h: 96,
-                    min: Math.max(0, pLo - pPad), max: pHi + pPad,
-                    labels: [fmtDate(bp.firstPulseIso), fmtDate(bp.lastPulseIso)]
-                });
-                if (pChart) {
-                    pulseBlock += '<div class="rp-legend2"><span><i class="rp-dot rp-c-pulse"></i>Пульс</span><span>уд/мин</span></div>' + pChart;
-                }
-            }
-            var uLine = "Последний пульс: " + bp.lastPulse + " уд/мин (" + fmtDate(bp.lastPulseIso) + ")";
-            if (bp.pulseCount > 1 && bp.avgPulse !== null) uLine += " · в среднем " + fmt1(bp.avgPulse);
-            uLine += " · замеров: " + bp.pulseCount;
-            if (bp.pulseCount === 1) uLine += ". Добавь ещё замер — появится график";
-            pulseBlock += '<div class="rp-chart-note">' + esc(uLine) + '</div>';
-            if (out) out += '<div class="rp-subsep"></div>';
-            out += pulseBlock;
-        }
-        return out;
-    }
-
-    /* Краткая сводка «для врача»: только фактические средние и последние
-       значения из отчёта, без выводов и предположений. */
     function doctorSummary(r, d) {
         var lines = [];
         lines.push("Сводка для врача");
         var range = fmtDateFull(r.from);
         if (r.to && r.to !== r.from) range += "–" + fmtDateFull(r.to);
-        lines.push("Период: " + (r.label || "—") + (range ? " · " + range : ""));
+        lines.push("За всё время" + (range ? " · " + range : ""));
         var missing = [], any = false, i;
         if (r.sleep.avg !== null) { any = true; lines.push("Сон: в среднем " + fmt1(r.sleep.avg) + " ч (записей: " + r.sleep.count + ")"); }
         else missing.push("сон");
@@ -2319,18 +1872,11 @@
         if (r.symptoms.days > 0) { any = true; lines.push("Симптомы: " + r.symptoms.days + " " + plural(r.symptoms.days, "день", "дня", "дней") + " с жалобами"); }
         else missing.push("симптомы");
         if (!any) return { text: "", hasData: false };
-        if (missing.length) lines.push("Не отмечено за период: " + missing.join(", ") + ".");
+        if (missing.length) lines.push("Не отмечено за всё время: " + missing.join(", ") + ".");
         lines.push("Наблюдения по дневниковым записям в приложении Synapse. Не является диагнозом или медицинским заключением.");
         return { text: lines.join("\n"), hasData: true };
     }
 
-    function doctorHtml(r, d) {
-        var s = doctorSummary(r, d);
-        if (!s.hasData) return emptyBox("Пока нечего подытожить…", "Добавь сон, давление, вес или настроение — здесь соберётся краткая сводка по твоим записям для врача.");
-        return '<div class="rp-doctor-txt" id="rp-doctor-txt" tabindex="0">' + esc(s.text) + '</div>'
-            + '<div class="rp-doctor-act"><button type="button" class="rp-pdf rp-copy" data-rp-act="copy-summary">СКОПИРОВАТЬ</button>'
-            + '<span class="rp-copy-hint" id="rp-copy-status" role="status" aria-live="polite">Вставь в чат врачу или сохрани в заметки.</span></div>';
-    }
 
     function toastMsg(msg) {
         try {
@@ -2376,7 +1922,7 @@
         var sum;
         try {
             var st = rootState();
-            var rr = buildReport(st, period());
+            var rr = buildReport(st);
             sum = doctorSummary(rr, hubData(st, rr));
         } catch (e) { sum = { text: "", hasData: false }; }
         if (!sum || !sum.hasData || !sum.text) {
@@ -2419,515 +1965,983 @@
         legacyCopyText(text, done);
     }
 
-    function healthHtml(r, d) {
-        var tiles = [], i, bpS = bpStats(d);
-        if (r.sleep.avg !== null) tiles.push({ k: "СОН", v: fmt1(r.sleep.avg) + " ч", note: "записей " + r.sleep.count });
-        var qual = [];
-        for (i = 0; i < d.sleeps.length; i++) if (d.sleeps[i].quality !== null) qual.push(d.sleeps[i].quality);
-        var qavg = mean(qual);
-        if (qavg !== null) tiles.push({ k: "КАЧЕСТВО СНА", v: fmt1(qavg) + "/5", note: "оценок " + qual.length });
-        if (r.water.avgMl !== null) tiles.push({ k: "ВОДА", v: r.water.avgMl + " мл", note: "в день" });
-        if (r.kcal.avg !== null) tiles.push({ k: "КАЛОРИИ", v: r.kcal.avg + " ккал", note: "в день" });
-        if (d.weight !== null) tiles.push({ k: "ВЕС", v: fmt1(d.weight) + " кг", note: d.bmi !== null ? "ИМТ " + fmt1(d.bmi) : "" });
-        if (bpS.bpCount > 0) {
-            tiles.push({ k: "ДАВЛЕНИЕ", v: (bpS.lastSys !== null ? bpS.lastSys : "—") + "/" + (bpS.lastDia !== null ? bpS.lastDia : "—"),
-                note: bpS.lastPulse !== null ? "пульс " + bpS.lastPulse : "последний замер" });
-        }
-        if (r.symptoms.days > 0) tiles.push({ k: "СИМПТОМЫ", v: r.symptoms.days + " дн.", note: "дней с жалобами" });
+    /* =================================================================
+       5.2. ИНФОГРАФИКА ЗА ВСЁ ВРЕМЯ
+       Экран аналитики: тёмные карточки с золотым свечением, цветные
+       акценты, кольца, столбики, линии и полосы прогресса. Никаких
+       переключателей периода — все данные считаются за всё время.
+       ================================================================= */
 
-        var out = kpiGrid(tiles);
-        var dayRings = [];
-        if (r.sleep.avg !== null) dayRings.push({ title: "Сон", value: fmt1(r.sleep.avg) + " ч", pct: (r.sleep.avg / 8) * 100, sub: "среднее за период", color: "var(--rp-blue,#8fb8ff)" });
-        if (r.water.avgMl !== null) dayRings.push({ title: "Вода", value: r.water.avgMl + " мл", pct: (r.water.avgMl / 2000) * 100, sub: "в среднем в день", color: "var(--rp-cyan,#77c9d4)" });
-        if (r.kcal.avg !== null) dayRings.push({ title: "Питание", value: r.kcal.avg + " ккал", pct: (r.kcal.avg / 2200) * 100, sub: "в среднем в день", color: "var(--rp-green,#7fd19a)" });
-        var dayRingHtml = ringRow(dayRings);
-        if (dayRingHtml) {
-            out += card("Баланс дня", dayRingHtml
-                + '<div class="rp-chart-note">Кольца показывают, насколько средние значения близки к цели: сон — 8 ч, вода — 2000 мл, калории — 2200 ккал. Это удобные ориентиры, а не медицинская норма.</div>', "rp-wide");
-        }
-        out += '<div class="rp-grid2">';
+    var IG_COL = {
+        gold: "var(--rp-amber)",
+        blue: "var(--rp-blue)",
+        cyan: "var(--rp-cyan)",
+        green: "var(--rp-green)",
+        pink: "var(--rp-pink)",
+        violet: "var(--rp-violet)",
+        orange: "var(--rp-orange)"
+    };
+    var IG_PIE = [IG_COL.gold, IG_COL.cyan, IG_COL.violet, IG_COL.green, IG_COL.orange, IG_COL.pink, IG_COL.blue];
 
-        /* Сон */
-        var sleepPts = [], sleepLabels = [];
-        for (i = 0; i < r.rows.length; i++) sleepPts.push({ v: r.rows[i].sleep, label: fmtDate(r.rows[i].iso) });
-        var sleepBody;
-        if (r.sleep.count > 0) {
-            sleepBody = barChart(sleepPts, { unit: "ч", aria: "Сон по дням", target: 8, labels: chartLabels(r) })
-                + '<div class="rp-chart-note">в среднем ' + fmt1(r.sleep.avg) + ' ч · записей ' + r.sleep.count;
-            if (qavg !== null) sleepBody += ' · качество ' + fmt1(qavg) + '/5';
-            sleepBody += '</div>';
-        } else {
-            sleepBody = emptyBox("Пока мало данных о сне…", "Запиши сон в разделе Здоровье.");
-        }
-        out += card("Сон по дням", sleepBody, "rp-wide");
+    /* Полная дата: «12 марта 2026». */
+    function fmtDateFull(iso) {
+        var t = parseIso(iso);
+        if (t === null) return "";
+        var dt = new Date(t);
+        return dt.getUTCDate() + " " + MONTH_GEN[dt.getUTCMonth()] + " " + dt.getUTCFullYear();
+    }
 
-        /* Пульс и давление */
-        out += card("Пульс и давление", healthBpHtml(d));
+    function bmiWord(bmi) {
+        var b = num(bmi, 1, 200);
+        if (b === null) return "";
+        if (b < 18.5) return "недостаточный вес";
+        if (b < 25) return "норма";
+        if (b < 30) return "избыточный вес";
+        return "ожирение";
+    }
 
-        /* Вода */
-        var waterPts = [];
-        for (i = 0; i < r.rows.length; i++) waterPts.push({ v: r.rows[i].water, label: fmtDate(r.rows[i].iso) });
-        var waterBody = r.water.count > 0
-            ? barChart(waterPts, { unit: "мл", aria: "Вода по дням", labels: chartLabels(r) })
-                + '<div class="rp-chart-note">в среднем ' + r.water.avgMl + ' мл в день</div>'
-            : emptyBox("Пока мало данных о воде…", "Отмечай воду в разделе Здоровье.");
-        out += card("Вода", waterBody);
-
-        /* Калории */
-        var kcalPts = [];
-        for (i = 0; i < r.rows.length; i++) kcalPts.push({ v: r.rows[i].kcal, label: fmtDate(r.rows[i].iso) });
-        var kcalBody = r.kcal.count > 0
-            ? barChart(kcalPts, { unit: "ккал", aria: "Калории по дням", labels: chartLabels(r) })
-                + '<div class="rp-chart-note">в среднем ' + r.kcal.avg + ' ккал в день</div>'
-            : emptyBox("Пока мало данных о питании…", "Записывай приёмы пищи в разделе Здоровье.");
-        out += card("Калории", kcalBody);
-
-        /* Вес и ИМТ */
-        var weightBody, wl = d.weightLog || [];
-        var curW = d.weight !== null ? d.weight : (wl.length ? wl[wl.length - 1].kg : null);
-        if (curW !== null) {
-            weightBody = '<div class="rp-big">' + esc(fmt1(curW)) + ' кг</div>'
-                + (d.bmi !== null ? '<div class="rp-chart-note">ИМТ ' + esc(fmt1(d.bmi)) + ' — ' + esc(bmiWord(d.bmi)) + '. Данные из профиля здоровья.</div>' : '<div class="rp-chart-note">Укажи рост в профиле, чтобы посчитать ИМТ.</div>');
-            if (wl.length > 1) {
-                var wPts = [], wStart = wl[0].kg, wDelta = Math.round((curW - wStart) * 10) / 10;
-                for (i = 0; i < wl.length; i++) wPts.push({ v: wl[i].kg, label: fmtDate(wl[i].iso) });
-                var wDeltaTxt = (wDelta > 0 ? "+" : (wDelta < 0 ? "−" : "")) + fmt1(Math.abs(wDelta)) + " кг";
-                weightBody += lineChart(wPts, { unit: "кг", aria: "Динамика веса", fill: true, h: 88 })
-                    + '<div class="rp-chart-note">старт ' + esc(fmt1(wStart)) + ' кг (' + esc(fmtDate(wl[0].iso)) + ') · изменение ' + esc(wDeltaTxt)
-                    + (d.weightGoal !== null ? ' · цель ' + esc(fmt1(d.weightGoal)) + ' кг' : '') + '</div>';
-            } else if (wl.length === 1) {
-                weightBody += '<div class="rp-chart-note">Пока один замер веса (' + esc(fmt1(wl[0].kg)) + ' кг, ' + esc(fmtDate(wl[0].iso)) + '). Записывай новые — здесь появится динамика.</div>';
-            } else {
-                weightBody += '<div class="rp-chart-note">Журнал замеров пока пуст — запиши вес в разделе Здоровье, и здесь появится динамика.</div>';
+    /* Сводка по замерам давления и пульса для «сводки для врача». */
+    function bpStats(d) {
+        var out = { bpCount: 0, pulseCount: 0, lastSys: null, lastDia: null, lastBpIso: "",
+            avgSys: null, avgDia: null, lastPulse: null, lastPulseIso: "", avgPulse: null };
+        var bp = (d && d.bp) || [], sys = [], dia = [], pulse = [], i;
+        for (i = 0; i < bp.length; i++) {
+            var b = bp[i] || {};
+            if (b.sys !== null && b.sys !== undefined && b.dia !== null && b.dia !== undefined) {
+                out.bpCount++; sys.push(b.sys); dia.push(b.dia);
+                out.lastSys = b.sys; out.lastDia = b.dia; out.lastBpIso = b.iso || "";
             }
-        } else {
-            weightBody = emptyBox("Вес пока не указан…", "Заполни рост и вес в профиле здоровья.");
+            if (b.pulse !== null && b.pulse !== undefined) {
+                out.pulseCount++; pulse.push(b.pulse);
+                out.lastPulse = b.pulse; out.lastPulseIso = b.iso || "";
+            }
         }
-        out += card("Вес и ИМТ", weightBody);
-
-        /* Настроение, энергия и тревога */
-        var moodPts = [], energyPts = [], anxietyPts = [], anyMood = false, anyWb = false;
-        for (i = 0; i < r.rows.length; i++) {
-            var iso = r.rows[i].iso;
-            var me = d.moodByIso[iso] || null;
-            moodPts.push({ v: r.rows[i].mood, label: fmtDate(iso) });
-            energyPts.push({ v: me ? me.energy : null });
-            anxietyPts.push({ v: me ? me.anxiety : null });
-            if (r.rows[i].mood !== null) anyMood = true;
-            if (me && (me.energy !== null || me.anxiety !== null)) anyWb = true;
-        }
-        var moodBody2 = "", moodChart = "", wbChart = "";
-        moodChart = lineChart(moodPts, { cls: "rp-mood-line", aria: "Настроение", unit: "из 10", min: 1, max: 10, fill: true });
-        wbChart = multiLineChart([
-            { cls: "rp-s-energy", points: energyPts },
-            { cls: "rp-s-anxiety", points: anxietyPts }
-        ], { min: 1, max: 5, aria: "Энергия и тревога" });
-        if (moodChart) moodBody2 += '<div class="rp-chart-note">Настроение · шкала 1–10</div>' + moodChart;
-        if (wbChart) {
-            moodBody2 += '<div class="rp-legend2"><span><i class="rp-dot rp-c-energy"></i>Энергия</span>'
-                + '<span><i class="rp-dot rp-c-anxiety"></i>Тревога</span><span>шкала 1–5</span></div>' + wbChart;
-        }
-        if (!moodChart && !wbChart) {
-            moodBody2 = emptyBox("Пока мало данных о самочувствии…", "Отмечай настроение, энергию и тревогу в разделе Настроение.");
-        }
-        out += card("Настроение и самочувствие", moodBody2, "rp-wide");
-
-        /* Связи между показателями и краткая сводка для врача */
-        out += card("Связи и закономерности", healthCorrHtml(r, d), "rp-wide");
-        out += card("Сводка для врача", doctorHtml(r, d), "rp-wide");
-
-        out += '</div>';
+        if (sys.length) { out.avgSys = mean(sys); out.avgDia = mean(dia); }
+        if (pulse.length) out.avgPulse = mean(pulse);
         return out;
     }
 
-    /* ---------- Вкладка «Учёба» ---------- */
+    function igPct(part, whole) {
+        var p = num(part, -1e12, 1e12), w = num(whole, -1e12, 1e12);
+        if (p === null || w === null || w <= 0) return null;
+        return Math.max(0, Math.min(100, Math.round((p / w) * 100)));
+    }
 
-    function studyHtml(r, d) {
-        var tiles = [], i;
-        tiles.push({ k: "КУРСЫ", v: String(r.xp.courses), note: "пройдено всего" });
-        tiles.push({ k: "В ПРОЦЕССЕ", v: String(d.courses.inProgress), note: "курсов начато" });
-        if (r.xp.total > 0) tiles.push({ k: "ОПЫТ", v: r.xp.total + " XP", note: "уровень " + r.xp.level });
-        if (d.vocab.learned > 0) tiles.push({ k: "СЛОВ", v: String(d.vocab.learned), note: "выучено" });
-        if (d.vocab.streak > 0) tiles.push({ k: "СЕРИЯ РЕЧИ", v: d.vocab.streak + " " + plural(d.vocab.streak, "день", "дня", "дней"), note: "подряд" });
-        if (d.arena && d.arena.total > 0) tiles.push({ k: "ВИНРЕЙТ", v: Math.round(d.arena.winrate) + "%", note: "дуэлей " + d.arena.total });
+    /* Кольцо: дорожка + дуга прогресса, в центре крупное значение. */
+    function igRing(pct, value, color, size, small) {
+        size = size || 88;
+        var rr = 46, C = 2 * Math.PI * rr;
+        var p = Math.max(0, Math.min(100, Number(pct) || 0));
+        var dash = (C * p / 100).toFixed(2);
+        var sw = Math.max(5, Math.round(size * 0.082));
+        return '<div class="rp-ig-ring" style="width:' + size + 'px;height:' + size + 'px">'
+            + '<svg viewBox="0 0 100 100" width="' + size + '" height="' + size + '" aria-hidden="true" focusable="false">'
+            + '<circle class="rp-ig-ring-track" cx="50" cy="50" r="' + rr + '" fill="none" stroke-width="' + sw + '"></circle>'
+            + '<circle cx="50" cy="50" r="' + rr + '" fill="none" stroke="' + color + '" stroke-width="' + sw + '" stroke-linecap="round" stroke-dasharray="' + dash + ' ' + C.toFixed(2) + '" transform="rotate(-90 50 50)" style="filter:drop-shadow(0 0 3px ' + color + ')"></circle>'
+            + '</svg>'
+            + '<div class="rp-ig-ring-c"><b style="font-size:' + Math.round(size * 0.2) + 'px">' + esc(tx(value)) + '</b>'
+            + (small ? '<span>' + esc(small) + '</span>' : '') + '</div></div>';
+    }
 
-        var out = kpiGrid(tiles);
-        var stRings = [];
-        var cStarted = r.xp.courses + d.courses.inProgress;
-        if (cStarted > 0) stRings.push({ title: "Курсы", value: r.xp.courses + " из " + cStarted, pct: (r.xp.courses / cStarted) * 100, sub: Math.round((r.xp.courses / cStarted) * 100) + "% от начатых программ", color: "var(--rp-violet,#b48cf2)" });
-        if (d.vocab.total > 0) stRings.push({ title: "Словарь", value: d.vocab.learned + " / " + d.vocab.total, pct: (d.vocab.learned / d.vocab.total) * 100, sub: Math.round((d.vocab.learned / d.vocab.total) * 100) + "% выучено слов", color: "var(--rp-cyan,#77c9d4)" });
-        if (d.arena && d.arena.total > 0) stRings.push({ title: "Арена", value: Math.round(d.arena.winrate) + "%", pct: d.arena.winrate, sub: "винрейт · дуэлей: " + d.arena.total, color: "var(--rp-orange,#f0a35e)" });
-        var stRingHtml = ringRow(stRings);
-        if (stRingHtml) out += card("Прогресс обучения", stRingHtml, "rp-wide");
-        out += '<div class="rp-grid2">';
+    function igBar(pct, color) {
+        var p = Math.max(0, Math.min(100, Number(pct) || 0));
+        return '<span class="rp-ig-bar" style="--acc:' + (color || IG_COL.gold) + '"><i style="width:' + p + '%"></i></span>';
+    }
 
-        /* Курсы */
-        var courseBody = "";
-        if (d.courses.rows.length) {
-            var top = d.courses.rows.slice(0, 8);
-            for (i = 0; i < top.length; i++) {
-                courseBody += '<div class="rp-row"><span class="rp-row-n">' + esc(top[i].title) + '</span>'
-                    + '<span class="rp-row-v">' + top[i].pct + '%</span></div>'
-                    + '<div class="rp-meter"><i style="width:' + top[i].pct + '%"></i></div>';
+    /* Плитка KPI: иконка, подпись, крупное значение, полоса прогресса. */
+    function igTile(o) {
+        o = o || {};
+        var col = o.color || IG_COL.gold;
+        return '<div class="rp-ig-tile" style="--acc:' + col + '">'
+            + '<div class="rp-ig-tile-top"><span class="rp-ig-tile-ic">' + rpIconSvg(o.icon || "grid") + '</span>'
+            + (o.badge ? '<span class="rp-ig-tile-badge">' + esc(o.badge) + '</span>' : '') + '</div>'
+            + '<div class="rp-ig-tile-k">' + esc(tx(o.k)) + '</div>'
+            + '<div class="rp-ig-tile-v">' + esc(tx(o.v)) + (o.unit ? '<small>' + esc(tx(o.unit)) + '</small>' : '') + '</div>'
+            + (o.pct !== null && o.pct !== undefined ? igBar(o.pct, col) : '')
+            + '<div class="rp-ig-tile-n">' + esc(tx(o.note)) + '</div>'
+            + '</div>';
+    }
+
+    function igKpis(tiles) {
+        var out = '<div class="rp-ig-kpis">', i;
+        for (i = 0; i < tiles.length; i++) out += igTile(tiles[i]);
+        return out + '</div>';
+    }
+
+    function igCard(o) {
+        o = o || {};
+        var col = o.color || IG_COL.gold;
+        return '<section class="rp-ig-card' + (o.cls ? " " + o.cls : "") + '" style="--acc:' + col + '">'
+            + '<header class="rp-ig-card-h"><span class="rp-ig-card-ic">' + rpIconSvg(o.icon || "chart") + '</span>'
+            + '<h3 class="rp-ig-card-t">' + esc(tx(o.title)) + '</h3>'
+            + (o.right ? '<span class="rp-ig-card-r">' + o.right + '</span>' : '')
+            + '</header>'
+            + '<div class="rp-ig-card-b">' + (o.body || '') + '</div></section>';
+    }
+
+    function igEmpty(icon, title, hint) {
+        return '<div class="rp-ig-empty"><span class="rp-ig-empty-ic">' + rpIconSvg(icon || "spark") + '</span>'
+            + '<b>' + esc(tx(title)) + '</b>'
+            + (hint ? '<span class="rp-ig-empty-h">' + esc(tx(hint)) + '</span>' : '')
+            + '</div>';
+    }
+
+    function igEmptyCard(icon, title, hint, color) {
+        return '<section class="rp-ig-void" style="--acc:' + (color || IG_COL.gold) + '">'
+            + '<div class="rp-ig-zero-art" aria-hidden="true"><span class="rp-ig-zero-ring r1"></span><span class="rp-ig-zero-ring r2"></span>'
+            + '<span class="rp-ig-zero-ic">' + rpIconSvg(icon) + '</span></div>'
+            + '<div class="rp-ig-zero-h">' + esc(tx(title)) + '</div>'
+            + '<p class="rp-ig-zero-t">' + esc(tx(hint)) + '</p></section>';
+    }
+
+    function igFact(label, value) {
+        return '<span class="rp-ig-fact"><i>' + esc(tx(label)) + '</i><b>' + esc(tx(value)) + '</b></span>';
+    }
+
+    function igFacts(list) {
+        var out = '<div class="rp-ig-facts">', i;
+        for (i = 0; i < (list || []).length; i++) out += igFact(list[i][0], list[i][1]);
+        return out + '</div>';
+    }
+
+    /* Ряд усреднённых значений по отрезкам времени (чтобы длинный охват
+       не превращался в сотни точек). getter(row) → число или null. */
+    function igChunkSeries(rows, getter, maxN, mode) {
+        var out = [], n = rows ? rows.length : 0;
+        if (!n) return out;
+        var size = Math.max(1, Math.ceil(n / Math.max(1, maxN)));
+        for (var i = 0; i < n; i += size) {
+            var s = 0, c = 0, end = Math.min(n, i + size), j;
+            for (j = i; j < end; j++) {
+                var v = getter(rows[j]);
+                if (v === null || v === undefined || !isFinite(v)) continue;
+                s += v; c++;
             }
-            courseBody += '<div class="rp-chart-note">пройдено курсов: ' + r.xp.courses + ' · в процессе: ' + d.courses.inProgress + '</div>';
-        } else {
-            courseBody = emptyBox("Курсы ещё не начаты…", "Прогресс появится после первого урока.");
+            if (!c) continue;
+            var val = mode === "sum" ? s : (s / c);
+            out.push({ v: Math.round(val * 100) / 100, label: fmtDate(rows[i].iso) });
         }
-        out += card("Курсы", courseBody, "rp-wide");
-
-        /* Опыт по сферам */
-        var maxXp = 0;
-        for (i = 0; i < d.spheres.length; i++) if (d.spheres[i].xp > maxXp) maxXp = d.spheres[i].xp;
-        var sphereBody = "";
-        if (maxXp > 0) {
-            for (i = 0; i < d.spheres.length; i++) {
-                var pct = Math.round((d.spheres[i].xp / maxXp) * 100);
-                sphereBody += '<div class="rp-row"><span class="rp-row-n">' + esc(d.spheres[i].label) + '</span>'
-                    + '<span class="rp-row-v">' + d.spheres[i].xp + ' XP</span></div>'
-                    + '<div class="rp-meter"><i style="width:' + pct + '%"></i></div>';
-            }
-        } else {
-            sphereBody = emptyBox("Опыт по сферам пока пуст…", "Выполняй практики и уроки — опыт появится.");
-        }
-        out += card("Опыт по сферам", sphereBody);
-
-        /* Слова и речь */
-        var vocabBody = (d.vocab.learned > 0 || d.vocab.said > 0 || d.vocab.total > 0)
-            ? '<div class="rp-mini-3"><div><b>' + d.vocab.learned + '</b><span>слов выучено</span></div>'
-                + '<div><b>' + d.vocab.said + '</b><span>слов в речи</span></div>'
-                + '<div><b>' + d.vocab.streak + '</b><span>серия дней</span></div></div>'
-                + '<div class="rp-chart-note">всего карточек: ' + d.vocab.total + '</div>'
-            : emptyBox("Словарь пока пуст…", "Начни учить слова в разделе «Речь».");
-        out += card("Слова и речь", vocabBody);
-
-        /* Арена */
-        var arenaBody;
-        if (d.arena && d.arena.total > 0) {
-            arenaBody = '<div class="rp-mini-3"><div><b>' + d.arena.wins + '</b><span>побед</span></div>'
-                + '<div><b>' + d.arena.losses + '</b><span>поражений</span></div>'
-                + '<div><b>' + d.arena.draws + '</b><span>ничьих</span></div></div>'
-                + '<div class="rp-chart-note">винрейт ' + Math.round(d.arena.winrate) + '% · дуэлей ' + d.arena.total
-                + (d.arena.rating !== null ? ' · рейтинг ' + Math.round(d.arena.rating) : '')
-                + (d.arena.rank ? ' · ' + esc(d.arena.rank) : '') + '</div>';
-        } else {
-            arenaBody = emptyBox("Данных арены пока нет…", "Они появятся после первых дуэлей.");
-        }
-        out += card("Арена", arenaBody);
-
-        /* Книги */
-        var booksBody;
-        if (d.books) {
-            booksBody = '<div class="rp-mini-3"><div><b>' + d.books.read + '</b><span>прочитано</span></div>'
-                + '<div><b>' + d.books.notes + '</b><span>заметок</span></div>'
-                + '<div><b>' + (d.books.goal !== null ? d.books.goal : "—") + '</b><span>цель, книг</span></div></div>'
-                + '<div class="rp-chart-note">всего книг: ' + d.books.total + ' · записей чтения: ' + d.books.logs + '</div>';
-        } else {
-            booksBody = emptyBox("Полка книг пока пуста…", "Добавь книги в разделе «Книги».");
-        }
-        out += card("Книги", booksBody);
-
-        /* Граф заметок */
-        var graphBody = d.graphNotes > 0
-            ? '<div class="rp-big">' + d.graphNotes + '</div><div class="rp-chart-note">заметок в графе</div>'
-            : emptyBox("Заметок в графе пока нет…", "Создай первую заметку в разделе «Граф».");
-        out += card("Граф заметок", graphBody);
-
-        out += '</div>';
         return out;
     }
 
-    /* ---------- Вкладка «Деньги» ---------- */
-
-    function moneyHtml(r, d, st) {
-        var tiles = [], i, k;
-        tiles.push({ k: "РАСХОДЫ", v: money(r.money.expense), note: "за период",
-            delta: changeCell(changePct(r.money.expense, r.money.prevExpense), false) });
-        tiles.push({ k: "ДОХОДЫ", v: money(r.money.income), note: "за период" });
-        if (r.money.income > 0 || r.money.expense > 0) {
-            tiles.push({ k: "БАЛАНС", v: money(r.money.income - r.money.expense), note: "доходы минус расходы" });
-        }
-        if (r.money.savedPct !== null) tiles.push({ k: "ОТЛОЖЕНО", v: r.money.savedPct + "%", note: "от дохода" });
-
-        var out = kpiGrid(tiles);
-        var mRings = [];
-        if (r.money.income > 0) {
-            var saveP = r.money.savedPct === null ? 0 : Math.max(0, r.money.savedPct);
-            mRings.push({ title: "Отложено", value: saveP + "%", pct: saveP, color: "var(--rp-green,#7fd19a)", sub: "от дохода · доходы минус траты" });
-            var burn = Math.round((r.money.expense / r.money.income) * 100);
-            mRings.push({ title: "Траты от дохода", value: burn + "%", pct: Math.min(100, burn), color: "var(--rp-orange,#f0a35e)", sub: burn > 100 ? "расходы выше доходов" : "доля дохода за период" });
-        }
-        var mRingHtml = ringRow(mRings);
-        if (mRingHtml) out += card("Финансовый баланс", mRingHtml, "rp-wide");
-        out += '<div class="rp-grid2">';
-
-        /* Расходы по категориям */
-        var total = 0;
-        for (i = 0; i < r.money.byCat.length; i++) total += r.money.byCat[i].amount;
-        var moneyBody;
-        if (r.money.byCat.length && total > 0) {
-            var pie = catPieSvg(r.money.byCat, total);
-            if (pie) {
-                moneyBody = '<div class="rp-money"><div class="rp-money-pie">' + pie + '</div><div class="rp-legend">';
-                for (i = 0; i < r.money.byCat.length; i++) {
-                    var c = r.money.byCat[i];
-                    var pct = total > 0 ? Math.round((c.amount / total) * 100) : 0;
-                    moneyBody += '<div class="rp-leg"><i style="background:' + CAT_COLORS[i % CAT_COLORS.length] + '"></i>'
-                        + '<span class="rp-leg-n">' + esc(catName(c.cat)) + '</span>'
-                        + '<span class="rp-leg-v">' + esc(money(c.amount)) + '</span>'
-                        + '<span class="rp-leg-p">' + pct + '%</span></div>';
-                }
-                moneyBody += '</div></div><div class="rp-chart-note">траты ' + esc(money(r.money.expense))
-                    + (r.money.income > 0 ? ' · приход ' + esc(money(r.money.income)) : '') + '</div>';
-            } else {
-                moneyBody = emptyBox("Трат за период нет…", "Категории появятся после первой операции.");
-            }
-        } else {
-            moneyBody = emptyBox("Трат за период нет…", "Категории появятся после первой операции.");
-        }
-        out += card("Расходы по категориям", moneyBody, "rp-wide");
-
-        /* Расходы по дням / месяцам */
-        var chartBody = "";
-        if (r.period === "year") {
-            var months = [], mi;
-            for (mi = 0; mi < 12; mi++) months.push({ v: 0, label: MONTH_SHORT[mi] });
-            for (i = 0; i < r.rows.length; i++) {
-                var mm = parseInt(r.rows[i].iso.substr(5, 2), 10) - 1;
-                if (mm >= 0 && mm < 12) months[mm].v += (num(r.rows[i].spent, 0, 1e12) || 0);
-            }
-            var anyM = false;
-            for (mi = 0; mi < 12; mi++) if (months[mi].v > 0) anyM = true;
-            if (anyM) {
-                chartBody = barChart(months, { unit: "₽", aria: "Расходы по месяцам", labels: [MONTH_SHORT[0], MONTH_SHORT[5], MONTH_SHORT[11]] })
-                    + '<div class="rp-chart-note">расходы по месяцам года</div>';
-            }
-        } else {
-            var dayPts = [];
-            for (i = 0; i < r.rows.length; i++) dayPts.push({ v: r.rows[i].spent, label: fmtDate(r.rows[i].iso) });
-            chartBody = barChart(dayPts, { unit: "₽", aria: "Расходы по дням", labels: chartLabels(r) });
-            if (chartBody) chartBody += '<div class="rp-chart-note">расходы по дням</div>';
-        }
-        if (!chartBody) chartBody = emptyBox("Расходов в этом периоде нет…", "Добавь трату в разделе «Деньги».");
-        out += card(r.period === "year" ? "Расходы по месяцам" : "Расходы по дням", chartBody);
-
-        /* Последние операции (по данным раздела «Деньги») */
-        var ops = [];
-        try {
-            var fin = (st && typeof st === "object") ? oobj(oobj(st.modules).finance) : {};
-            var rawOps = oarr(fin.ops);
-            for (i = 0; i < rawOps.length; i++) {
-                var op = rawOps[i];
-                if (!op || typeof op !== "object") continue;
-                var oiso = toIso(op.date);
-                if (!oiso || !inRange(oiso, r.from, r.to)) continue;
-                ops.push({ iso: oiso, kind: tx(op.kind), amount: num(op.amount, 0, 1e12), cat: tx(op.cat), label: tx(op.note) || tx(op.label) });
-            }
-            ops.sort(function (a, b) { return a.iso < b.iso ? 1 : (a.iso > b.iso ? -1 : 0); });
-        } catch (e) { ops = []; }
-        var opsBody;
-        if (ops.length) {
-            opsBody = "";
-            for (i = 0; i < ops.length && i < 6; i++) {
-                var o = ops[i];
-                if (o.amount === null) continue;
-                var sign = o.kind === "income" ? "+" : "−";
-                opsBody += '<div class="rp-item"><span class="rp-item-m">' + esc(fmtDate(o.iso)) + '</span>'
-                    + '<span class="rp-item-t">' + esc(catName(o.cat)) + (o.label ? ' · ' + esc(cut(o.label, 30)) : '')
-                    + ' <b>' + sign + esc(money(o.amount)) + '</b></span></div>';
-            }
-            opsBody += '<div class="rp-chart-note">показаны последние операции периода</div>';
-        } else {
-            opsBody = emptyBox("Операций за период нет…", "Добавь доход или трату в разделе «Деньги».");
-        }
-        out += card("Последние операции", opsBody);
-
-        /* Бюджет */
-        var budgetBody = '<div class="rp-mini-3"><div><b>' + esc(money(r.money.income)) + '</b><span>доходы</span></div>'
-            + '<div><b>' + esc(money(r.money.expense)) + '</b><span>расходы</span></div>'
-            + '<div><b>' + esc(money(r.money.income - r.money.expense)) + '</b><span>остаток</span></div></div>'
-            + '<div class="rp-chart-note">Бюджет пока не задан — в разделе «Деньги» ведутся только операции.</div>';
-        out += card("Бюджет и остаток", budgetBody, "rp-wide");
-
-        out += '</div>';
-        return out;
+    function igXLabels(points) {
+        if (!points || !points.length) return [];
+        if (points.length === 1) return [points[0].label];
+        return [points[0].label, points[Math.floor((points.length - 1) / 2)].label, points[points.length - 1].label];
     }
 
-    /* ---------- Вкладка «Ритуалы» ---------- */
-
-    function ritualsHtml(r, d) {
-        var tiles = [], i;
-        tiles.push({ k: "ПРИВЫЧКИ", v: r.habits.days + "/" + r.elapsedDays, note: "дней с отметками" });
-        tiles.push({ k: "ОТМЕТОК", v: String(r.habits.total), note: "за период" });
-        var rate = r.elapsedDays > 0 ? Math.round((r.habits.days / r.elapsedDays) * 100) : 0;
-        tiles.push({ k: "ВЫПОЛНЕНИЕ", v: rate + "%", note: "дней с привычками" });
-        tiles.push({ k: "ЦЕЛИ", v: d.goals.done + "/" + d.goals.total, note: "выполнено" });
-        if (d.diary.count > 0) tiles.push({ k: "ДНЕВНИК", v: String(d.diary.count), note: "записей за период" });
-        tiles.push({ k: "СЕРИЯ", v: d.streak + " " + plural(d.streak, "день", "дня", "дней"), note: "дней подряд" });
-        tiles.push({ k: "УРОВЕНЬ", v: String(r.xp.level), note: "опыт " + r.xp.total + " XP" });
-
-        var out = kpiGrid(tiles);
-        var rRings = [];
-        if (r.elapsedDays > 0 && r.habits.total > 0) rRings.push({ title: "Привычки", value: rate + "%", pct: rate, color: "var(--rp-green,#7fd19a)", sub: r.habits.days + " из " + r.elapsedDays + " дней с отметками" });
-        if (d.goals.total > 0) rRings.push({ title: "Цели", value: d.goals.done + " / " + d.goals.total, pct: (d.goals.done / d.goals.total) * 100, color: "var(--rp-violet,#b48cf2)", sub: Math.round((d.goals.done / d.goals.total) * 100) + "% · закрыто целей" });
-        if (r.elapsedDays > 0 && d.diary.count > 0) {
-            var diaryPct = Math.min(100, Math.round((d.diary.count / r.elapsedDays) * 100));
-            rRings.push({ title: "Дневник", value: String(d.diary.count), pct: diaryPct, color: "var(--rp-pink,#ef9aa8)", sub: plural(d.diary.count, "запись", "записи", "записей") + " · " + diaryPct + "% от дней" });
-        }
-        var rRingHtml = ringRow(rRings);
-        if (rRingHtml) out += card("Ритм и цели", rRingHtml, "rp-wide");
-        out += '<div class="rp-grid2">';
-
-        /* Привычки по выполнению */
-        var habBody = "";
-        if (d.habits.length) {
-            var maxCnt = 0;
-            for (i = 0; i < d.habits.length; i++) if (d.habits[i].count > maxCnt) maxCnt = d.habits[i].count;
-            for (i = 0; i < d.habits.length && i < 8; i++) {
-                var hb = d.habits[i];
-                var hpct = maxCnt > 0 ? Math.round((hb.count / maxCnt) * 100) : 0;
-                habBody += '<div class="rp-row"><span class="rp-row-n">' + esc(hb.name) + '</span>'
-                    + '<span class="rp-row-v">' + hb.count + ' раз · ' + hb.days + ' ' + plural(hb.days, "день", "дня", "дней") + '</span></div>'
-                    + '<div class="rp-meter"><i style="width:' + hpct + '%"></i></div>';
-            }
-            habBody += '<div class="rp-chart-note">дней с привычками: ' + r.habits.days + ' из ' + r.elapsedDays + '</div>';
-        } else {
-            habBody = emptyBox("Привычки пока не отмечены…", "Отмечай привычки — здесь появятся серии.");
-        }
-        out += card("Привычки", habBody, "rp-wide");
-
-        /* Отметки по дням */
-        var dayPts = [], anyH = false;
-        for (i = 0; i < r.rows.length; i++) {
-            dayPts.push({ v: r.rows[i].habits, label: fmtDate(r.rows[i].iso) });
-            if (r.rows[i].habits > 0) anyH = true;
-        }
-        var trackerBody = anyH
-            ? barChart(dayPts, { unit: "отметок", aria: "Отметки привычек по дням", labels: chartLabels(r) })
-                + '<div class="rp-chart-note">отметки привычек по дням</div>'
-            : emptyBox("Отметок привычек за период нет…", "Первая отметка появится здесь.");
-        out += card("Отметки по дням", trackerBody);
-
-        /* Цели */
-        var goalsBody = "";
-        if (d.goals.list.length) {
-            for (i = 0; i < d.goals.list.length && i < 6; i++) {
-                var g = d.goals.list[i];
-                goalsBody += '<div class="rp-item"><span class="rp-item-m">' + (g.done ? '✓' : '•') + '</span>'
-                    + '<span class="rp-item-t">' + esc(g.title) + (g.horizon ? ' <span class="rp-item-m">' + esc(g.horizon) + '</span>' : '') + '</span></div>';
-            }
-            goalsBody += '<div class="rp-chart-note">выполнено ' + d.goals.done + ' из ' + d.goals.total + '</div>';
-        } else {
-            goalsBody = emptyBox("Целей пока нет…", "Добавь цель в разделе «Цели».");
-        }
-        out += card("Цели", goalsBody);
-
-        /* Дневник */
-        var diaryBody = "";
-        if (d.diary.count > 0) {
-            diaryBody = '<div class="rp-big">' + d.diary.count + '</div><div class="rp-chart-note">записей в дневнике за период</div>';
-            for (i = 0; i < d.diary.recent.length; i++) {
-                var de = d.diary.recent[i];
-                diaryBody += '<div class="rp-item"><span class="rp-item-m">' + esc(fmtDate(de.iso)) + '</span>'
-                    + '<span class="rp-item-t">' + esc(de.text || "запись") + (de.mood !== null ? ' · настроение ' + de.mood + '/10' : '') + '</span></div>';
-            }
-        } else {
-            diaryBody = emptyBox("Дневник за период пуст…", "Запиши мысли в разделе «Дневник».");
-        }
-        out += card("Дневник", diaryBody);
-
-        /* Рекорды */
-        var recordsBody = (d.records.filled > 0 || d.records.history > 0)
-            ? '<div class="rp-mini-3"><div><b>' + d.records.filled + '</b><span>рекордов заполнено</span></div>'
-                + '<div><b>' + d.records.history + '</b><span>записей истории</span></div></div>'
-            : emptyBox("Рекорды ещё не заполнены…", "Добавь рекорды в разделе «Рекорды».");
-        out += card("Рекорды", recordsBody);
-
-        out += '</div>';
-        return out;
+    function igLine(points, color, aria, min, max, unit) {
+        if (!points || !points.length) return "";
+        return lineChart(points, { fill: true, color: color, min: min, max: max, unit: unit,
+            aria: aria, labels: igXLabels(points), h: 118 });
     }
 
-    /* ---------- Вкладка «Отношения» ---------- */
-
-    function relationsHtml(d) {
-        var rel = d.rel || relData();
-        var tiles = [];
-        if (rel.paired) {
-            tiles.push({ k: "УРОВЕНЬ ПАРЫ", v: String(rel.level), note: "совместный опыт" });
-            tiles.push({ k: "XP ПАРЫ", v: String(rel.xp), note: "до следующего: " + rel.toNext });
-        }
-        if (rel.tasksTotal > 0) tiles.push({ k: "ЗАДАНИЯ", v: rel.tasksDone + "/" + rel.tasksTotal, note: "выполнено" });
-        if (rel.notes > 0) tiles.push({ k: "ЗАПИСКИ", v: String(rel.notes), note: "создано" });
-        if (rel.cares > 0) tiles.push({ k: "ТЕПЛО", v: String(rel.cares), note: "знаков заботы" });
-        if (rel.impulses > 0) tiles.push({ k: "ИМПУЛЬСЫ", v: String(rel.impulses), note: "отправлено" });
-
-        var hasAny = rel.paired || rel.tasksTotal > 0 || rel.notes > 0 || rel.cares > 0 || rel.impulses > 0 || rel.dates > 0 || rel.mood;
-        if (!hasAny) {
-            return emptyBox("Пока нет данных о паре.", "Открой раздел «Отношения» и пригласи партнёра — статистика появится здесь.");
-        }
-
-        var out = kpiGrid(tiles);
-        out += '<div class="rp-grid2">';
-
-        if (rel.paired) {
-            var pct = rel.per > 0 ? Math.round(Math.min(1, rel.into / rel.per) * 100) : 0;
-            out += card("Уровень пары",
-                '<div class="rp-pair">'
-                + ringChart(pct, { value: pct + "%", caption: "до уровня " + (Number(rel.level) + 1), color: "var(--rp-pink,#ef9aa8)", aria: "Прогресс уровня пары" })
-                + '<div class="rp-pair-txt"><div class="rp-big">' + esc(tx(rel.level)) + '</div>'
-                + '<div class="rp-chart-note">до уровня ' + (Number(rel.level) + 1) + ' — ' + Number(rel.toNext) + ' XP</div>'
-                + '<div class="rp-meter"><i style="width:' + pct + '%"></i></div></div></div>', "rp-wide");
-        } else {
-            out += card("Уровень пары", emptyBox("Пара пока не связана…", "Связь появится после подключения партнёра."));
-        }
-        out += card("Совместные задания", rel.tasksTotal > 0
-            ? '<div class="rp-pair">'
-                + ringChart((rel.tasksDone / rel.tasksTotal) * 100, { value: rel.tasksDone + " / " + rel.tasksTotal, caption: "выполнено", color: "var(--rp-violet,#b48cf2)", aria: "Выполненные совместные задания" })
-                + '<div class="rp-pair-txt"><div class="rp-big">' + rel.tasksDone + ' из ' + rel.tasksTotal + '</div><div class="rp-chart-note">выполнено заданий</div></div></div>'
-            : emptyBox("Общих заданий пока нет…", "Выберите задание в разделе «Отношения»."));
-        out += card("Записки и даты", (rel.notes > 0 || rel.drawn > 0 || rel.dates > 0)
-            ? '<div class="rp-mini-3"><div><b>' + rel.notes + '</b><span>записок</span></div>'
-                + '<div><b>' + rel.drawn + '</b><span>открыто</span></div>'
-                + '<div><b>' + rel.dates + '</b><span>свиданий</span></div></div>'
-            : emptyBox("Записок и свиданий пока нет…"));
-        out += card("Тепло и импульсы", (rel.cares > 0 || rel.impulses > 0)
-            ? '<div class="rp-mini-3"><div><b>' + rel.cares + '</b><span>тепла</span></div>'
-                + '<div><b>' + rel.impulses + '</b><span>импульсов</span></div></div>'
-            : emptyBox("Знаков заботы пока нет…"));
-        out += card("Настроение пары", rel.mood
-            ? '<div class="rp-big rp-big-sm">' + esc(rel.mood) + '</div>'
-            : emptyBox("Настроение пары не отмечено…"));
-        if (rel.start) {
-            var startIso = toIso(rel.start);
-            var startTxt = startIso ? fmtDate(startIso) : cut(rel.start, 20);
-            out += card("Вместе с", '<div class="rp-chart-note">' + esc(startTxt) + '</div>');
-        }
-
-        out += '</div>';
-        return out;
+    function igBars(points, color, aria, unit) {
+        if (!points || !points.length) return "";
+        return barChart(points, { color: color, aria: aria, unit: unit, labels: igXLabels(points), h: 112 });
     }
 
-    /* ---------- Главная разметка ---------- */
+    function igStatRow(valueHtml, caption, noteHtml, color) {
+        return '<div class="rp-ig-stat" style="--acc:' + (color || IG_COL.gold) + '">'
+            + '<span class="rp-ig-stat-v">' + valueHtml + '</span>'
+            + '<span class="rp-ig-stat-k">' + esc(tx(caption)) + '</span>'
+            + (noteHtml ? '<span class="rp-ig-stat-n">' + noteHtml + '</span>' : '')
+            + '</div>';
+    }
 
-    function summaryHtml(r) {
-        var list = oarr(r.summary);
-        var out = '<div class="rp-summary' + (list.length ? "" : " rp-sum-empty") + '">';
-        if (list.length) {
-            out += '<div class="rp-sum-head"><span class="rp-sum-ic">' + rpIconSvg("spark") + '</span>'
-                + '<span class="rp-sum-title">Главное за период</span></div>';
-        }
-        for (var i = 0; i < list.length; i++) {
-            out += '<p class="rp-sum-p"><span class="rp-sum-n">' + pad2(i + 1) + '</span>'
-                + esc(tx(list[i])) + '</p>';
+    /* Шапка: заголовок, подпись «ЗА ВСЁ ВРЕМЯ» и золотая hero-плитка. */
+    function igHeader(r, d) {
+        var has = !!r.hasData;
+        var days = r.elapsedDays || r.days || 1;
+        var pctAct = has ? (igPct(r.activeDays || 0, days) || 0) : 0;
+        var eyebrow = has && r.from ? "ПУТЬ С " + fmtDateFull(r.from).toUpperCase() : "ПЕРВАЯ ЗАПИСЬ — НАЧАЛО ПУТИ";
+        var unitTxt = has ? plural(r.activeDays || 0, "день с записями", "дня с записями", "дней с записями") : "дней с записями · старт сегодня";
+        var chips = "";
+        if ((d && d.streak) > 0) chips += '<span class="rp-ig-chip">' + rpIconSvg("flame") + '<span>Серия ' + d.streak + ' ' + plural(d.streak, "день", "дня", "дней") + '</span></span>';
+        chips += '<span class="rp-ig-chip">' + rpIconSvg("star") + '<span>Уровень ' + r.xp.level + '</span></span>';
+        chips += '<span class="rp-ig-chip">' + rpIconSvg("bolt") + '<span>' + esc(fmtNum(r.xp.total)) + ' XP</span></span>';
+        return ''
+            + '<div class="rp-head rp-ig-head">'
+            + '<div class="rp-ig-headline">'
+            + '<div><span class="rp-ig-kicker">ТВОЯ ЖИЗНЬ В ЦИФРАХ</span><span class="rp-ig-subtitle">все сферы жизни · только факты</span></div>'
+            + '<span class="rp-ig-alltime">' + rpIconSvg("spark") + 'ЗА ВСЁ ВРЕМЯ</span>'
+            + '</div>'
+            + '<div class="rp-ig-hero">'
+            + '<span class="rp-ig-hero-orb" aria-hidden="true"></span>'
+            + '<div class="rp-ig-hero-row">'
+            + '<div class="rp-ig-hero-main">'
+            + '<span class="rp-ig-hero-eyebrow">' + esc(eyebrow) + '</span>'
+            + '<div class="rp-ig-hero-num">' + esc(String(r.activeDays || 0)) + '<span>' + esc(unitTxt) + '</span></div>'
+            + '</div>'
+            + '<div class="rp-ig-hero-side">' + igRing(pctAct, pctAct + "%", IG_COL.gold, 78) + '<small>дней в ритме</small></div>'
+            + '</div>'
+            + '<div class="rp-ig-hero-chips">' + chips + '</div>'
+            + '</div>'
+            + '</div>';
+    }
+
+    function igPulse(r) {
+        if (!r.hasData || !r.summary || !r.summary.length) return "";
+        var cols = [IG_COL.gold, IG_COL.cyan, IG_COL.violet, IG_COL.green, IG_COL.orange];
+        var rows = "", i;
+        for (i = 0; i < r.summary.length; i++) rows += '<li style="--dot:' + cols[i % cols.length] + '"><span class="rp-ig-pulse-dot"></span><span>' + esc(r.summary[i]) + '</span></li>';
+        return '<section class="rp-ig-pulse"><header class="rp-ig-pulse-h">' + rpIconSvg("spark") + '<span>ГЛАВНОЕ ЗА ВСЁ ВРЕМЯ</span></header><ul>' + rows + '</ul></section>';
+    }
+
+    function igRings(items) {
+        if (!items || !items.length) return "";
+        var out = '<div class="rp-ig-rings rp-n' + items.length + '">', i;
+        for (i = 0; i < items.length; i++) {
+            var it = items[i];
+            out += '<div class="rp-ig-ringcell" style="--acc:' + it.color + '">' + igRing(it.pct, it.val, it.color, 86)
+                + '<b>' + esc(it.title) + '</b><small>' + esc(it.sub || "") + '</small></div>';
         }
         return out + '</div>';
     }
 
+    function igBalance(r, d) {
+        var items = [];
+        if (r.habits.days > 0) {
+            var hp = igPct(r.habits.days, r.elapsedDays) || 0;
+            items.push({ pct: hp, val: hp + "%", color: IG_COL.green, title: "Привычки", sub: r.habits.days + " из " + r.elapsedDays + " дн." });
+        }
+        if (d.goals.total > 0) {
+            var gp = igPct(d.goals.done, d.goals.total) || 0;
+            items.push({ pct: gp, val: gp + "%", color: IG_COL.violet, title: "Цели", sub: d.goals.done + " из " + d.goals.total });
+        }
+        if (r.money.savedPct !== null) {
+            items.push({ pct: r.money.savedPct, val: r.money.savedPct + "%", color: IG_COL.cyan, title: "Сбережения", sub: "доля дохода" });
+        }
+        if (d.vocab.total > 0) {
+            var vp = igPct(d.vocab.learned, d.vocab.total) || 0;
+            items.push({ pct: vp, val: vp + "%", color: IG_COL.pink, title: "Слова", sub: d.vocab.learned + " из " + d.vocab.total });
+        }
+        if (!items.length) return "";
+        return igRings(items.slice(0, 4));
+    }
+
+    function igDonut(cats, total, size) {
+        size = size || 136;
+        var rr = 40, C = 2 * Math.PI * rr;
+        var out = '<div class="rp-ig-donut" style="width:' + size + 'px;height:' + size + 'px">'
+            + '<svg viewBox="0 0 100 100" width="' + size + '" height="' + size + '" role="img" aria-label="Расходы по категориям">'
+            + '<circle class="rp-ig-ring-track" cx="50" cy="50" r="' + rr + '" fill="none" stroke-width="11"></circle>';
+        var acc = 0, i;
+        for (i = 0; i < cats.length; i++) {
+            var part = cats[i].amount / total;
+            if (!(part > 0)) continue;
+            var len = part * C;
+            out += '<circle cx="50" cy="50" r="' + rr + '" fill="none" stroke="' + IG_PIE[i % IG_PIE.length] + '" stroke-width="11" stroke-dasharray="' + len.toFixed(2) + ' ' + (C - len).toFixed(2) + '" stroke-dashoffset="' + (-acc).toFixed(2) + '" transform="rotate(-90 50 50)"></circle>';
+            acc += len;
+        }
+        out += '</svg><div class="rp-ig-donut-c"><b>' + esc(fmtNum(total)) + '</b><span>₽ · всего</span></div></div>';
+        return out;
+    }
+
+    /* ---------- пустые состояния ---------- */
+
+    function igZero() {
+        var hints = [
+            { icon: "smile", color: IG_COL.gold, t: "Настроение", d: "Линия средних и ритм по дням недели" },
+            { icon: "wallet", color: IG_COL.cyan, t: "Финансы", d: "Кольцевая структура трат и динамика" },
+            { icon: "heart", color: IG_COL.pink, t: "Здоровье", d: "Сон, вода, давление и вес на одном экране" }
+        ];
+        var out = '<section class="rp-ig-zero">'
+            + '<div class="rp-ig-zero-art" aria-hidden="true"><span class="rp-ig-zero-ring r1"></span><span class="rp-ig-zero-ring r2"></span>'
+            + '<span class="rp-ig-zero-ic">' + rpIconSvg("spark") + '</span></div>'
+            + '<div class="rp-ig-zero-h">Здесь начнётся твоя история</div>'
+            + '<p class="rp-ig-zero-t">Пока нет ни одной записи. Отметь настроение, привычку, сон или трату — и аналитика за всё время оживёт.</p>'
+            + '</section><div class="rp-ig-hints">';
+        for (var i = 0; i < hints.length; i++) {
+            out += '<div class="rp-ig-hint" style="--acc:' + hints[i].color + '"><span class="rp-ig-hint-ic">' + rpIconSvg(hints[i].icon) + '</span>'
+                + '<span><b>' + esc(hints[i].t) + '</b><small>' + esc(hints[i].d) + '</small></span></div>';
+        }
+        return out + '</div>';
+    }
+
+    /* ---------- ОБЗОР ---------- */
+
+    function igHabitsCard(r, d) {
+        if (!d.habits.length) {
+            return igCard({ title: "ПРИВЫЧКИ", icon: "check", color: IG_COL.green,
+                body: igEmpty("check", "Привычек пока нет", "Добавь привычку в разделе «Сегодня» — здесь появится, как она растёт.") });
+        }
+        var max = 0, i;
+        for (i = 0; i < d.habits.length; i++) if (d.habits[i].count > max) max = d.habits[i].count;
+        if (!max) {
+            return igCard({ title: "ПРИВЫЧКИ", icon: "check", color: IG_COL.green,
+                body: igEmpty("check", "Пока ни одной отметки", "Отметь привычку в разделе «Сегодня» — и здесь появится полоса её прогресса.") });
+        }
+        var rows = "";
+        for (i = 0; i < d.habits.length && i < 6; i++) {
+            var h = d.habits[i];
+            var pct = Math.round((h.count / max) * 100);
+            rows += '<div class="rp-ig-row"><div class="rp-ig-row-h"><span class="rp-ig-row-t">' + esc(h.name) + '</span><span class="rp-ig-row-v">' + h.count + ' ×</span></div>'
+                + igBar(pct, i === 0 ? IG_COL.green : IG_COL.gold)
+                + '<div class="rp-ig-row-s">' + esc(h.days + " " + plural(h.days, "день", "дня", "дней") + " с отметками") + '</div></div>';
+        }
+        var pctDays = igPct(r.habits.days, r.elapsedDays) || 0;
+        var body = '<div class="rp-ig-split">'
+            + '<div class="rp-ig-split-l">' + igRing(pctDays, pctDays + "%", IG_COL.green, 94) + '<small>дней с привычками</small></div>'
+            + '<div class="rp-ig-split-r">' + rows + '</div></div>';
+        return igCard({ title: "РИТМ ПРИВЫЧЕК", icon: "check", color: IG_COL.green,
+            right: esc(r.habits.total + " " + plural(r.habits.total, "отметка", "отметки", "отметок")), body: body });
+    }
+
+    function igWeekdayCard(r) {
+        var wb = weekdayBars(r);
+        if (!wb.any) {
+            return igCard({ title: "РИТМ НЕДЕЛИ", icon: "calendar", color: IG_COL.cyan,
+                body: igEmpty("calendar", "Ритм недели пока не виден", "Отмечай настроение, сон или привычки несколько дней — и увидишь свои сильные дни.") });
+        }
+        var names = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"];
+        return igCard({ title: "РИТМ НЕДЕЛИ", icon: "calendar", color: IG_COL.cyan,
+            body: barChart(wb.points, { color: IG_COL.cyan, aria: "Активность по дням недели", unit: "сигналов", labels: wb.labels, h: 112 })
+                + '<div class="rp-ig-cap">Чаще всего записи появляются: <b>' + esc(names[wb.best] || "—") + '</b>. Высота столбика — среднее число отметок в такой день недели.</div>' });
+    }
+
+    function igActivityCard(r) {
+        var apts = igChunkSeries(r.rows, function (x) { return signals(x); }, 40, "avg");
+        var any = false, i;
+        for (i = 0; i < apts.length; i++) if (apts[i].v > 0) { any = true; break; }
+        if (!any) {
+            return igCard({ title: "КАРТА АКТИВНОСТИ", icon: "pulse", color: IG_COL.orange,
+                body: igEmpty("pulse", "Карта активности пустует", "Отмечай привычки, сон, настроение или траты — и здесь появятся твои активные дни.") });
+        }
+        var best = null;
+        for (i = 0; i < r.rows.length; i++) {
+            var sg = signals(r.rows[i]);
+            if (sg > 0 && (!best || sg > best.n)) best = { iso: r.rows[i].iso, n: sg };
+        }
+        var facts = [];
+        if (best) facts.push(["ЛУЧШИЙ ДЕНЬ", fmtDate(best.iso) + " · " + best.n + " " + plural(best.n, "сигнал", "сигнала", "сигналов")]);
+        facts.push(["АКТИВНЫХ ДНЕЙ", (r.activeDays || 0) + " из " + r.elapsedDays]);
+        return igCard({ title: "КАРТА АКТИВНОСТИ", icon: "pulse", color: IG_COL.orange,
+            body: igBars(apts, IG_COL.orange, "Активность по времени", "сигналов") + igFacts(facts) });
+    }
+
+    function igSpheresCard(r, d) {
+        var smax = 0, i;
+        for (i = 0; i < d.spheres.length; i++) if (d.spheres[i].xp > smax) smax = d.spheres[i].xp;
+        if (smax <= 0) return "";
+        var cols = [IG_COL.gold, IG_COL.green, IG_COL.violet, IG_COL.cyan, IG_COL.pink];
+        var rows = "";
+        for (i = 0; i < d.spheres.length; i++) {
+            var sp = d.spheres[i];
+            rows += '<div class="rp-ig-row"><div class="rp-ig-row-h"><span class="rp-ig-row-t">' + esc(sp.label) + '</span><span class="rp-ig-row-v">' + esc(fmtNum(sp.xp)) + ' XP</span></div>'
+                + igBar(Math.round((sp.xp / smax) * 100), cols[i % cols.length]) + '</div>';
+        }
+        return igCard({ title: "ОПЫТ ПО СФЕРАМ", icon: "star", color: IG_COL.violet,
+            right: esc(fmtNum(r.xp.total) + " XP · ур. " + r.xp.level),
+            body: '<div class="rp-ig-rows">' + rows + '</div>' });
+    }
+
+    function igOverview(r, d) {
+        if (!r.hasData) return igZero();
+        var out = igPulse(r);
+        out += igKpis([
+            { k: "Настроение", v: r.mood.avg !== null ? fmt1(r.mood.avg) : "—", unit: r.mood.avg !== null ? "из 10" : "", icon: "smile", color: IG_COL.pink,
+              pct: r.mood.avg !== null ? r.mood.avg * 10 : null,
+              note: r.mood.count ? r.mood.count + " " + plural(r.mood.count, "отметка", "отметки", "отметок") : "пока нет отметок" },
+            { k: "Сон", v: r.sleep.avg !== null ? fmt1(r.sleep.avg) : "—", unit: r.sleep.avg !== null ? "ч в среднем" : "", icon: "moon", color: IG_COL.blue,
+              pct: r.sleep.avg !== null ? Math.min(100, Math.round((r.sleep.avg / 8) * 100)) : null,
+              note: r.sleep.count ? r.sleep.count + " " + plural(r.sleep.count, "ночь", "ночи", "ночей") + " · ориентир 8 ч" : "пока нет записей" },
+            { k: "Привычки", v: String(r.habits.total), unit: plural(r.habits.total, "отметка", "отметки", "отметок"), icon: "check", color: IG_COL.green,
+              pct: r.habits.days ? igPct(r.habits.days, r.elapsedDays) : null,
+              note: r.habits.days ? r.habits.days + " " + plural(r.habits.days, "день", "дня", "дней") + " с отметками" : "пока нет отметок" },
+            { k: "Активность", v: String(r.activeDays), unit: plural(r.activeDays, "день", "дня", "дней"), icon: "pulse", color: IG_COL.orange,
+              pct: igPct(r.activeDays, r.elapsedDays),
+              note: "из " + r.elapsedDays + " " + plural(r.elapsedDays, "дня", "дней", "дней") + " охвата" }
+        ]);
+        out += igBalance(r, d);
+        var mpts = igChunkSeries(r.rows, function (x) { return x.mood; }, 36, "avg");
+        out += igCard({ title: "НАСТРОЕНИЕ", icon: "smile", color: IG_COL.gold,
+            right: r.mood.count ? esc(r.mood.count + " " + plural(r.mood.count, "отметка", "отметки", "отметок")) : "",
+            body: mpts.length
+                ? igStatRow(fmt1(r.mood.avg) + '<small>из 10</small>', "средний балл за всё время", "", IG_COL.gold)
+                    + igLine(mpts, IG_COL.gold, "Настроение по времени", 1, 10, "из 10")
+                : igEmpty("smile", "Настроение пока не отмечено", "Отметь настроение в разделе «Сегодня» — здесь появится линия твоего состояния.") });
+        out += igHabitsCard(r, d);
+        out += igWeekdayCard(r);
+        out += igActivityCard(r);
+        out += igSpheresCard(r, d);
+        return out;
+    }
+
+    /* ---------- ЗДОРОВЬЕ ---------- */
+
+    function igHealth(r, d) {
+        var bp = bpStats(d);
+        var wlog = d.weightLog || [];
+        var curW = d.weight !== null ? d.weight : (wlog.length ? wlog[wlog.length - 1].kg : null);
+        var quals = [], en = [], an = [], i;
+        for (i = 0; i < d.sleeps.length; i++) if (d.sleeps[i].quality !== null) quals.push(d.sleeps[i].quality);
+        for (i = 0; i < d.moodEntries.length; i++) {
+            if (d.moodEntries[i].energy !== null) en.push(d.moodEntries[i].energy);
+            if (d.moodEntries[i].anxiety !== null) an.push(d.moodEntries[i].anxiety);
+        }
+        var qavg = mean(quals), enAvg = mean(en), anAvg = mean(an);
+        var any = r.mood.count || r.sleep.count || r.water.count || r.kcal.count || curW !== null || bp.bpCount || bp.pulseCount || r.symptoms.days || en.length || an.length;
+        if (!any) {
+            return igEmptyCard("heart", "Здоровье пока без цифр", "Запиши сон, воду, вес или давление в разделе «Здоровье» — и здесь появится инфографика за всё время.", IG_COL.green);
+        }
+        var out = igKpis([
+            { k: "Сон", v: r.sleep.avg !== null ? fmt1(r.sleep.avg) : "—", unit: "ч в среднем", icon: "moon", color: IG_COL.blue,
+              pct: r.sleep.avg !== null ? Math.min(100, Math.round((r.sleep.avg / 8) * 100)) : null,
+              note: r.sleep.count ? r.sleep.count + " " + plural(r.sleep.count, "ночь", "ночи", "ночей") + " · ориентир 8 ч" : "пока нет записей" },
+            { k: "Вода", v: r.water.avgMl !== null ? fmtNum(r.water.avgMl) : "—", unit: "мл в день", icon: "drop", color: IG_COL.cyan,
+              pct: r.water.avgMl !== null ? Math.min(100, Math.round((r.water.avgMl / 2000) * 100)) : null,
+              note: r.water.count ? "в среднем · ориентир 2 л" : "пока нет записей" },
+            { k: "Калории", v: r.kcal.avg !== null ? fmtNum(r.kcal.avg) : "—", unit: "ккал в день", icon: "apple", color: IG_COL.orange,
+              pct: null,
+              note: r.kcal.count ? r.kcal.count + " " + plural(r.kcal.count, "день", "дня", "дней") + " с записями" : "пока нет записей" },
+            { k: "Вес", v: curW !== null ? fmt1(curW) : "—", unit: curW !== null ? "кг" : "", icon: "scale", color: IG_COL.green,
+              pct: null,
+              note: d.bmi !== null ? "ИМТ " + fmt1(d.bmi) + " · " + bmiWord(d.bmi) : (curW !== null ? "ИМТ не рассчитан" : "пока нет замеров") }
+        ]);
+
+        if (r.sleep.count) {
+            var slpts = igChunkSeries(r.rows, function (x) { return x.sleep; }, 36, "avg");
+            out += igCard({ title: "СОН", icon: "moon", color: IG_COL.blue,
+                body: igStatRow(fmt1(r.sleep.avg) + '<small>ч</small>', "в среднем за ночь", "", IG_COL.blue)
+                    + igLine(slpts, IG_COL.blue, "Сон по времени", 0, undefined, "ч")
+                    + igFacts([["НОЧЕЙ", String(r.sleep.count)], ["МИНИМУМ", fmt1(r.sleep.min) + " ч"], ["КАЧЕСТВО", qavg !== null ? fmt1(qavg) + " / 5" : "—"]]) });
+        } else {
+            out += igCard({ title: "СОН", icon: "moon", color: IG_COL.blue,
+                body: igEmpty("moon", "Сон пока не отмечен", "Добавь ночной сон в разделе «Здоровье» — увидишь среднее и динамику.") });
+        }
+
+        var wpts = igChunkSeries(r.rows, function (x) { return x.water; }, 36, "avg");
+        var kpts = igChunkSeries(r.rows, function (x) { return x.kcal; }, 36, "avg");
+        if (wpts.length || kpts.length) {
+            var fbody = "";
+            if (wpts.length) fbody += '<div class="rp-ig-sub"><div class="rp-ig-sub-h"><span class="rp-ig-dot" style="background:var(--rp-cyan)"></span><span>Вода, мл в день</span><span class="rp-ig-sub-v">' + esc(fmtNum(r.water.avgMl)) + ' в среднем</span></div>' + igLine(wpts, IG_COL.cyan, "Вода по времени", 0, undefined, "мл") + '</div>';
+            if (kpts.length) fbody += '<div class="rp-ig-sub' + (wpts.length ? " rp-ig-sub-b" : "") + '"><div class="rp-ig-sub-h"><span class="rp-ig-dot" style="background:var(--rp-orange)"></span><span>Калории, ккал в день</span><span class="rp-ig-sub-v">' + esc(fmtNum(r.kcal.avg)) + ' в среднем</span></div>' + igLine(kpts, IG_COL.orange, "Калории по времени", 0, undefined, "ккал") + '</div>';
+            out += igCard({ title: "ВОДА И ПИТАНИЕ", icon: "apple", color: IG_COL.cyan, body: fbody });
+        } else {
+            out += igCard({ title: "ВОДА И ПИТАНИЕ", icon: "apple", color: IG_COL.cyan,
+                body: igEmpty("drop", "Вода и калории пока не отмечены", "Записывай воду и питание в разделе «Здоровье» — здесь появятся линии динамики.") });
+        }
+
+        if (d.moodEntries.length && (en.length || an.length)) {
+            var series = [];
+            if (en.length) series.push({ points: d.moodEntries.map(function (e) { return { v: e.energy === null ? null : e.energy }; }), cls: "rp-s-energy" });
+            if (an.length) series.push({ points: d.moodEntries.map(function (e) { return { v: e.anxiety === null ? null : e.anxiety }; }), cls: "rp-s-anxiety" });
+            out += igCard({ title: "ЭНЕРГИЯ И ТРЕВОГА", icon: "bolt", color: IG_COL.violet,
+                body: '<div class="rp-ig-legend"><span><i style="background:var(--rp-green)"></i>Энергия · ' + (enAvg !== null ? fmt1(enAvg) : "—") + ' из 5</span>'
+                    + '<span><i style="background:var(--rp-pink)"></i>Тревога · ' + (anAvg !== null ? fmt1(anAvg) : "—") + ' из 5</span></div>'
+                    + multiLineChart(series, { h: 118, aria: "Энергия и тревога" })
+                    + '<div class="rp-ig-cap">Шкала от 1 до 5 · по ' + esc(d.moodEntries.length + " " + plural(d.moodEntries.length, "отметке", "отметкам", "отметкам")) + ' настроения.</div>' });
+        } else if (r.mood.count) {
+            out += igCard({ title: "ЭНЕРГИЯ И ТРЕВОГА", icon: "bolt", color: IG_COL.violet,
+                body: igEmpty("bolt", "Энергия и тревога не отмечены", "При записи настроения добавь уровень энергии и тревоги — здесь появится их динамика.") });
+        }
+
+        if (curW !== null) {
+            var wbody = igStatRow(fmt1(curW) + '<small>кг</small>', "текущий вес", d.bmi !== null ? "ИМТ " + fmt1(d.bmi) + " · " + bmiWord(d.bmi) : "", IG_COL.green);
+            if (wlog.length) {
+                var wpts2 = wlog.map(function (w) { return { v: w.kg, label: fmtDate(w.iso) }; });
+                wbody += igLine(wpts2, IG_COL.green, "Вес по замерам", undefined, undefined, "кг");
+            }
+            if (d.weightGoal !== null) {
+                var startW = wlog.length ? wlog[0].kg : curW;
+                var gprog;
+                if (Math.abs(startW - d.weightGoal) > 0.05) gprog = Math.max(0, Math.min(100, Math.round(((startW - curW) / (startW - d.weightGoal)) * 100)));
+                else gprog = 100;
+                wbody += '<div class="rp-ig-goal"><div class="rp-ig-row-h"><span class="rp-ig-row-t">Цель по весу</span><span class="rp-ig-row-v">' + esc(fmt1(d.weightGoal)) + ' кг</span></div>'
+                    + igBar(gprog, IG_COL.green)
+                    + '<div class="rp-ig-row-s">' + (gprog >= 100 ? "Цель достигнута — отличная работа." : "Пройдено " + gprog + "% пути" + (wlog.length ? " · старт " + fmt1(startW) + " кг" : "")) + '</div></div>';
+            } else if (wlog.length) {
+                wbody += '<div class="rp-ig-cap">Цель по весу не задана — добавь её в разделе «Здоровье».</div>';
+            }
+            out += igCard({ title: "ВЕС И ИМТ", icon: "scale", color: IG_COL.green, body: wbody });
+        }
+
+        if (bp.bpCount || bp.pulseCount) {
+            var bpbody = "";
+            if (bp.bpCount) {
+                bpbody += '<div class="rp-ig-split"><div class="rp-ig-split-l"><div class="rp-ig-bpnum"><b>' + esc(String(bp.lastSys)) + '</b><i>/</i><b>' + esc(String(bp.lastDia)) + '</b><small>мм рт. ст.</small></div>'
+                    + '<small>последний замер · ' + esc(fmtDate(bp.lastBpIso)) + '</small></div>'
+                    + '<div class="rp-ig-split-r">' + igFacts([["СРЕДНЕЕ", bp.avgSys !== null ? fmt1(bp.avgSys) + "/" + fmt1(bp.avgDia) : "—"], ["ЗАМЕРОВ", String(bp.bpCount)]]) + '</div></div>';
+                if (d.bp.length > 1) {
+                    bpbody += multiLineChart([
+                        { points: d.bp.map(function (b) { return { v: b.sys === null ? null : b.sys }; }), cls: "rp-s-sys" },
+                        { points: d.bp.map(function (b) { return { v: b.dia === null ? null : b.dia }; }), cls: "rp-s-dia" }
+                    ], { h: 112, aria: "Давление по замерам" });
+                    bpbody += '<div class="rp-ig-legend"><span><i style="background:var(--rp-cyan)"></i>Верхнее</span><span><i style="background:var(--rp-violet)"></i>Нижнее</span></div>';
+                }
+            }
+            if (bp.pulseCount) {
+                bpbody += '<div class="rp-ig-goal"><div class="rp-ig-row-h"><span class="rp-ig-row-t">Пульс</span><span class="rp-ig-row-v">' + esc(String(bp.lastPulse)) + ' уд/мин</span></div>'
+                    + '<div class="rp-ig-row-s">последний замер ' + esc(fmtDate(bp.lastPulseIso)) + (bp.avgPulse !== null ? " · в среднем " + fmt1(bp.avgPulse) : "") + ' · замеров: ' + bp.pulseCount + '</div></div>';
+            }
+            out += igCard({ title: "ДАВЛЕНИЕ И ПУЛЬС", icon: "heart", color: IG_COL.pink, body: bpbody });
+        } else {
+            out += igCard({ title: "ДАВЛЕНИЕ И ПУЛЬС", icon: "heart", color: IG_COL.pink,
+                body: igEmpty("heart", "Замеров пока нет", "Добавь давление или пульс в разделе «Здоровье» — здесь появится динамика за всё время.") });
+        }
+
+        if (r.symptoms.days > 0) {
+            var spct = igPct(r.symptoms.days, r.elapsedDays) || 0;
+            out += igCard({ title: "СИМПТОМЫ", icon: "pulse", color: IG_COL.orange,
+                body: igStatRow(String(r.symptoms.days) + '<small>' + plural(r.symptoms.days, "день", "дня", "дней") + '</small>', "с жалобами за всё время", "", IG_COL.orange)
+                    + igBar(spct, IG_COL.orange)
+                    + '<div class="rp-ig-cap">' + spct + '% дней охвата. Подробности по симптомам — в разделе «Здоровье».</div>' });
+        }
+        return out;
+    }
+
+    /* ---------- УЧЁБА ---------- */
+
+    function igDiaryCard(d, color, title) {
+        var dy = d.diary;
+        if (!dy || !dy.count) {
+            return igCard({ title: title || "ДНЕВНИК", icon: "notes", color: color || IG_COL.cyan,
+                body: igEmpty("notes", "Дневник пока пуст", "Добавь запись в разделе «Дневник» — здесь появятся последние мысли и их настроение.") });
+        }
+        var dr = "", i;
+        for (i = 0; i < dy.recent.length; i++) {
+            var de = dy.recent[i];
+            dr += '<div class="rp-ig-note"><div class="rp-ig-note-h"><span>' + esc(fmtDateFull(de.iso)) + '</span>'
+                + (de.mood !== null ? '<i>настроение ' + de.mood + '/10</i>' : '') + '</div><p>' + esc(de.text || "Без текста") + '</p></div>';
+        }
+        return igCard({ title: title || "ДНЕВНИК", icon: "notes", color: color || IG_COL.cyan,
+            right: esc(dy.count + " " + plural(dy.count, "запись", "записи", "записей")),
+            body: '<div class="rp-ig-notes">' + dr + '</div>' + (dy.count > dy.recent.length ? '<div class="rp-ig-cap">Показаны последние ' + dy.recent.length + ' из ' + dy.count + '.</div>' : '') });
+    }
+
+    function igStudy(r, d) {
+        var crs = d.courses.rows || [], v = d.vocab, rec = d.records, bk = d.books, dy = d.diary;
+        var any = crs.length || v.total || v.said || rec.filled || rec.history || bk || dy.count || d.graphNotes || r.xp.total || r.xp.courses;
+        if (!any) {
+            return igEmptyCard("book", "Учёба ждёт первой отметки", "Пройди урок, добавь слово или запись в дневник — здесь появится учебный путь за всё время.", IG_COL.violet);
+        }
+        var out = igKpis([
+            { k: "Слов выучено", v: v.total ? String(v.learned) : (v.said ? String(v.said) : "—"), unit: v.total ? "из " + v.total : (v.said ? "фраз сказано" : ""), icon: "book", color: IG_COL.violet,
+              pct: v.total ? igPct(v.learned, v.total) : null,
+              note: v.total ? (v.said ? "Сказано фраз: " + v.said : "Словарь наполняется") : "Словарь пока пуст" },
+            { k: "Курсов пройдено", v: String(r.xp.courses), unit: plural(r.xp.courses, "курс", "курса", "курсов"), icon: "trophy", color: IG_COL.gold, pct: null,
+              note: crs.length ? (d.courses.inProgress ? "В процессе: " + d.courses.inProgress : "Всего в каталоге: " + crs.length) : "Каталог курсов ещё не загружен" },
+            { k: "Записей в дневнике", v: String(dy.count), unit: plural(dy.count, "запись", "записи", "записей"), icon: "notes", color: IG_COL.cyan, pct: null,
+              note: dy.count ? "Самая свежая: " + fmtDate(dy.recent[0].iso) : "Дневник пока пуст" },
+            { k: "Заметок в графе", v: String(d.graphNotes), unit: plural(d.graphNotes, "заметка", "заметки", "заметок"), icon: "graph", color: IG_COL.green, pct: null,
+              note: d.graphNotes ? "Связи и идеи из заметок" : "Пока без заметок" }
+        ]);
+
+        var cs;
+        if (crs.length) {
+            var sum = 0, doneN = 0, i;
+            for (i = 0; i < crs.length; i++) { sum += crs[i].pct; if (crs[i].isDone) doneN++; }
+            var avgPct = Math.round(sum / crs.length);
+            var crows = "", maxShow = 6;
+            for (i = 0; i < crs.length && i < maxShow; i++) {
+                var c = crs[i];
+                crows += '<div class="rp-ig-row"><div class="rp-ig-row-h"><span class="rp-ig-row-t">' + (c.isDone ? "✓ " : "") + esc(c.title) + '</span><span class="rp-ig-row-v">' + c.pct + '%</span></div>'
+                    + igBar(c.pct, c.isDone ? IG_COL.green : IG_COL.violet) + '</div>';
+            }
+            if (crs.length > maxShow) crows += '<div class="rp-ig-cap">…и ещё ' + (crs.length - maxShow) + ' ' + plural(crs.length - maxShow, "курс", "курса", "курсов") + ' в каталоге</div>';
+            cs = '<div class="rp-ig-split"><div class="rp-ig-split-l">' + igRing(avgPct, avgPct + "%", IG_COL.violet, 94) + '<small>средний прогресс</small></div>'
+                + '<div class="rp-ig-split-r">' + crows + '</div></div>'
+                + '<div class="rp-ig-cap">Пройдено курсов: <b>' + doneN + ' из ' + crs.length + '</b>.</div>';
+        } else {
+            cs = igEmpty("book", "Курсы пока не начаты", "Открой курс в разделе «Учёба» — прогресс по урокам появится здесь.");
+        }
+        out += igCard({ title: "КУРСЫ И УРОКИ", icon: "book", color: IG_COL.violet, body: cs });
+
+        if (v.total || v.said) {
+            var vb = "";
+            if (v.total) {
+                var vpct = igPct(v.learned, v.total) || 0;
+                vb += '<div class="rp-ig-split"><div class="rp-ig-split-l">' + igRing(vpct, vpct + "%", IG_COL.pink, 94) + '<small>словарный запас</small></div>'
+                    + '<div class="rp-ig-split-r">' + igFacts([["ВЫУЧЕНО", v.learned + " из " + v.total], ["СКАЗАНО ФРАЗ", String(v.said)], ["СЕРИЯ РЕЧИ", v.streak + " " + plural(v.streak, "день", "дня", "дней")]]) + '</div></div>';
+            } else {
+                vb += igFacts([["СКАЗАНО ФРАЗ", String(v.said)], ["СЕРИЯ РЕЧИ", v.streak + " " + plural(v.streak, "день", "дня", "дней")]]);
+            }
+            out += igCard({ title: "СЛОВА И РЕЧЬ", icon: "bolt", color: IG_COL.pink, body: vb });
+        }
+
+        if (bk) {
+            var bb = "";
+            if (bk.total > 0) {
+                var bpct = igPct(bk.read, bk.total) || 0;
+                bb += '<div class="rp-ig-split"><div class="rp-ig-split-l">' + igRing(bpct, bpct + "%", IG_COL.gold, 94) + '<small>полка прочитана</small></div>'
+                    + '<div class="rp-ig-split-r">' + igFacts([["ПРОЧИТАНО", bk.read + " из " + bk.total], ["ЗАМЕТОК", String(bk.notes)], ["ЗАПИСЕЙ", String(bk.logs)]])
+                    + (bk.goal !== null && bk.goal > 0 ? '<div class="rp-ig-goal"><div class="rp-ig-row-h"><span class="rp-ig-row-t">Цель по книгам</span><span class="rp-ig-row-v">' + bk.read + ' / ' + bk.goal + '</span></div>' + igBar(igPct(bk.read, bk.goal) || 0, IG_COL.gold) + '</div>' : "")
+                    + '</div></div>';
+            } else {
+                bb += igFacts([["КНИГ", "0"], ["ЗАМЕТОК", String(bk.notes)], ["ЗАПИСЕЙ", String(bk.logs)]])
+                    + '<div class="rp-ig-cap">Добавь первую книгу в разделе «Книги» — и здесь появится прогресс чтения.</div>';
+            }
+            out += igCard({ title: "КНИГИ", icon: "book", color: IG_COL.gold, body: bb });
+        } else {
+            out += igCard({ title: "КНИГИ", icon: "book", color: IG_COL.gold,
+                body: igEmpty("book", "Книжная полка пуста", "Добавь книгу и отмечай прочитанное в разделе «Книги» — увидишь прогресс здесь.") });
+        }
+
+        if (dy.count) out += igDiaryCard(d, IG_COL.cyan);
+
+        if (rec.filled || rec.history) {
+            out += igCard({ title: "РЕКОРДЫ", icon: "trophy", color: IG_COL.gold,
+                body: igFacts([["ЗАПОЛНЕНО ПОКАЗАТЕЛЕЙ", String(rec.filled)], ["ЗАПИСЕЙ В ИСТОРИИ", String(rec.history)]]) });
+        }
+        return out;
+    }
+
+    /* ---------- ДЕНЬГИ ---------- */
+
+    function igMoney(r, d) {
+        var m = r.money;
+        if (!(m.expense > 0 || m.income > 0)) {
+            return igEmptyCard("wallet", "Финансы пока без операций", "Добавь первый расход или доход в разделе «Деньги» — здесь появятся структура трат и динамика за всё время.", IG_COL.cyan);
+        }
+        var days = r.elapsedDays || 1;
+        var perDay = m.expense / days;
+        var out = "";
+        var totalFlow = m.income + m.expense;
+        var inW = totalFlow > 0 ? Math.round((m.income / totalFlow) * 100) : 0;
+        var diff = m.income - m.expense;
+        var flow = '<div class="rp-ig-flow-cols">'
+            + '<div class="rp-ig-flow-col"><i class="rp-ig-flow-dot" style="background:var(--rp-green)"></i><span>ПРИШЛО</span><b>' + esc(money(m.income)) + '</b></div>'
+            + '<div class="rp-ig-flow-col"><i class="rp-ig-flow-dot" style="background:var(--rp-orange)"></i><span>УШЛО</span><b>' + esc(money(m.expense)) + '</b></div>'
+            + '</div>'
+            + '<div class="rp-ig-flowbar"><i style="width:' + inW + '%;background:var(--rp-green)"></i><i style="width:' + (100 - inW) + '%;background:var(--rp-orange)"></i></div>'
+            + '<div class="rp-ig-flow-foot"><span>Разница: <b class="' + (diff > 0 ? "rp-ig-up" : (diff < 0 ? "rp-ig-down" : "")) + '">' + esc((diff > 0 ? "+" : "") + money(diff)) + '</b></span>'
+            + '<span>Сбережения: <b>' + (m.savedPct !== null ? m.savedPct + "%" : "—") + '</b></span></div>';
+        out += igCard({ title: "ДЕНЕЖНЫЙ ПОТОК", icon: "wallet", color: IG_COL.gold, body: flow });
+        out += igKpis([
+            { k: "Расходы", v: money(m.expense), icon: "wallet", color: IG_COL.orange, pct: null, note: "за всё время · в среднем " + money(Math.round(perDay)) + " в день" },
+            { k: "Доходы", v: money(m.income), icon: "coins", color: IG_COL.green, pct: null, note: m.income > 0 ? "за всё время" : "доходы не отмечены" },
+            { k: "Отложено", v: m.savedPct !== null ? m.savedPct + "%" : "—", unit: m.savedPct !== null ? "от дохода" : "", icon: "percent", color: IG_COL.cyan,
+              pct: m.savedPct !== null ? m.savedPct : null,
+              note: m.savedPct !== null ? "доля дохода, которая осталась" : "появится, когда будет доход" },
+            { k: "В среднем в день", v: money(Math.round(perDay)), icon: "clock", color: IG_COL.violet, pct: null, note: "траты за " + days + " " + plural(days, "день", "дня", "дней") + " охвата" }
+        ]);
+
+        if (m.byCat && m.byCat.length) {
+            var legend = "", i;
+            for (i = 0; i < m.byCat.length; i++) {
+                var ct = m.byCat[i];
+                var pc = m.expense > 0 ? Math.round((ct.amount / m.expense) * 100) : 0;
+                legend += '<li style="--dot:' + IG_PIE[i % IG_PIE.length] + '"><i></i><span class="rp-ig-lg-n">' + esc(catName(ct.cat)) + '</span>'
+                    + '<span class="rp-ig-lg-v">' + esc(money(ct.amount)) + '</span><span class="rp-ig-lg-p">' + pc + '%</span></li>';
+            }
+            out += igCard({ title: "СТРУКТУРА РАСХОДОВ", icon: "chart", color: IG_COL.violet,
+                body: '<div class="rp-ig-donutwrap">' + igDonut(m.byCat, m.expense, 136) + '<ul class="rp-ig-legend-list">' + legend + '</ul></div>' });
+        }
+
+        var spts = igChunkSeries(r.rows, function (x) { return x.spent; }, 30, "sum");
+        var anySpent = false, j;
+        for (j = 0; j < spts.length; j++) if (spts[j].v > 0) { anySpent = true; break; }
+        if (anySpent) {
+            out += igCard({ title: "ТРАТЫ ПО ВРЕМЕНИ", icon: "chart", color: IG_COL.orange,
+                body: igBars(spts, IG_COL.orange, "Траты по времени", "₽")
+                    + '<div class="rp-ig-cap">Сумма расходов на каждом отрезке времени. Столбик — сколько потрачено, подсказка с датой — при наведении.</div>' });
+        }
+        return out;
+    }
+
+    /* ---------- РИТУАЛЫ ---------- */
+
+    function igRituals(r, d) {
+        var g = d.goals, dy = d.diary, rec = d.records, hb = d.habits;
+        var any = r.habits.days || hb.length || g.total || dy.count || rec.filled || rec.history || d.streak;
+        if (!any) {
+            return igEmptyCard("spark", "Ритуалы ещё не начаты", "Отмечай привычки и цели — здесь появится твой ежедневный ритм и прогресс за всё время.", IG_COL.orange);
+        }
+        var out = igKpis([
+            { k: "Серия", v: String(d.streak), unit: plural(d.streak, "день", "дня", "дней") + " подряд", icon: "flame", color: IG_COL.orange, pct: null,
+              note: d.streak > 0 ? "Так держать!" : "Отметь привычку сегодня" },
+            { k: "Отметок привычек", v: String(r.habits.total), unit: plural(r.habits.total, "отметка", "отметки", "отметок"), icon: "check", color: IG_COL.green,
+              pct: igPct(r.habits.days, r.elapsedDays),
+              note: r.habits.days ? r.habits.days + " " + plural(r.habits.days, "день", "дня", "дней") + " с привычками" : "пока ни одной отметки" },
+            { k: "Цели", v: g.total ? String(g.done) : "—", unit: g.total ? "из " + g.total + " " + plural(g.total, "цели", "целей", "целей") : "целей нет", icon: "target", color: IG_COL.violet,
+              pct: igPct(g.done, g.total),
+              note: g.total ? "выполнено " + (igPct(g.done, g.total) || 0) + "%" : "добавь цель в разделе «Цели»" },
+            { k: "Записей в дневнике", v: String(dy.count), unit: plural(dy.count, "запись", "записи", "записей"), icon: "notes", color: IG_COL.cyan, pct: null,
+              note: dy.count ? "последняя: " + fmtDate(dy.recent[0].iso) : "дневник пока пуст" }
+        ]);
+        out += igHabitsCard(r, d);
+
+        if (g.total) {
+            var gpct = igPct(g.done, g.total) || 0, glist = "", i;
+            for (i = 0; i < g.list.length && i < 10; i++) {
+                var gg = g.list[i];
+                glist += '<div class="rp-ig-goalitem' + (gg.done ? " is-done" : "") + '"><span class="rp-ig-goalmark">' + (gg.done ? rpIconSvg("check") : "") + '</span>'
+                    + '<span class="rp-ig-goalt">' + esc(gg.title) + '</span>' + (gg.horizon ? '<i>' + esc(gg.horizon) + '</i>' : '') + '</div>';
+            }
+            if (g.list.length > 10) glist += '<div class="rp-ig-cap">…и ещё ' + (g.list.length - 10) + ' ' + plural(g.list.length - 10, "цель", "цели", "целей") + '</div>';
+            out += igCard({ title: "ЦЕЛИ", icon: "target", color: IG_COL.violet,
+                right: esc(g.done + " из " + g.total + " выполнено"),
+                body: '<div class="rp-ig-split"><div class="rp-ig-split-l">' + igRing(gpct, gpct + "%", IG_COL.violet, 94) + '<small>целей выполнено</small></div>'
+                    + '<div class="rp-ig-split-r rp-ig-goals">' + glist + '</div></div>' });
+        } else {
+            out += igCard({ title: "ЦЕЛИ", icon: "target", color: IG_COL.violet,
+                body: igEmpty("target", "Целей пока нет", "Запиши цель в разделе «Цели» — здесь появится прогресс и полосы выполнения.") });
+        }
+
+        if (dy.count) out += igDiaryCard(d, IG_COL.cyan);
+
+        if (rec.filled || rec.history) {
+            out += igCard({ title: "РЕКОРДЫ", icon: "trophy", color: IG_COL.gold,
+                body: igFacts([["ЗАПОЛНЕНО ПОКАЗАТЕЛЕЙ", String(rec.filled)], ["ЗАПИСЕЙ В ИСТОРИИ", String(rec.history)]]) });
+        }
+        return out;
+    }
+
+    /* ---------- ОТНОШЕНИЯ ---------- */
+
+    function igRelations(r, d) {
+        var rel = d.rel || {};
+        var any = rel.paired || rel.tasksTotal || rel.notes || rel.drawn || rel.cares || rel.impulses || rel.dates || rel.mood || rel.start;
+        if (!any) {
+            return igEmptyCard("heart", "Отношения пока только в планах", "Пригласи партнёра в разделе «Отношения» — здесь появится ваш общий уровень, задачи, забота и тёплые моменты.", IG_COL.pink);
+        }
+        var out = "";
+        if (rel.paired) {
+            var per = rel.per > 0 ? rel.per : 300;
+            var rpct = igPct(rel.into, per) || 0;
+            out += igCard({ title: "УРОВЕНЬ ПАРЫ", icon: "heart", color: IG_COL.pink,
+                body: '<div class="rp-ig-split"><div class="rp-ig-split-l">' + igRing(rpct, String(rel.level !== null ? rel.level : 1), IG_COL.pink, 100, "уровень") + '<small>общий путь</small></div>'
+                    + '<div class="rp-ig-split-r">' + igStatRow(esc(fmtNum(rel.xp)) + '<small>XP</small>', "общий опыт пары", "", IG_COL.pink)
+                    + igBar(rpct, IG_COL.pink)
+                    + '<div class="rp-ig-cap">До следующего уровня: <b>' + esc(fmtNum(rel.toNext)) + ' XP</b> · ' + esc(fmtNum(rel.into)) + ' из ' + esc(fmtNum(per)) + '</div>'
+                    + (rel.start ? '<div class="rp-ig-cap">Вместе с ' + esc(fmtDateFull(rel.start)) + '</div>' : '')
+                    + (rel.mood ? '<div class="rp-ig-cap">Настроение пары: <b>' + esc(rel.mood) + '</b></div>' : '')
+                    + '</div></div>' });
+        } else {
+            out += igCard({ title: "ОБЩИЙ ПУТЬ", icon: "people", color: IG_COL.pink,
+                body: igEmpty("heart", "Пара пока не связана", "Когда партнёр присоединится, здесь появятся общий уровень, XP и совместные задачи.") });
+        }
+        var tot = rel.notes + rel.drawn;
+        out += igKpis([
+            { k: "Задачи пары", v: rel.tasksTotal ? rel.tasksDone + " / " + rel.tasksTotal : "—", unit: rel.tasksTotal ? "выполнено" : "задач нет", icon: "check", color: IG_COL.green,
+              pct: igPct(rel.tasksDone, rel.tasksTotal),
+              note: rel.tasksTotal ? (igPct(rel.tasksDone, rel.tasksTotal) || 0) + "% выполнения" : "появятся в разделе «Отношения»" },
+            { k: "Заметки и рисунки", v: String(tot), unit: plural(tot, "штука", "штуки", "штук"), icon: "notes", color: IG_COL.violet, pct: null,
+              note: "Заметок: " + rel.notes + " · рисунков: " + rel.drawn },
+            { k: "Забота", v: String(rel.cares), unit: plural(rel.cares, "проявление", "проявления", "проявлений"), icon: "heart", color: IG_COL.pink, pct: null,
+              note: rel.impulses ? "Сдержано импульсов: " + rel.impulses : "Тёплые шаги друг к другу" },
+            { k: "Свидания", v: String(rel.dates), unit: plural(rel.dates, "встреча", "встречи", "встреч"), icon: "spark", color: IG_COL.orange, pct: null,
+              note: rel.dates ? "Тёплые моменты вместе" : "Пора запланировать свидание" }
+        ]);
+        var bars = [
+            { t: "Задачи выполнены", v: rel.tasksDone, c: IG_COL.green, u: "шт." },
+            { t: "Заметки", v: rel.notes, c: IG_COL.violet, u: "шт." },
+            { t: "Рисунки", v: rel.drawn, c: IG_COL.pink, u: "шт." },
+            { t: "Проявления заботы", v: rel.cares, c: IG_COL.gold, u: "раз" },
+            { t: "Свидания", v: rel.dates, c: IG_COL.orange, u: "раз" },
+            { t: "Сдержанные импульсы", v: rel.impulses, c: IG_COL.cyan, u: "раз" }
+        ];
+        var bmax = 0, brow = "", i;
+        for (i = 0; i < bars.length; i++) if (bars[i].v > bmax) bmax = bars[i].v;
+        if (bmax > 0) {
+            for (i = 0; i < bars.length; i++) {
+                if (!(bars[i].v > 0)) continue;
+                brow += '<div class="rp-ig-row"><div class="rp-ig-row-h"><span class="rp-ig-row-t">' + esc(bars[i].t) + '</span><span class="rp-ig-row-v">' + esc(fmtNum(bars[i].v)) + ' ' + bars[i].u + '</span></div>'
+                    + igBar(Math.round((bars[i].v / bmax) * 100), bars[i].c) + '</div>';
+            }
+            out += igCard({ title: "ВАШИ МОМЕНТЫ ВМЕСТЕ", icon: "spark", color: IG_COL.pink, body: '<div class="rp-ig-rows">' + brow + '</div>' });
+        }
+        return out;
+    }
+
+    /* =================================================================
+       5.3. CSS ИНФОГРАФИКИ (подключается в конец css())
+       ================================================================= */
+    var IG_CSS = `
+#reports-panel.rp-info{padding-bottom:30px;}
+#reports-panel.rp-info .rp-ig-head{margin:2px 2px 12px;display:block;}
+#reports-panel.rp-info .rp-ig-headline{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px;}
+#reports-panel.rp-info .rp-ig-kicker{display:inline-flex;align-items:center;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:700;letter-spacing:.14em;line-height:1.2;color:var(--rp-amber);}
+#reports-panel.rp-info .rp-ig-kicker::before{content:'';flex:0 0 auto;width:6px;height:6px;margin-right:8px;border-radius:50%;background:var(--rp-amber);box-shadow:0 0 10px rgba(226,190,125,.6);}
+#reports-panel.rp-info .rp-ig-subtitle{display:block;margin:4px 0 0 14px;font-size:10px;line-height:1.3;letter-spacing:.02em;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-alltime{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 11px;border-radius:999px;border:1px solid rgba(226,190,125,.34);background:linear-gradient(180deg,rgba(226,190,125,.18),rgba(226,190,125,.05));color:var(--rp-amber-bright);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:8.5px;font-weight:700;letter-spacing:.12em;line-height:1;white-space:nowrap;box-shadow:0 0 22px rgba(226,190,125,.14),inset 0 1px 0 rgba(255,255,255,.06);}
+#reports-panel.rp-info .rp-ig-alltime .rp-ic{width:11px;height:11px;color:var(--rp-amber);filter:drop-shadow(0 0 5px rgba(240,205,130,.6));}
+#reports-panel.rp-info .rp-ig-hero{position:relative;overflow:hidden;border-radius:24px;padding:16px 16px 14px;border:1px solid rgba(226,190,125,.28);background:radial-gradient(120% 140% at 100% 0%,rgba(226,190,125,.24),transparent 55%),radial-gradient(90% 120% at 0% 100%,rgba(180,140,242,.14),transparent 60%),linear-gradient(150deg,#251e14 0%,#191510 48%,#100e0c 100%);box-shadow:0 18px 42px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.06);}
+#reports-panel.rp-info .rp-ig-hero-orb{position:absolute;right:-30px;top:-40px;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,rgba(240,205,130,.35),rgba(240,205,130,0) 65%);filter:blur(6px);pointer-events:none;}
+#reports-panel.rp-info .rp-ig-hero-row{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+#reports-panel.rp-info .rp-ig-hero-main{flex:1 1 auto;min-width:0;}
+#reports-panel.rp-info .rp-ig-hero-eyebrow{display:block;margin-bottom:5px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:8.5px;font-weight:600;letter-spacing:.14em;line-height:1.35;text-transform:uppercase;color:rgba(245,223,176,.58);}
+#reports-panel.rp-info .rp-ig-hero-num{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px;font-size:clamp(40px,12vw,52px);font-weight:800;line-height:.95;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:#f8e8c4;text-shadow:0 0 28px rgba(240,205,130,.35);}
+#reports-panel.rp-info .rp-ig-hero-num span{font-size:11px;font-weight:600;letter-spacing:.01em;line-height:1.3;color:rgba(245,223,176,.62);text-shadow:none;}
+#reports-panel.rp-info .rp-ig-hero-side{position:relative;flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;}
+#reports-panel.rp-info .rp-ig-hero-side small{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:7.5px;font-weight:600;letter-spacing:.1em;line-height:1.2;text-transform:uppercase;color:rgba(245,223,176,.55);white-space:nowrap;}
+#reports-panel.rp-info .rp-ig-hero .rp-ig-ring-track{stroke:rgba(255,255,255,.1);}
+#reports-panel.rp-info .rp-ig-hero .rp-ig-ring-c b{color:#f8e8c4;text-shadow:0 0 16px rgba(240,205,130,.4);}
+#reports-panel.rp-info .rp-ig-hero-chips{position:relative;display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;}
+#reports-panel.rp-info .rp-ig-chip{display:inline-flex;align-items:center;gap:5px;min-height:24px;padding:0 9px;border-radius:999px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.075);font-size:9.5px;font-weight:600;line-height:1;color:rgba(245,223,176,.88);white-space:nowrap;}
+#reports-panel.rp-info .rp-ig-chip .rp-ic{width:11px;height:11px;color:#e9c98b;}
+#reports-panel.rp-info .rp-ig-pulse{margin-bottom:12px;padding:12px 13px 11px;border-radius:18px;border:1px solid var(--rp-line);background:linear-gradient(180deg,rgba(226,190,125,.07),rgba(226,190,125,.015)),var(--rp-card-bg);}
+#reports-panel.rp-info .rp-ig-pulse-h{display:flex;align-items:center;gap:7px;margin-bottom:8px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:8.5px;font-weight:700;letter-spacing:.14em;color:var(--rp-amber);}
+#reports-panel.rp-info .rp-ig-pulse-h .rp-ic{width:12px;height:12px;}
+#reports-panel.rp-info .rp-ig-pulse ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;}
+#reports-panel.rp-info .rp-ig-pulse li{display:flex;align-items:flex-start;gap:8px;font-size:11.5px;line-height:1.45;color:var(--rp-text);}
+#reports-panel.rp-info .rp-ig-pulse-dot{flex:0 0 auto;width:5px;height:5px;margin-top:5px;border-radius:50%;background:var(--dot,var(--rp-amber));box-shadow:0 0 8px var(--dot,var(--rp-amber));}
+#reports-panel.rp-info .rp-tabs{margin:0 -4px 12px;}
+#reports-panel.rp-info .rp-tab{background:var(--rp-chip);border-color:var(--rp-line);}
+#reports-panel.rp-info .rp-tab.on{background:linear-gradient(135deg,rgba(226,190,125,.24),rgba(226,190,125,.08));color:var(--rp-amber-bright);border-color:rgba(226,190,125,.5);}
+#reports-panel.rp-info .rp-ig-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:12px;}
+#reports-panel.rp-info .rp-ig-tile{position:relative;display:flex;flex-direction:column;min-width:0;padding:12px 13px 12px;border-radius:18px;border:1px solid var(--rp-line);background:var(--rp-card-bg);box-shadow:var(--rp-shadow-sm);overflow:hidden;}
+#reports-panel.rp-info .rp-ig-tile::before{content:'';position:absolute;right:-26px;top:-34px;width:96px;height:96px;border-radius:50%;background:radial-gradient(circle,rgba(226,190,125,.15),rgba(226,190,125,0) 68%);pointer-events:none;}
+#reports-panel.rp-info .rp-ig-tile-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+#reports-panel.rp-info .rp-ig-tile-ic{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:10px;background:var(--rp-chip-strong);color:var(--acc,var(--rp-amber));box-shadow:inset 0 0 0 1px var(--rp-line),0 0 16px -4px var(--acc,var(--rp-amber));}
+#reports-panel.rp-info .rp-ig-tile-ic .rp-ic{width:15px;height:15px;}
+#reports-panel.rp-info .rp-ig-tile-k{margin-bottom:5px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:8.5px;font-weight:600;letter-spacing:.11em;line-height:1.3;text-transform:uppercase;color:var(--rp-ash);overflow-wrap:anywhere;}
+#reports-panel.rp-info .rp-ig-tile-v{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 5px;min-width:0;font-size:clamp(19px,5.2vw,25px);font-weight:800;letter-spacing:-.02em;line-height:1.05;color:var(--rp-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+#reports-panel.rp-info .rp-ig-tile-v small{font-size:10px;font-weight:600;letter-spacing:0;line-height:1.25;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-tile-n{margin-top:7px;font-size:9.5px;line-height:1.4;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-bar{display:block;height:4px;margin-top:8px;border-radius:99px;background:var(--rp-track);overflow:hidden;}
+#reports-panel.rp-info .rp-ig-bar > i{display:block;height:100%;min-width:2px;border-radius:inherit;background:var(--acc,var(--rp-amber));box-shadow:0 0 10px -1px var(--acc,var(--rp-amber));}
+#reports-panel.rp-info .rp-ig-ring{position:relative;display:inline-block;flex:0 0 auto;line-height:1;}
+#reports-panel.rp-info .rp-ig-ring svg{display:block;}
+#reports-panel.rp-info .rp-ig-ring-track{stroke:var(--rp-track);}
+#reports-panel.rp-info .rp-ig-ring-c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center;pointer-events:none;}
+#reports-panel.rp-info .rp-ig-ring-c b{font-weight:800;line-height:1.05;letter-spacing:-.01em;color:var(--rp-text);font-variant-numeric:tabular-nums;}
+#reports-panel.rp-info .rp-ig-ring-c span{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:7px;font-weight:600;letter-spacing:.06em;line-height:1.2;text-transform:uppercase;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-rings{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:10px 6px;margin-bottom:12px;padding:14px 10px 12px;border-radius:20px;border:1px solid var(--rp-line);background:var(--rp-card-bg);box-shadow:var(--rp-shadow-sm);}
+#reports-panel.rp-info .rp-ig-rings.rp-n4{grid-template-columns:repeat(2,minmax(0,1fr));}
+#reports-panel.rp-info .rp-ig-ringcell{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;text-align:center;}
+#reports-panel.rp-info .rp-ig-ringcell b{font-size:9.5px;font-weight:700;letter-spacing:.02em;line-height:1.25;color:var(--rp-text);}
+#reports-panel.rp-info .rp-ig-ringcell small{font-size:8.5px;line-height:1.3;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-card{position:relative;margin-bottom:11px;border-radius:20px;border:1px solid var(--rp-line);background:var(--rp-card-bg);box-shadow:var(--rp-shadow-sm);overflow:hidden;}
+#reports-panel.rp-info .rp-ig-card::before{content:'';position:absolute;left:0;right:0;top:0;height:1px;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(255,255,255,.14) 30%,rgba(255,255,255,.14) 70%,transparent);}
+#reports-panel.rp-info .rp-ig-card-h{display:flex;align-items:center;gap:8px;padding:13px 14px 0;}
+#reports-panel.rp-info .rp-ig-card-ic{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9px;background:var(--rp-chip-strong);color:var(--acc,var(--rp-amber));box-shadow:inset 0 0 0 1px var(--rp-line),0 0 14px -6px var(--acc,var(--rp-amber));}
+#reports-panel.rp-info .rp-ig-card-ic .rp-ic{width:14px;height:14px;}
+#reports-panel.rp-info .rp-ig-card-t{flex:1 1 auto;min-width:0;margin:0;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9.5px;font-weight:700;letter-spacing:.12em;line-height:1.35;text-transform:uppercase;color:var(--rp-amber-bright);}
+#reports-panel.rp-info .rp-ig-card-r{flex:0 0 auto;max-width:52%;font-size:9px;line-height:1.3;color:var(--rp-ash);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#reports-panel.rp-info .rp-ig-card-b{min-width:0;padding:11px 14px 14px;}
+#reports-panel.rp-info .rp-ig-stat{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-bottom:6px;}
+#reports-panel.rp-info .rp-ig-stat-v{font-size:clamp(24px,7vw,32px);font-weight:800;letter-spacing:-.02em;line-height:1.05;color:var(--rp-text);font-variant-numeric:tabular-nums;}
+#reports-panel.rp-info .rp-ig-stat-v small{margin-left:3px;font-size:.42em;font-weight:600;letter-spacing:0;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-stat-k{font-size:10.5px;line-height:1.35;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-stat-n{flex:1 1 100%;font-size:10px;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-card .rp-line{width:100%;height:auto;margin-top:2px;}
+#reports-panel.rp-info .rp-ig-card .rp-bars{width:100%;height:auto;margin-top:4px;}
+#reports-panel.rp-info .rp-ig-card .rp-bars-x{display:flex;justify-content:space-between;gap:4px;margin-top:4px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:8px;letter-spacing:.04em;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-card .rp-bars-x span{flex:1 1 0;min-width:0;text-align:center;}
+#reports-panel.rp-info .rp-ig-card .rp-bars-x span:first-child{text-align:left;}
+#reports-panel.rp-info .rp-ig-card .rp-bars-x span:last-child{text-align:right;}
+#reports-panel.rp-info .rp-ig-cap{margin-top:8px;font-size:9.5px;line-height:1.5;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-cap b{font-weight:600;color:var(--rp-text);}
+#reports-panel.rp-info .rp-ig-legend{display:flex;flex-wrap:wrap;gap:5px 12px;margin-bottom:3px;font-size:9.5px;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-legend span{display:inline-flex;align-items:center;gap:5px;}
+#reports-panel.rp-info .rp-ig-legend i{display:inline-block;width:7px;height:7px;border-radius:50%;}
+#reports-panel.rp-info .rp-ig-facts{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;}
+#reports-panel.rp-info .rp-ig-fact{display:flex;flex-direction:column;gap:3px;flex:1 1 auto;min-width:74px;padding:7px 9px;border-radius:12px;background:var(--rp-chip);border:1px solid var(--rp-line);}
+#reports-panel.rp-info .rp-ig-fact i{font-style:normal;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:7px;font-weight:600;letter-spacing:.1em;line-height:1.3;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-fact b{font-size:11px;font-weight:700;line-height:1.25;color:var(--rp-text);}
+#reports-panel.rp-info .rp-ig-split{display:flex;align-items:center;gap:12px;min-width:0;}
+#reports-panel.rp-info .rp-ig-split-l{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;}
+#reports-panel.rp-info .rp-ig-split-l > small{max-width:104px;font-size:8.5px;line-height:1.3;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-split-r{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:8px;}
+#reports-panel.rp-info .rp-ig-rows{display:flex;flex-direction:column;gap:9px;}
+#reports-panel.rp-info .rp-ig-guards{display:flex;flex-direction:column;gap:7px;}
+#reports-panel.rp-info .rp-ig-goals{display:flex;flex-direction:column;gap:7px;}
+#reports-panel.rp-info .rp-ig-row{min-width:0;}
+#reports-panel.rp-info .rp-ig-row-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;}
+#reports-panel.rp-info .rp-ig-row-t{flex:1 1 auto;min-width:0;font-size:11px;font-weight:600;line-height:1.35;color:var(--rp-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#reports-panel.rp-info .rp-ig-row-v{flex:0 0 auto;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9.5px;font-weight:600;color:var(--rp-ash);white-space:nowrap;}
+#reports-panel.rp-info .rp-ig-row-s{margin-top:4px;font-size:9px;line-height:1.35;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-row .rp-ig-bar{margin-top:5px;height:5px;}
+#reports-panel.rp-info .rp-ig-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:132px;padding:16px 12px;text-align:center;}
+#reports-panel.rp-info .rp-ig-empty-ic{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;margin-bottom:4px;border-radius:13px;background:var(--rp-chip-strong);color:var(--acc,var(--rp-amber));box-shadow:inset 0 0 0 1px var(--rp-line),0 0 24px -8px var(--acc,var(--rp-amber));}
+#reports-panel.rp-info .rp-ig-empty-ic .rp-ic{width:17px;height:17px;}
+#reports-panel.rp-info .rp-ig-empty b{font-size:12px;font-weight:700;line-height:1.4;color:var(--rp-text);}
+#reports-panel.rp-info .rp-ig-empty-h{max-width:270px;font-size:10.5px;line-height:1.5;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-zero,#reports-panel.rp-info .rp-ig-void{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:11px;padding:26px 18px 22px;border-radius:22px;border:1px dashed rgba(226,190,125,.28);background:radial-gradient(110% 90% at 50% 0%,rgba(226,190,125,.12),transparent 62%),var(--rp-card-bg);}
+#reports-panel.rp-info .rp-ig-void{min-height:330px;justify-content:center;padding:36px 20px;}
+#reports-panel.rp-info .rp-ig-zero-art{position:relative;display:flex;align-items:center;justify-content:center;width:104px;height:104px;margin-bottom:12px;}
+#reports-panel.rp-info .rp-ig-zero-ring{position:absolute;left:50%;top:50%;border-radius:50%;border:1px solid rgba(226,190,125,.22);transform:translate(-50%,-50%);}
+#reports-panel.rp-info .rp-ig-zero-ring.r1{width:104px;height:104px;}
+#reports-panel.rp-info .rp-ig-zero-ring.r2{width:78px;height:78px;border-color:rgba(226,190,125,.4);}
+#reports-panel.rp-info .rp-ig-zero-ic{position:relative;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f7e3b6,#d9ae62);color:#241a0a;box-shadow:0 0 34px rgba(240,205,130,.45),inset 0 1px 0 rgba(255,255,255,.5);}
+#reports-panel.rp-info .rp-ig-zero-ic .rp-ic{width:22px;height:22px;}
+#reports-panel.rp-info .rp-ig-zero-h{font-size:17px;font-weight:800;letter-spacing:-.01em;line-height:1.25;color:var(--rp-text);}
+#reports-panel.rp-info .rp-ig-zero-t{margin:7px 0 0;max-width:300px;font-size:11.5px;line-height:1.55;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-hints{display:grid;grid-template-columns:1fr;gap:8px;}
+#reports-panel.rp-info .rp-ig-hint{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:16px;border:1px solid var(--rp-line);background:var(--rp-card-bg);box-shadow:var(--rp-shadow-sm);}
+#reports-panel.rp-info .rp-ig-hint-ic{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:12px;background:var(--rp-chip-strong);color:var(--acc);box-shadow:inset 0 0 0 1px var(--rp-line);}
+#reports-panel.rp-info .rp-ig-hint-ic .rp-ic{width:16px;height:16px;}
+#reports-panel.rp-info .rp-ig-hint b{display:block;font-size:12px;font-weight:700;line-height:1.3;color:var(--rp-text);}
+#reports-panel.rp-info .rp-ig-hint small{display:block;margin-top:2px;font-size:10px;line-height:1.4;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-sub-h{display:flex;align-items:center;gap:6px;margin-bottom:2px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:8px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-sub-h .rp-ig-dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;}
+#reports-panel.rp-info .rp-ig-sub-v{margin-left:auto;letter-spacing:.02em;color:var(--rp-text);white-space:nowrap;}
+#reports-panel.rp-info .rp-ig-sub-b{margin-top:14px;padding-top:12px;border-top:1px solid var(--rp-line);}
+#reports-panel.rp-info .rp-ig-goal{margin-top:4px;padding:9px 10px;border-radius:12px;background:var(--rp-chip);border:1px solid var(--rp-line);}
+#reports-panel.rp-info .rp-ig-goal .rp-ig-row-s{margin-top:5px;}
+#reports-panel.rp-info .rp-ig-bpnum{display:flex;align-items:baseline;gap:2px;font-variant-numeric:tabular-nums;}
+#reports-panel.rp-info .rp-ig-bpnum b{font-size:26px;font-weight:800;line-height:1.05;letter-spacing:-.02em;color:var(--rp-text);}
+#reports-panel.rp-info .rp-ig-bpnum i{font-style:normal;font-size:18px;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-bpnum small{margin-left:4px;font-size:8.5px;font-weight:600;line-height:1.2;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-goalitem{display:flex;align-items:center;gap:7px;min-width:0;font-size:11px;line-height:1.35;color:var(--rp-text);}
+#reports-panel.rp-info .rp-ig-goalmark{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:1px solid var(--rp-line-2);color:var(--rp-green);}
+#reports-panel.rp-info .rp-ig-goalmark .rp-ic{width:9px;height:9px;stroke-width:2.4;}
+#reports-panel.rp-info .rp-ig-goalitem.is-done .rp-ig-goalmark{background:rgba(127,209,154,.14);border-color:rgba(127,209,154,.45);}
+#reports-panel.rp-info .rp-ig-goalt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#reports-panel.rp-info .rp-ig-goalitem.is-done .rp-ig-goalt{color:var(--rp-ash);text-decoration:line-through;text-decoration-color:rgba(139,131,119,.5);}
+#reports-panel.rp-info .rp-ig-goalitem i{flex:0 0 auto;font-style:normal;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:7.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--rp-ash);padding:2px 5px;border-radius:6px;background:var(--rp-chip);}
+#reports-panel.rp-info .rp-ig-notes{display:flex;flex-direction:column;gap:8px;}
+#reports-panel.rp-info .rp-ig-note{padding:9px 11px;border-radius:12px;background:var(--rp-chip);border:1px solid var(--rp-line);}
+#reports-panel.rp-info .rp-ig-note-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:7.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-note-h i{font-style:normal;color:var(--rp-amber);}
+#reports-panel.rp-info .rp-ig-note p{margin:0;font-size:11px;line-height:1.5;color:var(--rp-text);}
+#reports-panel.rp-info .rp-ig-flow-cols{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+#reports-panel.rp-info .rp-ig-flow-col{position:relative;display:flex;flex-direction:column;gap:4px;min-width:0;padding:10px 11px 10px 14px;border-radius:14px;background:var(--rp-chip);border:1px solid var(--rp-line);}
+#reports-panel.rp-info .rp-ig-flow-col > span{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:7.5px;font-weight:600;letter-spacing:.12em;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-flow-col b{font-size:clamp(14px,4.2vw,18px);font-weight:800;letter-spacing:-.01em;line-height:1.15;color:var(--rp-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+#reports-panel.rp-info .rp-ig-flow-dot{position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:99px;}
+#reports-panel.rp-info .rp-ig-flowbar{display:flex;gap:2px;height:7px;margin-top:11px;border-radius:99px;overflow:hidden;background:var(--rp-track);}
+#reports-panel.rp-info .rp-ig-flowbar i{display:block;height:100%;min-width:0;}
+#reports-panel.rp-info .rp-ig-flow-foot{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:9px;font-size:10px;line-height:1.4;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-flow-foot b{font-weight:700;color:var(--rp-text);}
+#reports-panel.rp-info .rp-ig-flow-foot b.rp-ig-up{color:var(--rp-good);}
+#reports-panel.rp-info .rp-ig-flow-foot b.rp-ig-down{color:var(--rp-bad);}
+#reports-panel.rp-info .rp-ig-donutwrap{display:flex;align-items:center;gap:16px;min-width:0;}
+#reports-panel.rp-info .rp-ig-donut{position:relative;flex:0 0 auto;display:inline-block;line-height:1;}
+#reports-panel.rp-info .rp-ig-donut svg{display:block;}
+#reports-panel.rp-info .rp-ig-donut-c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;pointer-events:none;}
+#reports-panel.rp-info .rp-ig-donut-c b{font-size:15px;font-weight:800;letter-spacing:-.01em;line-height:1.1;color:var(--rp-text);font-variant-numeric:tabular-nums;}
+#reports-panel.rp-info .rp-ig-donut-c span{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:6.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-legend-list{flex:1 1 140px;min-width:0;list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;}
+#reports-panel.rp-info .rp-ig-legend-list li{display:flex;align-items:center;gap:7px;min-width:0;font-size:10.5px;line-height:1.3;}
+#reports-panel.rp-info .rp-ig-legend-list li > i{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--dot);box-shadow:0 0 6px var(--dot);}
+#reports-panel.rp-info .rp-ig-lg-n{flex:1 1 auto;min-width:0;color:var(--rp-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#reports-panel.rp-info .rp-ig-lg-v{flex:0 0 auto;font-weight:600;color:var(--rp-text);font-variant-numeric:tabular-nums;white-space:nowrap;}
+#reports-panel.rp-info .rp-ig-lg-p{flex:0 0 auto;width:30px;text-align:right;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:8px;color:var(--rp-ash);}
+#reports-panel.rp-info .rp-ig-actions{margin-top:16px;gap:10px;}
+#reports-panel.rp-info .rp-ig-pdf{width:100%;min-height:48px;gap:8px;border-radius:16px;font-size:10.5px;}
+#reports-panel.rp-info .rp-ig-pdf .rp-ic{width:15px;height:15px;stroke-width:1.8;}
+#reports-panel.rp-info .rp-s-energy{stroke:var(--rp-green);}
+#reports-panel.rp-info .rp-dot-pt.rp-s-energy{fill:var(--rp-green);}
+#reports-panel.rp-info .rp-s-sys{stroke:var(--rp-cyan);}
+#reports-panel.rp-info .rp-dot-pt.rp-s-sys{fill:var(--rp-cyan);}
+#reports-panel.rp-info .rp-s-dia{stroke:var(--rp-violet);}
+#reports-panel.rp-info .rp-dot-pt.rp-s-dia{fill:var(--rp-violet);}
+@media (max-width:420px){
+  #reports-panel.rp-info .rp-ig-donutwrap{flex-direction:column;align-items:center;gap:12px;}
+  #reports-panel.rp-info .rp-ig-legend-list{width:100%;flex:0 0 auto;}
+}
+@media (min-width:560px){
+  #reports-panel.rp-info .rp-ig-kpis{grid-template-columns:repeat(4,minmax(0,1fr));}
+  #reports-panel.rp-info .rp-ig-rings.rp-n4{grid-template-columns:repeat(4,minmax(0,1fr));}
+}
+@media (max-width:380px){
+  #reports-panel.rp-info .rp-ig-card-b{padding:10px 12px 13px;}
+  #reports-panel.rp-info .rp-ig-card-h{padding:12px 12px 0;}
+  #reports-panel.rp-info .rp-ig-tile{padding:11px 11px 11px;}
+  #reports-panel.rp-info .rp-ig-hero{padding:15px 14px 13px;}
+  #reports-panel.rp-info .rp-ig-split{gap:10px;}
+  #reports-panel.rp-info .rp-ig-rings.rp-n4{gap:10px 4px;}
+}
+`;
+
     /* Основная разметка. Публичная для проверок. */
     function buildHtml(r, st) {
         if (!r || typeof r !== "object") {
-            r = { period: "month", label: "", hasData: false, summary: [], rows: [],
-                mood: { avg: null, count: 0, prevAvg: null }, sleep: { avg: null, count: 0 },
+            r = { period: "all", label: "за всё время", hasData: false, summary: [], rows: [],
+                mood: { avg: null, count: 0, prevAvg: null }, sleep: { avg: null, count: 0, min: null },
                 habits: { days: 0, total: 0, prevDays: 0, avgPerDay: 0 }, kcal: { avg: null, count: 0 },
                 water: { avgMl: null, count: 0 }, money: { expense: 0, income: 0, prevExpense: 0, byCat: [], savedPct: null },
                 symptoms: { days: 0 }, xp: { total: 0, level: 1, courses: 0 }, activeDays: 0, elapsedDays: 1, from: "", to: "" };
@@ -2938,21 +2952,16 @@
         var d = hubData(root, r);
         var tab = TAB_IDS.indexOf(CUR_TAB) >= 0 ? CUR_TAB : "overview";
         var panels = {
-            overview: overviewHtml(r, d),
-            health: healthHtml(r, d),
-            study: studyHtml(r, d),
-            money: moneyHtml(r, d, root),
-            rituals: ritualsHtml(r, d),
-            relations: relationsHtml(d)
+            overview: igOverview(r, d),
+            health: igHealth(r, d),
+            study: igStudy(r, d),
+            money: igMoney(r, d),
+            rituals: igRituals(r, d),
+            relations: igRelations(r, d)
         };
         var i, p;
-        var out = ''
-            + '<div class="rp-head">'
-            + '<div><span class="rp-brand">АНАЛИТИКА</span><span class="rp-sub">все сферы на одном экране</span></div>'
-            + '<span class="rp-brand-r">' + esc(tx(r.label)) + '</span>'
-            + '</div>'
-            + periodSwitch(r.period);
-        out += '<div class="rp-tabs" role="tablist" aria-label="Разделы отчёта">';
+        var out = igHeader(r, d);
+        out += '<div class="rp-tabs rp-ig-tabs" role="tablist" aria-label="Разделы отчёта">';
         for (i = 0; i < TABS.length; i++) {
             var on = TABS[i].id === tab;
             out += '<button type="button" role="tab" data-tab="' + TABS[i].id + '" aria-selected="' + (on ? "true" : "false") +
@@ -2960,18 +2969,14 @@
                 '" data-rp-act="tab">' + tabIcon(TABS[i].icon) + '<span>' + esc(TABS[i].label) + '</span></button>';
         }
         out += '</div>';
-        out += summaryHtml(r);
-        if (!r.hasData) {
-            out += '<div class="rp-empty rp-empty-big">За этот период нет данных. Отметь настроение, привычку или трату — и отчёт оживёт.</div>';
-        }
-        out += '<div class="rp-panel">';
+        out += '<div class="rp-panel rp-ig-panel">';
         for (i = 0; i < TABS.length; i++) {
             p = TABS[i].id;
-            out += '<div class="rp-pane' + (p === tab ? " on" : "") + '" data-pane="' + p + '"' + (p === tab ? '' : ' hidden') + '>'
+            out += '<div class="rp-pane rp-ig-pane' + (p === tab ? " on" : "") + '" data-pane="' + p + '"' + (p === tab ? '' : ' hidden') + '>'
                 + tx(panels[p]) + '</div>';
         }
         out += '</div>';
-        out += '<div class="rp-actions"><button type="button" class="rp-pdf" data-rp-act="pdf">СКАЧАТЬ PDF</button>'
+        out += '<div class="rp-actions rp-ig-actions"><button type="button" class="rp-pdf rp-ig-pdf" data-rp-act="pdf">' + rpIconSvg("notes") + '<span>СКАЧАТЬ PDF</span></button>'
             + '<div class="rp-pdf-note" id="rp-pdf-note"></div></div>';
         return { html: out };
     }
@@ -3112,13 +3117,6 @@
             "#reports-panel .rp-sub{display:block;margin-top:5px;font-size:11.5px;line-height:1.4;color:var(--rp-ash);}",
             "#reports-panel .rp-brand-r{flex:0 0 auto;max-width:52%;padding:5px 11px;border:1px solid var(--rp-line);border-radius:999px;background:var(--rp-chip);font-family:'JetBrains Mono',ui-monospace,'SFMono-Regular',Consolas,monospace;font-size:9px;letter-spacing:.1em;line-height:1.5;text-transform:uppercase;color:var(--rp-dim);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
             "",
-            "/* ---------- Переключатель периода ---------- */",
-            "#reports-panel .rp-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:10px;border:1px solid var(--rp-line);border-radius:16px;background:var(--rp-chip);}",
-            "#reports-panel .rp-sw{position:relative;min-width:0;min-height:38px;padding:0 6px;border:none;border-radius:12px;background:transparent;color:var(--rp-ash);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;transition:background .2s ease,color .2s ease,box-shadow .2s ease;}",
-            "#reports-panel .rp-sw:hover{color:var(--rp-text);background:var(--rp-chip);}",
-            "#reports-panel .rp-sw.on{background:linear-gradient(180deg,rgba(226,190,125,.24),rgba(226,190,125,.10));color:var(--rp-amber-bright);box-shadow:inset 0 0 0 1px rgba(226,190,125,.38),0 4px 14px rgba(0,0,0,.16);}",
-            "#reports-panel .rp-sw:active{transform:scale(.985);}",
-            "",
             "/* ---------- Вкладки разделов ---------- */",
             "#reports-panel .rp-tabs{display:flex;gap:6px;overflow-x:auto;margin:0 -4px 12px;padding:2px 4px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;position:sticky;top:0;z-index:8;background:var(--rp-stick);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);}",
             "#reports-panel .rp-tabs::-webkit-scrollbar{display:none;}",
@@ -3127,7 +3125,6 @@
             "#reports-panel .rp-tab:active{transform:translateY(0) scale(.985);}",
             "#reports-panel .rp-tab.on{background:linear-gradient(135deg,rgba(226,190,125,.22),rgba(226,190,125,.07));border-color:rgba(226,190,125,.5);color:var(--rp-amber-bright);box-shadow:0 6px 18px rgba(0,0,0,.18);font-weight:600;}",
             "#reports-panel .rp-tab:focus-visible,",
-            "#reports-panel .rp-sw:focus-visible,",
             "#reports-panel .rp-pdf:focus-visible{outline:2px solid var(--rp-amber);outline-offset:2px;}",
             "",
             "/* ---------- Иконки: только контур, цвет — currentColor ----------",
@@ -3407,7 +3404,6 @@
             "  #reports-panel .rp-head{margin:4px 2px 18px;}",
             "  #reports-panel .rp-brand{font-size:11px;}",
             "  #reports-panel .rp-sub{font-size:12px;}",
-            "  #reports-panel .rp-switch{max-width:420px;margin-bottom:14px;}",
             "  #reports-panel .rp-tabs{flex-wrap:wrap;overflow:visible;position:static;margin:0 0 16px;padding:0;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;}",
             "  #reports-panel .rp-tab{min-height:38px;padding:0 16px;font-size:12.5px;}",
             "  #reports-panel .rp-summary{padding:20px 22px 18px;margin-bottom:16px;border-radius:22px;}",
@@ -3458,6 +3454,7 @@
             "  #reports-panel *::after{animation:none !important;transition:none !important;scroll-behavior:auto !important;}",
             "}"
         ].join("\n");
+        CSS_TEXT += "\n" + IG_CSS;
         return CSS_TEXT;
     }
 
@@ -3510,7 +3507,7 @@
                 if (!p) return false;
             }
             var root = rootState();
-            var r = buildReport(root, period());
+            var r = buildReport(root);
             var built = null;
             try {
                 built = buildHtml(r, root);
@@ -3523,6 +3520,7 @@
                 contentHtml = contentHtml.replace('<div class="rp-pdf-note" id="rp-pdf-note"></div>',
                     '<div class="rp-pdf-note' + (PDF_CLASS ? " " + PDF_CLASS : "") + '" id="rp-pdf-note">' + esc(PDF_NOTE) + '</div>');
             }
+            try { p.classList.add("rp-info"); } catch (eCls) {}
             var stale = !!(p.__rpHtml && p.__rpHtml !== contentHtml && p.innerHTML !== p.__rpHtml);
             if (p.__rpHtml !== contentHtml || stale) {
                 p.__rpHtml = contentHtml;
@@ -3569,9 +3567,6 @@
                                         window.UiHomeModule.openAssistant("Разбери, что стоит улучшить на этой неделе: сон, настроение, воду и привычки. Опирайся на мои данные в приложении и дай 2 конкретных шага.");
                                     }
                                 } catch (eAsk) {}
-                            } else if (act === "period") {
-                                setPeriod(t.getAttribute("data-period"));
-                                render();
                             } else if (act === "tab") {
                                 if (setTab(t.getAttribute("data-tab"))) render();
                             } else if (act === "pdf") {
@@ -4206,19 +4201,19 @@
         render: render,
         onEnter: onEnter,
         period: function () { return period(); },
-        setPeriod: function (p) {
-            try { return setPeriod(p); } catch (e) { return "month"; }
+        setPeriod: function () {
+            try { return setPeriod("all"); } catch (e) { return "all"; }
         },
         buildReport: function (st, p) {
             try { return buildReport(st === undefined ? rootState() : st, p || period()); }
-            catch (e) { return { period: p || "month", hasData: false, summary: ["За этот период записей нет."] }; }
+            catch (e) { return { period: "all", label: "за всё время", hasData: false, summary: [] }; }
         },
         normalizeState: normalizeState,
         setTab: function (id) { return setTab(id); },
         currentTab: function () { return CUR_TAB; },
         _ui: _ui,
         _buildHtml: function (r) {
-            try { return buildHtml(r || buildReport(rootState(), period())); } catch (e) { return { html: "" }; }
+            try { return buildHtml(r || buildReport(rootState())); } catch (e) { return { html: "" }; }
         }
     };
 

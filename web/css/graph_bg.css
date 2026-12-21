@@ -1,0 +1,222 @@
+/* =====================================================================
+   SYNAPSE · ЕДИНЫЙ ФОН «НЕЙРОННАЯ СЕТЬ»
+   ---------------------------------------------------------------------
+   Вдохновлён фоном раздела «Граф мыслей»: глубокая холодная тьма
+   (#0c0f15 → #050608), мягкое янтарное свечение в верхней части,
+   холодный отсвет внизу, редкая точечная сетка (шаг 56px) и созвездие
+   тёплых золотых / холодных бирюзовых узлов с тонкими связями.
+   По связям медленно бегут «импульсы» (короткий штрих вдоль пути).
+
+   Слой #synapse-ambient лежит в разметке сразу после <body>, фиксирован
+   на весь экран, не ловит события мыши и живёт под контентом
+   (.hud-shell имеет z-index:2). Панели, карточки и модалки сохраняют
+   собственный фон/контраст. Экран «Граф мыслей» — эталон: его canvas
+   рисует такой же фон сам, панели остаются сверху.
+
+   Прежние фоновые слои (ui_base: #u2-ambient, #u2-bgfx, body::after,
+   CRT-сетка body::before) нейтрализованы ниже: с момента подключения
+   этого файла фон один для всех экранов и не зависит от старых
+   сохранённых настроек фона. Секция «ФОН» из ui_base в настройках
+   скрыта — выбирать больше нечего, оформление единое.
+   ===================================================================== */
+
+:root { color-scheme: dark; }
+
+html { background: #06080c; }
+
+html body {
+    background: #06080c !important;
+}
+
+/* Старые декоративные слои: больше не показываем. */
+html #u2-ambient,
+html #u2-bgfx { display: none !important; }
+
+html body::before,
+html body::after { display: none !important; content: none !important; }
+
+/* Пикер фона из js/ui_base.js (секция «ФОН») — вне единого оформления. */
+#settings-background { display: none !important; }
+
+/* ---------------------------------------------------------------------
+   Слой фона
+   --------------------------------------------------------------------- */
+#synapse-ambient {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background: #06080c;
+    contain: strict;
+    isolation: isolate;
+}
+
+/* Глубинная основа: холодная тьма + тёплое янтарное свечение + холодный отсвет */
+#synapse-ambient .sa-base {
+    position: absolute;
+    inset: -14%;
+    z-index: 0;
+    will-change: transform;
+    background:
+        radial-gradient(46% 40% at 50% 30%,
+            rgba(226, 190, 125, 0.17) 0%,
+            rgba(226, 190, 125, 0.07) 32%,
+            rgba(226, 190, 125, 0) 72%),
+        radial-gradient(28% 30% at 86% 8%, rgba(226, 190, 125, 0.10), rgba(226, 190, 125, 0) 70%),
+        radial-gradient(36% 36% at 8% 88%, rgba(120, 170, 190, 0.085), rgba(120, 170, 190, 0) 72%),
+        radial-gradient(40% 32% at 50% 112%, rgba(226, 190, 125, 0.055), rgba(226, 190, 125, 0) 70%),
+        linear-gradient(180deg, #0c0f15 0%, #080a0f 46%, #050608 100%);
+    animation: saGlowDrift 42s ease-in-out infinite alternate;
+}
+
+/* Точечная сетка, как в графе: шаг 56px, тает к краям */
+#synapse-ambient .sa-grid {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background-image: radial-gradient(circle, rgba(236, 224, 200, 0.14) 0.8px, rgba(236, 224, 200, 0) 1.4px);
+    background-size: 56px 56px;
+    background-position: center top;
+    opacity: 0.55;
+    -webkit-mask-image: radial-gradient(95% 84% at 50% 42%, #000 0%, rgba(0, 0, 0, 0.45) 55%, transparent 96%);
+    mask-image: radial-gradient(95% 84% at 50% 42%, #000 0%, rgba(0, 0, 0, 0.45) 55%, transparent 96%);
+}
+
+/* Нейронная сеть (SVG из разметки) */
+#synapse-ambient .sa-net {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform-origin: 50% 46%;
+    will-change: transform, opacity;
+    animation: saNetBreathe 18s ease-in-out infinite alternate;
+}
+
+#synapse-ambient .sa-link {
+    fill: none;
+    stroke: rgba(226, 190, 125, 0.115);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+}
+
+#synapse-ambient .sa-link.sa-cool {
+    stroke: rgba(150, 190, 202, 0.085);
+}
+
+#synapse-ambient .sa-pulse {
+    fill: none;
+    stroke: #f8e0ad;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-dasharray: 2.4 97.6;
+    stroke-dashoffset: 0;
+    vector-effect: non-scaling-stroke;
+    filter: drop-shadow(0 0 4px rgba(248, 224, 173, 0.75));
+    animation: saSignal var(--sa-dur, 9s) linear infinite;
+    animation-delay: var(--sa-delay, 0s);
+}
+
+#synapse-ambient .sa-pulse.sa-cool {
+    stroke: #bfe8ee;
+    filter: drop-shadow(0 0 4px rgba(170, 225, 235, 0.65));
+}
+
+#synapse-ambient .sa-flare-warm { fill: url(#sa-glow-warm); }
+#synapse-ambient .sa-flare-cool { fill: url(#sa-glow-cool); }
+
+#synapse-ambient .sa-star {
+    opacity: var(--sa-op, 0.8);
+    animation: saTwinkle var(--sa-tw, 5s) ease-in-out infinite alternate;
+    animation-delay: var(--sa-delay, -1s);
+}
+
+#synapse-ambient .sa-node-warm { fill: #f4d79c; }
+#synapse-ambient .sa-node-cool { fill: #d9eef0; }
+
+/* Лёгкое зерно поверх фона — без тяжёлых фильтров */
+#synapse-ambient::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0.045;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/></filter><rect width='140' height='140' filter='url(%23n)' opacity='.7'/></svg>");
+}
+
+/* Виньетка: края мягко уходят в темноту */
+#synapse-ambient::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    background: radial-gradient(112% 88% at 50% 42%, rgba(3, 4, 7, 0) 46%, rgba(3, 4, 7, 0.58) 100%);
+}
+
+@keyframes saGlowDrift {
+    0%   { transform: translate3d(-1.2%, -1%, 0) scale(1.02); }
+    100% { transform: translate3d(1.2%, 1.4%, 0) scale(1.07); }
+}
+
+@keyframes saNetBreathe {
+    0%   { opacity: 0.74; transform: scale(1.014) translate3d(-0.4%, 0, 0); }
+    100% { opacity: 1;    transform: scale(1.042) translate3d(0.4%, 0.3%, 0); }
+}
+
+@keyframes saTwinkle {
+    from { opacity: calc(var(--sa-op, 0.8) * 0.35); }
+    to   { opacity: var(--sa-op, 0.8); }
+}
+
+@keyframes saSignal {
+    from { stroke-dashoffset: 0; }
+    to   { stroke-dashoffset: -100; }
+}
+
+/* ---------------------------------------------------------------------
+   Настройки: полноэкранный лист пропускает нейронный фон, но плотная
+   тёмная подложка + blur гасят текст экрана под ним (на широких экранах
+   из-за полупрозрачности просвечивали карточки главной). Карточки и
+   липкая шапка — на своей непрозрачной подложке, поэтому читаемость
+   не зависит от того, что открыто под настройками.
+   --------------------------------------------------------------------- */
+html #modal-settings.modal-backdrop {
+    background:
+        radial-gradient(72% 46% at 50% 0%, rgba(226, 190, 125, 0.13) 0%, rgba(226, 190, 125, 0) 62%),
+        linear-gradient(180deg, rgba(7, 9, 14, 0.91) 0%, rgba(5, 7, 11, 0.96) 100%) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(0.9) !important;
+    backdrop-filter: blur(14px) saturate(0.9) !important;
+}
+
+html #modal-settings .modal-box > .micro-row {
+    background: rgba(9, 11, 16, 0.93) !important;
+}
+
+html #modal-settings .modal-box > div {
+    background: rgba(13, 15, 21, 0.76) !important;
+}
+
+html #modal-settings .t-input {
+    background: rgba(8, 9, 13, 0.82) !important;
+}
+
+/* ---------------------------------------------------------------------
+   Уважаем настройку «уменьшить движение»: фон остаётся, анимации — нет.
+   --------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+    #synapse-ambient .sa-base,
+    #synapse-ambient .sa-net,
+    #synapse-ambient .sa-star,
+    #synapse-ambient .sa-pulse {
+        animation: none !important;
+    }
+    #synapse-ambient .sa-star { opacity: var(--sa-op, 0.8); }
+    #synapse-ambient .sa-pulse { opacity: 0; }
+    #synapse-ambient .sa-net { opacity: 0.9; transform: none; }
+    #synapse-ambient .sa-base { transform: none; }
+}

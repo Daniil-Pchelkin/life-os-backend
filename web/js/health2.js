@@ -2533,46 +2533,56 @@ var GROUPS = [
         return h.join("");
     }
 
-    var H2_TAB = { DATA: "DATA", SLEEP: "SLEEP", STATE: "STATE", HISTORY: "HISTORY" };
+    var H2_TAB = {
+        DATA: "DATA", NUTRITION: "NUTRITION", WATER: "WATER", STEPS: "STEPS",
+        SLEEP: "SLEEP", PRESSURE: "PRESSURE", STATE: "STATE", HISTORY: "HISTORY"
+    };
+
+    /* Тонкие линейные иконки 24×24 (currentColor) для плиток и заголовков разделов. */
+    var H2_TAB_IC = {
+        DATA: '<svg class="h2n-ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.4" r="3.1"/><path d="M4.8 21v-2.2c0-2.9 2.7-5 6-5h2.4c3.3 0 6 2.1 6 5V21"/><path d="M9.4 13.9c.7.6 1.6.9 2.6.9s1.9-.3 2.6-.9"/></svg>',
+        NUTRITION: '<svg class="h2n-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.6c-1.6-1.5-4-1.3-5.4.5-1.7 2.2-1.3 6.2.7 9 1.1 1.5 2.6 2.4 4.7 1.7 2.1.7 3.6-.2 4.7-1.7 2-2.8 2.4-6.8.7-9-1.4-1.8-3.8-2-5.4-.5z"/><path d="M12 7.6c0-2.2 1.4-3.7 3.9-4.3"/><path d="M13.4 5.9c.9-1.3 2.2-1.8 3.8-1.5-.7 1.4-2 2-3.8 1.5z"/></svg>',
+        WATER: '<svg class="h2n-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2c3 3.7 6 6.8 6 10.6a6 6 0 0 1-12 0c0-3.8 3-6.9 6-10.6z"/><path d="M8.7 14.4c.2 1.8 1.3 3 3.1 3.3"/></svg>',
+        STEPS: '<svg class="h2n-ni" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="7.8" cy="8" rx="2.9" ry="4.9" transform="rotate(-12 7.8 8)"/><path d="M5.4 15.1c1.7-.2 3.3 1 3.6 2.8.3 1.4-.8 2.5-2.3 2.3-1.6-.2-2.9-1.5-3-2.8-.1-1.2.6-2.1 1.7-2.3z"/><ellipse cx="16.6" cy="11.6" rx="2.9" ry="4.9" transform="rotate(12 16.6 11.6)"/><path d="M17.8 18c-1.7.1-2.8 1.4-2.6 2.7.2 1.4 1.8 2.4 3.4 2.1 1.6-.3 2.7-1.4 2.6-2.7-.2-1.3-1.8-2.3-3.4-2.1z"/></svg>',
+        SLEEP: '<svg class="h2n-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M17.4 3.6l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z"/></svg>',
+        PRESSURE: '<svg class="h2n-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.2S4 15 4 9.5A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.5c0 5.5-8 10.7-8 10.7z"/><path d="M7 11.5h2.2l1.2-2.2 1.8 4 1.2-1.8H17"/></svg>',
+        STATE: '<svg class="h2n-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.6 5.4C10 4.3 7.8 5 7.4 7.2c-1.9.4-2.8 2.7-1.4 4.2-1.3 1.7-.2 4 2 4.2.2 1.9 2.3 3 4 2.1l1.2-.9"/><path d="M12.4 5.4c1.6-1.1 3.8-.4 4.2 1.8 1.9.4 2.8 2.7 1.4 4.2 1.3 1.7.2 4-2 4.2-.2 1.9-2.3 3-4 2.1l-1.2-.9"/><path d="M12 5.2v14.2"/><path d="M9 10.2c.8-.6 1.6-.4 2 .2"/><path d="M15 12.8c-.6.7-1.4.8-2 .5"/></svg>',
+        HISTORY: '<svg class="h2n-ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 12a8.4 8.4 0 1 0 2.5-6"/><path d="M3.4 4.2v4.2h4.2"/><path d="M12 7.6V12l3 1.8"/></svg>'
+    };
+
     var H2_TABS = [
-        {
-            id: "DATA", name: "ДАННЫЕ", line: "ВЕС · ВОДА · ШАГИ",
-            icon: '<svg class="h2-hr h2-hr-heart" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">' +
-                '<path d="M18 30S5.5 21.6 5.5 13.9C5.5 9.6 8.9 6.3 13 6.3c2.2 0 4.1 1 5 2.6.9-1.6 2.8-2.6 5-2.6 4.1 0 7.5 3.3 7.5 7.6C30.5 21.6 18 30 18 30z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>' +
-                '<path d="M8 27h5l2.4-7 3.1 11 3.2-15 2.8 11H28" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>' +
-                '</svg>'
-        },
-        {
-            id: "SLEEP", name: "СОН И ДАВЛЕНИЕ", line: "СОН · 120/80 · ПУЛЬС",
-            icon: '<svg class="h2-hr" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">' +
-                '<path class="h2-hr-moon" d="M24.5 6.5a11 11 0 1 0 5.4 16.2A10 10 0 0 1 24.5 6.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>' +
-                '<g class="h2-hr-zzz" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">' +
-                '<path d="M25 10.5h3.4l-3.4 3.6h3.4"/><path d="M27.5 17h2.6l-2.6 2.8h2.6"/><path d="M25.5 22.5h2.2l-2.2 2.2h2.2"/></g>' +
-                '</svg>'
-        },
-        {
-            id: "STATE", name: "СОСТОЯНИЕ", line: "ОПРОСНИК",
-            icon: '<svg class="h2-hr" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">' +
-                '<g class="h2-hr-brain"><path d="M17.5 8.5c-2.6-1.5-6-.4-6.2 3.1-2.6.6-3.6 4.4-1.4 6.1-1.6 2.3.5 5.6 3.2 5.4.4 2.6 3.6 3.8 5.5 1.8l.1-.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
-                '<path d="M18.5 8.5c2.6-1.5 6-.4 6.2 3.1 2.6.6 3.6 4.4 1.4 6.1 1.6 2.3-.5 5.6-3.2 5.4-.4 2.6-3.6 3.8-5.5 1.8l-.1-.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
-                '<path d="M18 8.5v18" fill="none" stroke="currentColor" stroke-width="1.2"/></g>' +
-                '<g class="h2-hr-nodes" fill="currentColor"><circle cx="13.5" cy="13" r="1.5"/><circle cx="22.5" cy="13.5" r="1.3"/><circle cx="14" cy="21" r="1.2"/><circle cx="22" cy="20.5" r="1.5"/></g>' +
-                '</svg>'
-        },
-        {
-            id: "HISTORY", name: "ИСТОРИЯ", line: "ЖУРНАЛ ЗАПИСЕЙ",
-            icon: '<svg class="h2-hr" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">' +
-                '<g class="h2-hr-roll"><circle cx="18" cy="15" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="15" r="2.6" fill="none" stroke="currentColor" stroke-width="1.3"/></g>' +
-                '<g class="h2-hr-lines" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">' +
-                '<path d="M7.5 25.5h21"/><path d="M10 29h16"/><path d="M13 32h10"/></g>' +
-                '</svg>'
-        }
+        { id: "DATA", name: "Данные", line: "Вес · ИМТ", desc: "Профиль тела и динамика веса: замеры, цель и ИМТ.", icon: H2_TAB_IC.DATA },
+        { id: "NUTRITION", name: "Питание", line: "Калории · еда", desc: "Калории, норма и дневник приёмов пищи.", icon: H2_TAB_IC.NUTRITION },
+        { id: "WATER", name: "Водный баланс", line: "Стаканы · мл", desc: "Сколько воды выпито сегодня и за последние 7 дней.", icon: H2_TAB_IC.WATER },
+        { id: "STEPS", name: "Шаги и статистика", line: "Шаги · цель", desc: "Дневная активность: прогресс к цели, дистанция и энергия.", icon: H2_TAB_IC.STEPS },
+        { id: "SLEEP", name: "Сон и будильник", line: "Сон · трекер", desc: "Запись ночи, качество сна, умный будильник и трекер.", icon: H2_TAB_IC.SLEEP },
+        { id: "PRESSURE", name: "Давление", line: "120/80 · пульс", desc: "Дневник давления и пульса; пульс по камере — ниже.", icon: H2_TAB_IC.PRESSURE },
+        { id: "STATE", name: "Состояние", line: "Опросник · разбор", desc: "Разбор симптомов и дневник настроения. Не диагноз.", icon: H2_TAB_IC.STATE },
+        { id: "HISTORY", name: "История", line: "Журнал записей", desc: "Все разборы, осмотры и записи о самочувствии.", icon: H2_TAB_IC.HISTORY }
     ];
 
     function h2TabNormalize(v) {
         var t = String(v == null ? "" : v).toUpperCase();
-        if (t === "DATA" || t === "SLEEP" || t === "STATE" || t === "HISTORY") return t;
+        if (Object.prototype.hasOwnProperty.call(H2_TAB, t) && typeof H2_TAB[t] === "string") return t;
         return "";
+    }
+
+    function h2TabDef(tab) {
+        var t = h2TabNormalize(tab) || H2_TAB.DATA, i;
+        for (i = 0; i < H2_TABS.length; i++) if (H2_TABS[i].id === t) return H2_TABS[i];
+        return H2_TABS[0];
+    }
+
+    function h2TabIndex(tab) {
+        var t = h2TabNormalize(tab) || H2_TAB.DATA, i;
+        for (i = 0; i < H2_TABS.length; i++) if (H2_TABS[i].id === t) return i;
+        return 0;
+    }
+
+    function h2GroupNum(n) {
+        var s = String(Math.round(Math.abs(num(n, 0))));
+        var neg = num(n, 0) < 0 ? "−" : "";
+        return neg + s.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
     }
 
     function h2ReadStateRoot() {
@@ -2587,17 +2597,15 @@ var GROUPS = [
     }
 
     function h2GetUiTab() {
-        var root = h2ReadStateRoot(), mod, t;
-        if (root) {
-            mod = objOf(root.modules);
-            if (objOf(mod.health2)) {
-                t = h2TabNormalize(objOf(mod.health2).uiTab);
-                if (t) {
-                    UI.htab = t;
-                    return t;
-                }
-                return H2_TAB.DATA;
-            }
+        /* Единый активный раздел: тот же приоритет (subtab → uiTab →
+           UI.subtab), что у живых слотов h2GetSubtab. В старом сохранённом
+           состоянии uiTab и subtab могли разойтись — тогда плитка и
+           содержимое показывали разные разделы. */
+        var t = "";
+        try { t = h2TabNormalize(h2GetSubtab()); } catch (e) {}
+        if (t) {
+            UI.htab = t;
+            return t;
         }
         t = h2TabNormalize(UI.htab);
         return t || H2_TAB.DATA;
@@ -2612,30 +2620,117 @@ var GROUPS = [
             mod = root.modules;
             if (!mod.health2 || typeof mod.health2 !== "object" || Array.isArray(mod.health2)) mod.health2 = { ver: STATE_VERSION };
             mod.health2.uiTab = t;
+            mod.health2.subtab = t;
+            UI.subtab = t;
             try { if (typeof window.saveState === "function") window.saveState(); } catch (e) {}
         }
         return t;
     }
 
     function h2TileHtml(def, cur) {
-        return '<button type="button" class="h2-tab' + (def.id === cur ? " on" : "") + '" data-act="htab" data-tab="' +
-            esc(def.id) + '" aria-pressed="' + (def.id === cur ? "true" : "false") + '">' +
-            def.icon + '<span class="h2-tab-n">' + esc(def.id) + '</span>' +
-            '<span class="h2-tab-l">' + esc(def.name) + '</span>' +
-            '<span class="h2-tab-d">' + esc(def.line) + '</span></button>';
+        var on = def.id === cur;
+        return '<button type="button" class="h2n-nav-tile' + (on ? " on" : "") + '" data-act="htab" data-tab="' +
+            esc(def.id) + '" role="tab" aria-selected="' + (on ? "true" : "false") + '" title="' + esc(def.name) + '">' +
+            '<span class="h2n-nav-ic">' + def.icon + '</span>' +
+            '<span class="h2n-nav-n">' + esc(def.name) + '</span></button>';
     }
 
     function h2TabsHtml() {
         var cur = h2GetUiTab(), h = [], i;
-        h.push('<div class="h2-card h2-hub">');
-        h.push('<div class="h2-head"><span class="h2-title">ЗДОРОВЬЕ</span><span class="h2-sub">' + SYMPTOMS.length +
-            ' СИМПТОМОВ</span></div>');
-        h.push('<div class="h2-privacy">Данные хранятся на устройстве. Никуда не отправляются.</div>');
-        h.push('<div class="h2-tabs" role="tablist">');
+        h.push('<div class="h2-card h2-hub h2n-hub">');
+        h.push('<div class="h2n-hero">');
+        h.push('<div class="h2n-hero-art">' + h2FigureSvg() + '</div>');
+        h.push('<div class="h2n-hero-txt">');
+        h.push('<div class="h2n-hero-k"><i class="h2n-hero-dot"></i>Карта здоровья</div>');
+        h.push('<div class="h2n-hero-title">Организм<em>в деталях</em></div>');
+        h.push('<div class="h2n-hero-sub">Восемь разделов о теле, питании, воде, движении, сне и самочувствии.</div>');
+        h.push('<div class="h2n-hero-priv"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Данные хранятся только на устройстве и никуда не отправляются.</span></div>');
+        h.push('</div></div>');
+        h.push('<div class="h2n-nav" role="tablist" aria-label="Разделы здоровья">');
         for (i = 0; i < H2_TABS.length; i++) h.push(h2TileHtml(H2_TABS[i], cur));
         h.push('</div>');
         h.push('</div>');
         return h.join("");
+    }
+
+    function h2SectionHead(tab) {
+        var def = h2TabDef(tab), idx = h2TabIndex(def.id);
+        return '<div class="h2n-sechead">' +
+            '<span class="h2n-sechead-ic">' + def.icon + '</span>' +
+            '<div class="h2n-sechead-tx">' +
+            '<div class="h2n-sechead-k">' + esc(def.line.toUpperCase()) + ' <i>·</i> ' + (idx < 9 ? "0" : "") + (idx + 1) + ' / 08</div>' +
+            '<div class="h2n-sechead-t" role="heading" aria-level="2">' + esc(def.name) + '</div>' +
+            '<div class="h2n-sechead-d">' + esc(def.desc) + '</div>' +
+            '</div></div>';
+    }
+
+    /* Инфографическая фигура человека: контур из тонких линий и золотые внутренние зоны. */
+    function h2FigureSvg() {
+        var body = "M100 9C112 9 120 19 120 33C120 44 115 52 109 57C110 61 112 64 115 66C124 68 134 70 142 76C150 80 155 88 158 98C162 112 163 124 165 140C167 156 168 166 166 174C164 181 158 185 152 184C145 183 142 176 142 168C142 158 138 140 134 122C132 134 131 146 131 156C133 162 138 170 139 182C140 196 138 214 135 230C131 246 128 256 127 266C127 273 130 279 128 284C126 288 118 288 114 284C111 280 111 274 111 268C111 256 110 246 108 232C106 218 103 202 101 190L100 182L99 190C97 202 94 218 92 232C90 246 89 256 89 268C89 274 89 280 86 284C82 288 74 288 72 284C70 279 73 273 73 266C72 256 69 246 65 230C62 214 60 196 61 182C62 170 67 162 69 156C69 146 68 134 66 122C62 140 58 158 58 168C58 176 55 183 48 184C42 185 36 181 34 174C32 166 33 156 35 140C37 124 38 112 42 98C45 88 50 80 58 76C66 70 76 68 85 66C88 64 90 61 91 57C85 52 80 44 80 33C80 19 88 9 100 9Z";
+        var scan = "", k = 0, y, major;
+        for (y = 10; y < 290; y += 3.6) {
+            k++;
+            major = (k % 5 === 0);
+            scan += '<line x1="20" y1="' + y.toFixed(1) + '" x2="180" y2="' + y.toFixed(1) + '" stroke="' + (major ? "#f2d9a4" : "#e2be7d") + '" stroke-width="' + (major ? "0.8" : "0.45") + '" opacity="' + (major ? "0.34" : "0.2") + '"/>';
+        }
+        var ticks = "", a, rad, r1, r2, ax, ay, bx, by;
+        for (a = 0; a < 360; a += 6) {
+            rad = a * Math.PI / 180;
+            r1 = 89; r2 = (a % 30 === 0) ? 95 : 92;
+            ax = 100 + r1 * Math.cos(rad); ay = 150 + r1 * Math.sin(rad);
+            bx = 100 + r2 * Math.cos(rad); by = 150 + r2 * Math.sin(rad);
+            ticks += '<line x1="' + ax.toFixed(1) + '" y1="' + ay.toFixed(1) + '" x2="' + bx.toFixed(1) + '" y2="' + by.toFixed(1) + '"/>';
+        }
+        var lungL = 'M98 76 C92 73 83 77 80 86 C77 96 79 108 86 114 C92 118 97 114 97 107 C97 100 96 93 97 87 C97 82 99 80 98 76 Z';
+        var s = [];
+        s.push('<svg class="h2n-fig" viewBox="0 0 200 300" role="img" aria-label="Схема тела человека: золотым подсвечены мозг, сердце, лёгкие, желудок и кишечник; рядом капли воды и месяц — сон">');
+        s.push('<defs>');
+        s.push('<linearGradient id="h2nFigGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fdf0d3"/><stop offset="0.45" stop-color="#e8c384"/><stop offset="1" stop-color="#a37b43"/></linearGradient>');
+        s.push('<linearGradient id="h2nFigBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2d36"/><stop offset="0.55" stop-color="#17191f"/><stop offset="1" stop-color="#0f1015"/></linearGradient>');
+        s.push('<linearGradient id="h2nFigOrgan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe7b3"/><stop offset="0.55" stop-color="#e9b96e"/><stop offset="1" stop-color="#b4803c"/></linearGradient>');
+        s.push('<radialGradient id="h2nFigHalo" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#e2be7d" stop-opacity="0.2"/><stop offset="0.6" stop-color="#e2be7d" stop-opacity="0.06"/><stop offset="1" stop-color="#e2be7d" stop-opacity="0"/></radialGradient>');
+        s.push('<linearGradient id="h2nFigSweep" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe6b8" stop-opacity="0"/><stop offset="0.5" stop-color="#ffe6b8" stop-opacity="0.17"/><stop offset="1" stop-color="#ffe6b8" stop-opacity="0"/></linearGradient>');
+        s.push('<filter id="h2nFigGlow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="2.1" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>');
+        s.push('<filter id="h2nFigSoft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="0.8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>');
+        s.push('<clipPath id="h2nFigClip"><path d="' + body + '"/></clipPath>');
+        s.push('<mask id="h2nFigMoonMask" maskUnits="userSpaceOnUse" x="158" y="16" width="36" height="36"><rect x="158" y="16" width="36" height="36" fill="#fff"/><circle cx="183" cy="27" r="9" fill="#000"/></mask>');
+        s.push('</defs>');
+        /* фон-инфографика: ореол, шкала, засечки, линия земли */
+        s.push('<g aria-hidden="true">');
+        s.push('<circle cx="100" cy="150" r="86" fill="url(#h2nFigHalo)"/>');
+        s.push('<circle cx="100" cy="150" r="86" fill="none" stroke="#e2be7d" stroke-opacity="0.22" stroke-width="0.6"/>');
+        s.push('<circle cx="100" cy="150" r="74" fill="none" stroke="#e2be7d" stroke-opacity="0.1" stroke-width="0.6" stroke-dasharray="1 4"/>');
+        s.push('<path d="M100 57 A93 93 0 0 1 193 150" fill="none" stroke="#f2d9a4" stroke-opacity="0.32" stroke-width="0.8"/>');
+        s.push('<path d="M7 150 A93 93 0 0 1 42 80" fill="none" stroke="#e2be7d" stroke-opacity="0.18" stroke-width="0.8"/>');
+        s.push('<g stroke="#e2be7d" stroke-opacity="0.34" stroke-width="0.7" stroke-linecap="round">' + ticks + '</g>');
+        s.push('<ellipse cx="100" cy="291" rx="44" ry="3.5" fill="#000" opacity="0.5"/>');
+        s.push('<line x1="52" y1="295" x2="148" y2="295" stroke="#e2be7d" stroke-opacity="0.28" stroke-width="0.6"/>');
+        s.push('</g>');
+        /* силуэт: тёмная заливка, тонкие горизонтальные "просветы" и бегущий блик */
+        s.push('<g clip-path="url(#h2nFigClip)">');
+        s.push('<path d="' + body + '" fill="url(#h2nFigBody)"/>');
+        s.push('<g class="h2n-fig-scan">' + scan + '</g>');
+        s.push('<rect class="h2n-fig-sweep" x="20" y="0" width="160" height="26" fill="url(#h2nFigSweep)"/>');
+        s.push('</g>');
+        /* контур */
+        s.push('<path d="' + body + '" fill="none" stroke="#f0cf90" stroke-opacity="0.28" stroke-width="3.2" filter="url(#h2nFigGlow)" class="h2n-fig-glow"/>');
+        s.push('<path d="' + body + '" fill="none" stroke="url(#h2nFigGold)" stroke-width="1.05" stroke-linejoin="round" class="h2n-fig-outline"/>');
+        /* внутренние органы */
+        s.push('<g clip-path="url(#h2nFigClip)">');
+        s.push('<g class="h2n-fig-lungs" filter="url(#h2nFigSoft)"><path d="' + lungL + '" fill="#e2be7d" fill-opacity="0.12" stroke="#e9cd9b" stroke-width="0.85"/><path d="' + lungL + '" transform="translate(200 0) scale(-1 1)" fill="#e2be7d" fill-opacity="0.12" stroke="#e9cd9b" stroke-width="0.85"/></g>');
+        s.push('<g fill="none" stroke="#f2d9a4" stroke-width="0.8" stroke-linecap="round" stroke-opacity="0.7"><path d="M100 61 V75"/><path d="M100 75 C96 80 93 84 91 88"/><path d="M100 75 C104 80 107 84 109 88"/></g>');
+        s.push('<path d="M106 122 C100 120 94 122 91 128 C87 134 85 141 90 145 C95 149 104 145 107 140 C109 137 111 134 113 132 L109 128 C105 131 101 131 99 128 C98 125 101 123 106 122 Z" fill="#e2be7d" fill-opacity="0.18" stroke="#f0d5a2" stroke-width="0.8" filter="url(#h2nFigSoft)"/>');
+        s.push('<g fill="none" stroke="#edcf96" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round"><path d="M86 150 C90 147 95 150 100 150 C105 150 110 147 114 150 L114 167 C114 172 111 175 106 175 L94 175 C89 175 86 172 86 167 Z" fill="#e2be7d" fill-opacity="0.06"/><path d="M96 155 C101 152 108 154 106 159 C104 164 94 160 93 164 C92 169 104 168 109 164"/><path d="M110 155 C112 158 112 162 111 166"/></g>');
+        s.push('<polyline class="h2n-fig-ecg" points="66,119.5 84,119.5 88,119.5 90,115 94,126 98,111 102,119.5 106,119.5 120,119.5 134,119.5" fill="none" stroke="#ffe3ad" stroke-width="0.85" stroke-linejoin="round" stroke-linecap="round" filter="url(#h2nFigGlow)"/>');
+        s.push('<g class="h2n-fig-heart" filter="url(#h2nFigGlow)"><path d="M104 104 C100 98 92 94 92 87 C92 81 99 79 104 84 C109 79 116 81 116 87 C116 94 108 98 104 104 Z" fill="url(#h2nFigOrgan)" stroke="#ffedc4" stroke-width="0.7"/><path d="M98.5 87 C98.5 90 100 92 102 93.7" fill="none" stroke="#6b4a1f" stroke-opacity="0.45" stroke-width="0.7" stroke-linecap="round"/></g>');
+        s.push('<g class="h2n-fig-brain" filter="url(#h2nFigGlow)"><path d="M100 16 C95 11 87 13 86 19 C81 21 80 28 84 31 C84 37 90 40 96 38 L100 34 Z" fill="url(#h2nFigOrgan)" fill-opacity="0.92" stroke="#ffe9bd" stroke-width="0.5"/><path d="M100 16 C105 11 113 13 114 19 C119 21 120 28 116 31 C116 37 110 40 104 38 L100 34 Z" fill="url(#h2nFigOrgan)" fill-opacity="0.74" stroke="#ffe9bd" stroke-width="0.5"/><path d="M100 17 V34" fill="none" stroke="#6b4a1f" stroke-width="0.6" opacity="0.6"/><g fill="#fff3d6" stroke="none"><circle cx="91.5" cy="23" r="1.1"/><circle cx="108" cy="25" r="1.2"/><circle cx="93" cy="31" r="1.1"/><circle cx="107" cy="33" r="1"/><circle cx="100" cy="24" r="0.9"/></g></g>');
+        s.push('<g fill="none" stroke="#a9d2dd" stroke-width="0.7" stroke-linecap="round"><path d="M100 70 C93 71 86 75 82 82" opacity="0.28"/><path d="M100 70 C107 71 114 75 118 82" opacity="0.28"/></g>');
+        s.push('</g>');
+        /* вода и сон — деликатные бирюзово-золотые акценты вокруг фигуры */
+        s.push('<g fill="#a9d2dd" filter="url(#h2nFigSoft)"><g transform="translate(182 121) scale(0.85)"><path class="h2n-drop h2n-drop1" d="M0 -7 C-1.8 -3.8 -4.5 0 -4.5 3 A4.5 4.5 0 0 0 4.5 3 C4.5 0 1.8 -3.8 0 -7 Z"/></g><g transform="translate(188 148) scale(0.6)"><path class="h2n-drop h2n-drop2" d="M0 -7 C-1.8 -3.8 -4.5 0 -4.5 3 A4.5 4.5 0 0 0 4.5 3 C4.5 0 1.8 -3.8 0 -7 Z"/></g><g transform="translate(177 173) scale(0.95)"><path class="h2n-drop h2n-drop3" d="M0 -7 C-1.8 -3.8 -4.5 0 -4.5 3 A4.5 4.5 0 0 0 4.5 3 C4.5 0 1.8 -3.8 0 -7 Z"/></g></g>');
+        s.push('<g aria-hidden="true"><circle cx="174" cy="32" r="10.5" fill="#f6dfae" mask="url(#h2nFigMoonMask)" filter="url(#h2nFigSoft)"/><path class="h2n-star h2n-star1" d="M155 22 l1 2.8 2.8 1 -2.8 1 -1 2.8 -1 -2.8 -2.8 -1 2.8 -1 z" fill="#ffe9bd"/><circle class="h2n-star h2n-star2" cx="159" cy="42" r="0.9" fill="#ffe9bd" opacity="0.6"/><circle cx="189" cy="48" r="1.1" fill="#ffe9bd" opacity="0.75"/></g>');
+        s.push('</svg>');
+        return s.join("");
     }
 
     function kbHtml() {
@@ -3819,7 +3914,7 @@ var GROUPS = [
              '@media (max-width:380px){.h2-tab{min-height:116px;padding:9px 8px}.h2-tab svg{width:36px;height:36px}.h2-tab-l{font-size:10px}.h2-tab-d{font-size:7px}}',
              '@media (prefers-reduced-motion:reduce){.h2-subtab{animation:none}}'
         ];
-        CSS_KB = A.concat([h2SubtabCss(), h2EnergyCss()]).join("\n");
+    CSS_KB = A.concat([h2SubtabCss(), h2EnergyCss(), h2InfoCss()]).join("\n");
         return CSS_KB;
     }
 
@@ -4528,10 +4623,6 @@ var GROUPS = [
         var temp = pick("temp", p.temp);
         var goal = pick("weightGoal", p.weightGoal || "");
         var sex = p.sex || (h && (h.sex === "m" || h.sex === "f") ? h.sex : "");
-        var steps = p.steps;
-        /* вода считается из общего источника с калориями (см. waterGlasses) */
-        var water = waterGlasses(root, p.water);
-
         /* 1. Профиль тела — развёрнут сразу, без кнопки «Изменить» и листа. */
         hh.push(profileCardHtml(weight, height, age, sex, temp, goal));
 
@@ -4541,37 +4632,154 @@ var GROUPS = [
         var goalKg = numOrNull(p.weightGoal);
         hh.push(weightCardHtml(p, pts, curKg, goalKg));
 
-        /* 3. Быстрые действия: вода и шаги. Сон/давление — на своей вкладке,
-              их статистика — в «Отчётах». */
-        hh.push('<div class="h2-card h2-quickcard">');
-        hh.push('<div class="h2-head"><span class="h2-title">СЕГОДНЯ</span><span class="h2-sub">ВОДА И АКТИВНОСТЬ</span></div>');
-        hh.push('<div class="h2-quick">');
-        hh.push('<div class="h2-qm" data-hd="water">');
-        hh.push('<div class="k">' + H2_SECTION_ICONS.drop + '<span>Вода</span></div>');
-        hh.push('<div class="v">' + esc(water) + '<span class="u">/ ' + GLASS_GOAL + '</span></div>');
-        hh.push('<div class="h2-qbar"><i style="width:' + Math.max(0, Math.min(100, Math.round(water / GLASS_GOAL * 100))) + '%"></i></div>');
-        hh.push('<div class="h2-qm-act">' +
-            '<button type="button" class="h2-qbtn" aria-label="Убрать стакан воды" data-act="hwater" data-d="-1"' + (water > 0 ? "" : " disabled") + '>−</button>' +
-            '<button type="button" class="h2-qbtn" aria-label="Добавить стакан воды" data-act="hwater" data-d="1">+</button></div>');
-        hh.push('</div>');
-        hh.push('<div class="h2-qm h2-qm-inp" data-hd="steps">');
-        hh.push('<div class="k">' + H2_SECTION_ICONS.steps + '<span>Шаги</span></div>');
-        hh.push('<div class="v"><input class="h2-qinp" type="number" inputmode="numeric" min="0" max="100000" data-hin="steps" value="' +
-            esc(steps ? String(steps) : "") + '" placeholder="0" aria-label="Шаги сегодня"></div>');
-        hh.push('<div class="h2-qbar"><i style="width:' + Math.max(0, Math.min(100, Math.round((steps || 0) / 8000 * 100))) + '%"></i></div>');
-        hh.push('<div class="s">цель 8000</div>');
-        hh.push('</div>');
-        hh.push('</div>');
-        hh.push('</div>');
-
-        /* 3. Дневник питания одной строкой: без сводки калорий (она в
-              «Отчётах»). Полный дневник разворачивается ниже. */
-        hh.push('<button type="button" class="h2-card h2-dirow" data-act="hdiary" aria-expanded="' + (UI.diaryOpen ? "true" : "false") + '">');
-        hh.push('<span class="h2-diary-main">' + H2_SECTION_ICONS.diary + '<span class="h2-diary-t">Дневник питания</span></span>');
-        hh.push('<span class="h2-diary-go">' + (UI.diaryOpen ? "Свернуть" : "Открыть") + ' →</span>');
-        hh.push('</button>');
-
         return hh.join("");
+    }
+
+    function h2WeekdayShort(ds) {
+        var a = String(ds || "").split("-");
+        var d = new Date(num(a[0], 1970), Math.max(0, num(a[1], 1) - 1), num(a[2], 1));
+        return ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"][d.getDay()] || "";
+    }
+
+    function h2Plural(n, one, few, many) {
+        var v = Math.abs(Math.round(num(n, 0))) % 100, d = v % 10;
+        if (v > 10 && v < 20) return many;
+        if (d === 1) return one;
+        if (d >= 2 && d <= 4) return few;
+        return many;
+    }
+
+    /* Питание: компактная сводка калорий, ниже — живой дневник calories.js. */
+    function nutritionTabHtml(st) {
+        var v = caloriesVals(), kcal = v.kcal, norm = v.norm;
+        var hasKcal = kcal !== null && isFinite(kcal) && kcal >= 0;
+        var hasNorm = norm !== null && isFinite(norm) && norm > 0;
+        var pct = 0;
+        if (hasKcal && hasNorm) pct = Math.max(0, Math.min(100, Math.round(kcal / norm * 100)));
+        var h = [];
+        h.push('<div class="h2-card h2n-kcal">');
+        h.push('<div class="h2-head"><span class="h2-title">КАЛОРИИ СЕГОДНЯ</span><span class="h2-sub">' +
+            (hasNorm ? 'НОРМА ' + h2GroupNum(norm) + ' ККАЛ' : 'НОРМА НЕ ЗАДАНА') + '</span></div>');
+        h.push('<div class="h2n-kcal-top"><div class="h2n-kcal-big"><b>' + (hasKcal ? h2GroupNum(kcal) : "—") + '</b><span>ккал съедено</span></div>');
+        if (hasKcal && hasNorm) {
+            var left = Math.round(norm - kcal);
+            h.push('<div class="h2n-kcal-norm">осталось <b>' + (left > 0 ? h2GroupNum(left) : "0") + '</b> ккал</div>');
+        } else {
+            h.push('<div class="h2n-kcal-norm">' + (hasKcal ? 'норма не задана' : 'пока пусто') + '</div>');
+        }
+        h.push('</div>');
+        h.push('<div class="h2n-kcal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" aria-label="Калории за сегодня"><i style="width:' + pct + '%"></i></div>');
+        h.push('<div class="h2n-kcal-foot"><span>Дневник, поиск по базе и оценка порций — ниже.</span>' +
+            (hasKcal && hasNorm && kcal > norm ? '<b>выше нормы</b>' : (hasKcal && hasNorm && pct >= 100 ? '<b>норма достигнута</b>' : '')) + '</div>');
+        h.push('</div>');
+        h.push('<div class="h2n-calhead"><span>Дневник питания</span><i class="h2n-calhead-line"></i></div>');
+        return h.join("");
+    }
+
+    /* Водный баланс: кольцо прогресса, стаканы, мл и столбики за 7 дней. */
+    function waterTabHtml(st) {
+        var root = objOf(readRoot());
+        var p = todayProfile(root);
+        var waterVal = Math.max(0, Math.round(num(waterGlasses(root, p.water), 0)));
+        var goal = Math.max(1, Math.round(num(GLASS_GOAL, 8)));
+        var goalMl = goal * GLASS_ML;
+        var ml = waterVal * GLASS_ML;
+        var pct = Math.max(0, Math.min(100, Math.round(waterVal / goal * 100)));
+        var C = 2 * Math.PI * 50;
+        var off = C * (1 - pct / 100);
+        var m = caloriesMod(), today = todayStr(), i, ds, dayMl, maxMl = goalMl;
+        var vals = [], bars = "", v, hp, cls;
+        for (i = 0; i < 7; i++) {
+            ds = addDays(today, i - 6);
+            dayMl = (m && typeof m.waterOf === "function") ? Math.max(0, num(m.waterOf(ds), 0)) : (i === 6 ? ml : 0);
+            vals.push({ ds: ds, ml: dayMl });
+            if (dayMl > maxMl) maxMl = dayMl;
+        }
+        for (i = 0; i < 7; i++) {
+            v = vals[i];
+            hp = Math.round(v.ml / maxMl * 100);
+            cls = "h2n-wbar" + (i === 6 ? " today" : "") + (v.ml >= goalMl && goalMl > 0 ? " done" : "") + (v.ml <= 0 ? " zero" : "");
+            bars += '<div class="' + cls + '" title="' + esc(v.ds + " · " + h2GroupNum(v.ml) + " мл") + '">' +
+                '<div class="h2n-wbar-track"><i style="height:' + hp + '%"></i></div>' +
+                '<span class="h2n-wbar-l">' + h2WeekdayShort(v.ds) + '</span></div>';
+        }
+        var litres = (goalMl / 1000).toFixed(goalMl % 1000 === 0 ? 0 : 1).replace(".", ",");
+        var h = [];
+        h.push('<div class="h2-card h2n-fluid h2n-watercard">');
+        h.push('<div class="h2-head"><span class="h2-title">ВОДНЫЙ БАЛАНС</span><span class="h2-sub">СЕГОДНЯ · ЦЕЛЬ ' + goal + ' СТАКАНОВ</span></div>');
+        h.push('<div class="h2n-fluid-main">');
+        h.push('<div class="h2n-ring" role="img" aria-label="Выпито ' + waterVal + ' из ' + goal + ' стаканов воды">');
+        h.push('<svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="h2nWGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f9e8c0"/><stop offset="1" stop-color="#c8994e"/></linearGradient></defs>');
+        h.push('<circle class="h2n-ring-bg" cx="60" cy="60" r="50"/>');
+        h.push('<circle class="h2n-ring-fg" cx="60" cy="60" r="50" stroke="url(#h2nWGrad)" stroke-dasharray="' + C.toFixed(2) + '" stroke-dashoffset="' + off.toFixed(2) + '" transform="rotate(-90 60 60)"/>');
+        h.push('</svg>');
+        h.push('<div class="h2n-ring-c"><b>' + esc(waterVal) + '</b><i>/ ' + goal + '</i><span>стаканов</span></div>');
+        h.push('</div>');
+        h.push('<div class="h2n-fluid-info">');
+        h.push('<div class="h2n-fluid-big"><b>' + h2GroupNum(ml) + '</b><span>мл</span></div>');
+        h.push('<div class="h2n-fluid-hint">Выпито сегодня</div>');
+        h.push('<div class="h2n-fluid-goal">' + (waterVal >= goal ? "Цель достигнута — отличный темп" :
+            "Ещё " + (goal - waterVal) + " " + h2Plural(goal - waterVal, "стакан", "стакана", "стаканов") + " до цели") + '</div>');
+        h.push('</div></div>');
+        h.push('<div class="h2n-fluid-acts">');
+        h.push('<button type="button" class="h2n-fluid-btn minus" data-act="hwater" data-d="-1" aria-label="Убрать стакан воды"' + (waterVal > 0 ? '' : ' disabled') + '><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.6"/><path d="M6.4 10h7.2"/></svg><span>стакан</span></button>');
+        h.push('<button type="button" class="h2n-fluid-btn plus" data-act="hwater" data-d="1" aria-label="Добавить стакан воды"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.6"/><path d="M6.4 10h7.2M10 6.4v7.2"/></svg><span>стакан</span></button>');
+        h.push('</div>');
+        h.push('<div class="h2n-week"><div class="h2n-week-h"><span>7 дней</span><b>цель ' + h2GroupNum(goalMl) + ' мл</b></div>');
+        h.push('<div class="h2n-week-bars">' + bars + '</div></div>');
+        h.push('<div class="h2n-fluid-note">Стакан = ' + GLASS_ML + ' мл, цель — ' + esc(litres) + ' л в день. Счётчик общий с дневником питания: вода, добавленная там, учитывается и здесь.</div>');
+        h.push('</div>');
+        return h.join("");
+    }
+
+    /* Шаги и статистика: цель 8 000, оценка ккал/км, ручной ввод и быстрые кнопки. */
+    function stepsTabHtml(st) {
+        var root = objOf(readRoot());
+        var p = todayProfile(root);
+        var steps = Math.max(0, Math.round(num(p.steps, 0)));
+        if (steps > 100000) steps = 100000;
+        var goal = 8000;
+        var pct = Math.max(0, Math.min(100, Math.round(steps / goal * 100)));
+        var C = 2 * Math.PI * 50;
+        var off = C * (1 - pct / 100);
+        var leftSteps = Math.max(0, goal - steps);
+        var kcal = Math.round(steps * 0.04);
+        var km = (steps * 0.00075).toFixed(2).replace(".", ",");
+        var h = [];
+        h.push('<div class="h2-card h2n-fluid h2n-stepscard">');
+        h.push('<div class="h2-head"><span class="h2-title">ШАГИ И АКТИВНОСТЬ</span><span class="h2-sub">СЕГОДНЯ · ЦЕЛЬ ' + h2GroupNum(goal) + '</span></div>');
+        h.push('<div class="h2n-fluid-main">');
+        h.push('<div class="h2n-ring h2n-ring-steps" role="img" aria-label="Шаги: ' + steps + ' из ' + goal + '">');
+        h.push('<svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="h2nSGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f9e8c0"/><stop offset="1" stop-color="#c8994e"/></linearGradient></defs>');
+        h.push('<circle class="h2n-ring-bg" cx="60" cy="60" r="50"/>');
+        h.push('<circle class="h2n-ring-fg" cx="60" cy="60" r="50" stroke="url(#h2nSGrad)" stroke-dasharray="' + C.toFixed(2) + '" stroke-dashoffset="' + off.toFixed(2) + '" transform="rotate(-90 60 60)"/>');
+        h.push('</svg>');
+        h.push('<div class="h2n-ring-c"><b>' + h2GroupNum(steps) + '</b><i>/ ' + h2GroupNum(goal) + '</i><span>шагов</span></div>');
+        h.push('</div>');
+        h.push('<div class="h2n-fluid-info">');
+        h.push('<div class="h2n-fluid-big"><b>' + pct + '%</b><span>цели</span></div>');
+        h.push('<div class="h2n-fluid-hint">Дневной прогресс</div>');
+        h.push('<div class="h2n-fluid-goal">' + (leftSteps === 0 ? "Цель достигнута — так держать" :
+            "Осталось " + h2GroupNum(leftSteps) + " " + h2Plural(leftSteps, "шаг", "шага", "шагов")) + '</div>');
+        h.push('</div></div>');
+        h.push('<div class="h2n-stats">' +
+            '<div class="h2n-stat"><b>≈ ' + h2GroupNum(kcal) + '</b><span>ккал сгорело</span></div>' +
+            '<div class="h2n-stat"><b>≈ ' + esc(km) + '</b><span>км пройдено</span></div>' +
+            '<div class="h2n-stat"><b>' + (leftSteps === 0 ? "Готово" : h2GroupNum(leftSteps)) + '</b><span>шагов до цели</span></div>' +
+            '</div>');
+        h.push('<div class="h2n-step-form">');
+        h.push('<label class="h2n-step-label" for="h2StepsInp">Записать шаги за сегодня</label>');
+        h.push('<div class="h2n-step-row">');
+        h.push('<input class="h2n-step-inp" id="h2StepsInp" type="number" inputmode="numeric" pattern="[0-9]*" min="0" max="100000" step="1" data-hin="steps" value="' +
+            esc(steps ? String(steps) : "") + '" placeholder="0" aria-label="Шаги сегодня">');
+        h.push('<button type="button" class="h2n-chipbtn" data-act="hsteps" data-d="-500" aria-label="Убрать 500 шагов">−500</button>');
+        h.push('<button type="button" class="h2n-chipbtn" data-act="hsteps" data-d="500" aria-label="Добавить 500 шагов">+500</button>');
+        h.push('<button type="button" class="h2n-chipbtn" data-act="hsteps" data-d="1000" aria-label="Добавить 1000 шагов">+1 000</button>');
+        h.push('</div>');
+        h.push('<div class="h2n-fluid-note">Введите число вручную или добавьте шаги кнопками. При подключённом Health Connect шаги синхронизируются автоматически.</div>');
+        h.push('</div>');
+        h.push('</div>');
+        return h.join("");
     }
 
     /* Подвкладка «Сон и давление»: статистика, графики и справки уехали
@@ -6426,9 +6634,14 @@ var GROUPS = [
         h.push('<style>' + kbCss() + '</style>');
         h.push(h2TabsHtml());
         h.push('<div class="h2-tabpane" data-h2-tab="' + htab + '">');
+        h.push(h2SectionHead(htab));
         if (htab === H2_SUBTAB.SLEEP) h.push(sleepTabHtml(st));
         else if (htab === H2_SUBTAB.STATE) h.push(stateTabHtml(st));
         else if (htab === H2_SUBTAB.HISTORY) h.push(historyTabHtml(st));
+        else if (htab === H2_SUBTAB.NUTRITION) h.push(nutritionTabHtml(st));
+        else if (htab === H2_SUBTAB.WATER) h.push(waterTabHtml(st));
+        else if (htab === H2_SUBTAB.STEPS) h.push(stepsTabHtml(st));
+        else if (htab === H2_SUBTAB.PRESSURE) { /* живая форма давления и пульса — ниже */ }
         else h.push(dataTabHtml(st));
         h.push('</div>');
         return h.join("");
@@ -7031,6 +7244,13 @@ var GROUPS = [
     function onChange(ev) {
         var el = ev && (ev.target || ev.srcElement);
         if (!el || !el.getAttribute) return;
+        /* Ручной ввод шагов: значение уже сохранено в onPanelInput.
+           После потери фокуса/Enter перерисовываем кольцо и статистику. */
+        if (el.getAttribute("data-hin") === "steps") {
+            DOM.lastHtml = "";
+            render();
+            return;
+        }
         var chk = el.getAttribute("data-kbchk");
         if (chk) { KB_UI.done[chk] = !!el.checked; return; }
         var key = el.getAttribute("data-sel");
@@ -7060,12 +7280,18 @@ var GROUPS = [
           восстанавливается после рендера.
        ========================================================================== */
 
-    var H2_SUBTAB = { DATA: "DATA", SLEEP: "SLEEP", STATE: "STATE", HISTORY: "HISTORY" };
-    var H2_SUBTAB_SLOT = { DATA: "data", SLEEP: "sleep", STATE: "state", HISTORY: "history" };
+    var H2_SUBTAB = {
+        DATA: "DATA", NUTRITION: "NUTRITION", WATER: "WATER", STEPS: "STEPS",
+        SLEEP: "SLEEP", PRESSURE: "PRESSURE", STATE: "STATE", HISTORY: "HISTORY"
+    };
+    var H2_SUBTAB_SLOT = {
+        DATA: "data", NUTRITION: "nutrition", WATER: "water", STEPS: "steps",
+        SLEEP: "sleep", PRESSURE: "pressure", STATE: "state", HISTORY: "history"
+    };
 
     function h2SubNormalize(v) {
         var s = String(v == null ? "" : v).toUpperCase().trim();
-        if (s === H2_SUBTAB.DATA || s === H2_SUBTAB.SLEEP || s === H2_SUBTAB.STATE || s === H2_SUBTAB.HISTORY) return s;
+        if (Object.prototype.hasOwnProperty.call(H2_SUBTAB, s) && typeof H2_SUBTAB[s] === "string") return s;
         return "";
     }
 
@@ -7163,39 +7389,51 @@ var GROUPS = [
         return true;
     }
 
-    /* Показывает блоки активной подвкладки и прячет остальные. */
+    /* Тип живого блока index.html по содержимому: так восемь разделов
+       раскладываются по реальным слотам и карточкам без переноса DOM. */
+    function h2XKind(el) {
+        if (!el) return "";
+        try {
+            var id = el.id || "";
+            var slot = el.getAttribute ? String(el.getAttribute("data-h2tab-slot") || "") : "";
+            function has(sel) { return !!(el.querySelector && el.querySelector(sel)); }
+            if (id === "hardware-health-slot" || (el.classList && el.classList.contains("hw-slot"))) return "hw";
+            if (id === "mood-panel") return "mood";
+            if (slot === "sleep") return (has("#bp-sys") || has("#bp-dashboard") || has("#bp-count")) ? "bp" : "sleepform";
+            if (slot === "data") {
+                if (has("#calories-panel")) return "cal";
+                if (has(".h2-lung") || has("#lung-test") || id === "h2-data-host") return "lung";
+            }
+            if (slot === "history") return "hist";
+        } catch (e) { /* разметка старой версии — блок просто не трогаем */ }
+        return "";
+    }
+
+    /* Показывает блоки активного раздела и прячет остальные. Восемь разделов
+       используют живые слоты/карточки index.html и разметку нашей панели. */
     function h2ApplyLive(sec, tab) {
         if (!sec) return 0;
         if (!h2ClaimVisibility()) return 0;
         var v = h2SubNormalize(tab) || H2_SUBTAB.DATA;
-        var slot = H2_SUBTAB_SLOT[v] || "data";
-        /* Метка активной подвкладки на самом разделе: переживает
-           перерисовку его детей (скрытие аппаратного слота — в CSS). */
+        /* Метка активного раздела на самом экране: по ней работает CSS и её
+           переживает перерисовка детей #view-health. */
         try { sec.setAttribute("data-h2-subtab", v); } catch (eMark) { /* не критично */ }
-        var blocks = h2LiveBlocks(sec), shown = 0, i;
-        for (i = 0; i < blocks.length; i++) {
-            if (blocks[i].slot === slot) { h2ShowBlock(blocks[i].el); shown++; }
-            else h2HideBlock(blocks[i].el);
+        var kids = sec.children || [], shown = 0, i, el, kind, show;
+        for (i = 0; i < kids.length; i++) {
+            el = kids[i];
+            if (!el || el.id === "health2-panel") continue;
+            kind = h2XKind(el);
+            if (!kind) continue;
+            try { el.setAttribute("data-h2x", kind); } catch (eAttr) { /* не критично */ }
+            show = false;
+            if (v === H2_SUBTAB.NUTRITION && kind === "cal") show = true;
+            else if (v === H2_SUBTAB.SLEEP && (kind === "sleepform" || kind === "hw")) show = true;
+            else if (v === H2_SUBTAB.PRESSURE && (kind === "bp" || kind === "hw")) show = true;
+            else if (v === H2_SUBTAB.STEPS && kind === "hw") show = true;
+            else if (v === H2_SUBTAB.STATE && (kind === "lung" || kind === "mood")) show = true;
+            else if (v === H2_SUBTAB.HISTORY && kind === "hist") show = true;
+            if (show) { h2ShowBlock(el); shown++; } else h2HideBlock(el);
         }
-        /* Дневник питания живёт в своём слоте ниже панели. На «Данных»
-           он свёрнут в одну строку и разворачивается по клику. */
-        try {
-            var calP = byId("calories-panel");
-            var calSlot = calP && calP.parentNode;
-            if (calSlot && calSlot !== sec) {
-                if (v === H2_SUBTAB.DATA && UI.diaryOpen) h2ShowBlock(calSlot);
-                else h2HideBlock(calSlot);
-            }
-        } catch (eDiary) { /* слот не обязателен */ }
-        /* Аппаратный слот (пульс/сон/health connect) index.html добавляет в
-           раздел сам, без data-h2tab-slot. Сам слот показываем всегда — в нём
-           живут и карточка пульса, и карточка сна. Карточка сна (#slp-card)
-           видна только на подвкладке «Сон и давление»: это делает CSS по
-           data-h2-subtab на #view-health (см. h2SubtabCss). */
-        try {
-            var hwSlot = byId("hardware-health-slot");
-            if (hwSlot) h2ShowBlock(hwSlot);
-        } catch (eHw) { /* слот не обязателен */ }
         /* разделы внутри нашей панели (своя разметка .h2-subtab) */
         h2ApplySubtab(DOM.panel || null, v);
         return shown;
@@ -7214,9 +7452,29 @@ var GROUPS = [
     /* Переключение подвкладки: пишет выбор в состояние, синхронизирует
        оба представления (слоты index.html и нашу разметку). */
     function h2GoTab(tab) {
-        var v = h2SetSubtab(tab);
+        var v = h2SubNormalize(tab) || H2_SUBTAB.DATA;
+        h2SetUiTab(v);
+        v = h2SetSubtab(v);
         h2ApplyLive(byId("view-health"), v);
         return v;
+    }
+
+    /* Совместимость с внешними модулями (calories.onHealthEnter зовёт
+       _live.go("DATA") при каждом входе на экран «Здоровье», чтобы обновить
+       живые слоты). Это не должно сбрасывать раздел, выбранный человеком:
+       go("DATA") оставляет сохранённый активный раздел, а явный выбор —
+       новая функция _live.select или обычные клики по плиткам. */
+    function h2LiveGoCompat(tab) {
+        var v = h2SubNormalize(tab) || H2_SUBTAB.DATA;
+        if (v === H2_SUBTAB.DATA) {
+            var r = h2SubRoot(), mods = objOf(r.modules), m = objOf(mods.health2);
+            var saved = h2SubNormalize(m.subtab) || h2SubNormalize(m.uiTab) || h2SubNormalize(UI.subtab);
+            if (saved) {
+                h2ApplyLive(byId("view-health"), saved);
+                return saved;
+            }
+        }
+        return h2GoTab(v);
     }
 
     function h2PanelsInside(panel) {
@@ -7368,30 +7626,30 @@ var GROUPS = [
             ".h2-kbinner{display:none}" +
             ".h2-kbinner.on{display:block}" +
             ".h2-legacy{position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden}" +
-            /* блоки здоровья из index.html: показываем только слот активной
-               подвкладки; :target перебиваем атрибутом hidden выше в специфичности */
-            "#view-health > [data-h2tab-slot]{display:none}" +
-            "#view-health > [data-h2tab-slot].on{display:block}" +
-            "#view-health > [data-h2tab-slot][hidden]{display:none}" +
-            /* карточка сна (#slp-card) — только на подвкладке «Сон и давление»;
-               пульс и остальные карточки в том же слоте не трогаем */
-            /* Карточки аппаратного слота показываются только на СВОЕЙ вкладке:
-               пульс и Health Connect — «Данные», трекер сна — «Сон и давление». */
-            "#view-health > .hw-slot #slp-card{display:none!important}" +
+            /* Восемь разделов: каждый живой блок index.html получает data-h2x
+               (тип слота) от h2ApplyLive, а видимость решает активный раздел
+               data-h2-subtab на #view-health. :target перебиваем !important. */
+            "#view-health[data-h2-subtab] > [data-h2x]{display:none!important}" +
+            "#view-health[data-h2-subtab=\"DATA\"] > [data-h2x=\"lung\"]{display:block!important}" +
+            "#view-health[data-h2-subtab=\"NUTRITION\"] > [data-h2x=\"cal\"]," +
+            "#view-health[data-h2-subtab=\"SLEEP\"] > [data-h2x=\"sleepform\"]," +
+            "#view-health[data-h2-subtab=\"PRESSURE\"] > [data-h2x=\"bp\"]," +
+            "#view-health[data-h2-subtab=\"STATE\"] > [data-h2x=\"lung\"]," +
+            "#view-health[data-h2-subtab=\"HISTORY\"] > [data-h2x=\"hist\"]," +
+            "#view-health[data-h2-subtab=\"SLEEP\"] > [data-h2x=\"hw\"]," +
+            "#view-health[data-h2-subtab=\"PRESSURE\"] > [data-h2x=\"hw\"]," +
+            "#view-health[data-h2-subtab=\"STEPS\"] > [data-h2x=\"hw\"]{display:block!important}" +
+            /* Карточки аппаратного слота — только на своей вкладке:
+               трекер сна и будильник — «Сон и будильник», пульс по камере —
+               «Давление», Health Connect — «Шаги и статистика». */
+            "#view-health > .hw-slot #slp-card,#view-health > .hw-slot #ppg-card,#view-health > .hw-slot #hc-card{display:none!important}" +
             "#view-health[data-h2-subtab=\"SLEEP\"] > .hw-slot #slp-card{display:block!important}" +
-            "#view-health > .hw-slot #ppg-card{display:none!important}" +
-            "#view-health[data-h2-subtab=\"DATA\"] > .hw-slot #ppg-card{display:block!important}" +
-            "#view-health > .hw-slot #hc-card{display:none!important}" +
-            "#view-health[data-h2-subtab=\"DATA\"] > .hw-slot #hc-card{display:block!important}" +
-            /* «Состояние» и «История» аппаратный слот не показывают вовсе */
-            "#view-health[data-h2-subtab=\"STATE\"] > .hw-slot," +
-            "#view-health[data-h2-subtab=\"HISTORY\"] > .hw-slot{display:none!important}" +
-            /* Статистика сна/давления из index.html переехала в «Отчёты»:
-               индекс, средние, график и счётчики скрываем, списки последних
-               записей и формы ввода оставляем. */
-            "#view-health #sleep-score,#view-health #sleep-readout," +
-            "#view-health #bp-count,#view-health #bp-dashboard," +
-            "#view-health .bp-chart-wrap{display:none!important}";
+            "#view-health[data-h2-subtab=\"PRESSURE\"] > .hw-slot #ppg-card{display:block!important}" +
+            "#view-health[data-h2-subtab=\"STEPS\"] > .hw-slot #hc-card{display:block!important}" +
+            /* Дневник питания — внутри раздела «Питание». */
+            "#view-health[data-h2-subtab=\"NUTRITION\"] #calories-panel .cal-banner," +
+            "#view-health[data-h2-subtab=\"NUTRITION\"] #calories-panel .cal-watertile," +
+            "#view-health[data-h2-subtab=\"NUTRITION\"] #calories-panel .cal-watersummary{display:none!important}";
     }
 
 
@@ -7806,6 +8064,176 @@ var GROUPS = [
         return css.join("\n");
     }
 
+    /* =================================================================
+       «Здоровье» 1.3.8: инфографический хаб с фигурой человека, восемь
+       разделов, навигация-плитки 4×2, кольца воды/шагов, статистика.
+       Все классы с префиксом h2n-, чтобы не пересекаться со старыми.
+       ================================================================= */
+    function h2InfoCss() {
+        var MONO = 'var(--u2-mono,"JetBrains Mono",ui-monospace,Consolas,monospace)';
+        var SANS = 'var(--u2-sans,"Segoe UI",system-ui,-apple-system,"Roboto",sans-serif)';
+        var P = '#view-health #health2-panel ';
+        var css = [
+            /* ---- хаб: графит + золотое свечение ---- */
+            P + '.h2-card.h2n-hub{padding:14px 12px 12px;background:radial-gradient(120% 120% at 0% 0%,rgba(226,190,125,.16),transparent 52%),radial-gradient(90% 80% at 100% 100%,rgba(226,190,125,.07),transparent 60%),linear-gradient(180deg,#17181e 0%,#0f1015 100%);border-color:rgba(226,190,125,.14);overflow:hidden}',
+            P + '.h2-card.h2n-hub::after{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(226,190,125,.16) .6px,transparent .9px);background-size:14px 14px;opacity:.3;pointer-events:none;-webkit-mask-image:linear-gradient(180deg,#000 0%,transparent 72%);mask-image:linear-gradient(180deg,#000 0%,transparent 72%)}',
+            P + '.h2n-hero{position:relative;z-index:1;display:grid;grid-template-columns:clamp(118px,40%,156px) minmax(0,1fr);align-items:center;gap:4px 10px;margin:2px 2px 12px}',
+            P + '.h2n-hero-art{min-width:0}',
+            P + '.h2n-fig{display:block;width:100%;height:auto;overflow:visible}',
+            P + '.h2n-hero-txt{min-width:0;padding:2px 0 2px 2px}',
+            P + '.h2n-hero-k{display:flex;align-items:center;gap:6px;font-family:' + MONO + ';font-size:8.5px;font-weight:600;letter-spacing:.2em;color:#c9a66e;text-transform:uppercase;line-height:1.4}',
+            P + '.h2n-hero-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#f2d59a;box-shadow:0 0 8px rgba(242,213,154,.9);flex:none}',
+            P + '.h2n-hero-title{margin:7px 0 0;font-family:' + SANS + ';font-size:clamp(19px,5.6vw,24px);font-weight:600;line-height:1.08;letter-spacing:-.015em;color:#f7f1e6}',
+            P + '.h2n-hero-title em{display:block;font-style:normal;background:linear-gradient(92deg,#fff1d2 0%,#efcf97 45%,#c89a58 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}',
+            P + '.h2n-hero-sub{margin:8px 0 0;font-family:' + SANS + ';font-size:11px;line-height:1.5;color:#9a948a;max-width:30ch}',
+            P + '.h2n-hero-priv{display:flex;align-items:flex-start;gap:5px;margin-top:9px;font-family:' + MONO + ';font-size:8px;line-height:1.5;letter-spacing:.035em;color:#7f7a70}',
+            P + '.h2n-hero-priv svg{width:10px;height:10px;flex:none;margin-top:1px;fill:none;stroke:#c9a66e;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}',
+            /* ---- навигация: 8 плиток, 4×2, без горизонтального скролла ---- */
+            P + '.h2n-nav{position:relative;z-index:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}',
+            P + '.h2n-nav-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:5px;min-width:0;min-height:66px;padding:10px 3px 8px;border-radius:13px;border:1px solid rgba(232,226,213,.075);background:linear-gradient(165deg,rgba(255,255,255,.035),rgba(255,255,255,.008));color:#b7ad9b;font-family:' + SANS + ';cursor:pointer;-webkit-tap-highlight-color:transparent;transition:border-color .2s ease,background .2s ease,color .2s ease,transform .12s ease}',
+            P + '.h2n-nav-tile:hover{border-color:rgba(226,190,125,.3);background:linear-gradient(165deg,rgba(226,190,125,.08),rgba(255,255,255,.012));color:#ecdfc7}',
+            P + '.h2n-nav-tile:active{transform:scale(.97)}',
+            P + '.h2n-nav-tile:focus-visible{outline:2px solid rgba(226,190,125,.8);outline-offset:2px}',
+            P + '.h2n-nav-ic{display:flex;align-items:center;justify-content:center;width:27px;height:27px;border-radius:9px;border:1px solid rgba(226,190,125,.13);background:rgba(226,190,125,.055);color:#c8a875;flex:none;transition:inherit}',
+            P + '.h2n-ni{display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}',
+            P + '.h2n-nav-n{display:block;font-family:' + SANS + ';font-size:10.5px;font-weight:500;line-height:1.18;letter-spacing:.005em;text-align:center;color:inherit}',
+            P + '.h2n-nav-tile.on{border-color:rgba(226,190,125,.5);background:radial-gradient(120% 120% at 50% 0,rgba(226,190,125,.22),transparent 65%),linear-gradient(165deg,rgba(226,190,125,.11),rgba(255,255,255,.018));color:#fff4df;box-shadow:0 0 0 1px rgba(226,190,125,.08),0 8px 20px rgba(0,0,0,.3),0 0 18px rgba(226,190,125,.1);animation:h2nNavOn .32s ease}',
+            P + '.h2n-nav-tile.on .h2n-nav-ic{border-color:rgba(240,207,148,.45);background:radial-gradient(circle at 50% 30%,rgba(255,226,170,.3),rgba(226,190,125,.08));color:#ffe7bb;box-shadow:0 0 14px rgba(240,205,140,.28)}',
+            P + '.h2n-nav-tile.on::after{content:"";position:absolute;left:22%;right:22%;bottom:0;height:1.5px;border-radius:2px;background:linear-gradient(90deg,transparent,#f0cd8c,transparent);box-shadow:0 0 8px rgba(240,205,140,.6)}',
+            '@keyframes h2nNavOn{from{opacity:.55;transform:translateY(2px)}to{opacity:1;transform:none}}',
+            /* ---- заголовок текущего раздела ---- */
+            P + '.h2n-sechead{display:flex;align-items:flex-start;gap:11px;margin:4px 2px 12px;padding:0 2px}',
+            P + '.h2n-sechead-ic{display:flex;align-items:center;justify-content:center;width:38px;height:38px;flex:none;border-radius:12px;border:1px solid rgba(226,190,125,.26);background:radial-gradient(120% 120% at 20% 0,rgba(226,190,125,.2),rgba(226,190,125,.04) 70%),rgba(16,17,22,.6);color:#f0d19a;box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 6px 18px rgba(0,0,0,.25)}',
+            P + '.h2n-sechead-ic .h2n-ni{width:21px;height:21px}',
+            P + '.h2n-sechead-tx{min-width:0;flex:1}',
+            P + '.h2n-sechead-k{font-family:' + MONO + ';font-size:8.5px;font-weight:500;line-height:1.5;letter-spacing:.14em;color:#a68a5c;text-transform:uppercase}',
+            P + '.h2n-sechead-k i{font-style:normal;opacity:.5;padding:0 2px}',
+            P + '.h2n-sechead-t{margin-top:1px;font-family:' + SANS + ';font-size:20px;font-weight:600;line-height:1.2;letter-spacing:-.01em;color:#f7f1e6;overflow-wrap:break-word}',
+            P + '.h2n-sechead-d{margin-top:4px;font-family:' + SANS + ';font-size:11.5px;line-height:1.45;color:#8f897e;max-width:46ch}',
+            /* ---- кольцо прогресса и жидкие карточки ---- */
+            P + '.h2n-fluid{padding:17px 15px 15px}',
+            P + '.h2n-fluid-main{display:flex;align-items:center;gap:14px;margin-top:2px}',
+            P + '.h2n-ring{position:relative;flex:0 0 118px;width:118px;height:118px}',
+            P + '.h2n-ring svg{display:block;width:100%;height:100%;overflow:visible}',
+            P + '.h2n-ring-bg{fill:none;stroke:rgba(232,226,213,.075);stroke-width:8}',
+            P + '.h2n-ring-fg{fill:none;stroke-width:8;stroke-linecap:round;filter:drop-shadow(0 0 5px rgba(240,205,140,.38));transition:stroke-dashoffset .4s ease}',
+            P + '.h2n-ring-c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1}',
+            P + '.h2n-ring-c b{font-family:' + MONO + ';font-size:29px;font-weight:600;letter-spacing:-.03em;color:#fbeccd;line-height:1}',
+            P + '.h2n-ring-c i{font-family:' + MONO + ';font-style:normal;font-size:10px;color:#a68a5c;margin-top:3px;letter-spacing:.04em}',
+            P + '.h2n-ring-c span{font-family:' + MONO + ';font-size:7.5px;letter-spacing:.14em;text-transform:uppercase;color:#8b857a;margin-top:5px}',
+            P + '.h2n-ring-steps .h2n-ring-c b{font-size:23px}',
+            P + '.h2n-fluid-info{min-width:0;flex:1}',
+            P + '.h2n-fluid-big{display:flex;align-items:baseline;gap:5px;font-family:' + MONO + ';color:#fbeccd;line-height:1}',
+            P + '.h2n-fluid-big b{font-size:25px;font-weight:600;letter-spacing:-.02em}',
+            P + '.h2n-fluid-big span{font-size:10px;color:#8b857a;letter-spacing:.06em}',
+            P + '.h2n-fluid-hint{font-family:' + SANS + ';font-size:11.5px;font-weight:500;color:#b8b0a2;margin-top:5px;line-height:1.35}',
+            P + '.h2n-fluid-goal{font-family:' + MONO + ';font-size:8.5px;line-height:1.55;letter-spacing:.045em;color:#c9a66e;margin-top:5px;text-transform:uppercase}',
+            P + '.h2n-fluid-acts{display:flex;gap:8px;margin-top:14px}',
+            P + '.h2n-fluid-btn{flex:1 1 0;min-width:0;min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 8px;border-radius:14px;font-family:' + MONO + ';font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:border-color .2s ease,background .2s ease,transform .12s ease,box-shadow .2s ease}',
+            P + '.h2n-fluid-btn svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}',
+            P + '.h2n-fluid-btn.minus{border:1px solid rgba(232,226,213,.14);background:rgba(255,255,255,.035);color:#ded6c6}',
+            P + '.h2n-fluid-btn.minus:hover{border-color:rgba(226,190,125,.4);background:rgba(226,190,125,.08);color:#fbeccd}',
+            P + '.h2n-fluid-btn.plus{border:1px solid rgba(255,236,201,.55);background:linear-gradient(180deg,#f8e6bd 0%,#e7c68b 55%,#d4ab68 100%);color:#2a2012;box-shadow:0 8px 22px rgba(226,190,125,.17),inset 0 1px 0 rgba(255,255,255,.45)}',
+            P + '.h2n-fluid-btn.plus:hover{background:linear-gradient(180deg,#fff0cd 0%,#efd29a 55%,#dcb575 100%)}',
+            P + '.h2n-fluid-btn:active{transform:scale(.985)}',
+            P + '.h2n-fluid-btn:disabled{opacity:.36;cursor:default;box-shadow:none}',
+            P + '.h2n-fluid-btn:focus-visible{outline:2px solid rgba(226,190,125,.8);outline-offset:2px}',
+            /* ---- недельные столбики ---- */
+            P + '.h2n-week{margin-top:15px;padding-top:12px;border-top:1px solid rgba(232,226,213,.065)}',
+            P + '.h2n-week-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-family:' + MONO + ';font-size:8px;letter-spacing:.12em;text-transform:uppercase;color:#8b857a;margin-bottom:8px}',
+            P + '.h2n-week-h b{font-weight:500;color:#a68a5c}',
+            P + '.h2n-week-bars{display:flex;align-items:flex-end;gap:6px;height:64px}',
+            P + '.h2n-wbar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;flex:1 1 0;min-width:0;height:100%}',
+            P + '.h2n-wbar-track{width:100%;flex:1;display:flex;align-items:flex-end;justify-content:center;border-radius:6px;background:linear-gradient(180deg,rgba(255,255,255,.015),rgba(255,255,255,.04));overflow:hidden;min-height:34px}',
+            P + '.h2n-wbar-track i{display:block;width:56%;max-width:16px;min-height:2px;border-radius:4px 4px 2px 2px;background:linear-gradient(180deg,#d8b377,#8f6d3f);opacity:.62;transition:height .4s ease}',
+            P + '.h2n-wbar-l{font-family:' + MONO + ';font-size:7.5px;letter-spacing:.06em;color:#7f7a70;line-height:1;flex:none}',
+            P + '.h2n-wbar.today .h2n-wbar-l{color:#f0d19a}',
+            P + '.h2n-wbar.today .h2n-wbar-track{background:linear-gradient(180deg,rgba(226,190,125,.05),rgba(226,190,125,.11))}',
+            P + '.h2n-wbar.today .h2n-wbar-track i{background:linear-gradient(180deg,#fbe7ba,#d6ac6a);opacity:1;box-shadow:0 0 10px rgba(240,205,140,.28)}',
+            P + '.h2n-wbar.done .h2n-wbar-track i{opacity:.9}',
+            P + '.h2n-wbar.zero .h2n-wbar-track i{opacity:.2;background:#8b857a}',
+            P + '.h2n-fluid-note{margin-top:11px;font-family:' + SANS + ';font-size:10px;line-height:1.55;color:#7f7a70}',
+            /* ---- шаги и статистика ---- */
+            P + '.h2n-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:14px}',
+            P + '.h2n-stat{padding:10px 8px 9px;border-radius:13px;border:1px solid rgba(232,226,213,.07);background:linear-gradient(165deg,rgba(255,255,255,.032),rgba(255,255,255,.008));min-width:0}',
+            P + '.h2n-stat b{display:block;font-family:' + MONO + ';font-size:15px;font-weight:600;color:#f5e2bc;line-height:1.15;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            P + '.h2n-stat span{display:block;margin-top:4px;font-family:' + MONO + ';font-size:7.5px;letter-spacing:.11em;color:#8b857a;text-transform:uppercase;line-height:1.35}',
+            P + '.h2n-step-form{margin-top:14px;padding-top:12px;border-top:1px solid rgba(232,226,213,.065)}',
+            P + '.h2n-step-label{display:block;font-family:' + MONO + ';font-size:8px;letter-spacing:.13em;color:#8b857a;text-transform:uppercase;margin-bottom:7px}',
+            P + '.h2n-step-row{display:flex;align-items:stretch;gap:6px}',
+            P + '.h2n-step-inp{flex:1 1 auto;min-width:0;width:100%;height:44px;padding:0 11px;border-radius:12px;border:1px solid rgba(226,190,125,.24);background:rgba(6,7,10,.45);color:#fbeccd;font-family:' + MONO + ';font-size:17px;font-weight:600;letter-spacing:.01em;outline:none;transition:border-color .2s ease,box-shadow .2s ease;-moz-appearance:textfield;appearance:textfield}',
+            P + '.h2n-step-inp::-webkit-outer-spin-button,' + P + '.h2n-step-inp::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}',
+            P + '.h2n-step-inp::placeholder{color:rgba(139,133,122,.45)}',
+            P + '.h2n-step-inp:focus{border-color:rgba(226,190,125,.65);box-shadow:0 0 0 3px rgba(226,190,125,.1)}',
+            P + '.h2n-chipbtn{flex:none;min-width:46px;height:44px;padding:0 8px;border-radius:12px;border:1px solid rgba(226,190,125,.22);background:rgba(226,190,125,.06);color:#f0d19a;font-family:' + MONO + ';font-size:10.5px;font-weight:600;letter-spacing:.02em;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:border-color .2s ease,background .2s ease,transform .12s ease}',
+            P + '.h2n-chipbtn:hover{border-color:rgba(226,190,125,.45);background:rgba(226,190,125,.12);color:#fff1d2}',
+            P + '.h2n-chipbtn:active{transform:scale(.96)}',
+            P + '.h2n-chipbtn:focus-visible{outline:2px solid rgba(226,190,125,.8);outline-offset:2px}',
+            /* ---- питание: сводка калорий ---- */
+            P + '.h2n-kcal{padding:16px 15px 14px}',
+            P + '.h2n-kcal-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}',
+            P + '.h2n-kcal-big{display:flex;align-items:baseline;gap:6px;font-family:' + MONO + ';line-height:1;color:#fbeccd;min-width:0}',
+            P + '.h2n-kcal-big b{font-size:28px;font-weight:600;letter-spacing:-.02em}',
+            P + '.h2n-kcal-big span{font-family:' + SANS + ';font-size:10.5px;color:#8b857a;white-space:nowrap}',
+            P + '.h2n-kcal-norm{font-family:' + MONO + ';font-size:8.5px;letter-spacing:.1em;color:#a68a5c;text-transform:uppercase;white-space:nowrap}',
+            P + '.h2n-kcal-norm b{font-weight:600;color:#e6cf9f;margin:0 2px}',
+            P + '.h2n-kcal-bar{height:6px;margin-top:11px;border-radius:999px;background:rgba(255,255,255,.065);overflow:hidden}',
+            P + '.h2n-kcal-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#9a7c4d,#f0cd8c);box-shadow:0 0 10px rgba(240,205,140,.3);transition:width .35s ease}',
+            P + '.h2n-kcal-foot{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-family:' + SANS + ';font-size:10.5px;line-height:1.45;color:#8f897e;flex-wrap:wrap}',
+            P + '.h2n-kcal-foot b{font-family:' + MONO + ';font-weight:500;color:#c9a66e}',
+            P + '.h2n-calhead{display:flex;align-items:center;gap:10px;margin:2px 3px 10px;padding-top:2px}',
+            P + '.h2n-calhead span{font-family:' + MONO + ';font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;color:#a68a5c;white-space:nowrap}',
+            P + '.h2n-calhead-line{flex:1;height:1px;background:linear-gradient(90deg,rgba(226,190,125,.28),transparent)}',
+            /* ---- анимация инфографической фигуры ---- */
+            '@keyframes h2nFigSweep{0%{transform:translateY(-30px)}100%{transform:translateY(310px)}}',
+            P + '.h2n-fig-sweep{animation:h2nFigSweep 7s linear infinite}',
+            '@keyframes h2nFigScan{0%,100%{opacity:.72}50%{opacity:1}}',
+            P + '.h2n-fig-scan{animation:h2nFigScan 6s ease-in-out infinite}',
+            '@keyframes h2nFigHeart{0%,100%{transform:scale(1)}10%{transform:scale(1.1)}20%{transform:scale(1)}30%{transform:scale(1.06)}42%{transform:scale(1)}}',
+            P + '.h2n-fig-heart{transform-box:view-box;transform-origin:104px 92px;animation:h2nFigHeart 2.4s ease-in-out infinite}',
+            '@keyframes h2nFigBrain{0%,100%{opacity:.86}50%{opacity:1}}',
+            P + '.h2n-fig-brain{animation:h2nFigBrain 4.2s ease-in-out infinite}',
+            '@keyframes h2nFigDrop{0%{opacity:0;transform:translateY(-5px)}25%{opacity:.85}70%{opacity:.7}100%{opacity:0;transform:translateY(12px)}}',
+            P + '.h2n-drop{animation:h2nFigDrop 3.8s ease-in-out infinite}',
+            P + '.h2n-drop2{animation-delay:1.3s}',
+            P + '.h2n-drop3{animation-delay:2.5s}',
+            '@keyframes h2nFigEcg{from{stroke-dashoffset:170}to{stroke-dashoffset:0}}',
+            P + '.h2n-fig-ecg{stroke-dasharray:170;animation:h2nFigEcg 3.2s linear infinite}',
+            '@keyframes h2nStarTwinkle{0%,100%{opacity:.45}50%{opacity:1}}',
+            P + '.h2n-star{animation:h2nStarTwinkle 3.4s ease-in-out infinite}',
+            P + '.h2n-star2{animation-delay:1.6s}',
+            /* ---- адаптив 360px и меньше ---- */
+            '@media (max-width:380px){' +
+                P + '.h2n-hero{grid-template-columns:clamp(112px,40%,132px) minmax(0,1fr);gap:2px 8px}' +
+                P + '.h2n-hero-title{font-size:20px}' +
+                P + '.h2n-hero-sub{font-size:10.5px;margin-top:6px}' +
+                P + '.h2n-hero-priv{margin-top:7px;font-size:7.5px}' +
+                P + '.h2n-nav{gap:5px}' +
+                P + '.h2n-nav-tile{min-height:64px;padding:9px 2px 7px;gap:4px;border-radius:12px}' +
+                P + '.h2n-nav-n{font-size:9.5px}' +
+                P + '.h2n-nav-ic{width:25px;height:25px;border-radius:8px}' +
+                P + '.h2n-nav-ic .h2n-ni{width:16px;height:16px}' +
+                P + '.h2n-sechead-t{font-size:18px}' +
+                P + '.h2n-ring{flex-basis:106px;width:106px;height:106px}' +
+                P + '.h2n-ring-c b{font-size:25px}' +
+                P + '.h2n-ring-steps .h2n-ring-c b{font-size:20px}' +
+                P + '.h2n-fluid-main{gap:10px}' +
+                P + '.h2n-fluid-big b{font-size:22px}' +
+                P + '.h2n-stat b{font-size:13.5px}' +
+                P + '.h2n-fluid-btn{font-size:9.5px;letter-spacing:.05em;min-height:44px}' +
+                P + '.h2n-chipbtn{min-width:42px;padding:0 6px;font-size:10px}' +
+                P + '.h2n-kcal-big b{font-size:25px}' +
+            '}',
+            '@media (max-width:340px){' +
+                P + '.h2n-nav-n{font-size:8.8px}' +
+                P + '.h2n-step-row{flex-wrap:wrap}' +
+                P + '.h2n-step-inp{flex:1 1 100%}' +
+                P + '.h2n-chipbtn{flex:1 1 0}' +
+            '}'
+        ];
+        return css.join("\n");
+    }
+
     function bindListeners() {
         if (DOM.listeners) return;
         var panel = panelEl();
@@ -7982,7 +8410,8 @@ var GROUPS = [
             apply: h2ApplyLive,
             blocks: h2LiveBlocks,
             sync: h2SyncLive,
-            go: h2GoTab,
+            go: h2LiveGoCompat,
+            select: h2GoTab,
             water: waterGlasses,
             bumpWater: bumpWater,
             calories: caloriesVals,

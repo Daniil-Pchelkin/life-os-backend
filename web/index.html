@@ -1603,6 +1603,8 @@
   <link rel="stylesheet" href="css/reports.css">
     <link rel="stylesheet" href="css/visuals.css">
     <link rel="stylesheet" href="css/assistant_ai.css">
+    <!-- Единый нейронный фон (как в «Графе мыслей»): слой #synapse-ambient и фиксация тёмной темы. -->
+    <link rel="stylesheet" href="css/graph_bg.css">
 
     <!-- ===== ЗАСТАВКА ЗАГРУЗКИ =====
          Стили заставки живут в <head> и подключаются раньше body: иначе
@@ -1709,6 +1711,229 @@
     <script src="js/audio/music.js"></script>
 </head>
 <body>
+    <!-- Единый нейронный фон: фиксированный слой под контентом (z-index:0, .hud-shell z-index:2). -->
+<div id="synapse-ambient" aria-hidden="true">
+    <div class="sa-base"></div>
+    <div class="sa-grid"></div>
+    <svg class="sa-net" viewBox="0 0 1440 1000" preserveAspectRatio="xMidYMid slice" focusable="false" aria-hidden="true">
+        <defs>
+            <radialGradient id="sa-glow-warm"><stop offset="0" stop-color="#f6dfae" stop-opacity=".62"/><stop offset=".32" stop-color="#e9c888" stop-opacity=".24"/><stop offset=".70" stop-color="#d9b06a" stop-opacity=".07"/><stop offset="1" stop-color="#d9b06a" stop-opacity="0"/></radialGradient>
+            <radialGradient id="sa-glow-cool"><stop offset="0" stop-color="#d8f1f2" stop-opacity=".55"/><stop offset=".34" stop-color="#a8d3d8" stop-opacity=".19"/><stop offset=".72" stop-color="#8bb7c0" stop-opacity=".055"/><stop offset="1" stop-color="#8bb7c0" stop-opacity="0"/></radialGradient>
+        </defs>
+        <g class="sa-links">
+            <path class="sa-link" d="M96 118 Q178.2 103.0 252 64"/>
+            <path class="sa-link sa-cool" d="M252 64 Q308.3 115.6 338 186"/>
+            <path class="sa-link" d="M338 186 Q255.4 206.9 196 268"/>
+            <path class="sa-link" d="M196 268 Q139.5 310.7 72 332"/>
+            <path class="sa-link sa-cool" d="M72 332 Q44.6 424.8 62 520"/>
+            <path class="sa-link" d="M62 520 Q136.1 469.2 226 468"/>
+            <path class="sa-link" d="M226 468 Q309.1 337.8 338 186"/>
+            <path class="sa-link" d="M226 468 Q211.4 568.8 150 650"/>
+            <path class="sa-link sa-cool" d="M150 650 Q278.1 663.6 390 600"/>
+            <path class="sa-link" d="M150 650 Q108.5 700.6 50 730"/>
+            <path class="sa-link" d="M50 730 Q85.0 626.7 62 520"/>
+            <path class="sa-link sa-cool" d="M150 650 Q234.1 692.5 300 760"/>
+            <path class="sa-link" d="M300 760 Q363.5 690.4 390 600"/>
+            <path class="sa-link" d="M390 600 Q487.8 691.8 520 822"/>
+            <path class="sa-link" d="M300 760 Q178.9 799.6 80 880"/>
+            <path class="sa-link sa-cool" d="M80 880 Q155.8 885.5 220 926"/>
+            <path class="sa-link sa-cool" d="M220 926 Q386.4 921.2 520 822"/>
+            <path class="sa-link" d="M220 926 Q457.5 864.9 700 902"/>
+            <path class="sa-link" d="M520 822 Q599.2 886.3 700 902"/>
+            <path class="sa-link" d="M252 64 Q343.8 60.7 432 86"/>
+            <path class="sa-link" d="M432 86 Q497.8 82.9 556 52"/>
+            <path class="sa-link" d="M556 52 Q648.2 60.0 722 116"/>
+            <path class="sa-link sa-cool" d="M722 116 Q812.2 102.2 892 58"/>
+            <path class="sa-link" d="M892 58 Q980.7 83.0 1048 146"/>
+            <path class="sa-link sa-cool" d="M432 86 Q369.6 121.5 338 186"/>
+            <path class="sa-link sa-cool" d="M722 116 Q695.5 270.9 612 404"/>
+            <path class="sa-link" d="M612 404 Q814.4 378.0 978 256"/>
+            <path class="sa-link" d="M978 256 Q1063.4 270.1 1124 332"/>
+            <path class="sa-link" d="M1124 332 Q1106.2 230.8 1048 146"/>
+            <path class="sa-link" d="M978 256 Q907.1 169.1 892 58"/>
+            <path class="sa-link" d="M1124 332 Q1196.3 306.3 1256 258"/>
+            <path class="sa-link sa-cool" d="M1256 258 Q1271.8 177.2 1322 112"/>
+            <path class="sa-link" d="M1322 112 Q1179.9 87.8 1048 146"/>
+            <path class="sa-link" d="M1256 258 Q1330.3 299.8 1384 366"/>
+            <path class="sa-link" d="M1384 366 Q1368.3 444.0 1392 520"/>
+            <path class="sa-link" d="M1256 258 Q1279.9 367.2 1236 470"/>
+            <path class="sa-link sa-cool" d="M1236 470 Q1308.8 511.4 1392 520"/>
+            <path class="sa-link" d="M1236 470 Q1161.0 416.4 1124 332"/>
+            <path class="sa-link sa-cool" d="M1392 520 Q1351.2 605.7 1340 700"/>
+            <path class="sa-link" d="M1340 700 Q1376.6 786.3 1372 880"/>
+            <path class="sa-link sa-cool" d="M1372 880 Q1300.7 878.6 1240 916"/>
+            <path class="sa-link sa-cool" d="M1240 916 Q1195.7 843.5 1180 760"/>
+            <path class="sa-link" d="M1180 760 Q1092.6 812.6 1040 900"/>
+            <path class="sa-link" d="M1040 900 Q935.0 880.2 860 804"/>
+            <path class="sa-link" d="M860 804 Q770.1 836.8 700 902"/>
+            <path class="sa-link" d="M860 804 Q800.3 673.2 814 530"/>
+            <path class="sa-link sa-cool" d="M814 530 Q905.7 598.8 1014 636"/>
+            <path class="sa-link" d="M1014 636 Q1110.8 679.6 1180 760"/>
+            <path class="sa-link sa-cool" d="M1014 636 Q1112.6 499.8 1124 332"/>
+            <path class="sa-link" d="M814 530 Q608.2 602.5 390 600"/>
+            <path class="sa-link" d="M612 404 Q477.3 475.2 390 600"/>
+            <path class="sa-link sa-cool" d="M612 404 Q732.3 436.1 814 530"/>
+            <path class="sa-link sa-cool" d="M612 404 Q412.7 398.2 226 468"/>
+            <path class="sa-link sa-cool" d="M978 256 Q1134.9 329.4 1236 470"/>
+            <path class="sa-link" d="M1180 760 Q1269.8 756.0 1340 700"/>
+            <path class="sa-link sa-cool" d="M520 822 Q466.0 794.9 428 748"/>
+            <path class="sa-link sa-cool" d="M428 748 Q429.7 668.7 390 600"/>
+            <path class="sa-link" d="M428 748 Q577.1 801.9 700 902"/>
+            <path class="sa-link" d="M860 804 Q956.7 738.1 1014 636"/>
+            <path class="sa-link" d="M1180 760 Q1233.3 829.0 1240 916"/>
+            <path class="sa-link sa-cool" d="M1340 700 Q1309.7 575.2 1236 470"/>
+            <path class="sa-link sa-cool" d="M1384 366 Q1320.8 246.9 1322 112"/>
+            <path class="sa-link" d="M1392 520 Q1252.9 693.8 1240 916"/>
+            <path class="sa-link" d="M1124 332 Q1257.5 321.9 1384 366"/>
+            <path class="sa-link" d="M96 118 Q125.5 206.7 196 268"/>
+            <path class="sa-link" d="M62 520 Q51.7 425.2 72 332"/>
+            <path class="sa-link sa-cool" d="M1040 900 Q1125.9 845.9 1180 760"/>
+            <path class="sa-link sa-cool" d="M1340 700 Q1321.6 822.6 1240 916"/>
+        </g>
+        <g class="sa-signals">
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:7.60s;--sa-delay:0.00s" d="M96 118 Q178.2 103.0 252 64"/>
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:9.30s;--sa-delay:8.00s" d="M196 268 Q139.5 310.7 72 332"/>
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:11.00s;--sa-delay:8.40s" d="M226 468 Q211.4 568.8 150 650"/>
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:7.90s;--sa-delay:4.00s" d="M300 760 Q363.5 690.4 390 600"/>
+            <path class="sa-pulse sa-cool" pathLength="100" style="--sa-dur:9.60s;--sa-delay:4.40s" d="M220 926 Q386.4 921.2 520 822"/>
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:11.30s;--sa-delay:4.80s" d="M252 64 Q343.8 60.7 432 86"/>
+            <path class="sa-pulse sa-cool" pathLength="100" style="--sa-dur:8.20s;--sa-delay:0.40s" d="M722 116 Q812.2 102.2 892 58"/>
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:9.90s;--sa-delay:0.80s" d="M612 404 Q814.4 378.0 978 256"/>
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:11.60s;--sa-delay:1.20s" d="M978 256 Q907.1 169.1 892 58"/>
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:8.50s;--sa-delay:5.30s" d="M1256 258 Q1330.3 299.8 1384 366"/>
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:10.20s;--sa-delay:7.40s" d="M1236 470 Q1161.0 416.4 1124 332"/>
+            <path class="sa-pulse sa-cool" pathLength="100" style="--sa-dur:11.90s;--sa-delay:9.50s" d="M1240 916 Q1195.7 843.5 1180 760"/>
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:8.80s;--sa-delay:2.00s" d="M860 804 Q770.1 836.8 700 902"/>
+            <path class="sa-pulse sa-cool" pathLength="100" style="--sa-dur:10.50s;--sa-delay:4.10s" d="M1014 636 Q1112.6 499.8 1124 332"/>
+            <path class="sa-pulse sa-cool" pathLength="100" style="--sa-dur:12.20s;--sa-delay:6.20s" d="M612 404 Q732.3 436.1 814 530"/>
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:9.10s;--sa-delay:7.80s" d="M1180 760 Q1269.8 756.0 1340 700"/>
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:10.80s;--sa-delay:0.80s" d="M428 748 Q577.1 801.9 700 902"/>
+            <path class="sa-pulse sa-cool" pathLength="100" style="--sa-dur:7.70s;--sa-delay:1.00s" d="M1340 700 Q1309.7 575.2 1236 470"/>
+            <path class="sa-pulse" pathLength="100" style="--sa-dur:9.40s;--sa-delay:4.80s" d="M1392 520 Q1252.9 693.8 1240 916"/>
+        </g>
+        <g class="sa-dust">
+            <circle class="sa-star" cx="223" cy="168" r="0.8" fill="#f0d7a6" style="--sa-tw:3.4s;--sa-delay:-0.1s;--sa-op:0.51"/>
+            <circle class="sa-star" cx="711" cy="806" r="0.7" fill="#f0d7a6" style="--sa-tw:6.3s;--sa-delay:-4.2s;--sa-op:0.45"/>
+            <circle class="sa-star" cx="1177" cy="349" r="1.0" fill="#f0d7a6" style="--sa-tw:6.3s;--sa-delay:-5.8s;--sa-op:0.27"/>
+            <circle class="sa-star" cx="1143" cy="94" r="1.0" fill="#f0d7a6" style="--sa-tw:4.1s;--sa-delay:-2.2s;--sa-op:0.37"/>
+            <circle class="sa-star" cx="710" cy="58" r="0.8" fill="#f0d7a6" style="--sa-tw:6.3s;--sa-delay:-3.6s;--sa-op:0.32"/>
+            <circle class="sa-star" cx="1192" cy="921" r="0.8" fill="#f0d7a6" style="--sa-tw:7.2s;--sa-delay:-3.2s;--sa-op:0.46"/>
+            <circle class="sa-star" cx="647" cy="923" r="0.9" fill="#b9dfe4" style="--sa-tw:7.2s;--sa-delay:-7.1s;--sa-op:0.33"/>
+            <circle class="sa-star" cx="472" cy="449" r="0.9" fill="#f0d7a6" style="--sa-tw:3.4s;--sa-delay:-0.4s;--sa-op:0.27"/>
+            <circle class="sa-star" cx="230" cy="403" r="0.7" fill="#f0d7a6" style="--sa-tw:5.6s;--sa-delay:-0.2s;--sa-op:0.26"/>
+            <circle class="sa-star" cx="739" cy="685" r="1.0" fill="#f0d7a6" style="--sa-tw:4.8s;--sa-delay:-2.2s;--sa-op:0.52"/>
+            <circle class="sa-star" cx="199" cy="923" r="1.0" fill="#f0d7a6" style="--sa-tw:5.6s;--sa-delay:-5.3s;--sa-op:0.27"/>
+            <circle class="sa-star" cx="833" cy="203" r="0.9" fill="#f0d7a6" style="--sa-tw:5.6s;--sa-delay:-1.7s;--sa-op:0.37"/>
+            <circle class="sa-star" cx="351" cy="353" r="0.8" fill="#b9dfe4" style="--sa-tw:7.2s;--sa-delay:-4.4s;--sa-op:0.31"/>
+            <circle class="sa-star" cx="996" cy="871" r="1.6" fill="#f0d7a6" style="--sa-tw:4.1s;--sa-delay:-3.7s;--sa-op:0.49"/>
+            <circle class="sa-star" cx="561" cy="723" r="1.0" fill="#f0d7a6" style="--sa-tw:4.1s;--sa-delay:-0.8s;--sa-op:0.32"/>
+            <circle class="sa-star" cx="520" cy="956" r="0.9" fill="#b9dfe4" style="--sa-tw:4.8s;--sa-delay:-0.5s;--sa-op:0.42"/>
+            <circle class="sa-star" cx="1083" cy="183" r="0.9" fill="#f0d7a6" style="--sa-tw:7.2s;--sa-delay:-3.4s;--sa-op:0.53"/>
+            <circle class="sa-star" cx="597" cy="54" r="1.0" fill="#b9dfe4" style="--sa-tw:4.8s;--sa-delay:-4.3s;--sa-op:0.52"/>
+            <circle class="sa-star" cx="419" cy="77" r="0.8" fill="#b9dfe4" style="--sa-tw:4.8s;--sa-delay:-0.9s;--sa-op:0.36"/>
+            <circle class="sa-star" cx="507" cy="258" r="0.7" fill="#b9dfe4" style="--sa-tw:3.4s;--sa-delay:-3.1s;--sa-op:0.29"/>
+            <circle class="sa-star" cx="266" cy="688" r="1.3" fill="#f0d7a6" style="--sa-tw:3.4s;--sa-delay:-1.9s;--sa-op:0.38"/>
+            <circle class="sa-star" cx="257" cy="711" r="0.9" fill="#b9dfe4" style="--sa-tw:5.6s;--sa-delay:-2.6s;--sa-op:0.51"/>
+            <circle class="sa-star" cx="134" cy="46" r="0.9" fill="#f0d7a6" style="--sa-tw:6.3s;--sa-delay:-2.3s;--sa-op:0.29"/>
+            <circle class="sa-star" cx="932" cy="161" r="0.8" fill="#f0d7a6" style="--sa-tw:4.8s;--sa-delay:-0.1s;--sa-op:0.40"/>
+            <circle class="sa-star" cx="568" cy="696" r="0.8" fill="#f0d7a6" style="--sa-tw:6.3s;--sa-delay:-0.9s;--sa-op:0.55"/>
+            <circle class="sa-star" cx="790" cy="408" r="1.6" fill="#f0d7a6" style="--sa-tw:6.3s;--sa-delay:-1.0s;--sa-op:0.48"/>
+            <circle class="sa-star" cx="1115" cy="636" r="1.6" fill="#b9dfe4" style="--sa-tw:3.4s;--sa-delay:-2.0s;--sa-op:0.37"/>
+            <circle class="sa-star" cx="990" cy="155" r="0.8" fill="#b9dfe4" style="--sa-tw:6.3s;--sa-delay:-6.0s;--sa-op:0.27"/>
+            <circle class="sa-star" cx="502" cy="128" r="0.9" fill="#f0d7a6" style="--sa-tw:4.8s;--sa-delay:-2.8s;--sa-op:0.44"/>
+            <circle class="sa-star" cx="227" cy="888" r="1.1" fill="#f0d7a6" style="--sa-tw:4.8s;--sa-delay:-1.4s;--sa-op:0.45"/>
+            <circle class="sa-star" cx="211" cy="913" r="1.6" fill="#b9dfe4" style="--sa-tw:6.3s;--sa-delay:-5.2s;--sa-op:0.30"/>
+            <circle class="sa-star" cx="239" cy="773" r="1.3" fill="#f0d7a6" style="--sa-tw:6.3s;--sa-delay:-0.6s;--sa-op:0.26"/>
+            <circle class="sa-star" cx="704" cy="364" r="1.6" fill="#b9dfe4" style="--sa-tw:6.3s;--sa-delay:-5.2s;--sa-op:0.30"/>
+            <circle class="sa-star" cx="883" cy="394" r="1.3" fill="#f0d7a6" style="--sa-tw:6.3s;--sa-delay:-5.1s;--sa-op:0.54"/>
+            <circle class="sa-star" cx="28" cy="197" r="1.6" fill="#f0d7a6" style="--sa-tw:4.1s;--sa-delay:-3.2s;--sa-op:0.41"/>
+            <circle class="sa-star" cx="96" cy="260" r="1.1" fill="#b9dfe4" style="--sa-tw:6.3s;--sa-delay:-0.7s;--sa-op:0.54"/>
+            <circle class="sa-star" cx="1021" cy="477" r="0.7" fill="#f0d7a6" style="--sa-tw:5.6s;--sa-delay:-0.3s;--sa-op:0.36"/>
+            <circle class="sa-star" cx="922" cy="289" r="0.9" fill="#b9dfe4" style="--sa-tw:5.6s;--sa-delay:-3.1s;--sa-op:0.41"/>
+            <circle class="sa-star" cx="450" cy="196" r="0.8" fill="#b9dfe4" style="--sa-tw:6.3s;--sa-delay:-1.3s;--sa-op:0.35"/>
+            <circle class="sa-star" cx="626" cy="351" r="0.8" fill="#f0d7a6" style="--sa-tw:4.8s;--sa-delay:-1.3s;--sa-op:0.42"/>
+            <circle class="sa-star" cx="958" cy="298" r="0.7" fill="#b9dfe4" style="--sa-tw:3.4s;--sa-delay:-3.2s;--sa-op:0.54"/>
+            <circle class="sa-star" cx="1144" cy="514" r="1.3" fill="#f0d7a6" style="--sa-tw:6.3s;--sa-delay:-5.4s;--sa-op:0.40"/>
+        </g>
+        <g class="sa-nodes">
+            <circle class="sa-star sa-flare-warm" cx="96" cy="118" r="13" style="--sa-tw:4.2s;--sa-delay:0.0s"/>
+            <circle class="sa-node sa-node-warm" cx="96" cy="118" r="2.20"/>
+            <circle class="sa-star sa-flare-cool" cx="252" cy="64" r="11" style="--sa-tw:5.5s;--sa-delay:3.6s"/>
+            <circle class="sa-node sa-node-cool" cx="252" cy="64" r="1.88"/>
+            <circle class="sa-star sa-flare-warm" cx="338" cy="186" r="19" style="--sa-tw:6.8s;--sa-delay:3.0s"/>
+            <circle class="sa-node sa-node-warm" cx="338" cy="186" r="2.76"/>
+            <circle class="sa-star sa-flare-warm" cx="196" cy="268" r="15" style="--sa-tw:8.1s;--sa-delay:2.4s"/>
+            <circle class="sa-node sa-node-warm" cx="196" cy="268" r="2.20"/>
+            <circle class="sa-star sa-flare-cool" cx="72" cy="332" r="14" style="--sa-tw:4.8s;--sa-delay:2.0s"/>
+            <circle class="sa-node sa-node-cool" cx="72" cy="332" r="1.88"/>
+            <circle class="sa-star sa-flare-warm" cx="432" cy="86" r="14" style="--sa-tw:6.1s;--sa-delay:2.7s"/>
+            <circle class="sa-node sa-node-warm" cx="432" cy="86" r="2.76"/>
+            <circle class="sa-star sa-flare-warm" cx="556" cy="52" r="17" style="--sa-tw:7.4s;--sa-delay:3.4s"/>
+            <circle class="sa-node sa-node-warm" cx="556" cy="52" r="2.20"/>
+            <circle class="sa-star sa-flare-cool" cx="722" cy="116" r="11" style="--sa-tw:8.7s;--sa-delay:4.1s"/>
+            <circle class="sa-node sa-node-cool" cx="722" cy="116" r="1.88"/>
+            <circle class="sa-star sa-flare-warm" cx="892" cy="58" r="16" style="--sa-tw:5.4s;--sa-delay:1.0s"/>
+            <circle class="sa-node sa-node-warm" cx="892" cy="58" r="2.76"/>
+            <circle class="sa-star sa-flare-warm" cx="1048" cy="146" r="19" style="--sa-tw:6.7s;--sa-delay:3.0s"/>
+            <circle class="sa-node sa-node-warm" cx="1048" cy="146" r="2.20"/>
+            <circle class="sa-star sa-flare-warm" cx="1322" cy="112" r="15" style="--sa-tw:8.0s;--sa-delay:5.0s"/>
+            <circle class="sa-node sa-node-warm" cx="1322" cy="112" r="2.48"/>
+            <circle class="sa-star sa-flare-cool" cx="1256" cy="258" r="15" style="--sa-tw:4.7s;--sa-delay:2.6s"/>
+            <circle class="sa-node sa-node-cool" cx="1256" cy="258" r="2.16"/>
+            <circle class="sa-star sa-flare-warm" cx="1384" cy="366" r="14" style="--sa-tw:6.0s;--sa-delay:1.2s"/>
+            <circle class="sa-node sa-node-warm" cx="1384" cy="366" r="2.20"/>
+            <circle class="sa-star sa-flare-warm" cx="1124" cy="332" r="17" style="--sa-tw:7.3s;--sa-delay:4.5s"/>
+            <circle class="sa-node sa-node-warm" cx="1124" cy="332" r="2.48"/>
+            <circle class="sa-star sa-flare-warm" cx="978" cy="256" r="13" style="--sa-tw:8.6s;--sa-delay:7.8s"/>
+            <circle class="sa-node sa-node-warm" cx="978" cy="256" r="2.76"/>
+            <circle class="sa-star sa-flare-cool" cx="1392" cy="520" r="13" style="--sa-tw:5.3s;--sa-delay:3.3s"/>
+            <circle class="sa-node sa-node-cool" cx="1392" cy="520" r="1.60"/>
+            <circle class="sa-star sa-flare-warm" cx="1236" cy="470" r="19" style="--sa-tw:6.6s;--sa-delay:2.6s"/>
+            <circle class="sa-node sa-node-warm" cx="1236" cy="470" r="2.48"/>
+            <circle class="sa-star sa-flare-warm" cx="62" cy="520" r="15" style="--sa-tw:7.9s;--sa-delay:7.2s"/>
+            <circle class="sa-node sa-node-warm" cx="62" cy="520" r="2.76"/>
+            <circle class="sa-star sa-flare-warm" cx="226" cy="468" r="18" style="--sa-tw:4.6s;--sa-delay:2.6s"/>
+            <circle class="sa-node sa-node-warm" cx="226" cy="468" r="2.20"/>
+            <circle class="sa-star sa-flare-cool" cx="150" cy="650" r="11" style="--sa-tw:5.9s;--sa-delay:5.2s"/>
+            <circle class="sa-node sa-node-cool" cx="150" cy="650" r="1.88"/>
+            <circle class="sa-star sa-flare-warm" cx="390" cy="600" r="17" style="--sa-tw:7.2s;--sa-delay:5.2s"/>
+            <circle class="sa-node sa-node-warm" cx="390" cy="600" r="2.76"/>
+            <circle class="sa-star sa-flare-warm" cx="300" cy="760" r="13" style="--sa-tw:8.5s;--sa-delay:2.6s"/>
+            <circle class="sa-node sa-node-warm" cx="300" cy="760" r="2.20"/>
+            <circle class="sa-star sa-flare-warm" cx="520" cy="822" r="16" style="--sa-tw:5.2s;--sa-delay:5.0s"/>
+            <circle class="sa-node sa-node-warm" cx="520" cy="822" r="2.48"/>
+            <circle class="sa-star sa-flare-cool" cx="700" cy="902" r="15" style="--sa-tw:6.5s;--sa-delay:1.8s"/>
+            <circle class="sa-node sa-node-cool" cx="700" cy="902" r="2.16"/>
+            <circle class="sa-star sa-flare-warm" cx="860" cy="804" r="15" style="--sa-tw:7.8s;--sa-delay:1.2s"/>
+            <circle class="sa-node sa-node-warm" cx="860" cy="804" r="2.20"/>
+            <circle class="sa-star sa-flare-warm" cx="1040" cy="900" r="18" style="--sa-tw:4.5s;--sa-delay:2.0s"/>
+            <circle class="sa-node sa-node-warm" cx="1040" cy="900" r="2.48"/>
+            <circle class="sa-star sa-flare-cool" cx="1180" cy="760" r="12" style="--sa-tw:5.8s;--sa-delay:2.8s"/>
+            <circle class="sa-node sa-node-cool" cx="1180" cy="760" r="2.16"/>
+            <circle class="sa-star sa-flare-warm" cx="1340" cy="700" r="17" style="--sa-tw:7.1s;--sa-delay:5.5s"/>
+            <circle class="sa-node sa-node-warm" cx="1340" cy="700" r="2.20"/>
+            <circle class="sa-star sa-flare-warm" cx="1372" cy="880" r="13" style="--sa-tw:8.4s;--sa-delay:5.6s"/>
+            <circle class="sa-node sa-node-warm" cx="1372" cy="880" r="2.48"/>
+            <circle class="sa-star sa-flare-cool" cx="1240" cy="916" r="15" style="--sa-tw:5.1s;--sa-delay:1.0s"/>
+            <circle class="sa-node sa-node-cool" cx="1240" cy="916" r="2.16"/>
+            <circle class="sa-star sa-flare-warm" cx="80" cy="880" r="19" style="--sa-tw:6.4s;--sa-delay:0.6s"/>
+            <circle class="sa-node sa-node-warm" cx="80" cy="880" r="2.20"/>
+            <circle class="sa-star sa-flare-cool" cx="220" cy="926" r="11" style="--sa-tw:7.7s;--sa-delay:2.7s"/>
+            <circle class="sa-node sa-node-cool" cx="220" cy="926" r="1.88"/>
+            <circle class="sa-star sa-flare-warm" cx="50" cy="730" r="18" style="--sa-tw:4.4s;--sa-delay:0.8s"/>
+            <circle class="sa-node sa-node-warm" cx="50" cy="730" r="2.76"/>
+            <circle class="sa-star sa-flare-warm" cx="612" cy="404" r="10" style="--sa-tw:5.7s;--sa-delay:0.0s"/>
+            <circle class="sa-node sa-node-warm" cx="612" cy="404" r="1.94"/>
+            <circle class="sa-star sa-flare-cool" cx="814" cy="530" r="10" style="--sa-tw:7.0s;--sa-delay:5.4s"/>
+            <circle class="sa-node sa-node-cool" cx="814" cy="530" r="1.65"/>
+            <circle class="sa-star sa-flare-warm" cx="1014" cy="636" r="10" style="--sa-tw:8.3s;--sa-delay:8.2s"/>
+            <circle class="sa-node sa-node-warm" cx="1014" cy="636" r="2.43"/>
+            <circle class="sa-star sa-flare-cool" cx="428" cy="748" r="7" style="--sa-tw:5.0s;--sa-delay:1.6s"/>
+            <circle class="sa-node sa-node-cool" cx="428" cy="748" r="1.41"/>
+        </g>
+    </svg>
+</div>
+
     <!-- Заставка. Лежит выше всего (z-index 100000) и снимается скриптом
          перед </body>, когда ядро приложения загружено. -->
     <div id="splash" role="status" aria-live="polite" aria-label="Загрузка приложения">
@@ -2222,15 +2447,9 @@
             </div>
 
             <div style="padding:8px 0; border-bottom:1px solid var(--line);">
-                <div style="font-size:10px; color:var(--ash); margin-bottom:6px;">ТЕМА ОФОРМЛЕНИЯ</div>
-                <div id="theme-toggle-mount"></div>
-                <div style="font-size:9px; color:var(--ash); margin-top:6px;">Днём светлая, вечером тёмная. Глазам легче.</div>
-
-            <div style="padding:8px 0; border-bottom:1px solid var(--line);">
                 <div style="font-size:10px; color:var(--ash); margin-bottom:6px;">АВАТАР</div>
                 <div class="avatar-picker" id="avatar-picker"></div>
                 <div style="font-size:9px; color:var(--ash); margin-top:6px;">Виден в профиле и в «Отношениях».</div>
-            </div>
             </div>
 
             <div class="setting-row">
@@ -2239,12 +2458,6 @@
                     <div style="font-size:9px; color:var(--ash);" id="lbl-theme">Тема: главный контур</div>
                 </div>
                 <button class="t-btn" id="sw-music" onclick="toggleMusic()">ВЫКЛ</button>
-            </div>
-
-            <div style="padding:8px 0; border-bottom:1px solid var(--line);">
-                <div style="font-size:10px; color:var(--ash); margin-bottom:6px;">ТЕМА КУРСА</div>
-                <div id="theme-picker" style="display:grid; grid-template-columns:1fr 1fr; gap:6px;"></div>
-                <div style="font-size:9px; color:var(--ash); margin-top:6px;">У каждого курса своя тема. Включается сама при открытии.</div>
             </div>
 
             <div style="padding:8px 0; border-bottom:1px solid var(--line);">
@@ -10362,12 +10575,6 @@ const COURSE_QUIZ_FIX = {
             playOpenModal();
             syncSettingsUI();
             try { if (window.VoiceOverlayUI) window.VoiceOverlayUI.refresh(); } catch (e) { }
-            /* Светлая/тёмная тема: переключатель живёт в модуле theme.js. */
-            try {
-                if (window.ThemeModule && typeof window.ThemeModule.mount === "function") {
-                    window.ThemeModule.mount("theme-toggle-mount");
-                }
-            } catch (e) { }
             document.getElementById("modal-settings").classList.add("open");
         }
 
@@ -10379,7 +10586,6 @@ const COURSE_QUIZ_FIX = {
             const thName = (MUSIC_THEMES[currentTheme] || MUSIC_THEMES.default).name;
             const lblTheme = document.getElementById("lbl-theme");
             if (lblTheme) lblTheme.innerText = "Тема: " + thName.toLowerCase();
-            renderThemePicker();
             document.getElementById("sw-sfx").innerText = state.sfx ? "ВКЛ" : "ВЫКЛ";
             document.getElementById("sw-sfx").classList.toggle("active", state.sfx);
             document.getElementById("sw-fx").innerText = state.fxEnabled ? "ВКЛ" : "ВЫКЛ";
@@ -10444,22 +10650,6 @@ const COURSE_QUIZ_FIX = {
             playSoftClick(700);
         }
 
-        function renderThemePicker() {
-            const el = document.getElementById("theme-picker");
-            if (!el) return;
-            el.innerHTML = Object.keys(MUSIC_THEMES).map(k => `
-                <button class="t-btn ${currentTheme === k ? "t-btn-amber" : ""}" style="font-size:9px; padding:6px 4px;" onclick="selectTheme('${k}')">${MUSIC_THEMES[k].name.split(" // ")[0]}</button>
-            `).join("");
-        }
-
-        function selectTheme(key) {
-            applyMusicTheme(key);
-            playSoftClick(620);
-            if (state.music) startMusicLoop();
-            syncSettingsUI();
-            showToast("ТЕМА: " + (MUSIC_THEMES[key] || MUSIC_THEMES.default).name);
-        }
-
         function closeModals() {
             activeModuleQuiz = null;
             clearInterval(breathTimer);
@@ -10520,12 +10710,6 @@ const COURSE_QUIZ_FIX = {
             try { if (window.ReportsModule && typeof window.ReportsModule.render === "function") window.ReportsModule.render(); } catch (e) { }
             try { if (window.ExplainModule && typeof window.ExplainModule.render === "function") window.ExplainModule.render(); } catch (e) { }
             try { if (window.OnboardingModule && typeof window.OnboardingModule.render === "function") window.OnboardingModule.render(); } catch (e) { }
-            try {
-                if (window.ThemeModule && typeof window.ThemeModule.mount === "function") {
-                    const themeMount = document.getElementById("theme-toggle-mount");
-                    if (themeMount && !document.getElementById("theme-switch")) window.ThemeModule.mount("theme-toggle-mount");
-                }
-            } catch (e) { }
             safeRender("settings", syncSettingsUI);
             /* Разделы, которые модули нарисовали «своими» панелями (речь,
                финансы, здоровье, отчёты и т.д.), тоже обновляем здесь —
@@ -12238,7 +12422,7 @@ const COURSE_QUIZ_FIX = {
            остальные продолжают работать.
            ===================================================================== */
         const APP_MODULES = [
-            "theme",       // тема оформления: тёмная / светлая (грузится первой)
+            "theme",       // тема оформления: единая тёмная, модуль-совместимость (грузится первой)
             "fin_ui",      // общие SVG-иконки финансов
             "streak",      // единая серия дней
             "goals",       // цели: год / месяц / день
