@@ -29,7 +29,7 @@ class SbpQrResponseTest(unittest.TestCase):
         fake = {
             "id": "pay-1",
             "status": "pending",
-            "confirmation": {"type": "redirect", "url": pay_url},
+            "confirmation": {"type": "redirect", "confirmation_url": pay_url},
         }
         with mock.patch.dict(os.environ, self._env()), mock.patch.object(
             sbp, "_http_json", return_value=fake

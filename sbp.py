@@ -420,7 +420,7 @@ def create_payment(amount_kop: int, description: str, token: str,
     conf = res.get("confirmation") or {}
     pay_id = res.get("id")
     conf_data = conf.get("confirmation_data")
-    url = conf.get("url") or conf_data
+    url = conf.get("url") or conf.get("confirmation_url") or conf_data
     qr_text = conf_data
     if not isinstance(pay_id, str) or not is_trusted_url(url):
         raise SbpError("provider returned unexpected payment")
