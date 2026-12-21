@@ -26,6 +26,8 @@
 ================================
 * `SBP_YOOKASSA_SHOP_ID`, `SBP_YOOKASSA_SECRET` — ключи магазина.
 * `SBP_METHOD` — `sbp` (по умолчанию, если включён в кабинете) или `card`.
+* `SBP_CONFIRMATION` — `redirect` (по умолчанию: страница выбора банка и
+  переход в приложение банка) или `qr` (старый QR-код в боте).
 * `SBP_TAX_SYSTEM_CODE` — необязательно: система налогообложения для чеков.
   Если не задана, чек не передаём.
 * `SBP_PAYMENT_TTL_MINUTES` — сколько живёт заказ (по умолчанию 30).
@@ -117,6 +119,12 @@ def payment_method() -> str:
     """
     mode = (_env("SBP_METHOD") or "sbp").lower()
     return mode if mode in ("sbp", "card") else "sbp"
+
+
+def confirmation_kind() -> str:
+    """Как подтверждает платёж: `redirect` (выбор банка) или `qr`."""
+    mode = (_env("SBP_CONFIRMATION") or "redirect").lower()
+    return "qr" if mode == "qr" else "redirect"
 
 
 def method_label() -> str:
@@ -381,11 +389,12 @@ def create_payment(amount_kop: int, description: str, token: str,
 
     method = payment_method()
     if method == "sbp":
-        # «qr» — ЮKassa сама отдаёт строку СБП (confirmation_data) и
-        # ссылку (url) на свою страницу с QR.
+        # redirect — страница ЮKassa с выбором банка, оттуда человек
+        # переходит в приложение банка и подтверждает платёж.
+        # qr — старый сценарий: ЮKassa отдаёт строку СБП (confirmation_data).
         body["payment_method_data"] = {"type": "sbp"}
         body["confirmation"] = {
-            "type": "qr",
+            "type": confirmation_kind(),
             "return_url": order_url(token),
         }
     receipt = _receipt(amount_kop, description)
@@ -410,14 +419,16 @@ def create_payment(amount_kop: int, description: str, token: str,
     )
     conf = res.get("confirmation") or {}
     pay_id = res.get("id")
-    url = conf.get("url") or conf.get("confirmation_data")
-    qr_text = conf.get("confirmation_data") or url
-    if not isinstance(pay_id, str) or not is_trusted_url(qr_text):
+    conf_data = conf.get("confirmation_data")
+    url = conf.get("url") or conf_data
+    qr_text = conf_data
+    if not isinstance(pay_id, str) or not is_trusted_url(url):
         raise SbpError("provider returned unexpected payment")
     return {
         "url": url,
         "payment_id": pay_id,
-        "qr_text": qr_text if isinstance(qr_text, str) and qr_text else url,
+        "qr_text": qr_text,
+        "confirmation_type": conf.get("type") or ("qr" if conf_data else "redirect"),
         "method": method,
         "expires_at": expires_at,
         "raw": res,

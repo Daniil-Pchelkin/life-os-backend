@@ -1531,19 +1531,30 @@ async def cmd_invite(message: types.Message) -> None:
 # --- покупка по СБП --------------------------------------------------------
 
 
-def order_kb(token: str) -> InlineKeyboardMarkup:
-    """Кнопки под QR-кодом: открыть страницу оплаты и «Я оплатил»."""
+def order_kb(token: str, pay_url: str = "") -> InlineKeyboardMarkup:
+    """Кнопки оплаты: открыть страницу ЮKassa (или QR) и «Я оплатил»."""
+    url = pay_url or sbp.order_url(token)
+    label = "💳 Оплатить по СБП" if pay_url else "💳 Открыть страницу оплаты"
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="💳 Открыть страницу оплаты",
-                                  url=sbp.order_url(token))],
+            [InlineKeyboardButton(text=label, url=url)],
             [InlineKeyboardButton(text="✅ Я оплатил", callback_data=f"check:{token}")],
         ]
     )
 
 
-def order_caption(plan: payments.Plan, amount_kop: int, token: str) -> str:
+def order_caption(plan: payments.Plan, amount_kop: int, token: str,
+                  redirect: bool = False) -> str:
     """Текст к QR-коду. Короткий: у подписи к фото лимит 1024 символа."""
+    if redirect:
+        return (
+            f"<b>{esc(plan.title, 40)}: {payments.format_rub(amount_kop)}</b>\n\n"
+            "1. Нажми кнопку «Оплатить по СБП»\n"
+            "2. На странице выбери банк — приложение банка откроется само\n"
+            "3. Подтверди платёж\n\n"
+            f"<i>Ссылка действует {sbp.order_ttl_minutes()} мин. Подписка "
+            "включится сама после оплаты, карта не нужна.</i>"
+        )
     return (
         f"<b>{esc(plan.title, 40)}: {payments.format_rub(amount_kop)}</b>\n\n"
         "1. Открой приложение банка → «Оплата по QR»\n"
@@ -1628,6 +1639,18 @@ async def cb_buy(callback: CallbackQuery) -> None:
         await callback.answer(
             "Счёт не выставился. Попробуй позже.", show_alert=True
         )
+        return
+
+    redirect = payment.get("confirmation_type") == "redirect" or not payment.get("qr_text")
+    if redirect:
+        pay_url = payment.get("url") or sbp.order_url(token)
+        text = order_caption(plan, amount, token, redirect=True)
+        await callback.message.answer(
+            text + f"\n\nСтраница оплаты: {esc(pay_url, 300)}",
+            parse_mode=ParseMode.HTML,
+            reply_markup=order_kb(token, pay_url),
+        )
+        await callback.answer()
         return
 
     text = order_caption(plan, amount, token)
@@ -1724,7 +1747,7 @@ async def cb_check_order(callback: CallbackQuery) -> None:
         return
     if status == "expired":
         await callback.message.answer(
-            "⌛ QR истёк. Выбери тариф, сделаю новый.",
+            "⌛ Срок оплаты истёк. Выбери тариф, сделаю новый.",
             reply_markup=plans_kb(),
         )
         await callback.answer()
