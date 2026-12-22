@@ -56,6 +56,7 @@ import sleep_tracker
 import speech_voice
 import sbp
 import social
+import social_feed
 import sbp_web
 import security
 import static_site
@@ -282,6 +283,9 @@ app.include_router(relationships.router)
 
 # Сфера «Люди»: друзья, личные сообщения, шеринг результатов.
 app.include_router(social.router)
+
+# Сфера «Люди»: лента постов сообщества (реакции, комментарии, репосты, видео).
+app.include_router(social_feed.router)
 
 # Аппаратные функции: ночные сессии сна и разборы голоса.
 app.include_router(health_pulse.router)

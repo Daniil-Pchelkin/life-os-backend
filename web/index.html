@@ -27,7 +27,7 @@
         img-src 'self' data: https://*.ytimg.com https://*.ggpht.com;
         frame-src https://www.youtube-nocookie.com https://www.youtube.com;
         connect-src 'self' https://*.onrender.com https://*.vercel.app https://api.telegram.org https://91-228-152-154.sslip.io https://ipwho.is https://api.open-meteo.com https://ipapi.co https://geocoding-api.open-meteo.com;
-        media-src 'self' blob: https://*.googlevideo.com https://*.youtube.com https://*.ytimg.com;
+        media-src 'self' blob: https://91-228-152-154.sslip.io https://*.googlevideo.com https://*.youtube.com https://*.ytimg.com;
         object-src 'none';
         base-uri 'none';
         form-action 'none';
@@ -1605,6 +1605,8 @@
     <link rel="stylesheet" href="css/assistant_ai.css">
     <!-- Единый нейронный фон (как в «Графе мыслей»): слой #synapse-ambient и фиксация тёмной темы. -->
     <link rel="stylesheet" href="css/graph_bg.css">
+    <link rel="stylesheet" href="css/social_feed.css">
+    <link rel="stylesheet" href="css/social_composer.css">
 
     <!-- ===== ЗАСТАВКА ЗАГРУЗКИ =====
          Стили заставки живут в <head> и подключаются раньше body: иначе
@@ -12439,6 +12441,8 @@ const COURSE_QUIZ_FIX = {
             "hudbar",      // главная: крупные SVG-кнопки уровней на самом верху
             "home",        // главная: командный центр дня (блоки на #view-home)
             "focus_today", // главная: «Только главное» + карточка «Главное на сегодня»
+            "social_composer", // лента «Сегодня»: мини-редактор поста
+            "social_feed", // лента «Сегодня»: посты сообщества, реакции, комментарии, репосты
             "arena",       // арена: блиц, споры, рейтинг
             "course_icons",// SVG-иконки курсов
             "vocab_data",  // речь: базовый материал (данные, грузится первым)
@@ -12478,6 +12482,8 @@ const COURSE_QUIZ_FIX = {
             "theme", "fin_ui", "streak", "consent", "nav", "hudbar",
             "home", "ui_base", "ui_screens", "ui_home", "onboarding",
             "focus_today", /* «Только главное» + карточка «Главное на сегодня» (после ui_home/onboarding: их и хукает) */
+            /* Лента сообщества на «Сегодня»: комьюнити-посты сразу под hero. */
+            "social_composer", "social_feed",
             "course_icons", "course_plan_data",
             /* Рендер курсов вынесен в отдельные модули: карточки списка и
                содержимое урока/модалки. Грузятся в ядре, до первого

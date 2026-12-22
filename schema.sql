@@ -1299,3 +1299,66 @@ CREATE INDEX IF NOT EXISTS social_messages_unread_idx
     ON social_messages (to_id, id DESC) WHERE read_at IS NULL;
 
 COMMIT;
+
+-- SOCIAL FEED V1
+BEGIN;
+CREATE TABLE IF NOT EXISTS social_feed_posts (
+    id BIGSERIAL PRIMARY KEY,
+    author_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    title VARCHAR(120) NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    tags TEXT[] NOT NULL DEFAULT '{}',
+    style_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT social_feed_posts_title_len CHECK (char_length(title) <= 120),
+    CONSTRAINT social_feed_posts_body_len CHECK (char_length(body) <= 4000)
+);
+CREATE INDEX IF NOT EXISTS social_feed_posts_created_idx
+    ON social_feed_posts (created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS social_feed_posts_author_idx
+    ON social_feed_posts (author_id, created_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS social_post_media (
+    post_id BIGINT PRIMARY KEY REFERENCES social_feed_posts(id) ON DELETE CASCADE,
+    token VARCHAR(64) NOT NULL UNIQUE,
+    mime VARCHAR(64) NOT NULL,
+    filename TEXT NOT NULL DEFAULT '',
+    size INTEGER NOT NULL DEFAULT 0,
+    data BYTEA NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT social_post_media_size_check CHECK (size >= 0 AND size <= 12582912),
+    CONSTRAINT social_post_media_mime_check
+        CHECK (mime IN ('video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'))
+);
+CREATE INDEX IF NOT EXISTS social_post_media_created_idx
+    ON social_post_media (created_at DESC);
+CREATE TABLE IF NOT EXISTS social_post_reactions (
+    post_id BIGINT NOT NULL REFERENCES social_feed_posts(id) ON DELETE CASCADE,
+    user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    reaction VARCHAR(16) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (post_id, user_id),
+    CONSTRAINT social_post_reactions_type_check
+        CHECK (reaction IN ('fire', 'strong', 'insight', 'support', 'heart'))
+);
+CREATE INDEX IF NOT EXISTS social_post_reactions_user_idx
+    ON social_post_reactions (user_id, post_id);
+CREATE TABLE IF NOT EXISTS social_post_comments (
+    id BIGSERIAL PRIMARY KEY,
+    post_id BIGINT NOT NULL REFERENCES social_feed_posts(id) ON DELETE CASCADE,
+    author_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT social_post_comments_text_len
+        CHECK (char_length(text) BETWEEN 1 AND 1000)
+);
+CREATE INDEX IF NOT EXISTS social_post_comments_post_idx
+    ON social_post_comments (post_id, created_at ASC, id ASC);
+CREATE TABLE IF NOT EXISTS social_post_reposts (
+    post_id BIGINT NOT NULL REFERENCES social_feed_posts(id) ON DELETE CASCADE,
+    user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (post_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS social_post_reposts_user_idx
+    ON social_post_reposts (user_id, created_at DESC);
+COMMIT;
