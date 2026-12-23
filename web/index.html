@@ -24,7 +24,7 @@
         script-src 'self' 'unsafe-inline' https://telegram.org;
         style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
         font-src 'self' https://fonts.gstatic.com data:;
-        img-src 'self' data: https://*.ytimg.com https://*.ggpht.com;
+img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-228-152-154.sslip.io;
         frame-src https://www.youtube-nocookie.com https://www.youtube.com;
         connect-src 'self' https://*.onrender.com https://*.vercel.app https://api.telegram.org https://91-228-152-154.sslip.io https://ipwho.is https://api.open-meteo.com https://ipapi.co https://geocoding-api.open-meteo.com;
         media-src 'self' blob: https://91-228-152-154.sslip.io https://*.googlevideo.com https://*.youtube.com https://*.ytimg.com;
@@ -1605,8 +1605,15 @@
     <link rel="stylesheet" href="css/assistant_ai.css">
     <!-- Единый нейронный фон (как в «Графе мыслей»): слой #synapse-ambient и фиксация тёмной темы. -->
     <link rel="stylesheet" href="css/graph_bg.css">
-    <link rel="stylesheet" href="css/social_feed.css">
-    <link rel="stylesheet" href="css/social_composer.css">
+  <link rel="stylesheet" href="css/social_feed.css">
+  <link rel="stylesheet" href="css/social_composer.css">
+  <link rel="stylesheet" href="css/analytics_gray.css">
+  <link rel="stylesheet" href="css/profile.css">
+  <link rel="stylesheet" href="css/chats.css">
+  <link rel="stylesheet" href="css/fullscreen_panels.css">
+  <link rel="stylesheet" href="css/assistant_orb.css">
+  <link rel="stylesheet" href="css/perf.css">
+  <script src="js/perf.js"></script>
 
     <!-- ===== ЗАСТАВКА ЗАГРУЗКИ =====
          Стили заставки живут в <head> и подключаются раньше body: иначе
@@ -2410,7 +2417,8 @@
         <!-- ЛЮДИ: друзья, заявки, поиск и чат (рендерит js/friends.js) -->
         <section id="view-friends" class="view"></section>
         <!-- ОТНОШЕНИЯ: пара, тепло, банка моментов (рендерит js/relationship.js) -->
-        <section id="view-relationship" class="view"></section>
+<section id="view-relationship" class="view"></section>
+<section id="view-chats" class="view"><div id="synapse-chats-root"></div></section>
     </div>
 
     <!-- НИЖНЯЯ НАВИГАЦИЯ -->
@@ -2448,13 +2456,7 @@
                 <button class="t-btn" onclick="closeModals()">ГОТОВО</button>
             </div>
 
-            <div style="padding:8px 0; border-bottom:1px solid var(--line);">
-                <div style="font-size:10px; color:var(--ash); margin-bottom:6px;">АВАТАР</div>
-                <div class="avatar-picker" id="avatar-picker"></div>
-                <div style="font-size:9px; color:var(--ash); margin-top:6px;">Виден в профиле и в «Отношениях».</div>
-            </div>
-
-            <div class="setting-row">
+<div class="setting-row">
                 <div>
                     <div style="color:var(--amber-bright); font-weight:600;">ФОНОВАЯ МЕЛОДИЯ</div>
                     <div style="font-size:9px; color:var(--ash);" id="lbl-theme">Тема: главный контур</div>
@@ -2511,7 +2513,7 @@
             </div>
 
             <div style="padding:10px 0;">
-                <label style="font-size:10px; color:var(--ash);">ПОЗЫВНОЙ ОПЕРАТОРА</label>
+<label style="font-size:10px; color:var(--ash);">Имя</label>
                 <input class="t-input" id="inp-username" placeholder="как тебя звать" oninput="updateUsername(this.value)">
 
                 <div class="module-sub" style="margin-top:8px;">ИНТЕРЕСЫ И РАБОТА</div>
@@ -12441,8 +12443,10 @@ const COURSE_QUIZ_FIX = {
             "hudbar",      // главная: крупные SVG-кнопки уровней на самом верху
             "home",        // главная: командный центр дня (блоки на #view-home)
             "focus_today", // главная: «Только главное» + карточка «Главное на сегодня»
-            "social_composer", // лента «Сегодня»: мини-редактор поста
-            "social_feed", // лента «Сегодня»: посты сообщества, реакции, комментарии, репосты
+"social_composer", // лента «Сегодня»: мини-редактор поста
+"social_feed", // лента «Сегодня»: посты сообщества, реакции, комментарии, репосты
+"profile",     // профиль: фото, посты, чужой профиль
+"chats",       // чаты: диалоги и репосты
             "arena",       // арена: блиц, споры, рейтинг
             "course_icons",// SVG-иконки курсов
             "vocab_data",  // речь: базовый материал (данные, грузится первым)
@@ -12483,7 +12487,8 @@ const COURSE_QUIZ_FIX = {
             "home", "ui_base", "ui_screens", "ui_home", "onboarding",
             "focus_today", /* «Только главное» + карточка «Главное на сегодня» (после ui_home/onboarding: их и хукает) */
             /* Лента сообщества на «Сегодня»: комьюнити-посты сразу под hero. */
-            "social_composer", "social_feed",
+"social_composer", "social_feed",
+"profile", "chats",
             "course_icons", "course_plan_data",
             /* Рендер курсов вынесен в отдельные модули: карточки списка и
                содержимое урока/модалки. Грузятся в ядре, до первого
@@ -12505,7 +12510,8 @@ const COURSE_QUIZ_FIX = {
             finance: ["finance"],
             reports: ["reports"],
             energy: ["energy"],
-            profile: [],
+  profile: ["profile"],
+  chats: ["chats"],
             health: ["calories", "health2", "features/pulse/ui",
                      "features/sleep/sleep_voice_store", "features/sleep/sleep_engine",
                      "features/sleep/sleep_ui", "features/health/health_connect"],
@@ -13071,6 +13077,8 @@ const COURSE_QUIZ_FIX = {
     <script src="js/features/planner/schedule.js" defer></script>
     <script src="js/features/planner/intake.js" defer></script>
     <script src="js/features/weather/weather.js" defer></script>
+    <script src="js/fullscreen_panels.js" defer></script>
+    <script src="js/assistant_orb.js" defer></script>
     <script>
     /* Слоты для аппаратных функций (пульс, сон, голос). Пересоздаются
        после каждого рендера раздела, чтобы модули всегда могли смонтироваться. */

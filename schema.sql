@@ -1309,6 +1309,7 @@ CREATE TABLE IF NOT EXISTS social_feed_posts (
     body TEXT NOT NULL DEFAULT '',
     tags TEXT[] NOT NULL DEFAULT '{}',
     style_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    content_json JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT social_feed_posts_title_len CHECK (char_length(title) <= 120),
     CONSTRAINT social_feed_posts_body_len CHECK (char_length(body) <= 4000)
@@ -1338,7 +1339,8 @@ CREATE TABLE IF NOT EXISTS social_post_reactions (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     PRIMARY KEY (post_id, user_id),
     CONSTRAINT social_post_reactions_type_check
-        CHECK (reaction IN ('fire', 'strong', 'insight', 'support', 'heart'))
+        CHECK (reaction IN ('like', 'heart', 'fire', 'strong', 'insight', 'support',
+                            'laugh', 'wow', 'sad', 'angry', 'dislike', 'sick'))
 );
 CREATE INDEX IF NOT EXISTS social_post_reactions_user_idx
     ON social_post_reactions (user_id, post_id);
@@ -1361,4 +1363,46 @@ CREATE TABLE IF NOT EXISTS social_post_reposts (
 );
 CREATE INDEX IF NOT EXISTS social_post_reposts_user_idx
     ON social_post_reposts (user_id, created_at DESC);
+ALTER TABLE social_feed_posts
+    ADD COLUMN IF NOT EXISTS content_json JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS avatar_url TEXT NULL;
+ALTER TABLE social_post_reactions
+    DROP CONSTRAINT IF EXISTS social_post_reactions_type_check;
+ALTER TABLE social_post_reactions
+    ADD CONSTRAINT social_post_reactions_type_check
+        CHECK (reaction IN ('like', 'heart', 'fire', 'strong', 'insight', 'support',
+                            'laugh', 'wow', 'sad', 'angry', 'dislike', 'sick'));
+CREATE TABLE IF NOT EXISTS social_media_assets (
+    id BIGSERIAL PRIMARY KEY,
+    token VARCHAR(64) NOT NULL UNIQUE,
+    owner_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    kind VARCHAR(16) NOT NULL,
+    mime VARCHAR(64) NOT NULL,
+    filename TEXT NOT NULL DEFAULT '',
+    size INTEGER NOT NULL DEFAULT 0,
+    data BYTEA NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT social_media_assets_kind_check CHECK (kind IN ('image', 'video')),
+    CONSTRAINT social_media_assets_mime_check
+        CHECK (mime IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif',
+                        'video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v')),
+    CONSTRAINT social_media_assets_size_check CHECK (size >= 0 AND size <= 12582912)
+);
+CREATE INDEX IF NOT EXISTS social_media_assets_owner_idx
+    ON social_media_assets (owner_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS social_profile_photos (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    token VARCHAR(64) NOT NULL UNIQUE,
+    mime VARCHAR(64) NOT NULL,
+    data BYTEA NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT social_profile_photos_mime_check
+        CHECK (mime IN ('image/jpeg', 'image/png', 'image/webp')),
+    CONSTRAINT social_profile_photos_size_check
+        CHECK (octet_length(data) > 0 AND octet_length(data) <= 2097152)
+);
+CREATE INDEX IF NOT EXISTS social_profile_photos_user_idx
+    ON social_profile_photos (user_id, created_at DESC, id DESC);
 COMMIT;

@@ -1,0 +1,189 @@
+/* ==========================================================================
+   Synapse perf layer — «тот же вид, меньше работы каждый кадр».
+   Подключать ПОСЛЕ основных стилей (tokens/graph_bg/ui_home/home_level/
+   evening_ritual/fx_plus/index.html inline). Ничего не скрывает и не меняет
+   геометрию: только переносит дорогие анимации на transform/opacity,
+   останавливает декоративный шум и замораживает анимации вне экрана.
+
+   Что и почему (замеры — .tmp/orb-perf):
+   • 79 звёзд .sa-star (opacity-анимации), 19 .sa-pulse (stroke-dashoffset)
+     и два полноэкранных слоя .sa-base/.sa-net — главный источник работы
+     RecalcStyle/Paint/композитора. Замораживаем ВСЁ созвездие: snapshot
+     вычисленных значений в inline-стиль + animation:none (см. раздел 1).
+     Живые orb-анимации и мелкие золотые акценты не трогаем — они на
+     transform/opacity.
+   • u2-creature-float анимировал margin-top → layout каждый кадр.
+     Переводим на transform (визуально то же покачивание).
+   • u2-streak-pulse и ritual-fab-pulse анимировали box-shadow → paint.
+     Заменяем на композиторные пульсации ::after (opacity/transform).
+   • fxShine на полосах прогресса анимировал left → layout. Переводим на
+     translateX (та же траектория блика).
+   • Скрытая панель ассистента (opacity:0; visibility:hidden) крутила edgeSweep
+     и прочие анимации — ставим на паузу, пока панель не открыта.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Фоновое «созвездие»: замораживаем только дорогие слои.
+      (Без !important-границ: селекторы graph_bg.css те же по специфичности,
+      файл подключён позже — этого достаточно. !important страхует от порядка.)
+   -------------------------------------------------------------------------- */
+/* ВАЖНО: именно animation:none, а не paused. «Паузнутая» анимация в Chromium
+   всё равно держит композитный слой и продолжает тратить кадры композитора:
+   звёзды (.sa-star, opacity) — 79 отдельных слоёв, туманность (.sa-base,
+   transform) и сеть (.sa-net, transform+opacity) — два полноэкранных слоя.
+   Замер на home (headless, 430×932@2): пока sa-base/sa-net крутились — 37.8
+   к/с; после их заморозки — 53.2 к/с, а с заморозкой всего созвездия — 60 к/с.
+   perf.js перед добавлением класса .syn-frozen снимает с каждого элемента
+   его текущие вычисленные transform / opacity / stroke-dashoffset в
+   inline-стиль, поэтому картинка на экране остаётся ровно той же (стазис
+   созвездия), а работы каждый кадр — ноль. Новые orb-анимации и всплывающие
+   эффекты (пульс точки, кнопка «Итоги дня», кольцо орба, ember-glow) остаются
+   и живут на transform/opacity. Живой «дыхательный» фон при этом статичен —
+   это осознанный обмен: визуально он почти неотличим (42-секундный дрейф
+   ±1.2% и 18-секундное дыхание сети), а FPS +55%. */
+#synapse-ambient .sa-base.syn-frozen,
+#synapse-ambient .sa-net.syn-frozen,
+#synapse-ambient .sa-star.syn-frozen,
+#synapse-ambient .sa-pulse.syn-frozen {
+  animation: none !important;
+}
+
+/* Точь-в-точь как исходные keyframes home_level.css, но только transform. */
+@keyframes syn-creature-float {
+  0%, 100% { transform: translateY(0) scale(var(--u2-creature-scale, 1)); }
+  50%      { transform: translateY(-3px) scale(var(--u2-creature-scale, 1)); }
+}
+
+#view-home #u2-hero .u2-streak-creature {
+  animation-name: syn-creature-float !important;
+  will-change: transform;
+}
+
+/* --------------------------------------------------------------------------
+   2. Пульс «живой» точки серии: был box-shadow на самой точке.
+      Теперь сама точка статична, а кольцо пульсирует псевдоэлементом
+      (transform + opacity → композитор, без перерисовки соседей).
+   -------------------------------------------------------------------------- */
+.u2-streak-dot.is-live {
+  animation: none !important;
+  box-shadow: 0 0 0 1px rgba(226, 190, 125, .22), 0 0 6px rgba(226, 190, 125, .45) !important;
+}
+
+.u2-streak-dot.is-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(226, 190, 125, .55);
+  pointer-events: none;
+  animation: syn-dot-ring 2.6s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes syn-dot-ring {
+  0%   { transform: scale(1);   opacity: .55; }
+  55%  { transform: scale(2.4); opacity: .22; }
+  100% { transform: scale(3.6); opacity: 0; }
+}
+
+/* --------------------------------------------------------------------------
+   3. Пульсирующая кнопка «Итоги дня» (data-state="due"): box-shadow-анимацию
+      убираем, статичное свечение остаётся из evening_ritual.css, а мягкое
+      расходящееся кольцо делаем ::after-слоем на opacity/transform.
+   -------------------------------------------------------------------------- */
+#ritual-fab[data-state="due"] {
+  animation: ritual-fab-in .5s cubic-bezier(.22, 1, .36, 1) both !important;
+}
+
+#ritual-fab[data-state="due"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(226, 190, 125, .5), 0 0 16px rgba(226, 190, 125, .28);
+  animation: syn-fab-halo 3.4s ease-in-out .9s infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes syn-fab-halo {
+  0%, 100% { opacity: .55; transform: scale(1); }
+  50%      { opacity: 0;   transform: scale(1.055); }
+}
+
+/* --------------------------------------------------------------------------
+   4. Блик на полосах прогресса (fx_plus.css): left → translateX.
+      left остаётся -60%, ширина 46%: смещение 180% родителя = 391% себя.
+   -------------------------------------------------------------------------- */
+.u2-bar-fill::after,
+.t-progress-fill::after,
+.progress-fill::after,
+[class*="progress"] > i::after,
+[class*="bar-fill"]::after {
+  animation-name: syn-fx-shine !important;
+  will-change: transform;
+}
+
+@keyframes syn-fx-shine {
+  0%        { transform: translateX(0); }
+  60%, 100% { transform: translateX(391%); }
+}
+
+/* --------------------------------------------------------------------------
+   5. Панель ассистента закрыта (opacity:0; visibility:hidden, но не display:none):
+      её анимации (edgeSweep на .t-panel::after и всё внутри) зря жгли кадры.
+   -------------------------------------------------------------------------- */
+/* animation:none, а не paused: панель скрыта, слои не нужны вовсе.
+   При добавлении .u2-open правило перестаёт действовать — анимации
+   открытой панели работают как раньше. */
+#assistant-panel:not(.u2-open),
+#assistant-panel:not(.u2-open) *,
+#assistant-panel:not(.u2-open)::after,
+#assistant-panel:not(.u2-open)::before {
+  animation: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. Неактивные разделы (display:none в этом приложении, но пусть будет
+      страховка на случай смены скрытия на opacity/visibility).
+   -------------------------------------------------------------------------- */
+.view:not(.active),
+.view:not(.active) * {
+  animation: none !important;
+}
+
+/* Документ в фоне (свернули приложение/переключили вкладку): всё стоит.
+   Класс syn-doc-hidden ставит perf.js по visibilitychange. */
+html.syn-doc-hidden #synapse-ambient,
+html.syn-doc-hidden #synapse-ambient *,
+html.syn-doc-hidden body *,
+html.syn-doc-hidden body *::before,
+html.syn-doc-hidden body *::after {
+  animation-play-state: paused !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. Лента: карточки вне экрана не рендерятся, пока не подъедут к вьюпорту.
+      contain-intrinsic-size с auto запоминает реальную высоту после первого
+      показа, поэтому скроллбар и позиции не «прыгают». Только .sf-list
+      (реальные посты), чтобы не задеть .sf-card «Заморозки» в hero.
+   -------------------------------------------------------------------------- */
+.sf-list .sf-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
+}
+
+/* Картинки (в т.ч. ленты) декодируются асинхронно — decoding="async"
+   выставляет perf.js; сами размеры img не трогаем, чтобы не было сдвигов. */
+
+/* --------------------------------------------------------------------------
+   8. prefers-reduced-motion: новые композиторные эффекты тоже выключаем.
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .u2-streak-dot.is-live::after,
+  #ritual-fab[data-state="due"]::after {
+    animation: none !important;
+  }
+  .u2-streak-dot.is-live::after { opacity: .4; }
+  #ritual-fab[data-state="due"]::after { opacity: .3; }
+}

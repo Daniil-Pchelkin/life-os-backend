@@ -1,0 +1,128 @@
+/* ==========================================================================
+   Synapse AI orb — «золотая сфера из линий» вместо смайлика.
+   Файл подключается ПОСЛЕ основных стилей и до/после ui_home.js — селекторы
+   с двумя классами перекрывают инлайн-стили #u2-assist-open из ui_home.js.
+   Размер, позиция, drag-логика и состояния (.u2-docked/.u2-dragging/.is-open)
+   остаются прежними: мы лишь меняем оформление и внутреннее содержимое.
+   ========================================================================== */
+
+/* Тёмная обсидианово-золотая сфера: линии читаются, низ остаётся глубоким. */
+#u2-assist-open.syn-orb-ready {
+  overflow: visible;
+  background:
+    radial-gradient(circle at 32% 24%, #40301a 0%, #24180c 36%, #0f0a06 72%, #060403 100%);
+  border-color: rgba(245, 214, 152, .64);
+  color: #f7e2b1;
+  box-shadow:
+    0 0 0 4px rgba(226, 190, 125, .13),
+    0 14px 32px rgba(0, 0, 0, .52),
+    0 0 24px rgba(226, 176, 98, .34),
+    inset 0 1px 1px rgba(255, 241, 208, .26),
+    inset 0 -6px 12px rgba(0, 0, 0, .55);
+}
+
+#u2-assist-open.syn-orb-ready:hover {
+  box-shadow:
+    0 0 0 5px rgba(226, 190, 125, .17),
+    0 18px 36px rgba(0, 0, 0, .55),
+    0 0 32px rgba(226, 176, 98, .46),
+    inset 0 1px 1px rgba(255, 241, 208, .3),
+    inset 0 -6px 12px rgba(0, 0, 0, .55);
+}
+
+#u2-assist-open.syn-orb-ready:focus-visible {
+  outline: 2px solid rgba(245, 214, 152, .85);
+  outline-offset: 3px;
+}
+
+/* Старый смайлик/звёздочка больше не показывается — узел кнопки не заменяем. */
+#u2-assist-open.syn-orb-ready .u2-as-ico {
+  display: none !important;
+}
+
+/* Контейнер SVG-сферы, вставленный assistant_orb.js внутрь кнопки. */
+#u2-assist-open .syn-orb {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  line-height: 0;
+}
+
+#u2-assist-open .syn-orb__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Медленное вращение каркаса сферы — только transform (композитится GPU). */
+#u2-assist-open .syn-orb__wire {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: syn-orb-spin 34s linear infinite;
+  will-change: transform;
+}
+
+@keyframes syn-orb-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Едва заметное «дыхание» центрального синапса — только opacity. */
+#u2-assist-open .syn-orb__pulse {
+  animation: syn-orb-pulse 3.8s ease-in-out infinite;
+  will-change: opacity;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+@keyframes syn-orb-pulse {
+  0%, 100% { opacity: .22; }
+  50% { opacity: .8; }
+}
+
+/* Свёрнутая панель / док-палочка / drag: анимации не крутятся впустую. */
+#u2-assist-open.is-open .syn-orb__wire,
+#u2-assist-open.is-open .syn-orb__pulse,
+#u2-assist-open.u2-dragging .syn-orb__wire,
+#u2-assist-open.u2-dragging .syn-orb__pulse {
+  animation-play-state: paused;
+}
+
+/* Док-палочка у края остаётся золотой и прячет сферу, как раньше прятала иконку. */
+#u2-assist-open.syn-orb-ready.u2-docked {
+  overflow: hidden;
+  background: linear-gradient(180deg, #f7e2b1 0%, #e5b76c 48%, #a9732f 100%);
+  border-color: rgba(255, 239, 203, .72);
+}
+
+#u2-assist-open.syn-orb-ready.u2-docked .syn-orb {
+  display: none !important;
+}
+
+/* Пока помощник открыт, весь орб скрыт (opacity/pointer-events из ui_home.js). */
+#u2-assist-open.syn-orb-ready.is-open {
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #u2-assist-open .syn-orb__wire,
+  #u2-assist-open .syn-orb__pulse {
+    animation: none;
+  }
+}
+
+/* На очень маленьких экранах (высота <= 420px) сфера не должна перекрывать контент
+   сильнее прежнего кружка — размер/позиция не меняются, только тень мягче. */
+@media (max-height: 420px) {
+  #u2-assist-open.syn-orb-ready {
+    box-shadow:
+      0 0 0 3px rgba(226, 190, 125, .13),
+      0 10px 22px rgba(0, 0, 0, .5),
+      0 0 18px rgba(226, 176, 98, .3);
+  }
+}

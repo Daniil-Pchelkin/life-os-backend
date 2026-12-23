@@ -347,6 +347,10 @@
     color: var(--spc-amber);
 }
 
+.spc-counter.is-over {
+    color: var(--spc-danger-text);
+}
+
 .spc-input,
 .spc-textarea {
     display: block;
@@ -1728,5 +1732,776 @@
 @media print {
     .spc-root {
         display: none !important;
+    }
+}
+
+
+/* =====================================================================
+   v2 — contenteditable-редактор, панель форматирования у выделения,
+   форма ссылки, панель вложений, богатый предпросмотр, fullscreen.
+   ===================================================================== */
+
+/* ------------------------- редактор описания --------------------------- */
+
+.spc-editor-wrap {
+    position: relative;
+    min-width: 0;
+}
+
+.spc-editor {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 176px;
+    max-height: 420px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 12px 14px;
+    font-family: var(--spc-font-ui);
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.55;
+    letter-spacing: normal;
+    text-transform: none;
+    text-align: left;
+    color: var(--spc-text);
+    background: rgba(8, 8, 11, .72);
+    border: 1px solid var(--spc-line-bright);
+    border-radius: 14px;
+    outline: none;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    caret-color: var(--spc-amber-bright);
+    cursor: text;
+    -webkit-appearance: none;
+    appearance: none;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .02);
+    transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(226, 190, 125, .3) transparent;
+    -webkit-user-select: text;
+    user-select: text;
+    touch-action: manipulation;
+}
+
+.spc-editor:hover {
+    border-color: rgba(226, 190, 125, .38);
+}
+
+.spc-editor:focus {
+    border-color: rgba(226, 190, 125, .78);
+    background: rgba(8, 8, 11, .92);
+    box-shadow: 0 0 0 3px rgba(226, 190, 125, .13);
+}
+
+.spc-editor[aria-invalid="true"] {
+    border-color: rgba(217, 107, 67, .9);
+    box-shadow: 0 0 0 3px rgba(217, 107, 67, .14);
+}
+
+.spc-editor.is-busy {
+    opacity: .62;
+    cursor: progress;
+}
+
+.spc-editor-ph {
+    position: absolute;
+    top: 13px;
+    left: 15px;
+    right: 15px;
+    pointer-events: none;
+    font-family: var(--spc-font-ui);
+    font-size: 15px;
+    line-height: 1.55;
+    color: rgba(232, 226, 213, .34);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    z-index: 1;
+}
+
+.spc-editor-wrap:not(.is-empty) .spc-editor-ph {
+    display: none;
+}
+
+/* токены форматирования: общие классы для редактора и предпросмотра */
+.spc-editor .spc-b,
+.spc-pv-body .spc-b { font-weight: 700; }
+.spc-editor .spc-i,
+.spc-pv-body .spc-i { font-style: italic; }
+.spc-editor .spc-u,
+.spc-pv-body .spc-u { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.spc-editor .spc-s,
+.spc-pv-body .spc-s { text-decoration: line-through; }
+.spc-editor .spc-u.spc-s,
+.spc-pv-body .spc-u.spc-s { text-decoration: underline line-through; }
+
+.spc-editor .spc-font-sans,
+.spc-pv-body .spc-font-sans { font-family: var(--spc-font-ui); }
+.spc-editor .spc-font-serif,
+.spc-pv-body .spc-font-serif { font-family: Georgia, 'PT Serif', 'Times New Roman', 'Noto Serif', serif; }
+.spc-editor .spc-font-mono,
+.spc-pv-body .spc-font-mono { font-family: var(--spc-font-mono); }
+.spc-editor .spc-font-display,
+.spc-pv-body .spc-font-display { font-family: var(--spc-font-display); letter-spacing: .012em; }
+
+.spc-editor .spc-size-s { font-size: 13px; line-height: 1.5; }
+.spc-editor .spc-size-m { font-size: 15px; line-height: 1.55; }
+.spc-editor .spc-size-l { font-size: 18px; line-height: 1.5; }
+
+.spc-pv-body .spc-size-s { font-size: .87em; }
+.spc-pv-body .spc-size-m { font-size: 1em; }
+.spc-pv-body .spc-size-l { font-size: 1.2em; }
+
+.spc-editor .spc-link,
+.spc-pv-body .spc-link {
+    color: #e8c98c;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: rgba(232, 201, 140, .5);
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    cursor: pointer;
+}
+
+.spc-editor .spc-link:hover,
+.spc-pv-body .spc-link:hover {
+    color: var(--spc-amber-bright);
+    text-decoration-color: currentColor;
+}
+
+.spc-editor .spc-img,
+.spc-pv-body .spc-img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: 360px;
+    margin: 8px 0;
+    border: 1px solid rgba(226, 190, 125, .16);
+    border-radius: 12px;
+    background: #08080a;
+    object-fit: contain;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+.spc-editor .spc-video,
+.spc-pv-body .spc-video {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    max-height: 320px;
+    margin: 8px 0;
+    border: 1px solid rgba(226, 190, 125, .16);
+    border-radius: 12px;
+    background: #000;
+    object-fit: contain;
+}
+
+.spc-editor > .spc-img:first-child,
+.spc-editor > .spc-video:first-child { margin-top: 0; }
+.spc-pv-body .spc-img { max-height: 220px; }
+.spc-pv-body .spc-video { max-height: 200px; }
+
+/* скрытые file-input'ы панели вложений */
+.spc-editor-field .spc-file {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    overflow: hidden;
+    border: 0;
+    pointer-events: none;
+}
+
+/* -------------------------- панель вложений ---------------------------- */
+
+.spc-attach-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.spc-attach-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 12px 0 10px;
+    border: 1px solid rgba(232, 226, 213, .12);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .03);
+    color: #d8d2c5;
+    font-family: var(--spc-font-ui);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: border-color .15s ease, background .15s ease, color .15s ease, transform .1s ease;
+}
+
+.spc-attach-btn .spc-ico {
+    width: 15px;
+    height: 15px;
+    color: var(--spc-amber);
+}
+
+.spc-attach-btn:hover:not(:disabled) {
+    border-color: rgba(226, 190, 125, .42);
+    background: rgba(226, 190, 125, .07);
+    color: var(--spc-amber-bright);
+}
+
+.spc-attach-btn:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.spc-attach-btn:focus-visible {
+    outline: 2px solid var(--spc-amber-bright);
+    outline-offset: 2px;
+}
+
+.spc-attach-btn:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+.spc-upload-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-family: var(--spc-font-ui);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--spc-amber-bright);
+}
+
+.spc-upload-line .spc-spinner,
+.spc-upload-spin {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-width: 1.6px;
+}
+
+.spc-upload-note {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.spc-attach-err {
+    margin: 0;
+    font-family: var(--spc-font-ui);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--spc-danger-text);
+    overflow-wrap: anywhere;
+}
+
+/* ===================== панель форматирования у выделения ================= */
+
+.spc-selbar {
+    position: fixed;
+    z-index: 100040;
+    top: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    width: max-content;
+    max-width: min(94vw, 540px);
+    padding: 8px 8px 7px;
+    margin: 0;
+    border: 1px solid rgba(226, 190, 125, .36);
+    border-radius: 14px;
+    background: linear-gradient(180deg, #242228 0%, #15141a 100%);
+    box-shadow: 0 18px 46px rgba(0, 0, 0, .62), 0 0 0 1px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .06);
+    color: var(--spc-text);
+    font-family: var(--spc-font-ui);
+    text-align: left;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+    animation: spc-tb-in .12s ease both;
+}
+
+@keyframes spc-tb-in {
+    from { opacity: 0; transform: translateY(4px) scale(.985); }
+    to { opacity: 1; transform: none; }
+}
+
+.spc-selbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 3px;
+    min-width: 0;
+}
+
+.spc-tb {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: #d8d2c5;
+    font-family: var(--spc-font-ui);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+
+.spc-tb .spc-ico {
+    width: 16px;
+    height: 16px;
+}
+
+.spc-tb:hover {
+    background: rgba(255, 255, 255, .07);
+    color: #fff;
+}
+
+.spc-tb:active {
+    background: rgba(226, 190, 125, .14);
+}
+
+.spc-tb[aria-pressed="true"] {
+    background: rgba(226, 190, 125, .18);
+    border-color: rgba(226, 190, 125, .5);
+    color: var(--spc-amber-bright);
+}
+
+.spc-tb:focus-visible {
+    outline: 2px solid var(--spc-amber-bright);
+    outline-offset: 1px;
+}
+
+.spc-tb-txt {
+    display: inline-block;
+    line-height: 1;
+}
+
+.spc-tb-link .spc-ico,
+.spc-tb-clear .spc-ico {
+    width: 15px;
+    height: 15px;
+}
+
+.spc-tb-font {
+    width: 30px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.spc-tb-font-sans { font-family: var(--spc-font-ui); }
+.spc-tb-font-serif { font-family: Georgia, 'Times New Roman', 'Noto Serif', serif; }
+.spc-tb-font-mono { font-family: var(--spc-font-mono); font-size: 12.5px; }
+.spc-tb-font-display { font-family: var(--spc-font-display); font-weight: 700; font-size: 15px; }
+
+.spc-tb-size {
+    width: 28px;
+    font-family: var(--spc-font-mono);
+    font-weight: 600;
+}
+
+.spc-tb-size[data-spc-size="s"] { font-size: 10.5px; }
+.spc-tb-size[data-spc-size="m"] { font-size: 12.5px; }
+.spc-tb-size[data-spc-size="l"] { font-size: 15px; }
+
+.spc-tb-cap {
+    flex: none;
+    padding: 0 2px;
+    font-family: var(--spc-font-mono);
+    font-size: 8.5px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    color: var(--spc-ash);
+}
+
+.spc-tb-group {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 1px;
+}
+
+.spc-selbar-sep {
+    flex: none;
+    width: 1px;
+    height: 18px;
+    margin: 0 2px;
+    background: rgba(232, 226, 213, .13);
+}
+
+.spc-tb-sw {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 23px;
+    height: 26px;
+    padding: 0;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: border-color .12s ease, background .12s ease;
+}
+
+.spc-tb-sw-dot {
+    display: block;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--spc-tb-sw, #f3d08a);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25), 0 0 0 1px rgba(255, 255, 255, .14);
+}
+
+.spc-tb-sw:hover {
+    background: rgba(255, 255, 255, .08);
+}
+
+.spc-tb-sw[aria-pressed="true"] {
+    border-color: var(--spc-amber-bright);
+    background: rgba(226, 190, 125, .12);
+}
+
+.spc-tb-sw[aria-pressed="true"] .spc-tb-sw-dot {
+    box-shadow: 0 0 0 2px #1d1b21, 0 0 0 3.5px var(--spc-amber-bright);
+}
+
+.spc-tb-sw:focus-visible {
+    outline: 2px solid var(--spc-amber-bright);
+    outline-offset: 1px;
+}
+
+/* ------------------------------ форма ссылки ---------------------------- */
+
+.spc-linkpop {
+    position: fixed;
+    z-index: 100045;
+    top: 0;
+    left: 0;
+    width: min(92vw, 348px);
+    margin: 0;
+    padding: 10px 11px 11px;
+    border: 1px solid rgba(226, 190, 125, .4);
+    border-radius: 14px;
+    background: linear-gradient(180deg, #242228 0%, #141318 100%);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .66), 0 0 0 1px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .06);
+    color: var(--spc-text);
+    font-family: var(--spc-font-ui);
+    text-align: left;
+    animation: spc-tb-in .12s ease both;
+}
+
+.spc-linkpop-title {
+    margin: 0 0 7px 2px;
+    font-family: var(--spc-font-mono);
+    font-size: 9.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--spc-amber);
+}
+
+.spc-linkpop-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.spc-link-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    height: 38px;
+    margin: 0;
+    padding: 0 10px;
+    border: 1px solid var(--spc-line-bright);
+    border-radius: 10px;
+    background: rgba(8, 8, 11, .82);
+    color: var(--spc-text);
+    font-family: var(--spc-font-ui);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: normal;
+    text-transform: none;
+    outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+    box-shadow: none;
+    text-overflow: ellipsis;
+}
+
+.spc-link-input::placeholder {
+    color: rgba(232, 226, 213, .34);
+    opacity: 1;
+}
+
+.spc-link-input:focus {
+    border-color: rgba(226, 190, 125, .78);
+    box-shadow: 0 0 0 3px rgba(226, 190, 125, .13);
+}
+
+.spc-link-input[aria-invalid="true"] {
+    border-color: rgba(217, 107, 67, .9);
+    box-shadow: 0 0 0 3px rgba(217, 107, 67, .14);
+}
+
+.spc-link-cancel,
+.spc-link-apply {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 38px;
+    padding: 0 11px;
+    border-radius: 10px;
+    font-family: var(--spc-font-ui);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    letter-spacing: normal;
+    text-transform: none;
+    cursor: pointer;
+    -webkit-appearance: none;
+    appearance: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.spc-link-cancel {
+    border: 1px solid rgba(232, 226, 213, .14);
+    background: rgba(255, 255, 255, .03);
+    color: #d8d2c5;
+}
+
+.spc-link-cancel:hover {
+    border-color: rgba(226, 190, 125, .36);
+    color: var(--spc-amber-bright);
+}
+
+.spc-link-apply {
+    border: 1px solid rgba(226, 190, 125, .55);
+    background: linear-gradient(180deg, #f0d79f, #cfa65c);
+    color: #1b160c;
+}
+
+.spc-link-apply:hover {
+    background: linear-gradient(180deg, #f7e3b6, #d9b168);
+}
+
+.spc-link-cancel:focus-visible,
+.spc-link-apply:focus-visible {
+    outline: 2px solid var(--spc-amber-bright);
+    outline-offset: 2px;
+}
+
+.spc-link-err {
+    margin: 7px 0 0 2px;
+    font-family: var(--spc-font-ui);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--spc-danger-text);
+    overflow-wrap: anywhere;
+}
+
+/* ------------------------- предпросмотр: богатый текст ------------------ */
+
+.spc-pv-body.is-rich {
+    cursor: default;
+}
+
+.spc-pv-body .spc-img,
+.spc-pv-body .spc-video {
+    pointer-events: none;
+}
+
+/* --------------------- fullscreen-режим (классы/атрибуты) --------------- */
+
+.spc-root.spc-fullscreen,
+.spc-root.is-fullscreen,
+.spc-root[data-fullscreen="true"],
+.spc-root.u2-fullscreen-panel {
+    padding: 0;
+    align-items: stretch;
+    justify-content: stretch;
+}
+
+.spc-root.spc-fullscreen .spc-sheet,
+.spc-root.is-fullscreen .spc-sheet,
+.spc-root[data-fullscreen="true"] .spc-sheet,
+.spc-root.u2-fullscreen-panel .spc-sheet {
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
+    animation-name: spc-sheet-up;
+    animation-duration: .24s;
+}
+
+.spc-root.spc-fullscreen .spc-body,
+.spc-root.is-fullscreen .spc-body,
+.spc-root[data-fullscreen="true"] .spc-body,
+.spc-root.u2-fullscreen-panel .spc-body {
+    padding-bottom: 18px;
+}
+
+.spc-root.spc-fullscreen .spc-head,
+.spc-root.is-fullscreen .spc-head,
+.spc-root[data-fullscreen="true"] .spc-head,
+.spc-root.u2-fullscreen-panel .spc-head {
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
+}
+
+/* ------------------------------ адаптив v2 ------------------------------ */
+
+@media (max-width: 820px) {
+    .spc-editor {
+        max-height: 360px;
+    }
+}
+
+@media (max-width: 760px) {
+    .spc-editor {
+        min-height: 150px;
+        max-height: none;
+    }
+
+    .spc-editor-ph {
+        top: 12px;
+        left: 13px;
+        right: 13px;
+    }
+
+    .spc-attach-row {
+        gap: 6px;
+    }
+
+    .spc-selbar {
+        padding: 7px 6px 6px;
+        gap: 5px;
+        border-radius: 13px;
+    }
+
+    .spc-pv-body {
+        max-height: 230px;
+    }
+
+    .spc-pv-body .spc-img {
+        max-height: 180px;
+    }
+}
+
+@media (max-width: 400px) {
+    .spc-editor {
+        padding: 11px 12px;
+    }
+
+    .spc-attach-btn {
+        min-height: 36px;
+        padding: 0 10px 0 8px;
+        gap: 4px;
+        font-size: 11.5px;
+    }
+
+    .spc-attach-btn .spc-ico {
+        width: 14px;
+        height: 14px;
+    }
+
+    .spc-tb {
+        width: 27px;
+        height: 30px;
+    }
+
+    .spc-tb-sw {
+        width: 20px;
+        height: 26px;
+    }
+
+    .spc-tb-sw-dot {
+        width: 13px;
+        height: 13px;
+    }
+
+    .spc-tb-cap {
+        display: none;
+    }
+
+    .spc-selbar-row {
+        gap: 4px 2px;
+    }
+
+    .spc-selbar-sep {
+        margin: 0 1px;
+    }
+
+    .spc-linkpop {
+        padding: 9px 9px 10px;
+    }
+
+    .spc-link-cancel,
+    .spc-link-apply {
+        padding: 0 9px;
+        font-size: 11.5px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .spc-selbar,
+    .spc-linkpop {
+        animation: none !important;
     }
 }

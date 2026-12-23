@@ -53,6 +53,7 @@
         games: "Игры",
         graph: "Граф мыслей",
         friends: "Друзья",
+        chats: "Чаты",
         relationship: "Отношения"
     };
 

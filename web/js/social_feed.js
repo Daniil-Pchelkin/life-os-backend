@@ -1,5 +1,5 @@
 /* ============================================================
-   social_feed.js — лента сообщества «Пульс» на вкладке «Сегодня»
+   social_feed.js — лента сообщества «Лента» на вкладке «Сегодня»
    ------------------------------------------------------------
    Что делает:
      • монтирует <section id="home-feed"> сразу под hero (#u2-hero),
@@ -9,8 +9,8 @@
        (css/social_feed.css + подстраховка inline-стилем);
      • тянет посты с /social/posts (см. .tmp/social_feed_contract.md),
        поддерживает «Показать ещё» по next_before_id;
-     • карточки: автор, стиль текста, теги, видео, 5 реакций,
-       комментарии, репост, удаление своего поста;
+     • карточки: автор (клик → профиль), rich-content или legacy-текст, теги, видео, 12 реакций,
+       комментарии, репост через выбор чата, удаление своего поста;
      • публикация через window.SynapsePostComposer (если он загружен).
 
    Публичный API: window.SynapseSocialFeed =
@@ -44,12 +44,20 @@
     var COMMENTS_LIMIT = 50;
     var COMMENT_MAX = 1000;
 
+    /* Порядок задаёт бэкенд (social_feed.REACTIONS): 12 реакций, like первым. */
     var REACTIONS = [
+        { id: "like", emoji: "👍", label: "Лайк" },
+        { id: "heart", emoji: "❤️", label: "Сердце" },
         { id: "fire", emoji: "🔥", label: "Огонь" },
         { id: "strong", emoji: "💪", label: "Сила" },
         { id: "insight", emoji: "💡", label: "Инсайт" },
         { id: "support", emoji: "🤝", label: "Поддержка" },
-        { id: "heart", emoji: "❤️", label: "Сердце" }
+        { id: "laugh", emoji: "😂", label: "Смешно" },
+        { id: "wow", emoji: "😮", label: "Вау" },
+        { id: "sad", emoji: "😢", label: "Грустно", tone: "neg" },
+        { id: "angry", emoji: "😠", label: "Злость", tone: "neg" },
+        { id: "dislike", emoji: "👎", label: "Не нравится", tone: "neg" },
+        { id: "sick", emoji: "🤢", label: "Противно", tone: "neg" }
     ];
     var REACTION_MAP = {};
     (function () {
@@ -63,7 +71,8 @@
         plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
         comment: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.8a7.8 7.8 0 0 1-7.8 7.8H8.6L4 22.2v-5.1a7.8 7.8 0 0 1 2.3-9.4 7.8 7.8 0 0 1 6.4-3.7h0a7.8 7.8 0 0 1 7.8 7.8z"/></svg>',
         repost: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5A3.5 3.5 0 0 1 7.5 6H19"/><path d="M15.5 2.5 19 6l-3.5 3.5"/><path d="M20 14.5a3.5 3.5 0 0 1-3.5 3.5H5"/><path d="M8.5 21.5 5 18l3.5-3.5"/></svg>',
-        trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l.8 12.1a1.9 1.9 0 0 0 1.9 1.9h5.6a1.9 1.9 0 0 0 1.9-1.9L17.5 7"/><path d="M10 11v6M14 11v6"/></svg>'
+        trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l.8 12.1a1.9 1.9 0 0 0 1.9 1.9h5.6a1.9 1.9 0 0 0 1.9-1.9L17.5 7"/><path d="M10 11v6M14 11v6"/></svg>',
+        close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'
     };
 
     /* ---------------- СОСТОЯНИЕ ---------------- */
@@ -78,7 +87,8 @@
         moreError: "",
         loadSeq: 0,
         comments: {},         /* id -> { open, loaded, loading, error, items, total, sending, sendError, draft } */
-        busy: {}              /* "id:rx" | "id:repost" | "id:del" */
+        busy: {},             /* "id:rx" | "id:repost" | "id:del" */
+        lastPublishError: ""  /* текст последней ошибки публикации — для редактора */
     };
 
     var ui = {
@@ -178,16 +188,42 @@
             initial: firstChar(display || username || "Участник"),
             seed: str(a.telegram_id != null ? a.telegram_id : "") + "|" + username,
             xp: num(a.xp, 0),
-            streak: num(a.streak, 0)
+            streak: num(a.streak, 0),
+            avatar: safeAvatarUrl(a.avatar_url)
         };
     }
 
+    /* Аватар из профиля: только http(s) или абсолютный путь от своего API. */
+    function safeAvatarUrl(u) {
+        u = str(u).trim();
+        if (!u) return "";
+        if (/^https?:\/\/[^\s]+$/i.test(u)) return u;
+        if (/^\/[^\/\s][^\s]*$/.test(u)) return u;
+        return "";
+    }
+
     function avatarNode(info, small) {
-        var n = mk("span", "sf-avatar" + (small ? " sf-avatar-sm" : ""), info.initial);
+        var av = info && info.avatar ? info.avatar : "";
+        var n = mk("span", "sf-avatar" + (small ? " sf-avatar-sm" : ""), av ? "" : info.initial);
         n.setAttribute("aria-hidden", "true");
         var h = hashStr(info.seed) % 360;
         n.style.setProperty("--sf-av-a", "hsl(" + h + ", 46%, 42%)");
         n.style.setProperty("--sf-av-b", "hsl(" + ((h + 34) % 360) + ", 42%, 25%)");
+        if (av) {
+            var img = document.createElement("img");
+            img.className = "sf-avatar-img";
+            img.alt = "";
+            img.loading = "lazy";
+            img.decoding = "async";
+            img.src = /^https?:/i.test(av) ? av : ((window.API_BASE_URL || "") + av);
+            img.addEventListener("error", function () {
+                try {
+                    if (img.parentNode) img.parentNode.removeChild(img);
+                    n.textContent = info.initial;
+                } catch (e) { /* тихо */ }
+            });
+            n.appendChild(img);
+        }
         return n;
     }
 
@@ -358,6 +394,119 @@
         return S.comments[k];
     }
 
+    /* ---------------- RICH CONTENT (v1 blocks) ---------------- */
+
+    /* Никаких innerHTML для пользовательских данных: только textContent / свойства узлов. */
+    var RICH_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+    var RICH_ASSET_RE = /^\/social\/assets\/[A-Za-z0-9_-]+$/;
+    var RICH_EXCERPT_LEN = 240;
+
+    function safeLinkUrl(u) {
+        u = str(u).trim();
+        if (!u || u.length > 2048) return "";
+        if (!/^https?:\/\//i.test(u)) return "";
+        try {
+            var p = new URL(u);
+            if (p.protocol !== "http:" && p.protocol !== "https:") return "";
+            if (!p.hostname) return "";
+            return p.href;
+        } catch (e) { return ""; }
+    }
+
+    /* Медиа в постах — только загруженные через /social/assets/upload. */
+    function safeAssetSrc(u) {
+        u = str(u).trim();
+        if (!RICH_ASSET_RE.test(u)) return "";
+        return (window.API_BASE_URL || "") + u;
+    }
+
+    function contentPlainText(content) {
+        var blocks = content && Array.isArray(content.blocks) ? content.blocks : null;
+        if (!blocks) return "";
+        var parts = [];
+        for (var i = 0; i < blocks.length; i++) {
+            var b = blocks[i];
+            if (!b || typeof b !== "object") continue;
+            if (b.type === "text") parts.push(str(b.text));
+            else if (b.type === "link") parts.push(str(b.text) || str(b.url));
+        }
+        return parts.join("");
+    }
+
+    /* Строит rich-тело поста из content.blocks; возвращает null, если рендерить нечего. */
+    function buildRichBody(content) {
+        var blocks = content && Array.isArray(content.blocks) ? content.blocks : null;
+        if (!blocks || !blocks.length) return null;
+        var wrap = mk("div", "sf-body sf-rich");
+        var count = 0;
+        for (var i = 0; i < blocks.length; i++) {
+            var b = blocks[i];
+            if (!b || typeof b !== "object") continue;
+            if (b.type === "text") {
+                var t = str(b.text);
+                if (!t) continue;
+                var m = b.marks && typeof b.marks === "object" ? b.marks : {};
+                var span = mk("span", "sf-rt");
+                if (m.bold) span.classList.add("sf-rt-b");
+                if (m.italic) span.classList.add("sf-rt-i");
+                if (m.underline) span.classList.add("sf-rt-u");
+                if (m.strike) span.classList.add("sf-rt-s");
+                var color = str(m.color).trim();
+                if (RICH_COLOR_RE.test(color)) span.style.color = color;
+                if (FONT_OK[m.font]) span.classList.add("sf-rt-font-" + m.font);
+                if (m.size === "s" || m.size === "m" || m.size === "l") span.classList.add("sf-rt-size-" + m.size);
+                span.textContent = t;
+                wrap.appendChild(span);
+                count++;
+            } else if (b.type === "link") {
+                var text = str(b.text) || str(b.url);
+                var href = safeLinkUrl(b.url);
+                if (!href) {
+                    if (text) { wrap.appendChild(mk("span", "sf-rt", text)); count++; }
+                    continue;
+                }
+                var a = mk("a", "sf-rt-link", text);
+                a.setAttribute("href", href);
+                a.setAttribute("target", "_blank");
+                a.setAttribute("rel", "noopener noreferrer nofollow");
+                wrap.appendChild(a);
+                count++;
+            } else if (b.type === "image") {
+                var src = safeAssetSrc(b.url);
+                if (!src) continue;
+                var img = document.createElement("img");
+                img.className = "sf-rimg";
+                img.alt = str(b.alt).slice(0, 200);
+                img.loading = "lazy";
+                img.decoding = "async";
+                img.src = src;
+                wrap.appendChild(img);
+                count++;
+            } else if (b.type === "video") {
+                var vsrc = safeAssetSrc(b.url);
+                if (!vsrc) continue;
+                var v = document.createElement("video");
+                v.className = "sf-rvideo";
+                v.controls = true;
+                v.setAttribute("controls", "");
+                v.setAttribute("playsinline", "");
+                v.setAttribute("preload", "metadata");
+                v.setAttribute("aria-label", "Видео к посту");
+                v.src = vsrc;
+                wrap.appendChild(v);
+                count++;
+            }
+        }
+        return count ? wrap : null;
+    }
+
+    function postExcerpt(post) {
+        if (!post) return "";
+        var text = str(post.body);
+        if (!text) text = contentPlainText(post.content);
+        return text.slice(0, RICH_EXCERPT_LEN);
+    }
+
     /* ---------------- DOM КАРТОЧКИ ---------------- */
 
     function buildReactionRow(post) {
@@ -369,10 +518,11 @@
             var r = REACTIONS[i];
             var n = num(rx[r.id], 0);
             var active = post.my_reaction === r.id;
-            var b = mk("button", "sf-rx");
+            var b = mk("button", "sf-rx" + (r.tone === "neg" ? " sf-rx-neg" : ""));
             b.type = "button";
             b.setAttribute("data-sf-act", "react");
             b.setAttribute("data-rx", r.id);
+            if (r.tone === "neg") b.setAttribute("data-tone", "neg");
             b.title = r.label;
             b.setAttribute("aria-pressed", active ? "true" : "false");
             b.setAttribute("aria-label", r.label + ": " + n + (active ? ", выбрано" : ""));
@@ -435,12 +585,36 @@
         var card = mk("article", "sf-card");
         card.setAttribute("data-post-id", str(post.id));
 
-        /* --- шапка: аватар, имя, мета, удаление --- */
+        /* --- шапка: аватар, имя (клик → профиль), мета, удаление --- */
+        var rawAuthor = post.author && typeof post.author === "object" ? post.author : {};
+        var uid = rawAuthor.telegram_id != null && String(rawAuthor.telegram_id) !== "" ? String(rawAuthor.telegram_id) : "";
         var head = mk("header", "sf-post-head");
-        head.appendChild(avatarNode(a, false));
+        var avNode = avatarNode(a, false);
+        if (uid) {
+            var avBtn = mk("button", "sf-avatar-btn");
+            avBtn.type = "button";
+            avBtn.setAttribute("data-sf-act", "profile");
+            avBtn.setAttribute("data-user-id", uid);
+            avBtn.setAttribute("aria-label", "Открыть профиль: " + a.name);
+            avBtn.title = "Открыть профиль";
+            avBtn.appendChild(avNode);
+            head.appendChild(avBtn);
+        } else {
+            head.appendChild(avNode);
+        }
         var who = mk("div", "sf-who");
         var nameRow = mk("div", "sf-name-row");
-        nameRow.appendChild(mk("span", "sf-name", a.name));
+        if (uid) {
+            var nameBtn = mk("button", "sf-name sf-name-btn", a.name);
+            nameBtn.type = "button";
+            nameBtn.setAttribute("data-sf-act", "profile");
+            nameBtn.setAttribute("data-user-id", uid);
+            nameBtn.setAttribute("aria-label", "Открыть профиль: " + a.name);
+            nameBtn.title = "Открыть профиль";
+            nameRow.appendChild(nameBtn);
+        } else {
+            nameRow.appendChild(mk("span", "sf-name", a.name));
+        }
         if (post.mine === true) nameRow.appendChild(mk("span", "sf-badge", "Ваш пост"));
         who.appendChild(nameRow);
 
@@ -473,14 +647,19 @@
         var title = str(post.title).trim();
         if (title) card.appendChild(mk("h3", "sf-post-title", title));
 
-        /* --- текст со стилями автора (классы + CSS-переменная цвета) --- */
-        var body = str(post.body);
-        if (body.trim()) {
-            var bodyEl = mk("div", "sf-body sf-font-" + style.font + " sf-size-" + style.size +
-                " sf-align-" + style.align + (style.bold ? " sf-bold" : "") + (style.italic ? " sf-italic" : ""));
-            bodyEl.style.setProperty("--sf-post-color", style.color);
-            bodyEl.appendChild(mk("p", "sf-body-text", body));
-            card.appendChild(bodyEl);
+        /* --- rich content (v1 blocks) или legacy-текст со стилями автора --- */
+        var richEl = buildRichBody(post.content);
+        if (richEl) {
+            card.appendChild(richEl);
+        } else {
+            var body = str(post.body);
+            if (body.trim()) {
+                var bodyEl = mk("div", "sf-body sf-font-" + style.font + " sf-size-" + style.size +
+                    " sf-align-" + style.align + (style.bold ? " sf-bold" : "") + (style.italic ? " sf-italic" : ""));
+                bodyEl.style.setProperty("--sf-post-color", style.color);
+                bodyEl.appendChild(mk("p", "sf-body-text", body));
+                card.appendChild(bodyEl);
+            }
         }
 
         /* --- теги --- */
@@ -647,7 +826,7 @@
             card.appendChild(mk("span", "sf-sk sf-sk-line sf-sk-90"));
             card.appendChild(mk("span", "sf-sk sf-sk-line sf-sk-70"));
             var pills = mk("div", "sf-sk-pills");
-            for (var j = 0; j < 5; j++) pills.appendChild(mk("span", "sf-sk sf-sk-pill"));
+            for (var j = 0; j < 12; j++) pills.appendChild(mk("span", "sf-sk sf-sk-pill"));
             card.appendChild(pills);
             wrap.appendChild(card);
         }
@@ -679,7 +858,7 @@
         var head = mk("header", "sf-head");
         var main = mk("div", "sf-head-main");
         main.appendChild(mk("div", "sf-eyebrow", "Посты сообщества"));
-        main.appendChild(mk("h2", "sf-title", "Пульс"));
+        main.appendChild(mk("h2", "sf-title", "Лента"));
         main.appendChild(mk("p", "sf-sub", "Опыт и мысли о саморазвитии"));
         head.appendChild(main);
 
@@ -855,14 +1034,23 @@
         if (act === "compose") { openComposer(); return; }
         if (act === "retry") { refresh(); return; }
         if (act === "more") { loadMore(); return; }
+        if (act === "profile") { openProfile(btn.getAttribute("data-user-id")); return; }
         var card = closestByClass(btn, "sf-card");
         if (!card) return;
         var id = card.getAttribute("data-post-id");
         if (act === "react") react(id, btn.getAttribute("data-rx"));
         else if (act === "comments") toggleComments(id);
         else if (act === "comments-retry") { var cc = commentsState(id); if (!cc.loading) loadComments(id); }
-        else if (act === "repost") toggleRepost(id);
+        else if (act === "repost") openRepostPicker(id);
         else if (act === "delete") deletePost(id);
+    }
+
+    /* Профиль открывает модуль лида: слушает window «synapse:open-profile» { detail: { userId } }. */
+    function openProfile(userId) {
+        if (userId == null || String(userId).trim() === "") return;
+        try {
+            window.dispatchEvent(new CustomEvent("synapse:open-profile", { detail: { userId: String(userId) } }));
+        } catch (e) { /* тихо */ }
     }
 
     function onFeedInput(ev) {
@@ -900,17 +1088,37 @@
 
     /* ---------------- ДЕЙСТВИЯ ---------------- */
 
+    function setReactionBusy(card, busy) {
+        if (!card) return;
+        var btns = card.querySelectorAll(".sf-rx");
+        for (var i = 0; i < btns.length; i++) {
+            btns[i].disabled = !!busy;
+            if (busy) btns[i].classList.add("is-busy"); else btns[i].classList.remove("is-busy");
+        }
+    }
+
+    /* Оптимистичное переключение: сразу считаем новое состояние и перекрашиваем,
+       при ошибке возвращаем снимок и показываем тост. */
     function react(id, reaction) {
         var post = findPost(id);
         if (!post || !REACTION_MAP[reaction]) return Promise.resolve(false);
         var key = String(id) + ":rx";
         if (S.busy[key]) return Promise.resolve(false);
         S.busy[key] = true;
+
+        var prevReaction = post.my_reaction || null;
+        var prevCounts = normalizeReactions(post.reactions);
+        var next = prevReaction === reaction ? null : reaction;
+        var nextCounts = normalizeReactions(prevCounts);
+        if (prevReaction) nextCounts[prevReaction] = Math.max(0, nextCounts[prevReaction] - 1);
+        if (next) nextCounts[next] = nextCounts[next] + 1;
+        post.my_reaction = next;
+        post.reactions = nextCounts;
+
         var card = findCard(id);
-        if (card) {
-            var btns = card.querySelectorAll(".sf-rx");
-            for (var i = 0; i < btns.length; i++) { btns[i].disabled = true; btns[i].classList.add("is-busy"); }
-        }
+        paintReactions(card, post);
+        setReactionBusy(card, true);
+
         return apiCall("/social/posts/" + encodeURIComponent(String(id)) + "/reactions", {
             method: "POST",
             body: { reaction: reaction }
@@ -920,19 +1128,15 @@
             if (data && has(data, "my_reaction")) post.my_reaction = data.my_reaction || null;
             var c2 = findCard(id);
             paintReactions(c2, post);
-            if (c2) {
-                var bs = c2.querySelectorAll(".sf-rx");
-                for (var j = 0; j < bs.length; j++) { bs[j].disabled = false; bs[j].classList.remove("is-busy"); }
-            }
+            setReactionBusy(c2, false);
             return true;
         }).catch(function (err) {
             delete S.busy[key];
+            post.my_reaction = prevReaction;
+            post.reactions = prevCounts;
             var c2 = findCard(id);
             paintReactions(c2, post);
-            if (c2) {
-                var bs = c2.querySelectorAll(".sf-rx");
-                for (var j = 0; j < bs.length; j++) { bs[j].disabled = false; bs[j].classList.remove("is-busy"); }
-            }
+            setReactionBusy(c2, false);
             toast(err && err.message ? err.message : "Не удалось поставить реакцию");
             return false;
         });
@@ -1023,26 +1227,352 @@
         });
     }
 
-    function toggleRepost(id) {
-        var post = findPost(id);
-        if (!post) return Promise.resolve(false);
+    /* ---------------- РЕПОСТ: «Куда отправить» (выбор чата) ---------------- */
+
+    var repost = {
+        root: null, sheet: null, subEl: null, bodyEl: null, cancelBtn: null,
+        open: false, postId: null, loading: false, loaded: false, error: "", items: [],
+        sendingId: null, sendError: "", failedId: null, token: 0, prevFocus: null
+    };
+
+    function ensureRepostDom() {
+        if (repost.root) return repost.root;
+        var root = mk("div", "sf-rp-root");
+        root.id = "sf-repost-root";
+        root.hidden = true;
+        var backdrop = mk("div", "sf-rp-backdrop");
+        backdrop.setAttribute("data-sf-rp", "backdrop");
+        root.appendChild(backdrop);
+
+        var sheet = mk("section", "sf-rp-sheet");
+        sheet.setAttribute("role", "dialog");
+        sheet.setAttribute("aria-modal", "true");
+        sheet.setAttribute("aria-labelledby", "sf-rp-title");
+        sheet.setAttribute("aria-describedby", "sf-rp-sub");
+        sheet.tabIndex = -1;
+
+        var head = mk("header", "sf-rp-head");
+        var headText = mk("div", "sf-rp-head-text");
+        headText.appendChild(mk("div", "sf-rp-kicker", "Репост"));
+        var h2 = mk("h2", "sf-rp-title", "Куда отправить");
+        h2.id = "sf-rp-title";
+        headText.appendChild(h2);
+        var sub = mk("p", "sf-rp-sub");
+        sub.id = "sf-rp-sub";
+        headText.appendChild(sub);
+        head.appendChild(headText);
+        var x = mk("button", "sf-rp-close");
+        x.type = "button";
+        x.setAttribute("data-sf-rp", "close");
+        x.setAttribute("aria-label", "Закрыть выбор чата");
+        x.title = "Закрыть";
+        x.appendChild(iconNode("close"));
+        head.appendChild(x);
+        sheet.appendChild(head);
+
+        var bodyEl = mk("div", "sf-rp-body");
+        sheet.appendChild(bodyEl);
+
+        var foot = mk("footer", "sf-rp-foot");
+        var cancel = mk("button", "sf-rp-cancel", "Отмена");
+        cancel.type = "button";
+        cancel.setAttribute("data-sf-rp", "cancel");
+        foot.appendChild(cancel);
+        sheet.appendChild(foot);
+
+        root.appendChild(sheet);
+        if (document.body) document.body.appendChild(root);
+        root.addEventListener("click", onRepostClick, false);
+        document.addEventListener("keydown", onRepostKeydown, true);
+
+        repost.root = root;
+        repost.sheet = sheet;
+        repost.subEl = sub;
+        repost.bodyEl = bodyEl;
+        repost.cancelBtn = cancel;
+        return root;
+    }
+
+    function findRepostChat(chatId) {
+        var k = String(chatId);
+        for (var i = 0; i < repost.items.length; i++) {
+            var c = repost.items[i];
+            if (c && c.user && String(c.user.telegram_id) === k) return c;
+        }
+        return null;
+    }
+
+    function repostUsername(user) {
+        return str(user && user.username).trim().replace(/^@+/, "");
+    }
+
+    function buildRepostAvatar(user) {
+        var uname = repostUsername(user);
+        var av = safeAvatarUrl(user && user.avatar_url);
+        var n = mk("span", "sf-rp-av", av ? "" : firstChar(uname || "У"));
+        n.setAttribute("aria-hidden", "true");
+        if (av) {
+            var img = document.createElement("img");
+            img.className = "sf-rp-av-img";
+            img.alt = "";
+            img.loading = "lazy";
+            img.decoding = "async";
+            img.src = /^https?:/i.test(av) ? av : ((window.API_BASE_URL || "") + av);
+            img.addEventListener("error", function () {
+                try {
+                    if (img.parentNode) img.parentNode.removeChild(img);
+                    n.textContent = firstChar(uname || "У");
+                } catch (e) { /* тихо */ }
+            });
+            n.appendChild(img);
+        }
+        return n;
+    }
+
+    /* last_message может прийти строкой или объектом {text}|{card}. */
+    function chatPreview(lm) {
+        if (lm == null) return "Пока нет сообщений";
+        if (typeof lm === "string") return str(lm).replace(/\s+/g, " ").trim().slice(0, 140) || "Пока нет сообщений";
+        if (typeof lm === "object") {
+            if (lm.card && typeof lm.card === "object") {
+                if (lm.card.kind === "repost") return "Репост: " + (str(lm.card.title) || "пост");
+                return "Вложение";
+            }
+            var t = str(lm.text || lm.body || "").replace(/\s+/g, " ").trim();
+            if (t) return t.slice(0, 140);
+        }
+        return "Пока нет сообщений";
+    }
+
+    function paintRepostPicker() {
+        if (!repost.root) return;
+        if (repost.subEl) {
+            var post = repost.postId != null ? findPost(repost.postId) : null;
+            var pt = post ? str(post.title).trim() : "";
+            repost.subEl.textContent = pt || "Выберите чат, куда отправить этот пост.";
+        }
+        var sending = !!repost.sendingId;
+        repost.root.classList.toggle("is-sending", sending);
+        if (repost.cancelBtn) repost.cancelBtn.disabled = sending;
+        var closeBtn = repost.root.querySelector(".sf-rp-close");
+        if (closeBtn) closeBtn.disabled = sending;
+
+        var body = repost.bodyEl;
+        if (!body) return;
+        clearNode(body);
+
+        if (repost.loading && !repost.items.length) {
+            var st = mk("div", "sf-rp-status");
+            st.setAttribute("role", "status");
+            st.appendChild(mk("span", "sf-rp-spin"));
+            st.appendChild(mk("span", "sf-rp-status-text", "Загружаем чаты…"));
+            body.appendChild(st);
+            return;
+        }
+        if (repost.error && !repost.items.length) {
+            var er = mk("div", "sf-rp-status sf-rp-status-err");
+            er.setAttribute("role", "alert");
+            er.appendChild(mk("div", "sf-rp-status-title", "Не удалось загрузить чаты"));
+            er.appendChild(mk("div", "sf-rp-status-text", repost.error));
+            var rt = mk("button", "sf-rp-retry", "Повторить");
+            rt.type = "button";
+            rt.setAttribute("data-sf-rp", "retry");
+            er.appendChild(rt);
+            body.appendChild(er);
+            return;
+        }
+        if (repost.loaded && !repost.items.length) {
+            var em = mk("div", "sf-rp-status sf-rp-empty");
+            em.appendChild(mk("div", "sf-rp-empty-ico", "✉"));
+            em.appendChild(mk("div", "sf-rp-status-title", "Пока нет чатов — напишите кому-нибудь в профиле"));
+            body.appendChild(em);
+            return;
+        }
+
+        var list = mk("div", "sf-rp-list");
+        for (var i = 0; i < repost.items.length; i++) {
+            var chat = repost.items[i];
+            if (!chat || !chat.user || chat.user.telegram_id == null) continue;
+            var user = chat.user;
+            var cid = String(user.telegram_id);
+            var uname = repostUsername(user);
+            var row = mk("button", "sf-rp-chat");
+            row.type = "button";
+            row.setAttribute("data-sf-rp", "chat");
+            row.setAttribute("data-chat-id", cid);
+            var isSending = repost.sendingId === cid;
+            row.disabled = sending;
+            if (isSending) row.classList.add("is-sending");
+            row.setAttribute("aria-label", "Отправить репост в чат с " + (uname ? "@" + uname : "участником"));
+            row.setAttribute("aria-busy", isSending ? "true" : "false");
+            row.appendChild(buildRepostAvatar(user));
+            var main = mk("span", "sf-rp-chat-main");
+            var top = mk("span", "sf-rp-chat-top");
+            top.appendChild(mk("span", "sf-rp-chat-name", uname ? "@" + uname : "Участник"));
+            var unread = num(chat.unread, 0);
+            if (unread > 0) top.appendChild(mk("span", "sf-rp-unread", unread > 99 ? "99+" : String(unread)));
+            main.appendChild(top);
+            main.appendChild(mk("span", "sf-rp-chat-prev", chatPreview(chat.last_message)));
+            row.appendChild(main);
+            row.appendChild(mk("span", "sf-rp-go", isSending ? "Отправляем…" : "→"));
+            list.appendChild(row);
+        }
+        body.appendChild(list);
+
+        if (repost.sendError) {
+            var se = mk("div", "sf-rp-send-err");
+            se.setAttribute("role", "alert");
+            se.appendChild(mk("span", "sf-rp-send-err-text", repost.sendError));
+            if (repost.failedId) {
+                var srt = mk("button", "sf-rp-retry", "Повторить");
+                srt.type = "button";
+                srt.setAttribute("data-sf-rp", "retry-send");
+                se.appendChild(srt);
+            }
+            body.appendChild(se);
+        }
+    }
+
+    function loadRepostChats() {
+        if (!repost.open) return Promise.resolve(false);
+        var token = repost.token;
+        repost.loading = true;
+        repost.error = "";
+        repost.loaded = false;
+        paintRepostPicker();
+        return apiCall("/social/chats", { method: "GET" }).then(function (data) {
+            if (token !== repost.token || !repost.open) return false;
+            repost.loading = false;
+            repost.loaded = true;
+            repost.items = asArray(data && data.chats).filter(function (c) {
+                return c && typeof c === "object" && c.user && c.user.telegram_id != null;
+            });
+            repost.error = "";
+            paintRepostPicker();
+            return true;
+        }).catch(function (err) {
+            if (token !== repost.token || !repost.open) return false;
+            repost.loading = false;
+            repost.loaded = false;
+            repost.items = [];
+            repost.error = (err && err.message) ? err.message : "Не удалось загрузить чаты";
+            paintRepostPicker();
+            return false;
+        });
+    }
+
+    function openRepostPicker(postId) {
+        var post = findPost(postId);
+        if (!post) return;
+        ensureRepostDom();
+        if (repost.open) closeRepostPicker(true);
+        repost.open = true;
+        repost.postId = String(postId);
+        repost.items = [];
+        repost.loaded = false;
+        repost.loading = false;
+        repost.error = "";
+        repost.sendError = "";
+        repost.failedId = null;
+        repost.sendingId = null;
+        repost.prevFocus = document.activeElement;
+        repost.token++;
+        repost.root.hidden = false;
+        document.body.classList.add("sf-rp-lock");
+        paintRepostPicker();
+        try { repost.sheet.focus({ preventScroll: true }); } catch (e) { try { repost.sheet.focus(); } catch (e2) { /* тихо */ } }
+        loadRepostChats();
+    }
+
+    function closeRepostPicker(force) {
+        if (!repost.open) return;
+        if (repost.sendingId && !force) return;
+        repost.token++;
+        repost.open = false;
+        repost.sendingId = null;
+        repost.sendError = "";
+        repost.failedId = null;
+        repost.postId = null;
+        repost.items = [];
+        repost.loading = false;
+        if (repost.root) repost.root.hidden = true;
+        try { document.body.classList.remove("sf-rp-lock"); } catch (e) { /* тихо */ }
+        var pf = repost.prevFocus;
+        repost.prevFocus = null;
+        if (pf && typeof pf.focus === "function" && document.body && document.body.contains(pf)) {
+            try { pf.focus({ preventScroll: true }); } catch (e) { try { pf.focus(); } catch (e2) { /* тихо */ } }
+        }
+    }
+
+    function onRepostClick(ev) {
+        var t = closestByAttr(ev.target, "data-sf-rp");
+        if (!t) return;
+        var act = t.getAttribute("data-sf-rp");
+        if (act === "backdrop" || act === "close" || act === "cancel") { closeRepostPicker(); return; }
+        if (act === "retry") { if (!repost.loading) loadRepostChats(); return; }
+        if (act === "retry-send") { if (repost.failedId && !repost.sendingId) pickChat(repost.failedId); return; }
+        if (act === "chat") { pickChat(t.getAttribute("data-chat-id")); return; }
+    }
+
+    function onRepostKeydown(ev) {
+        if (!repost.open || !ev) return;
+        if (ev.key === "Escape") {
+            if (repost.sendingId) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            closeRepostPicker();
+            return;
+        }
+        if (ev.key === "Tab" && repost.sheet) {
+            var f = repost.sheet.querySelectorAll("button:not([disabled]), a[href]");
+            if (!f.length) { ev.preventDefault(); return; }
+            var first = f[0], last = f[f.length - 1];
+            var ae = document.activeElement;
+            if (ev.shiftKey && (ae === first || ae === repost.sheet)) { ev.preventDefault(); last.focus(); }
+            else if (!ev.shiftKey && ae === last) { ev.preventDefault(); first.focus(); }
+        }
+    }
+
+    function buildRepostCard(post) {
+        var a = post && post.author && typeof post.author === "object" ? post.author : {};
+        return {
+            kind: "repost",
+            post_id: post.id,
+            title: str(post.title),
+            excerpt: postExcerpt(post),
+            author: {
+                telegram_id: a.telegram_id,
+                username: str(a.username).replace(/^@+/, "")
+            }
+        };
+    }
+
+    /* Первый шаг: если пост ещё не репостнут — отмечаем (счётчик +1), как раньше.
+       Уже репостнутый пост повторно не переключаем (это сняло бы репост). */
+    function ensureReposted(post) {
+        if (!post || post.reposted) return Promise.resolve(true);
+        var id = post.id;
         var key = String(id) + ":repost";
-        if (S.busy[key]) return Promise.resolve(false);
+        if (S.busy[key]) return Promise.reject(apiError("Репост уже выполняется"));
         S.busy[key] = true;
         var card = findCard(id);
-        var btn = card ? card.querySelector(".sf-act-repost") : null;
-        if (btn) { btn.disabled = true; btn.classList.add("is-busy"); }
+        if (card) {
+            var btn = card.querySelector(".sf-act-repost");
+            if (btn) btn.classList.add("is-busy");
+        }
         return apiCall("/social/posts/" + encodeURIComponent(String(id)) + "/repost", { method: "POST", body: {} })
             .then(function (data) {
                 delete S.busy[key];
-                if (data && typeof data.reposted !== "undefined") post.reposted = !!data.reposted;
-                if (data && typeof data.reposts_count === "number") post.reposts_count = data.reposts_count;
+                var p = findPost(id) || post;
+                if (data && typeof data.reposted !== "undefined") p.reposted = !!data.reposted;
+                if (data && typeof data.reposts_count === "number") p.reposts_count = data.reposts_count;
                 var c2 = findCard(id);
                 if (c2) {
                     var b2 = c2.querySelector(".sf-act-repost");
-                    if (b2) { b2.disabled = false; b2.classList.remove("is-busy"); }
+                    if (b2) b2.classList.remove("is-busy");
                 }
-                paintRepostButton(c2, post);
+                paintRepostButton(c2, p);
+                if (!p.reposted) throw apiError("Не удалось отметить репост");
                 return true;
             })
             .catch(function (err) {
@@ -1050,10 +1580,44 @@
                 var c2 = findCard(id);
                 if (c2) {
                     var b2 = c2.querySelector(".sf-act-repost");
-                    if (b2) { b2.disabled = false; b2.classList.remove("is-busy"); }
+                    if (b2) b2.classList.remove("is-busy");
                 }
-                paintRepostButton(c2, post);
-                toast(err && err.message ? err.message : "Не удалось сделать репост");
+                throw err;
+            });
+    }
+
+    function sendRepostCard(post, chatId) {
+        return apiCall("/social/chats/" + encodeURIComponent(String(chatId)), {
+            method: "POST",
+            body: { card: buildRepostCard(post) }
+        }).then(function (data) { return data && typeof data === "object" ? data : {}; });
+    }
+
+    function pickChat(chatId) {
+        if (!repost.open || repost.sendingId || chatId == null) return Promise.resolve(false);
+        var post = findPost(repost.postId);
+        if (!post) { closeRepostPicker(true); return Promise.resolve(false); }
+        var cid = String(chatId);
+        repost.sendingId = cid;
+        repost.sendError = "";
+        repost.failedId = null;
+        paintRepostPicker();
+        return ensureReposted(post)
+            .then(function () { return sendRepostCard(post, cid); })
+            .then(function () {
+                repost.sendingId = null;
+                repost.sendError = "";
+                repost.failedId = null;
+                toast("Отправлено в чат");
+                closeRepostPicker(true);
+                return true;
+            })
+            .catch(function (err) {
+                if (!repost.open) return false;
+                repost.sendingId = null;
+                repost.failedId = cid;
+                repost.sendError = "Не удалось отправить: " + ((err && err.message) ? err.message : "попробуйте ещё раз");
+                paintRepostPicker();
                 return false;
             });
     }
@@ -1176,6 +1740,7 @@
             toast("Не удалось опубликовать пост");
             return Promise.resolve(false);
         }
+        S.lastPublishError = "";
         return apiCall("/social/posts", { method: "POST", body: payload })
             .then(function (data) {
                 var post = data && data.post;
@@ -1195,6 +1760,7 @@
                 return true;
             })
             .catch(function (err) {
+                S.lastPublishError = err && err.message ? err.message : "";
                 toast("Не удалось опубликовать пост" + (err && err.message ? ": " + err.message : ""));
                 return false;
             });
@@ -1208,7 +1774,15 @@
         }
         try {
             var res = C.open({
-                onSubmit: function (payload) { return publish(payload); }
+                /* publish() показывает тост и возвращает false; для редактора
+                   превращаем это в ошибку с текстом причины, чтобы она была
+                   видна в форме и контент не терялся. */
+                onSubmit: function (payload) {
+                    return publish(payload).then(function (ok) {
+                        if (ok) return true;
+                        throw apiError(S.lastPublishError || "Не удалось опубликовать пост. Попробуйте ещё раз.");
+                    });
+                }
             });
             if (res && typeof res.catch === "function") {
                 res.catch(function () { toast("Редактор поста не загрузился"); });
@@ -1341,7 +1915,7 @@
 
     var publicApi = {
         __ready: true,
-        version: "1.0.0",
+        version: "2.0.0",
         refresh: refresh,
         publish: publish,
         loadMore: loadMore,

@@ -36,6 +36,7 @@ import threading
 import time
 from contextlib import contextmanager
 from typing import Any, Dict, Iterator, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 import psycopg2
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
@@ -78,7 +79,49 @@ DEFAULT_STYLE: Dict[str, Any] = {
     "italic": False,
 }
 
-REACTIONS: Tuple[str, ...] = ("fire", "strong", "insight", "support", "heart")
+REACTIONS: Tuple[str, ...] = (
+    "like",
+    "heart",
+    "fire",
+    "strong",
+    "insight",
+    "support",
+    "laugh",
+    "wow",
+    "sad",
+    "angry",
+    "dislike",
+    "sick",
+)
+
+#: Максимальная длина текста сообщения в чате (как в social.py).
+MAX_CHAT_TEXT_LEN = 2000
+
+#: Максимум сообщений, отдаваемых в одном ответе треда.
+CHAT_MAX_MESSAGES = 200
+
+#: Максимум символов JSON-карточки в сообщении чата.
+MAX_CHAT_CARD_BYTES = 4000
+
+#: Максимальная длина подписи/заголовка в карточке репоста.
+REPOST_TITLE_LEN = 120
+REPOST_EXCERPT_LEN = 240
+
+#: Максимум сообщений в минуту от одного пользователя (как в social.py).
+MAX_CHAT_MESSAGES_PER_MINUTE = 30
+
+# --- Rich post content ------------------------------------------------------
+
+MAX_CONTENT_BLOCKS = 80
+MAX_CONTENT_BLOCK_TEXT = 4000
+MAX_CONTENT_TOTAL_TEXT = 12000
+MAX_LINK_URL_LEN = 2048
+CONTENT_VERSION = 1
+CONTENT_MARK_BOOLS: Tuple[str, ...] = ("bold", "italic", "underline", "strike")
+CONTENT_FONTS = STYLE_FONTS
+CONTENT_SIZES = STYLE_SIZES
+#: Внутренний префикс URL медиа, загруженных через /social/assets/upload.
+ASSET_URL_PREFIX = "/social/assets/"
 
 ALLOWED_VIDEO_MIMES: Tuple[str, ...] = (
     "video/mp4",
@@ -100,6 +143,36 @@ VIDEO_MIME_EXTENSION: Dict[str, str] = {
     "video/webm": ".webm",
     "video/quicktime": ".mov",
     "video/x-m4v": ".m4v",
+}
+
+# --- Media assets / profile photos -----------------------------------------
+
+MAX_ASSET_IMAGE_BYTES = 3 * 1024 * 1024  # 3 МБ
+MAX_ASSET_VIDEO_BYTES = MAX_VIDEO_BYTES  # 12 МБ
+MAX_PROFILE_PHOTO_BYTES = 2 * 1024 * 1024  # 2 МБ
+MAX_PROFILE_PHOTOS = 12
+
+ALLOWED_IMAGE_MIMES: Tuple[str, ...] = (
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+)
+ALLOWED_ASSET_VIDEO_MIMES: Tuple[str, ...] = ALLOWED_VIDEO_MIMES
+ALLOWED_ASSET_MIMES: Tuple[str, ...] = (
+    ALLOWED_IMAGE_MIMES + ALLOWED_ASSET_VIDEO_MIMES
+)
+PROFILE_PHOTO_MIMES: Tuple[str, ...] = ("image/jpeg", "image/png", "image/webp")
+
+IMAGE_MIME_EXTENSION: Dict[str, str] = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+}
+ASSET_MIME_EXTENSION: Dict[str, str] = {
+    **VIDEO_MIME_EXTENSION,
+    **IMAGE_MIME_EXTENSION,
 }
 
 SERVICE_UNAVAILABLE_DETAIL = "Сервис публикаций временно недоступен. Попробуйте позже"
@@ -141,6 +214,7 @@ CREATE TABLE IF NOT EXISTS social_feed_posts (
     body TEXT NOT NULL DEFAULT '',
     tags TEXT[] NOT NULL DEFAULT '{}',
     style_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    content_json JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     CONSTRAINT social_feed_posts_title_len CHECK (char_length(title) <= 120),
     CONSTRAINT social_feed_posts_body_len CHECK (char_length(body) <= 4000)
@@ -170,7 +244,8 @@ CREATE TABLE IF NOT EXISTS social_post_reactions (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     PRIMARY KEY (post_id, user_id),
     CONSTRAINT social_post_reactions_type_check
-        CHECK (reaction IN ('fire', 'strong', 'insight', 'support', 'heart'))
+        CHECK (reaction IN ('like', 'heart', 'fire', 'strong', 'insight', 'support',
+                            'laugh', 'wow', 'sad', 'angry', 'dislike', 'sick'))
 );
 CREATE INDEX IF NOT EXISTS social_post_reactions_user_idx
     ON social_post_reactions (user_id, post_id);
@@ -193,6 +268,48 @@ CREATE TABLE IF NOT EXISTS social_post_reposts (
 );
 CREATE INDEX IF NOT EXISTS social_post_reposts_user_idx
     ON social_post_reposts (user_id, created_at DESC);
+ALTER TABLE social_feed_posts
+    ADD COLUMN IF NOT EXISTS content_json JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS avatar_url TEXT NULL;
+ALTER TABLE social_post_reactions
+    DROP CONSTRAINT IF EXISTS social_post_reactions_type_check;
+ALTER TABLE social_post_reactions
+    ADD CONSTRAINT social_post_reactions_type_check
+        CHECK (reaction IN ('like', 'heart', 'fire', 'strong', 'insight', 'support',
+                            'laugh', 'wow', 'sad', 'angry', 'dislike', 'sick'));
+CREATE TABLE IF NOT EXISTS social_media_assets (
+    id BIGSERIAL PRIMARY KEY,
+    token VARCHAR(64) NOT NULL UNIQUE,
+    owner_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    kind VARCHAR(16) NOT NULL,
+    mime VARCHAR(64) NOT NULL,
+    filename TEXT NOT NULL DEFAULT '',
+    size INTEGER NOT NULL DEFAULT 0,
+    data BYTEA NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT social_media_assets_kind_check CHECK (kind IN ('image', 'video')),
+    CONSTRAINT social_media_assets_mime_check
+        CHECK (mime IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif',
+                        'video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v')),
+    CONSTRAINT social_media_assets_size_check CHECK (size >= 0 AND size <= 12582912)
+);
+CREATE INDEX IF NOT EXISTS social_media_assets_owner_idx
+    ON social_media_assets (owner_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS social_profile_photos (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+    token VARCHAR(64) NOT NULL UNIQUE,
+    mime VARCHAR(64) NOT NULL,
+    data BYTEA NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CONSTRAINT social_profile_photos_mime_check
+        CHECK (mime IN ('image/jpeg', 'image/png', 'image/webp')),
+    CONSTRAINT social_profile_photos_size_check
+        CHECK (octet_length(data) > 0 AND octet_length(data) <= 2097152)
+);
+CREATE INDEX IF NOT EXISTS social_profile_photos_user_idx
+    ON social_profile_photos (user_id, created_at DESC, id DESC);
 """
 
 
@@ -467,13 +584,13 @@ def normalize_comment_text(value: Any) -> str:
 
 
 def normalize_reaction(value: Any) -> str:
-    """Проверяет реакцию по whitelist из пяти типов."""
+    """Проверяет реакцию по whitelist из двенадцати типов."""
     if not isinstance(value, str):
         raise FeedValidationError("Укажите реакцию")
     reaction = value.strip().lower()
     if reaction not in REACTIONS:
         raise FeedValidationError(
-            "Неизвестная реакция. Допустимы: fire, strong, insight, support, heart"
+            "Неизвестная реакция. Допустимы: " + ", ".join(REACTIONS)
         )
     return reaction
 
@@ -529,12 +646,14 @@ def safe_filename(raw: Any, mime: str = "video/mp4") -> str:
     )
     candidate = re.sub(r"[^\w.\- ]+", "_", candidate, flags=re.UNICODE)
     candidate = re.sub(r"\s+", " ", candidate).strip(" ._")
-    ext = VIDEO_MIME_EXTENSION.get(_normalize_mime(mime), "")
+    norm_mime = _normalize_mime(mime)
+    ext = ASSET_MIME_EXTENSION.get(norm_mime, "")
+    default_stem = "video" if norm_mime in ALLOWED_VIDEO_MIMES else "image"
     if ext and not candidate.lower().endswith(ext):
         stem = re.sub(r"\.[A-Za-z0-9]{1,6}$", "", candidate).strip(" ._")
-        candidate = stem or "video"
+        candidate = stem or default_stem
     if not candidate:
-        candidate = "video"
+        candidate = default_stem
     if ext and not candidate.lower().endswith(ext):
         candidate = candidate + ext
     if len(candidate) > 120:
@@ -542,7 +661,7 @@ def safe_filename(raw: Any, mime: str = "video/mp4") -> str:
             candidate = candidate[: 120 - len(ext)].rstrip(" ._") + ext
         else:
             candidate = candidate[:120]
-    return candidate or "video" + ext
+    return candidate or default_stem + ext
 
 
 def decode_video(
@@ -617,17 +736,485 @@ def validate_post_payload(raw: Any) -> Dict[str, Any]:
     body = clean_body(raw.get("body"))
     tags = clean_tags(raw.get("tags"))
     style = normalize_style(raw.get("style"))
+    content = normalize_content(raw.get("content"))
     video = decode_video(
         raw.get("video_base64"), raw.get("video_mime"), raw.get("video_name")
     )
-    if not title and not body and video is None:
+    if not title and not body and not content.get("blocks") and video is None:
         raise FeedValidationError("Добавьте название, текст или видео")
     return {
         "title": title,
         "body": body,
         "tags": tags,
         "style": style,
+        "content": content,
         "video": video,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Rich-контент поста: {"v": 1, "blocks": [...]}
+# ---------------------------------------------------------------------------
+
+_CONTENT_COLOR_RE = re.compile(r"^#(?:[0-9a-f]{3}|[0-9a-f]{6})$")
+
+
+def _normalize_content_marks(raw: Any) -> Dict[str, Any]:
+    """Whitelist форматирования text-блока (безопасные значения)."""
+    source = raw if isinstance(raw, dict) else {}
+    marks: Dict[str, Any] = {}
+    for name in CONTENT_MARK_BOOLS:
+        if source.get(name) is True:
+            marks[name] = True
+    color = source.get("color")
+    if isinstance(color, str):
+        value = color.strip().lower()
+        if _CONTENT_COLOR_RE.match(value):
+            if len(value) == 4:
+                value = "#" + "".join(ch * 2 for ch in value[1:])
+            marks["color"] = value
+    font = source.get("font")
+    font = font.strip().lower() if isinstance(font, str) else ""
+    if font in CONTENT_FONTS:
+        marks["font"] = font
+    size = source.get("size")
+    size = size.strip().lower() if isinstance(size, str) else ""
+    if size in CONTENT_SIZES:
+        marks["size"] = size
+    return marks
+
+
+def normalize_link_url(value: Any) -> str:
+    """Ссылка в блоке: только абсолютные http/https URL, до 2048 символов."""
+    if not isinstance(value, str):
+        raise FeedValidationError("Ссылка должна быть строкой")
+    url = value.strip()
+    if not url:
+        raise FeedValidationError("Укажите адрес ссылки")
+    if len(url) > MAX_LINK_URL_LEN:
+        raise FeedValidationError(
+            f"Ссылка не должна быть длиннее {MAX_LINK_URL_LEN} символов"
+        )
+    if any(ord(ch) < 32 or ch.isspace() for ch in url):
+        raise FeedValidationError("Некорректный адрес ссылки")
+    try:
+        parts = urlsplit(url)
+    except ValueError as exc:
+        raise FeedValidationError("Некорректный адрес ссылки") from exc
+    if (parts.scheme or "").lower() not in ("http", "https") or not parts.netloc:
+        raise FeedValidationError("Разрешены только ссылки http и https")
+    return url
+
+
+def _normalize_asset_block_url(value: Any) -> str:
+    """URL медиа в посте: только внутренние /social/assets/<token>."""
+    if not isinstance(value, str):
+        raise FeedValidationError("Не указан адрес изображения или видео")
+    url = value.strip()
+    rest = url[len(ASSET_URL_PREFIX):] if url.startswith(ASSET_URL_PREFIX) else ""
+    if (
+        not rest
+        or len(url) > 300
+        or any(ord(ch) < 32 or ch.isspace() for ch in rest)
+    ):
+        raise FeedValidationError(
+            "Изображения и видео в посте должны быть загружены через /social/assets/"
+        )
+    return url
+
+
+def normalize_content(raw: Any) -> Dict[str, Any]:
+    """Валидирует/санитизирует rich-контент поста.
+
+    Возвращает ``{}`` для пустого контента либо ``{"v": 1, "blocks": [...]}``.
+    Неизвестные типы блоков отбрасываются, небезопасные значения — 422.
+    """
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise FeedValidationError("Содержимое поста должно быть объектом")
+    version = raw.get("v", CONTENT_VERSION)
+    if version is None:
+        version = CONTENT_VERSION
+    if isinstance(version, bool) or version != CONTENT_VERSION:
+        raise FeedValidationError("Неподдерживаемая версия содержимого поста")
+    raw_blocks = raw.get("blocks")
+    if raw_blocks is None:
+        raw_blocks = []
+    if not isinstance(raw_blocks, list):
+        raise FeedValidationError("Список блоков содержимого должен быть массивом")
+    if len(raw_blocks) > MAX_CONTENT_BLOCKS:
+        raise FeedValidationError(
+            f"Слишком много блоков содержимого: максимум {MAX_CONTENT_BLOCKS}"
+        )
+    blocks: List[Dict[str, Any]] = []
+    total_text = 0
+    for raw_block in raw_blocks:
+        if not isinstance(raw_block, dict):
+            raise FeedValidationError("Некорректный блок содержимого")
+        block_type = raw_block.get("type")
+        block_type = block_type.strip().lower() if isinstance(block_type, str) else ""
+        if block_type == "text":
+            text = raw_block.get("text")
+            if text is None:
+                text = ""
+            if not isinstance(text, str):
+                raise FeedValidationError("Текст блока должен быть строкой")
+            # ВАЖНО: не strip() текст непустого блока. Фронтенд режет абзац на
+            # runs по границам форматирования ({"text": "Строка1\n"},
+            # {"text": "Строка2"}); strip() склеил бы строки. Пробелы проверяем
+            # только для пропуска пустых блоков, храним исходный текст как есть.
+            text = _clean_user_text(text)
+            if not text.strip():
+                continue
+            if len(text) > MAX_CONTENT_BLOCK_TEXT:
+                raise FeedValidationError(
+                    f"Текст блока не должен быть длиннее {MAX_CONTENT_BLOCK_TEXT} символов"
+                )
+            total_text += len(text)
+            blocks.append(
+                {
+                    "type": "text",
+                    "text": text,
+                    "marks": _normalize_content_marks(raw_block.get("marks")),
+                }
+            )
+        elif block_type == "link":
+            url = normalize_link_url(raw_block.get("url"))
+            text = raw_block.get("text")
+            if text is None:
+                text = ""
+            if not isinstance(text, str):
+                raise FeedValidationError("Текст ссылки должен быть строкой")
+            # Подпись ссылки тоже сохраняем без strip(), чтобы не терять
+            # значимые переводы строк/пробелы; чистим только управляющие.
+            text = _clean_user_text(text)
+            if not text.strip():
+                text = ""
+            if len(text) > MAX_CONTENT_BLOCK_TEXT:
+                raise FeedValidationError(
+                    f"Текст блока не должен быть длиннее {MAX_CONTENT_BLOCK_TEXT} символов"
+                )
+            total_text += len(text)
+            blocks.append({"type": "link", "url": url, "text": text})
+        elif block_type in ("image", "video", "gif"):
+            url = _normalize_asset_block_url(raw_block.get("url"))
+            blocks.append(
+                {
+                    "type": "image" if block_type == "gif" else block_type,
+                    "url": url,
+                }
+            )
+        else:
+            # Неизвестные типы блоков безопасно отбрасываем.
+            continue
+    if total_text > MAX_CONTENT_TOTAL_TEXT:
+        raise FeedValidationError(
+            f"Общий текст содержимого не должен быть длиннее {MAX_CONTENT_TOTAL_TEXT} символов"
+        )
+    if not blocks:
+        return {}
+    return {"v": CONTENT_VERSION, "blocks": blocks}
+
+
+# ---------------------------------------------------------------------------
+# Загрузка медиа-ассетов и фото профиля (data URL → строгий base64 + магия)
+# ---------------------------------------------------------------------------
+
+def _magic_matches(mime: str, data: bytes) -> bool:
+    """Проверяет сигнатуру файла (magic bytes) для заявленного MIME."""
+    if mime == "image/jpeg":
+        return data[:3] == b"\xff\xd8\xff"
+    if mime == "image/png":
+        return data[:8] == b"\x89PNG\r\n\x1a\n"
+    if mime == "image/webp":
+        return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    if mime == "image/gif":
+        return data[:6] in (b"GIF87a", b"GIF89a")
+    if mime == "video/webm":
+        return data[:4] == b"\x1a\x45\xdf\xa3"
+    if mime in ("video/mp4", "video/quicktime", "video/x-m4v"):
+        return len(data) >= 12 and data[4:8] == b"ftyp"
+    return False
+
+
+def _decode_data_url_media(
+    data_url: Any,
+    allowed_mimes: Tuple[str, ...],
+    max_bytes_for: Any,
+    unsupported_detail: str,
+    size_detail_for: Any,
+) -> Tuple[str, bytes]:
+    """Строго декодирует ``data:<mime>;base64,<payload>``."""
+    if not isinstance(data_url, str) or not data_url.strip():
+        raise FeedValidationError("Файл не передан")
+    match = _DATA_URL_RE.match(data_url.strip())
+    if not match:
+        raise FeedValidationError("Некорректный формат файла: ожидается data URL")
+    header, payload = match.group(1), match.group(2)
+    parts = [part.strip() for part in header.split(";")]
+    mime = parts[0].lower() if parts else ""
+    if not any(part.lower() == "base64" for part in parts[1:]):
+        raise FeedValidationError("Файл должен быть закодирован в base64")
+    if mime not in allowed_mimes:
+        raise FeedValidationError(unsupported_detail)
+    limit = max_bytes_for(mime)
+    size_detail = size_detail_for(mime)
+    payload = re.sub(r"\s+", "", payload)
+    if not payload:
+        raise FeedValidationError("Файл пуст")
+    max_encoded = ((limit + 2) // 3) * 4
+    if len(payload) > max_encoded:
+        raise FeedValidationError(size_detail)
+    if len(payload) % 4 != 0 or not _BASE64_RE.match(payload):
+        raise FeedValidationError(
+            "Некорректные данные файла: ожидается корректный base64"
+        )
+    try:
+        data = base64.b64decode(payload, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise FeedValidationError(
+            "Некорректные данные файла: ожидается корректный base64"
+        ) from exc
+    if not data:
+        raise FeedValidationError("Файл пуст")
+    if len(data) > limit:
+        raise FeedValidationError(size_detail)
+    if not _magic_matches(mime, data):
+        raise FeedValidationError(
+            "Содержимое файла не соответствует заявленному формату"
+        )
+    return mime, data
+
+
+def decode_media_asset(
+    data_url: Any, filename: Any = None
+) -> Dict[str, Any]:
+    """Валидирует загрузку вложения: image (JPEG/PNG/WebP/GIF ≤ 3 МБ) или
+    video (MP4/WebM/MOV/M4V ≤ 12 МБ)."""
+
+    def _limit(mime: str) -> int:
+        return (
+            MAX_ASSET_IMAGE_BYTES
+            if mime in ALLOWED_IMAGE_MIMES
+            else MAX_ASSET_VIDEO_BYTES
+        )
+
+    def _size_detail(mime: str) -> str:
+        if mime in ALLOWED_IMAGE_MIMES:
+            return "Изображение слишком большое. Максимальный размер — 3 МБ"
+        return "Видео слишком большое. Максимальный размер — 12 МБ"
+
+    mime, data = _decode_data_url_media(
+        data_url,
+        ALLOWED_ASSET_MIMES,
+        _limit,
+        "Неподдерживаемый формат файла. Разрешены JPEG, PNG, WebP, GIF, MP4, WebM, MOV и M4V",
+        _size_detail,
+    )
+    kind = "image" if mime in ALLOWED_IMAGE_MIMES else "video"
+    return {
+        "data": data,
+        "mime": mime,
+        "kind": kind,
+        "filename": safe_filename(filename, mime),
+        "size": len(data),
+    }
+
+
+def decode_profile_photo(data_url: Any) -> Dict[str, Any]:
+    """Фото профиля: JPEG/PNG/WebP ≤ 2 МБ."""
+    mime, data = _decode_data_url_media(
+        data_url,
+        PROFILE_PHOTO_MIMES,
+        lambda _mime: MAX_PROFILE_PHOTO_BYTES,
+        "Неподдерживаемый формат фото. Разрешены JPEG, PNG и WebP",
+        lambda _mime: "Фото слишком большое. Максимальный размер — 2 МБ",
+    )
+    return {"mime": mime, "data": data, "size": len(data)}
+
+
+def photo_payload(row: Dict[str, Any]) -> Dict[str, Any]:
+    photo_id = int(row.get("id") or 0)
+    return {
+        "id": photo_id,
+        "url": f"/social/photos/{photo_id}",
+        "created_at": _iso(row.get("created_at")),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Чаты: сообщения любому существующему пользователю без дружбы
+# ---------------------------------------------------------------------------
+
+def normalize_chat_text(value: Any) -> str:
+    """Текст сообщения: trim, переводы строк сохраняются, до 2000 символов."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise FeedValidationError("Текст сообщения должен быть строкой")
+    text = _clean_user_text(value).strip()
+    if len(text) > MAX_CHAT_TEXT_LEN:
+        raise FeedValidationError(
+            f"Сообщение не должно быть длиннее {MAX_CHAT_TEXT_LEN} символов"
+        )
+    return text
+
+
+def _clean_card_text(value: Any, limit: int, single_line: bool = False) -> str:
+    if not isinstance(value, str):
+        return ""
+    text = _clean_user_text(value)
+    if single_line:
+        text = re.sub(r"\s+", " ", text)
+    return text.strip()[:limit]
+
+
+def _sanitize_card_value(value: Any, depth: int = 0) -> Any:
+    """JSON-безопасная очистка произвольной карточки (с ограничением вложенности)."""
+    if value is None or isinstance(value, (bool, int)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, str):
+        return _clean_user_text(value)[:500]
+    if depth >= 4:
+        return None
+    if isinstance(value, list):
+        return [_sanitize_card_value(item, depth + 1) for item in value[:100]]
+    if isinstance(value, dict):
+        result: Dict[str, Any] = {}
+        for key, item in list(value.items())[:64]:
+            if not isinstance(key, str):
+                continue
+            clean_key = re.sub(r"\s+", " ", _clean_user_text(key)).strip()[:64]
+            if not clean_key:
+                continue
+            result[clean_key] = _sanitize_card_value(item, depth + 1)
+        return result
+    return None
+
+
+def normalize_chat_card(card: Any) -> Optional[Dict[str, Any]]:
+    """Санитизирует карточку сообщения чата.
+
+    Поддерживает карточку репоста (``kind: "repost"``), стандартные карточки
+    social.py (achievement/streak/course/stat) и произвольный небольшой dict
+    (до 4 КБ JSON).
+    """
+    if card is None:
+        return None
+    if not isinstance(card, dict):
+        raise FeedValidationError("Карточка сообщения должна быть объектом")
+    if not card:
+        return None
+    kind = card.get("kind")
+    kind = kind.strip().lower() if isinstance(kind, str) else ""
+    normalized: Optional[Dict[str, Any]]
+    if kind == "repost":
+        raw_post_id = card.get("post_id")
+        if isinstance(raw_post_id, bool) or not isinstance(
+            raw_post_id, (int, float, str)
+        ):
+            raise FeedValidationError(
+                "Некорректная карточка репоста: укажите post_id"
+            )
+        if isinstance(raw_post_id, float) and not raw_post_id.is_integer():
+            raise FeedValidationError(
+                "Некорректная карточка репоста: укажите post_id"
+            )
+        try:
+            post_id = int(raw_post_id)
+        except (TypeError, ValueError):
+            raise FeedValidationError(
+                "Некорректная карточка репоста: укажите post_id"
+            ) from None
+        if post_id < 1:
+            raise FeedValidationError(
+                "Некорректная карточка репоста: укажите post_id"
+            )
+        normalized = {"kind": "repost", "post_id": post_id}
+        title = _clean_card_text(
+            card.get("title"), REPOST_TITLE_LEN, single_line=True
+        )
+        if title:
+            normalized["title"] = title
+        excerpt = _clean_card_text(card.get("excerpt"), REPOST_EXCERPT_LEN)
+        if excerpt:
+            normalized["excerpt"] = excerpt
+        author_raw = card.get("author")
+        if isinstance(author_raw, dict):
+            author: Dict[str, Any] = {}
+            tg = author_raw.get("telegram_id")
+            if isinstance(tg, int) and not isinstance(tg, bool):
+                author["telegram_id"] = tg
+            username = _clean_card_text(
+                author_raw.get("username"), 64, single_line=True
+            )
+            if username:
+                author["username"] = username
+            if author:
+                normalized["author"] = author
+    elif kind in social.CARD_KINDS:
+        try:
+            normalized = social.normalize_card(card)
+        except (ValueError, TypeError) as exc:
+            raise FeedValidationError("Некорректная карточка сообщения") from exc
+    else:
+        # Произвольную карточку ограничиваем по исходному размеру: иначе
+        # длинные строки молча обрезались бы и клиент не узнал о превышении.
+        try:
+            raw_encoded = json.dumps(
+                card, ensure_ascii=False, allow_nan=False
+            ).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise FeedValidationError("Некорректная карточка сообщения") from exc
+        if len(raw_encoded) > MAX_CHAT_CARD_BYTES:
+            raise FeedValidationError(
+                "Карточка сообщения слишком большая. Максимальный размер — 4 КБ"
+            )
+        sanitized = _sanitize_card_value(card, 0)
+        if not isinstance(sanitized, dict):
+            raise FeedValidationError("Карточка сообщения должна быть объектом")
+        normalized = sanitized
+    if not normalized:
+        return None
+    try:
+        encoded = json.dumps(
+            normalized, ensure_ascii=False, allow_nan=False
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise FeedValidationError("Некорректная карточка сообщения") from exc
+    if len(encoded) > MAX_CHAT_CARD_BYTES:
+        raise FeedValidationError(
+            "Карточка сообщения слишком большая. Максимальный размер — 4 КБ"
+        )
+    return normalized
+
+
+def validate_chat_message(raw_text: Any, raw_card: Any) -> Dict[str, Any]:
+    """Валидирует сообщение чата: нужен непустой текст или карточка."""
+    text = normalize_chat_text(raw_text)
+    card = normalize_chat_card(raw_card)
+    if not text and card is None:
+        raise FeedValidationError("Сообщение не может быть пустым")
+    return {"text": text, "card": card}
+
+
+def chat_message_payload(row: Dict[str, Any], viewer_id: int) -> Dict[str, Any]:
+    """Сообщение social_messages в форме для чата (с признаком ``mine``)."""
+    payload = social.message_payload(row)
+    payload["mine"] = int(payload["from_id"]) == int(viewer_id)
+    return payload
+
+
+def chat_user_payload(row: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "telegram_id": int(row.get("telegram_id") or 0),
+        "username": str(row.get("username") or ""),
+        "avatar_url": row.get("avatar_url") or None,
+        "xp": int(row.get("total_xp") or 0),
+        "streak": int(row.get("streak_days") or 0),
     }
 
 
@@ -703,12 +1290,12 @@ def _maybe_json(value: Any) -> Any:
 
 
 def empty_reactions() -> Dict[str, int]:
-    """Счётчики всех пяти реакций (нули)."""
+    """Счётчики всех реакций из REACTIONS (нули), в порядке контракта."""
     return {reaction: 0 for reaction in REACTIONS}
 
 
 def fill_reaction_counts(rows: Any) -> Dict[str, int]:
-    """Сводит строки (reaction, n) к словарю из пяти счётчиков."""
+    """Сводит строки (reaction, n) к словарю из REACTIONS."""
     counts = empty_reactions()
     for row in rows or []:
         reaction = row.get("reaction") if hasattr(row, "get") else None
@@ -779,6 +1366,7 @@ def post_payload(
         "body": row.get("body") or "",
         "tags": tags,
         "style": normalize_style(_maybe_json(row.get("style_json"))),
+        "content": normalize_content(_maybe_json(row.get("content_json"))),
         "video_url": f"/social/media/{token}" if token else None,
         "created_at": _iso(row.get("created_at")),
         "reactions": feed_counts,
@@ -982,6 +1570,7 @@ SELECT
     p.body,
     p.tags,
     p.style_json,
+    p.content_json,
     p.created_at,
     u.username AS author_username,
     u.total_xp AS author_xp,
@@ -1028,6 +1617,57 @@ ORDER BY c.created_at ASC, c.id ASC
 LIMIT %s
 """
 
+_USER_PROFILE_SELECT = """
+SELECT telegram_id, username, avatar_url, total_xp, streak_days
+FROM users
+WHERE telegram_id = %s
+"""
+
+_CHAT_USERS_SELECT = """
+SELECT telegram_id, username, avatar_url, total_xp, streak_days
+FROM users
+WHERE telegram_id = ANY(%s)
+"""
+
+#: Сколько последних постов автора отдаёт публичный профиль.
+PROFILE_POSTS_LIMIT = 30
+
+#: Сколько XP нужно на следующий уровень (та же формула, что в widgets_api.py).
+XP_PER_LEVEL = 250
+
+
+def profile_level(xp: Any) -> int:
+    """Уровень пользователя: 1 + total_xp // 250 (не меньше 1)."""
+    try:
+        value = int(xp or 0)
+    except (TypeError, ValueError):
+        value = 0
+    return 1 + max(0, value) // XP_PER_LEVEL
+
+
+def _ensure_seed_user(cur, telegram_id: int) -> None:
+    """Создаёт строку системного (демо) пользователя, если её ещё нет.
+
+    Нужно, чтобы публичные профили и чаты с seed-пользователями работали
+    даже до первого сидирования ленты. Существующие данные не меняются.
+    """
+    for user in SEED_USERS:
+        if int(user["telegram_id"]) == int(telegram_id):
+            cur.execute(
+                """
+                INSERT INTO users (telegram_id, username, total_xp, streak_days)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (telegram_id) DO NOTHING
+                """,
+                (
+                    user["telegram_id"],
+                    user["username"],
+                    user["total_xp"],
+                    user["streak_days"],
+                ),
+            )
+            return
+
 
 def _fetch_posts(
     cur,
@@ -1035,6 +1675,7 @@ def _fetch_posts(
     limit: int,
     before_id: Optional[int] = None,
     post_id: Optional[int] = None,
+    author_id: Optional[int] = None,
 ) -> List[Any]:
     """Выборка постов ленты (новые сверху) с данными автора и зрителя."""
     params: List[Any] = [viewer_id, viewer_id]
@@ -1045,6 +1686,9 @@ def _fetch_posts(
     elif before_id is not None:
         where = "WHERE p.id < %s"
         params.append(before_id)
+    elif author_id is not None:
+        where = "WHERE p.author_id = %s"
+        params.append(author_id)
     params.append(limit)
     cur.execute(_POST_SELECT.format(where=where), tuple(params))
     return list(cur.fetchall() or [])
@@ -1084,6 +1728,7 @@ class PostCreateIn(BaseModel):
     body: Any = ""
     tags: Any = None
     style: Any = None
+    content: Any = None
     video_base64: Any = None
     video_mime: Any = None
     video_name: Any = None
@@ -1103,6 +1748,26 @@ class CommentIn(BaseModel):
 
 class RepostIn(BaseModel):
     model_config = ConfigDict(extra="ignore")
+
+
+class AssetUploadIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    data_url: Any = None
+    filename: Any = None
+
+
+class PhotoUploadIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    data_url: Any = None
+
+
+class ChatSendIn(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    text: Any = ""
+    card: Any = None
 
 
 # ---------------------------------------------------------------------------
@@ -1217,8 +1882,8 @@ async def create_post(
             cur.execute(
                 """
                 INSERT INTO social_feed_posts
-                    (author_id, title, body, tags, style_json)
-                VALUES (%s, %s, %s, %s::text[], %s::jsonb)
+                    (author_id, title, body, tags, style_json, content_json)
+                VALUES (%s, %s, %s, %s::text[], %s::jsonb, %s::jsonb)
                 RETURNING id, created_at
                 """,
                 (
@@ -1227,6 +1892,7 @@ async def create_post(
                     data["body"],
                     data["tags"],
                     json.dumps(data["style"], ensure_ascii=False),
+                    json.dumps(data["content"], ensure_ascii=False),
                 ),
             )
             inserted = cur.fetchone() or {}
@@ -1527,3 +2193,487 @@ async def get_media(token: str, request: Request) -> Response:
         media_type=mime,
         headers=headers,
     )
+
+
+# ---------------------------------------------------------------------------
+# Эндпоинты: медиа-ассеты постов (загрузка — auth, чтение — public)
+# ---------------------------------------------------------------------------
+
+ASSET_NOT_FOUND_DETAIL = "Файл не найден"
+PHOTO_NOT_FOUND_DETAIL = "Фото не найдено"
+USER_NOT_FOUND_DETAIL = "Пользователь не найден"
+SELF_CHAT_DETAIL = "Нельзя писать самому себе"
+
+_THREAD_SELECT = """
+SELECT id, from_id, to_id, text, card_json, created_at, read_at
+FROM social_messages
+WHERE ((from_id = %s AND to_id = %s) OR (from_id = %s AND to_id = %s))
+{extra}
+ORDER BY id {direction}
+LIMIT %s
+"""
+
+
+def _serve_media_bytes(request: Request, data: bytes, mime: str) -> Response:
+    """Отдаёт байты с поддержкой одного Range-диапазона (206/416)."""
+    total = len(data)
+    headers = {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Accept-Ranges": "bytes",
+        "X-Content-Type-Options": "nosniff",
+    }
+    try:
+        parsed = parse_range_header(request.headers.get("range"), total)
+    except RangeNotSatisfiable:
+        headers["Content-Range"] = f"bytes */{total}"
+        return Response(status_code=416, headers=headers)
+    if parsed is None:
+        return Response(content=data, media_type=mime, headers=headers)
+    start, end = parsed
+    headers["Content-Range"] = f"bytes {start}-{end}/{total}"
+    return Response(
+        content=data[start : end + 1],
+        status_code=206,
+        media_type=mime,
+        headers=headers,
+    )
+
+
+@router.post("/assets/upload", status_code=status.HTTP_201_CREATED)
+async def upload_asset(
+    payload: AssetUploadIn,
+    identity: Tuple[int, str] = Depends(require_identity),
+) -> Dict[str, Any]:
+    """Загружает изображение (≤ 3 МБ) или видео (≤ 12 МБ) из data URL."""
+    user_id, username = _identity_parts(identity)
+    asset = _validate_or_422(
+        decode_media_asset, payload.data_url, payload.filename
+    )
+    token = new_media_token()
+    with _cursor() as cur:
+        _ensure_user(cur, user_id, username)
+        cur.execute(
+            """
+            INSERT INTO social_media_assets
+                (token, owner_id, kind, mime, filename, size, data)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                token,
+                user_id,
+                asset["kind"],
+                asset["mime"],
+                asset["filename"],
+                asset["size"],
+                psycopg2.Binary(asset["data"]),
+            ),
+        )
+    return {
+        "token": token,
+        "url": f"{ASSET_URL_PREFIX}{token}",
+        "kind": asset["kind"],
+        "mime": asset["mime"],
+        "size": asset["size"],
+    }
+
+
+@router.get("/assets/{token}")
+async def get_asset(token: str, request: Request) -> Response:
+    """Публично отдаёт загруженный ассет (с Range для видео)."""
+    if not _TOKEN_RE.match(token or ""):
+        raise HTTPException(status_code=404, detail=ASSET_NOT_FOUND_DETAIL)
+    with _cursor() as cur:
+        cur.execute(
+            """
+            SELECT mime, filename, size, data
+            FROM social_media_assets
+            WHERE token = %s
+            """,
+            (token,),
+        )
+        row = cur.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail=ASSET_NOT_FOUND_DETAIL)
+    raw = row.get("data")
+    data = bytes(raw) if raw is not None else b""
+    mime = str(row.get("mime") or "")
+    if mime not in ALLOWED_ASSET_MIMES:
+        mime = "application/octet-stream"
+    return _serve_media_bytes(request, data, mime)
+
+
+# ---------------------------------------------------------------------------
+# Эндпоинты: публичный профиль и фото профиля
+# ---------------------------------------------------------------------------
+
+@router.get("/photos/{photo_id}")
+async def get_profile_photo(photo_id: int) -> Response:
+    """Публично отдаёт байты фото профиля по id."""
+    with _cursor() as cur:
+        cur.execute(
+            "SELECT mime, data FROM social_profile_photos WHERE id = %s",
+            (photo_id,),
+        )
+        row = cur.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail=PHOTO_NOT_FOUND_DETAIL)
+    raw = row.get("data")
+    data = bytes(raw) if raw is not None else b""
+    mime = str(row.get("mime") or "")
+    if mime not in PROFILE_PHOTO_MIMES:
+        mime = "application/octet-stream"
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/profile/photos", status_code=status.HTTP_201_CREATED)
+async def upload_profile_photo(
+    payload: PhotoUploadIn,
+    identity: Tuple[int, str] = Depends(require_identity),
+) -> Dict[str, Any]:
+    """Добавляет фото в профиль (JPEG/PNG/WebP ≤ 2 МБ, не больше 12 фото)."""
+    user_id, username = _identity_parts(identity)
+    photo = _validate_or_422(decode_profile_photo, payload.data_url)
+    with _cursor() as cur:
+        _ensure_user(cur, user_id, username)
+        cur.execute(
+            "SELECT COUNT(*) AS n FROM social_profile_photos WHERE user_id = %s",
+            (user_id,),
+        )
+        count = int((cur.fetchone() or {}).get("n") or 0)
+        if count >= MAX_PROFILE_PHOTOS:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Можно добавить не больше {MAX_PROFILE_PHOTOS} фото в профиль",
+            )
+        cur.execute(
+            """
+            INSERT INTO social_profile_photos (user_id, token, mime, data)
+            VALUES (%s, %s, %s, %s)
+            RETURNING id, created_at
+            """,
+            (
+                user_id,
+                new_media_token(),
+                photo["mime"],
+                psycopg2.Binary(photo["data"]),
+            ),
+        )
+        row = cur.fetchone() or {}
+    return photo_payload(row)
+
+
+@router.delete("/profile/photos/{photo_id}")
+async def delete_profile_photo(
+    photo_id: int,
+    identity: Tuple[int, str] = Depends(require_identity),
+) -> Dict[str, Any]:
+    """Удаляет своё фото профиля (чужое или несуществующее → 404)."""
+    user_id, _username = _identity_parts(identity)
+    with _cursor() as cur:
+        cur.execute(
+            "DELETE FROM social_profile_photos WHERE id = %s AND user_id = %s",
+            (photo_id, user_id),
+        )
+        if int(getattr(cur, "rowcount", 0) or 0) == 0:
+            raise HTTPException(status_code=404, detail=PHOTO_NOT_FOUND_DETAIL)
+    return {"ok": True, "deleted": True}
+
+
+def _profile_payload(
+    cur, user_row: Dict[str, Any], viewer_id: int
+) -> Dict[str, Any]:
+    """Полная форма публичного профиля (та же для /profile и /profile/{id})."""
+    uid = int(user_row.get("telegram_id") or 0)
+    xp = int(user_row.get("total_xp") or 0)
+    cur.execute(
+        """
+        SELECT id, created_at
+        FROM social_profile_photos
+        WHERE user_id = %s
+        ORDER BY created_at DESC, id DESC
+        """,
+        (uid,),
+    )
+    photos = [photo_payload(r) for r in (cur.fetchall() or [])]
+    cur.execute(
+        "SELECT COUNT(*) AS n FROM social_feed_posts WHERE author_id = %s",
+        (uid,),
+    )
+    posts_count = int((cur.fetchone() or {}).get("n") or 0)
+    rows = _fetch_posts(cur, viewer_id, PROFILE_POSTS_LIMIT, author_id=uid)
+    posts = _build_posts(cur, rows, viewer_id)
+    return {
+        "telegram_id": uid,
+        "username": str(user_row.get("username") or ""),
+        "avatar_url": user_row.get("avatar_url") or None,
+        "xp": xp,
+        "streak": int(user_row.get("streak_days") or 0),
+        "level": profile_level(xp),
+        "photos": photos,
+        "posts_count": posts_count,
+        "is_me": uid == int(viewer_id),
+        "can_message": uid != int(viewer_id),
+        "posts": posts,
+    }
+
+
+@router.get("/profile")
+async def get_my_profile(
+    identity: Tuple[int, str] = Depends(require_identity),
+) -> Dict[str, Any]:
+    """Профиль текущего пользователя (создаёт запись users при необходимости)."""
+    viewer_id, username = _identity_parts(identity)
+    with _cursor() as cur:
+        _ensure_user(cur, viewer_id, username)
+        cur.execute(_USER_PROFILE_SELECT, (viewer_id,))
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND_DETAIL)
+        payload = _profile_payload(cur, row, viewer_id)
+    return payload
+
+
+@router.get("/profile/{user_id}")
+async def get_user_profile(
+    user_id: int,
+    identity: Tuple[int, str] = Depends(require_identity),
+) -> Dict[str, Any]:
+    """Публичный профиль любого существующего пользователя (включая seed)."""
+    viewer_id, _username = _identity_parts(identity)
+    with _cursor() as cur:
+        _ensure_seed_user(cur, user_id)
+        cur.execute(_USER_PROFILE_SELECT, (user_id,))
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND_DETAIL)
+        payload = _profile_payload(cur, row, viewer_id)
+    return payload
+
+
+# ---------------------------------------------------------------------------
+# Эндпоинты: чаты с любыми существующими пользователями (без дружбы)
+# ---------------------------------------------------------------------------
+
+def _parse_after_id(raw: Any) -> Optional[int]:
+    """Курсор after_id: положительное целое или None (некорректный → 422)."""
+    if raw is None:
+        return None
+    value = str(raw).strip()
+    if not value:
+        return None
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Параметр after_id должен быть целым числом",
+        ) from exc
+    return parsed if parsed > 0 else None
+
+
+@router.get("/chats")
+async def list_chats(
+    identity: Tuple[int, str] = Depends(require_identity),
+) -> Dict[str, Any]:
+    """Список диалогов пользователя: по последнему сообщению, новые сверху."""
+    me, _username = _identity_parts(identity)
+    with _cursor() as cur:
+        cur.execute(
+            """
+            SELECT peer_id, MAX(id) AS last_id
+            FROM (
+                SELECT id,
+                       CASE WHEN from_id = %s THEN to_id ELSE from_id END AS peer_id
+                FROM social_messages
+                WHERE from_id = %s OR to_id = %s
+            ) AS dialogs
+            GROUP BY peer_id
+            """,
+            (me, me, me),
+        )
+        pairs = list(cur.fetchall() or [])
+        if not pairs:
+            return {"chats": []}
+        peer_ids = [
+            int(p["peer_id"]) for p in pairs if p.get("peer_id") is not None
+        ]
+        last_ids = [
+            int(p["last_id"]) for p in pairs if p.get("last_id") is not None
+        ]
+        cur.execute(
+            """
+            SELECT id, from_id, to_id, text, card_json, created_at, read_at
+            FROM social_messages
+            WHERE id = ANY(%s)
+            """,
+            (last_ids,),
+        )
+        last_rows = {int(r["id"]): r for r in (cur.fetchall() or [])}
+        cur.execute(_CHAT_USERS_SELECT, (peer_ids,))
+        users = {int(r["telegram_id"]): r for r in (cur.fetchall() or [])}
+        cur.execute(
+            """
+            SELECT from_id, COUNT(*) AS n
+            FROM social_messages
+            WHERE to_id = %s AND read_at IS NULL
+            GROUP BY from_id
+            """,
+            (me,),
+        )
+        unread = {
+            int(r["from_id"]): int(r.get("n") or 0)
+            for r in (cur.fetchall() or [])
+        }
+    chats: List[Dict[str, Any]] = []
+    for pair in pairs:
+        peer_id = int(pair.get("peer_id") or 0)
+        last = last_rows.get(int(pair.get("last_id") or 0))
+        user_row = users.get(peer_id)
+        if last is None or user_row is None:
+            continue
+        created = last.get("created_at")
+        chats.append(
+            {
+                "user": chat_user_payload(user_row),
+                "last_message": chat_message_payload(last, me),
+                "unread": unread.get(peer_id, 0),
+                "updated_at": _iso(created),
+                "_created": created,
+                "_id": int(last.get("id") or 0),
+            }
+        )
+    chats.sort(
+        key=lambda chat: (
+            chat["_created"].timestamp()
+            if hasattr(chat["_created"], "timestamp")
+            else 0.0,
+            chat["_id"],
+        ),
+        reverse=True,
+    )
+    for chat in chats:
+        chat.pop("_created", None)
+        chat.pop("_id", None)
+    return {"chats": chats}
+
+
+@router.get("/chats/{user_id}")
+async def get_chat_thread(
+    user_id: int,
+    after_id: Optional[str] = Query(default=None),
+    identity: Tuple[int, str] = Depends(require_identity),
+) -> Dict[str, Any]:
+    """История диалога (до 200 последних сообщений) + отметить входящие прочитанными."""
+    me, _username = _identity_parts(identity)
+    if user_id == me:
+        raise HTTPException(status_code=422, detail=SELF_CHAT_DETAIL)
+    after = _parse_after_id(after_id)
+    with _cursor() as cur:
+        _ensure_seed_user(cur, user_id)
+        cur.execute(_USER_PROFILE_SELECT, (user_id,))
+        user_row = cur.fetchone()
+        if not user_row:
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND_DETAIL)
+        cur.execute(
+            """
+            UPDATE social_messages SET read_at = NOW()
+            WHERE from_id = %s AND to_id = %s AND read_at IS NULL
+            """,
+            (user_id, me),
+        )
+        if after is not None:
+            cur.execute(
+                _THREAD_SELECT.format(extra="AND id > %s", direction="ASC"),
+                (me, user_id, user_id, me, after, CHAT_MAX_MESSAGES),
+            )
+            rows = list(cur.fetchall() or [])
+        else:
+            cur.execute(
+                _THREAD_SELECT.format(extra="", direction="DESC"),
+                (me, user_id, user_id, me, CHAT_MAX_MESSAGES),
+            )
+            rows = list(cur.fetchall() or [])
+            rows.reverse()
+    return {
+        "user": chat_user_payload(user_row),
+        "messages": [chat_message_payload(row, me) for row in rows],
+    }
+
+
+@router.post("/chats/{user_id}")
+async def send_chat_message(
+    user_id: int,
+    payload: ChatSendIn,
+    identity: Tuple[int, str] = Depends(require_identity),
+) -> Dict[str, Any]:
+    """Отправляет сообщение (текст ≤ 2000 и/или карточку, в т.ч. репост)."""
+    me, username = _identity_parts(identity)
+    if user_id == me:
+        raise HTTPException(status_code=422, detail=SELF_CHAT_DETAIL)
+    data = _validate_or_422(validate_chat_message, payload.text, payload.card)
+    with _cursor() as cur:
+        _ensure_user(cur, me, username)
+        _ensure_seed_user(cur, user_id)
+        cur.execute(_USER_PROFILE_SELECT, (user_id,))
+        if cur.fetchone() is None:
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND_DETAIL)
+        cur.execute(
+            """
+            SELECT COUNT(*) AS n FROM social_messages
+            WHERE from_id = %s AND created_at > NOW() - INTERVAL '1 minute'
+            """,
+            (me,),
+        )
+        recent = int((cur.fetchone() or {}).get("n") or 0)
+        if recent >= MAX_CHAT_MESSAGES_PER_MINUTE:
+            raise HTTPException(
+                status_code=429, detail="Слишком часто пишете. Секунду"
+            )
+        card = data["card"]
+        cur.execute(
+            """
+            INSERT INTO social_messages (from_id, to_id, text, card_json)
+            VALUES (%s, %s, %s, %s)
+            RETURNING id, from_id, to_id, text, card_json, created_at, read_at
+            """,
+            (
+                me,
+                user_id,
+                data["text"],
+                json.dumps(card, ensure_ascii=False) if card is not None else None,
+            ),
+        )
+        row = cur.fetchone() or {}
+    return {"message": chat_message_payload(row, me)}
+
+
+@router.post("/chats/{user_id}/read")
+async def mark_chat_read(
+    user_id: int,
+    identity: Tuple[int, str] = Depends(require_identity),
+) -> Dict[str, Any]:
+    """Отмечает все входящие сообщения от пользователя прочитанными."""
+    me, _username = _identity_parts(identity)
+    if user_id == me:
+        raise HTTPException(status_code=422, detail=SELF_CHAT_DETAIL)
+    with _cursor() as cur:
+        _ensure_seed_user(cur, user_id)
+        cur.execute(_USER_PROFILE_SELECT, (user_id,))
+        if cur.fetchone() is None:
+            raise HTTPException(status_code=404, detail=USER_NOT_FOUND_DETAIL)
+        cur.execute(
+            """
+            UPDATE social_messages SET read_at = NOW()
+            WHERE from_id = %s AND to_id = %s AND read_at IS NULL
+            """,
+            (user_id, me),
+        )
+        updated = int(getattr(cur, "rowcount", 0) or 0)
+    return {"ok": True, "updated": updated}

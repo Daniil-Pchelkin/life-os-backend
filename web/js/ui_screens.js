@@ -936,6 +936,7 @@
     /* --------------------------------------------------------- profile -- */
 
     function enhanceProfile(view) {
+        if (view.querySelector(".sp[data-sp-root]")) return;
         var panels = qsa(view, ".t-panel");
         if (panels.length) {
             var hero = panels[0];

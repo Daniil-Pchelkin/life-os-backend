@@ -1,0 +1,176 @@
+/* =====================================================================
+   ANALYTICS · cool graphite surfaces (same material as the Energy view)
+   ---------------------------------------------------------------------
+   Load AFTER css/analytics.css and css/reports.css.  The "infographic"
+   theme lives inside js/reports.js (injected <style>, id="rp-ig-css"),
+   i.e. AFTER every stylesheet — that is why its hard-coded brown
+   gradients are overridden here with #view-reports #reports-panel.rp-info
+   (higher specificity, not !important).
+
+   Energy reference (js/energy.js):
+     border   1px solid rgba(232,226,213,.085)
+     bg       radial(120% 90% at 100% 0, rgba(226,190,125,.075), transparent 55%),
+              radial(90% 80% at 0 100%, rgba(96,146,170,.055), transparent 60%),
+              linear-gradient(180deg,#15171d 0%,#101116 100%)
+     shadow   0 14px 34px rgba(0,0,0,.36), inset 0 1px 0 rgba(255,255,255,.035)
+     chip     rgba(255,255,255,.025) / border rgba(232,226,213,.06)
+     hairline rgba(247,227,182,.34) at the top of every card
+
+   Only the SURFACES change: gold headings, icons, data colours, gold
+   CTA and the heat-map scale stay accents exactly like in Energy.
+   Light theme is intentionally untouched (paper palette keeps contrast).
+   ===================================================================== */
+
+:root:not([data-theme="light"]) #view-reports #reports-panel,
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info {
+    /* every var-driven surface of analytics.css / reports.css */
+    --rp-card-bg: linear-gradient(180deg, #15171d 0%, #101116 100%);
+    --rp-surface: #101116;
+    --rp-chip: rgba(232, 226, 213, .035);
+    --rp-chip-strong: rgba(232, 226, 213, .075);
+    --rp-track: rgba(232, 226, 213, .085);
+    --rp-grid-line: rgba(232, 226, 213, .075);
+    --rp-shadow: 0 14px 34px rgba(0, 0, 0, .36);
+    --rp-shadow-sm: 0 10px 26px rgba(0, 0, 0, .30);
+    --rp-line: rgba(232, 226, 213, .085);
+    --rp-line-2: rgba(232, 226, 213, .16);
+    --rp-glow: rgba(255, 255, 255, .028);
+    --rp-hero: radial-gradient(120% 130% at 0% 0%, rgba(226, 190, 125, .075), transparent 55%);
+    --rp-stick: rgba(12, 13, 16, .88);
+}
+
+/* ---------- 1. Infographic hero (the big brown card) ---------- */
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-hero {
+    border: 1px solid rgba(232, 226, 213, .085);
+    background:
+        radial-gradient(120% 90% at 100% 0, rgba(226, 190, 125, .075), transparent 55%),
+        radial-gradient(90% 80% at 0 100%, rgba(96, 146, 170, .055), transparent 60%),
+        linear-gradient(180deg, #15171d 0%, #101116 100%);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .36), inset 0 1px 0 rgba(255, 255, 255, .035);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-hero::before {
+    content: '';
+    position: absolute;
+    left: 18px; right: 18px; top: 0; height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(247, 227, 182, .34), transparent);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-hero-orb {
+    /* the big warm halo that tinted the whole card — now a quiet neutral sheen */
+    background: radial-gradient(circle, rgba(255, 255, 255, .055), rgba(255, 255, 255, 0) 66%);
+    filter: none;
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-hero .rp-ig-ring-track { stroke: rgba(232, 226, 213, .09); }
+
+/* ---------- 2. Tiles / kpi cards / rings / cards ---------- */
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-tile,
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-rings,
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-card,
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-hint {
+    border-color: rgba(232, 226, 213, .085);
+    background:
+        radial-gradient(120% 90% at 100% 0, rgba(226, 190, 125, .055), transparent 55%),
+        linear-gradient(180deg, #15171d 0%, #101116 100%);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .30), inset 0 1px 0 rgba(255, 255, 255, .035);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-tile::before {
+    /* warm corner glow behind every KPI tile — swap for a neutral sheen */
+    background: radial-gradient(circle, rgba(255, 255, 255, .05), rgba(255, 255, 255, 0) 68%);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-card::before {
+    left: 18px; right: 18px;
+    background: linear-gradient(90deg, transparent, rgba(247, 227, 182, .30), transparent);
+}
+
+/* ---------- 3. "Synapse notices" strip ---------- */
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-pulse {
+    border-color: rgba(232, 226, 213, .085);
+    background: linear-gradient(180deg, #15171d 0%, #101116 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
+}
+
+/* ---------- 4. Empty states ---------- */
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-zero,
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-void {
+    border-color: rgba(232, 226, 213, .16);
+    background:
+        radial-gradient(110% 90% at 50% 0%, rgba(255, 255, 255, .045), transparent 62%),
+        linear-gradient(180deg, #15171d 0%, #101116 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
+}
+
+/* ---------- 5. Inner mini cards that use --rp-chip ---------- */
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-fact,
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-goal,
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-note,
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-flow-col {
+    border-color: rgba(232, 226, 213, .06);
+    background: rgba(255, 255, 255, .025);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-chip {
+    border-color: rgba(232, 226, 213, .09);
+    background: rgba(255, 255, 255, .055);
+}
+
+/* ---------- 6. Controls: tabs / period switch / hero chips ---------- */
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-tab {
+    background: rgba(255, 255, 255, .025);
+    border-color: rgba(232, 226, 213, .085);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-tab.on,
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-tab.on {
+    /* Energy badge material: thin warm hairline on a neutral pill */
+    background: rgba(226, 190, 125, .085);
+    border-color: rgba(226, 190, 125, .34);
+    color: var(--rp-amber-bright, var(--amber-bright, #f5dfb0));
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .20), inset 0 1px 0 rgba(255, 255, 255, .045);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-tabs {
+    background: transparent;
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-switch {
+    border-color: rgba(232, 226, 213, .085);
+    background: rgba(255, 255, 255, .025);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-sw.on {
+    background: rgba(226, 190, 125, .085);
+    box-shadow: inset 0 0 0 1px rgba(226, 190, 125, .32), 0 4px 14px rgba(0, 0, 0, .14);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-alltime {
+    background: linear-gradient(180deg, rgba(226, 190, 125, .12), rgba(226, 190, 125, .045));
+    border-color: rgba(226, 190, 125, .30);
+}
+
+/* ---------- 7. Classic (non-infographic) report blocks ----------
+   Fallback for every other analytics tab / older render path, so no
+   .rp-card / .rp-kpi / .rp-summary stays warm brown anywhere.       */
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-card,
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-kpi,
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-summary {
+    border-color: rgba(232, 226, 213, .085);
+    background:
+        radial-gradient(120% 90% at 100% 0, rgba(226, 190, 125, .055), transparent 55%),
+        linear-gradient(180deg, #15171d 0%, #101116 100%);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .30), inset 0 1px 0 rgba(255, 255, 255, .035);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-card::before,
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-summary::before {
+    background: linear-gradient(90deg, transparent, rgba(247, 227, 182, .30), transparent);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-summary::before {
+    inset: 0 0 auto; height: 1px;
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-empty,
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-empty-big {
+    border-color: rgba(232, 226, 213, .14);
+    background: rgba(255, 255, 255, .025);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-mini-3 > div,
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-hc:not(.lvl-1):not(.lvl-2):not(.lvl-3):not(.lvl-4) {
+    background: rgba(255, 255, 255, .025);
+    border-color: rgba(232, 226, 213, .065);
+}
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-card,
+:root:not([data-theme="light"]) #view-reports #reports-panel .rp-kpi {
+    transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+}

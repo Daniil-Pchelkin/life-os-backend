@@ -1,0 +1,137 @@
+/* ==========================================================================
+   SYNAPSE — FULLSCREEN PANELS LAYER
+   fullscreen_panels.js помечает видимые оверлеи/детальные экраны классами
+   .u2-fullscreen-panel (+ .u2-fs-backdrop / .u2-fs-self) и .u2-fullscreen-surface.
+   Модуль не создаёт кнопок и не меняет логику закрытия — только раскладку.
+   Настройки (#modal-settings) уже полноэкранные и не трогаются.
+   Навигационный лист (.nav-sheet), тосты и мелкие поповеры не затрагиваются.
+   ========================================================================== */
+
+html.u2-panel-open,
+body.u2-panel-open {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+}
+
+/* Пока открыта полноэкранная панель, док, верхняя полоса и плавающая
+   кнопка помощника скрыты. Возвращаются автоматически после снятия класса. */
+body.u2-panel-open .top-strip,
+body.u2-panel-open #u2-top,
+body.u2-panel-open .bottom-dock,
+body.u2-panel-open #u2-assist-open {
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   Корень оверлея / детального экрана
+   -------------------------------------------------------------------------- */
+.u2-fullscreen-panel {
+    position: fixed !important;
+    inset: 0 !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100vw !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    box-sizing: border-box !important;
+    /* JS выставляет --u2-fs-z = max(исходный z-index, 9500),
+       чтобы слои composer (100010) и repost-sheet (100020) остались выше. */
+    z-index: var(--u2-fs-z, 9500) !important;
+    isolation: isolate;
+    overscroll-behavior: contain;
+    animation: none !important;
+    transform: none !important;
+}
+
+/* Вариант A: оверлей с подложкой и поверхностью-листом/карточкой внутри.
+   Корень становится тёмной полноэкранной сценой; safe-area учитывается
+   отступами самого корня, чтобы поверхность не заезжала под вырезы. */
+.u2-fullscreen-panel.u2-fs-backdrop {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 0 !important;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px) !important;
+    background: #0a0a0d !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    overflow: hidden !important;
+}
+
+/* Вариант B: сам корень и есть экран (ридер, лента чата, помощник, игры). */
+.u2-fullscreen-panel.u2-fs-self {
+    border: 0 !important;
+    background-color: #0a0a0d !important;
+    overflow-x: hidden !important;
+}
+
+/* Игровые экраны раньше скроллились страницей — теперь скроллится сам корень. */
+.u2-fullscreen-panel.u2-fs-scroll {
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Поверхность внутри оверлея (лист, карточка, диалог)
+   -------------------------------------------------------------------------- */
+.u2-fullscreen-surface {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    flex: 1 1 auto !important;
+    align-self: stretch !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    box-sizing: border-box !important;
+    overflow-x: hidden !important;
+    animation: none !important;
+    transform: none !important;
+}
+
+/* Внутренние области .sc-* (чаты), .spc-body, .sf-rp-body, .gr-sheet-body и т.п.
+   сохраняют собственный overflow-y:auto / flex-скролл — мы его не перебиваем,
+   поэтому двойного скролла нет. */
+
+/* .view.active въезжает с transform — трансформированный предок ловит
+   position:fixed детей. Пока внутри вида есть наш полноэкранный слой,
+   анимация входа вида отключается (JS ставит .u2-fs-host-view). */
+.view.u2-fs-host-view {
+    animation: none !important;
+    transform: none !important;
+}
+
+/* Уважаем уменьшение движения: слой и так не анимирует. */
+@media (prefers-reduced-motion: reduce) {
+    .u2-fullscreen-panel,
+    .u2-fullscreen-surface {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+/* Печать: полноэкранный слой не должен ломать постраничный вывод. */
+@media print {
+    .u2-fullscreen-panel {
+        position: static !important;
+        height: auto !important;
+        width: auto !important;
+    }
+}

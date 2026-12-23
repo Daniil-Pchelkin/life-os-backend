@@ -62,10 +62,42 @@
         '.assist-quick-chip:disabled{opacity:.5;cursor:default}'
     ].join('\n');
 
+    /* Приветствие без примеров-подсказок: раньше в нём были «попроси
+       „добавь задачу…“, „запиши вес 78,5“…» — это тоже подсказки, убираем. */
     var DEFAULT_GREETING = 'Привет! Я Synapse — твой ИИ-помощник. Вижу твои записи в приложении: ' +
         'сон, настроение, энергию, питание, привычки, финансы, план и цели. Спрашивай что угодно ' +
-        'о саморазвитии — отвечу по твоим данным. А ещё могу записать: просто попроси «добавь ' +
-        'задачу…», «запиши вес 78,5», «настроение 7».';
+        'о саморазвитии — отвечу по твоим данным.';
+
+    /* Чистит приветствие от сервера от предложений-примеров и подсказок
+       («А ещё могу записать: просто попроси „…“», «Например, спроси „…“»).
+       Остальной текст приветствия не меняется. */
+    function stripGreetingHints(raw) {
+        if (typeof raw !== 'string') return '';
+        var t = raw.replace(/\s+/g, ' ').trim();
+        if (!t) return '';
+        /* Прячем текст в «ёлочках»: точки и многоточия внутри примеров не должны
+           рвать предложение и оставлять хвост подсказки вроде «попроси «…». */
+        var quotes = [];
+        var masked = t.replace(/«[^»]*»/g, function (m) {
+            quotes.push(m);
+            return '\u0001' + (quotes.length - 1) + '\u0002';
+        });
+        var sentences = masked.match(/[^.!?…]+(?:[.!?…]+|$)/g) || [masked];
+        var kept = [];
+        for (var i = 0; i < sentences.length; i++) {
+            var s = sentences[i];
+            var low = s.toLowerCase();
+            var quotedExample = /\u0001\d+\u0002/.test(s) &&
+                /(попроси|спроси|напиши|скажи|попробуй|например|запиши|добавь|отметь)/.test(low);
+            var leadIn = /^\s*(а ещё|ещё я|например|попробуй|просто попроси|подсказк)/.test(low) &&
+                /(записать|спросить|попроси|например|подсказк|попробуй)/.test(low);
+            if (quotedExample || leadIn) continue;
+            kept.push(s.replace(/\u0001(\d+)\u0002/g, function (_m, idx) {
+                return quotes[Number(idx)] || '';
+            }));
+        }
+        return kept.join(' ').replace(/\s+/g, ' ').trim();
+    }
 
     var DEFAULT_EXAMPLES = [
         'Почему я не могу уснуть?',
@@ -452,18 +484,20 @@
 
     function renderExamples() {
         var list = el('assist-example-list');
-        if (!list) return;
-        while (list.firstChild) list.removeChild(list.firstChild);
-        CHAT.examples.forEach(function (text) {
-            var chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = 'assist-example-chip';
-            chip.setAttribute('data-assist-example', text);
-            chip.textContent = text;
-            chip.onclick = function () { send(text); };
-            list.appendChild(chip);
-        });
-        list.hidden = !CHAT.examples.length || CHAT.examplesHidden;
+        // Prompt hints / example chips are intentionally disabled (product request):
+        // the assistant stays a clean chat with only the input and actions.
+        if (list) {
+            while (list.firstChild) list.removeChild(list.firstChild);
+            list.hidden = true;
+            list.setAttribute('aria-hidden', 'true');
+            list.style.setProperty('display', 'none', 'important');
+        }
+        var toggle = el('assist-examples');
+        if (toggle) {
+            toggle.hidden = true;
+            toggle.setAttribute('aria-hidden', 'true');
+            toggle.style.setProperty('display', 'none', 'important');
+        }
     }
 
     function resizeBox(box) {
@@ -511,45 +545,21 @@
         var list = el('assist-insight-list');
         if (!list) return;
         while (list.firstChild) list.removeChild(list.firstChild);
-        var items = CHAT.insights;
-        if (!items.length) { list.hidden = true; return; }
-        var head = document.createElement('div');
-        head.className = 'assist-insight-head';
-        head.textContent = 'Synapse замечает';
-        list.appendChild(head);
-        items.slice(0, MAX_INSIGHTS).forEach(function (item) {
-            var chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = 'assist-insight-chip';
-            chip.title = 'Спросить Synapse об этом';
-            var label = document.createElement('span');
-            label.className = 'assist-insight-text';
-            label.textContent = item.text;
-            chip.appendChild(label);
-            var arrow = document.createElement('span');
-            arrow.className = 'assist-insight-arrow';
-            arrow.setAttribute('aria-hidden', 'true');
-            arrow.textContent = '→';
-            chip.appendChild(arrow);
-            chip.addEventListener('click', function () { send(item.prompt); });
-            list.appendChild(chip);
-        });
-        list.hidden = false;
+        // "Synapse замечает" suggestion chips are prompt hints — disabled.
+        list.hidden = true;
+        list.setAttribute('aria-hidden', 'true');
+        list.style.setProperty('display', 'none', 'important');
     }
 
     function renderQuickActions() {
         var wrap = el('assist-quick');
         if (!wrap) return;
         while (wrap.firstChild) wrap.removeChild(wrap.firstChild);
-        QUICK_ACTIONS.forEach(function (action) {
-            var chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = 'assist-quick-chip';
-            chip.setAttribute('data-assist-quick', action.label);
-            chip.textContent = action.label;
-            chip.addEventListener('click', function () { send(action.prompt); });
-            wrap.appendChild(chip);
-        });
+        // Quick prompt chips are disabled; the input, mic, send and
+        // save/cancel proposal flow are untouched.
+        wrap.hidden = true;
+        wrap.setAttribute('aria-hidden', 'true');
+        wrap.style.setProperty('display', 'none', 'important');
     }
 
     function syncSuggestionControls() {
@@ -661,7 +671,12 @@
             });
             if (cleaned.length) CHAT.examples = cleaned.slice(0, 8);
         }
-        if (typeof d.greeting === 'string' && d.greeting.trim()) CHAT.greeting = d.greeting.trim().slice(0, 1500);
+        if (typeof d.greeting === 'string' && d.greeting.trim()) {
+            /* убираем примеры-подсказки из приветствия сервера; если после
+               чистки ничего не осталось — оставляем прежнее приветствие */
+            var cleanGreeting = stripGreetingHints(d.greeting.trim());
+            if (cleanGreeting) CHAT.greeting = cleanGreeting.slice(0, 1500);
+        }
         renderExamples();
         render();
     }

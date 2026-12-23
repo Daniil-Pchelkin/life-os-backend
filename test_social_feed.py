@@ -53,6 +53,12 @@ class FakeDB:
         self.reposts: set = set()
         self.next_post_id = 1
         self.next_comment_id = 1
+        self.assets: dict = {}
+        self.photos: dict = {}
+        self.messages: dict = {}
+        self.next_asset_id = 1
+        self.next_photo_id = 1
+        self.next_message_id = 1
         self._last_ts = BASE_TIME
 
     def now(self) -> dt.datetime:
@@ -67,6 +73,7 @@ class FakeDB:
                 "username": username or f"OPERATOR_{telegram_id}",
                 "total_xp": total_xp,
                 "streak_days": streak_days,
+                "avatar_url": None,
             }
 
     def drop_post(self, post_id):
@@ -121,7 +128,11 @@ class FakeCursor:
 
         if s.startswith("SELECT pg_advisory_xact_lock("):
             return None
-        if s.startswith("CREATE TABLE") or s.startswith("CREATE INDEX"):
+        if (
+            s.startswith("CREATE TABLE")
+            or s.startswith("CREATE INDEX")
+            or s.startswith("ALTER TABLE")
+        ):
             return None
 
         if s == "SELECT COUNT(*) AS n FROM social_feed_posts":
@@ -147,6 +158,25 @@ class FakeCursor:
             return None
 
         # --- social_feed_posts ---
+        if s.startswith(
+            "INSERT INTO social_feed_posts (author_id, title, body, tags, "
+            "style_json, content_json) VALUES"
+        ):
+            post_id = db.next_post_id
+            db.next_post_id += 1
+            created = db.now()
+            db.posts[post_id] = {
+                "id": post_id,
+                "author_id": p[0],
+                "title": p[1],
+                "body": p[2],
+                "tags": list(p[3]),
+                "style_json": p[4],
+                "content_json": json.loads(p[5]) if isinstance(p[5], str) else p[5],
+                "created_at": created,
+            }
+            self._one({"id": post_id, "created_at": created})
+            return None
         if s.startswith(
             "INSERT INTO social_feed_posts (author_id, title, body, tags, "
             "style_json, created_at) VALUES"
@@ -203,10 +233,13 @@ class FakeCursor:
             rest = list(p[2:])
             where_id = None
             where_before = None
+            where_author = None
             if "WHERE p.id = %s" in s:
                 where_id = rest.pop(0)
             elif "WHERE p.id < %s" in s:
                 where_before = rest.pop(0)
+            elif "WHERE p.author_id = %s" in s:
+                where_author = rest.pop(0)
             limit = rest[0]
             rows = []
             ordered = sorted(
@@ -218,6 +251,8 @@ class FakeCursor:
                 if where_id is not None and post["id"] != where_id:
                     continue
                 if where_before is not None and post["id"] >= where_before:
+                    continue
+                if where_author is not None and post["author_id"] != where_author:
                     continue
                 author = db.users.get(post["author_id"])
                 if author is None:
@@ -376,6 +411,238 @@ class FakeCursor:
             return None
         if s == "SELECT COUNT(*) AS n FROM social_post_reposts WHERE post_id = %s":
             self._one({"n": sum(1 for r in db.reposts if r[0] == p[0])})
+            return None
+
+        # --- user profiles ---
+        if s == (
+            "SELECT telegram_id, username, avatar_url, total_xp, streak_days "
+            "FROM users WHERE telegram_id = %s"
+        ):
+            user = db.users.get(p[0])
+            self._one(dict(user) if user else None)
+            return None
+        if s == (
+            "SELECT telegram_id, username, avatar_url, total_xp, streak_days "
+            "FROM users WHERE telegram_id = ANY(%s)"
+        ):
+            wanted = set(p[0] or [])
+            self._rows = [dict(u) for uid, u in db.users.items() if uid in wanted]
+            return None
+        if s == "SELECT COUNT(*) AS n FROM social_feed_posts WHERE author_id = %s":
+            self._one(
+                {
+                    "n": sum(
+                        1 for post in db.posts.values() if post["author_id"] == p[0]
+                    )
+                }
+            )
+            return None
+
+        # --- media assets ---
+        if s.startswith(
+            "INSERT INTO social_media_assets (token, owner_id, kind, mime, "
+            "filename, size, data) VALUES"
+        ):
+            asset_id = db.next_asset_id
+            db.next_asset_id += 1
+            db.assets[p[0]] = {
+                "id": asset_id,
+                "token": p[0],
+                "owner_id": p[1],
+                "kind": p[2],
+                "mime": p[3],
+                "filename": p[4],
+                "size": p[5],
+                "data": _as_bytes(p[6]),
+                "created_at": db.now(),
+            }
+            self.rowcount = 1
+            return None
+        if s == "SELECT mime, filename, size, data FROM social_media_assets WHERE token = %s":
+            asset = db.assets.get(p[0])
+            self._one(
+                None
+                if asset is None
+                else {
+                    "mime": asset["mime"],
+                    "filename": asset["filename"],
+                    "size": asset["size"],
+                    "data": memoryview(asset["data"]),
+                }
+            )
+            return None
+
+        # --- profile photos ---
+        if s == "SELECT COUNT(*) AS n FROM social_profile_photos WHERE user_id = %s":
+            self._one(
+                {
+                    "n": sum(
+                        1 for ph in db.photos.values() if ph["user_id"] == p[0]
+                    )
+                }
+            )
+            return None
+        if s.startswith(
+            "INSERT INTO social_profile_photos (user_id, token, mime, data) VALUES"
+        ):
+            photo_id = db.next_photo_id
+            db.next_photo_id += 1
+            created = db.now()
+            db.photos[photo_id] = {
+                "id": photo_id,
+                "user_id": p[0],
+                "token": p[1],
+                "mime": p[2],
+                "data": _as_bytes(p[3]),
+                "created_at": created,
+            }
+            self._one({"id": photo_id, "created_at": created})
+            return None
+        if s == (
+            "SELECT id, created_at FROM social_profile_photos WHERE user_id = %s "
+            "ORDER BY created_at DESC, id DESC"
+        ):
+            self._rows = [
+                {"id": ph["id"], "created_at": ph["created_at"]}
+                for ph in sorted(
+                    db.photos.values(),
+                    key=lambda item: (item["created_at"], item["id"]),
+                    reverse=True,
+                )
+                if ph["user_id"] == p[0]
+            ]
+            return None
+        if s == "SELECT mime, data FROM social_profile_photos WHERE id = %s":
+            ph = db.photos.get(p[0])
+            self._one(
+                None
+                if ph is None
+                else {"mime": ph["mime"], "data": memoryview(ph["data"])}
+            )
+            return None
+        if s == "DELETE FROM social_profile_photos WHERE id = %s AND user_id = %s":
+            ph = db.photos.get(p[0])
+            if ph is not None and ph["user_id"] == p[1]:
+                db.photos.pop(p[0], None)
+                self.rowcount = 1
+            else:
+                self.rowcount = 0
+            return None
+
+        # --- chats (social_messages) ---
+        if s.startswith(
+            "SELECT peer_id, MAX(id) AS last_id FROM ( SELECT id, CASE WHEN "
+            "from_id = %s THEN to_id ELSE from_id END AS peer_id FROM "
+            "social_messages WHERE from_id = %s OR to_id = %s ) AS dialogs "
+            "GROUP BY peer_id"
+        ):
+            me = p[0]
+            pairs: dict = {}
+            for msg in db.messages.values():
+                if msg["from_id"] == me or msg["to_id"] == me:
+                    peer = msg["to_id"] if msg["from_id"] == me else msg["from_id"]
+                    pairs[peer] = max(pairs.get(peer, 0), msg["id"])
+            self._rows = [
+                {"peer_id": peer, "last_id": last_id}
+                for peer, last_id in pairs.items()
+            ]
+            return None
+        if s == (
+            "SELECT id, from_id, to_id, text, card_json, created_at, read_at "
+            "FROM social_messages WHERE id = ANY(%s)"
+        ):
+            wanted = set(p[0] or [])
+            self._rows = [
+                dict(db.messages[mid])
+                for mid in sorted(wanted)
+                if mid in db.messages
+            ]
+            return None
+        if s == (
+            "SELECT from_id, COUNT(*) AS n FROM social_messages "
+            "WHERE to_id = %s AND read_at IS NULL GROUP BY from_id"
+        ):
+            counts: dict = {}
+            for msg in db.messages.values():
+                if msg["to_id"] == p[0] and msg["read_at"] is None:
+                    counts[msg["from_id"]] = counts.get(msg["from_id"], 0) + 1
+            self._rows = [
+                {"from_id": from_id, "n": n} for from_id, n in counts.items()
+            ]
+            return None
+        if s.startswith(
+            "SELECT id, from_id, to_id, text, card_json, created_at, read_at "
+            "FROM social_messages WHERE ((from_id = %s AND to_id = %s) OR "
+            "(from_id = %s AND to_id = %s))"
+        ):
+            a, b = p[0], p[1]
+            after = p[4] if "AND id > %s" in s else None
+            limit = p[5] if after is not None else p[4]
+            rows = [
+                dict(msg)
+                for msg in sorted(db.messages.values(), key=lambda item: item["id"])
+                if (msg["from_id"] == a and msg["to_id"] == b)
+                or (msg["from_id"] == b and msg["to_id"] == a)
+            ]
+            if after is not None:
+                rows = [msg for msg in rows if msg["id"] > after][:limit]
+            else:
+                rows = rows[-limit:][::-1]
+            self._rows = rows
+            return None
+        if s == (
+            "SELECT COUNT(*) AS n FROM social_messages WHERE from_id = %s "
+            "AND created_at > NOW() - INTERVAL '1 minute'"
+        ):
+            cutoff = db._last_ts - dt.timedelta(seconds=60)
+            self._one(
+                {
+                    "n": sum(
+                        1
+                        for msg in db.messages.values()
+                        if msg["from_id"] == p[0]
+                        and msg["created_at"] is not None
+                        and msg["created_at"] > cutoff
+                    )
+                }
+            )
+            return None
+        if s == (
+            "UPDATE social_messages SET read_at = NOW() WHERE from_id = %s "
+            "AND to_id = %s AND read_at IS NULL"
+        ):
+            updated = 0
+            for msg in db.messages.values():
+                if (
+                    msg["from_id"] == p[0]
+                    and msg["to_id"] == p[1]
+                    and msg["read_at"] is None
+                ):
+                    msg["read_at"] = db.now()
+                    updated += 1
+            self.rowcount = updated
+            return None
+        if s.startswith(
+            "INSERT INTO social_messages (from_id, to_id, text, card_json) VALUES"
+        ):
+            message_id = db.next_message_id
+            db.next_message_id += 1
+            created = db.now()
+            card_raw = p[3]
+            db.messages[message_id] = {
+                "id": message_id,
+                "from_id": p[0],
+                "to_id": p[1],
+                "text": p[2],
+                "card_json": (
+                    json.loads(card_raw)
+                    if isinstance(card_raw, str)
+                    else card_raw
+                ),
+                "created_at": created,
+                "read_at": None,
+            }
+            self._one(dict(db.messages[message_id]))
             return None
 
         raise AssertionError(f"FakeCursor: unexpected SQL: {s[:160]}")
@@ -653,7 +920,8 @@ class SocialFeedPureTests(unittest.TestCase):
         for statement in statements:
             self.assertTrue(
                 statement.startswith("CREATE TABLE IF NOT EXISTS")
-                or statement.startswith("CREATE INDEX IF NOT EXISTS"),
+                or statement.startswith("CREATE INDEX IF NOT EXISTS")
+                or statement.startswith("ALTER TABLE"),
                 statement[:80],
             )
         self.assertEqual(len(statements), len(set(statements)))
@@ -669,6 +937,8 @@ class SocialFeedPureTests(unittest.TestCase):
             "social_post_reactions",
             "social_post_comments",
             "social_post_reposts",
+            "social_media_assets",
+            "social_profile_photos",
         ):
             self.assertIn(f"CREATE TABLE IF NOT EXISTS {table}", ddl)
         for index in (
@@ -678,6 +948,8 @@ class SocialFeedPureTests(unittest.TestCase):
             "social_post_reactions_user_idx",
             "social_post_comments_post_idx",
             "social_post_reposts_user_idx",
+            "social_media_assets_owner_idx",
+            "social_profile_photos_user_idx",
         ):
             self.assertIn(f"CREATE INDEX IF NOT EXISTS {index}", ddl)
         # Внешние ключи с каскадом (удаление поста чистит всё связанное).
@@ -685,8 +957,19 @@ class SocialFeedPureTests(unittest.TestCase):
         self.assertIn("REFERENCES users(telegram_id)", ddl)
         self.assertIn("token VARCHAR(64) NOT NULL UNIQUE", ddl)
         self.assertIn("style_json JSONB", ddl)
+        self.assertIn("content_json JSONB NOT NULL DEFAULT '{}'::jsonb", ddl)
         self.assertIn("tags TEXT[]", ddl)
-        self.assertIn("CHECK (reaction IN ('fire', 'strong', 'insight', 'support', 'heart'))", ddl)
+        self.assertIn("ADD COLUMN IF NOT EXISTS content_json JSONB", ddl)
+        self.assertIn("ADD COLUMN IF NOT EXISTS avatar_url TEXT NULL", ddl)
+        self.assertIn("DROP CONSTRAINT IF EXISTS social_post_reactions_type_check", ddl)
+        self.assertIn(
+            "CHECK (reaction IN ('like', 'heart', 'fire', 'strong', 'insight', 'support',\n"
+            "                            'laugh', 'wow', 'sad', 'angry', 'dislike', 'sick'))",
+            ddl,
+        )
+        for reaction in social_feed.REACTIONS:
+            self.assertIn(f"'{reaction}'", ddl)
+        self.assertEqual(ddl.count("ADD CONSTRAINT social_post_reactions_type_check"), 1)
         for mime in ("video/mp4", "video/webm", "video/quicktime", "video/x-m4v"):
             self.assertIn(f"'{mime}'", ddl)
         self.assertIn("char_length(title) <= 120", ddl)
@@ -741,7 +1024,8 @@ class SocialFeedPureTests(unittest.TestCase):
                 {"reaction": "unknown", "n": 99},
             ]
         )
-        self.assertEqual(counts, {"fire": 2, "strong": 0, "insight": 0, "support": 0, "heart": 1})
+        self.assertEqual(counts, {**{k: 0 for k in social_feed.REACTIONS}, "fire": 2, "heart": 1})
+        self.assertEqual(list(counts), list(social_feed.REACTIONS))
         self.assertEqual(social_feed.empty_reactions(), {k: 0 for k in social_feed.REACTIONS})
 
         grouped = social_feed.group_reaction_counts(
@@ -922,9 +1206,20 @@ class SocialFeedApiTests(unittest.TestCase):
             ("POST", "/social/posts/{post_id}/comments"),
             ("POST", "/social/posts/{post_id}/repost"),
             ("GET", "/social/media/{token}"),
+            ("POST", "/social/assets/upload"),
+            ("GET", "/social/assets/{token}"),
+            ("GET", "/social/photos/{photo_id}"),
+            ("POST", "/social/profile/photos"),
+            ("DELETE", "/social/profile/photos/{photo_id}"),
+            ("GET", "/social/profile"),
+            ("GET", "/social/profile/{user_id}"),
+            ("GET", "/social/chats"),
+            ("GET", "/social/chats/{user_id}"),
+            ("POST", "/social/chats/{user_id}"),
+            ("POST", "/social/chats/{user_id}/read"),
         }
         self.assertTrue(expected.issubset(routes), expected - routes)
-        self.assertEqual(len(social_feed.router.routes), 8)
+        self.assertEqual(len(social_feed.router.routes), 19)
 
     def test_feed_requires_auth_and_media_is_public(self):
         self.use_db()

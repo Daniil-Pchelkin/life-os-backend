@@ -1,5 +1,5 @@
 /* ============================================================
-   social_feed.css — лента сообщества «Пульс» на вкладке «Сегодня»
+   social_feed.css — лента сообщества «Лента» на вкладке «Сегодня»
    ------------------------------------------------------------
    Все селекторы с префиксом sf- и корнем #home-feed (кроме
    скрытия старых панелей и всплывающего тоста .sf-toast).
@@ -51,7 +51,7 @@
 }
 #home-feed .sf-ic svg { display: block; width: 100%; height: 100%; }
 
-/* 3. Шапка: «Посты сообщества» / «Пульс» / подпись / кнопка */
+/* 3. Шапка: «Посты сообщества» / «Лента» / подпись / кнопка */
 #home-feed .sf-head {
     display: flex;
     align-items: flex-end;
@@ -155,6 +155,19 @@
     overflow: hidden;
 }
 #home-feed .sf-avatar-sm { width: 26px; height: 26px; font-size: 11px; }
+#home-feed .sf-avatar-img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+#home-feed .sf-avatar-btn {
+    flex: 0 0 auto;
+    display: inline-flex; align-items: center; justify-content: center;
+    margin: 0; padding: 0;
+    border: 0; border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+    -webkit-appearance: none; appearance: none;
+    transition: transform .12s ease, box-shadow .18s ease;
+}
+#home-feed .sf-avatar-btn:hover { transform: translateY(-1px); box-shadow: 0 0 0 2px rgba(226, 190, 125, .28); }
+#home-feed .sf-avatar-btn:focus-visible { outline: 2px solid var(--sf-amber); outline-offset: 2px; }
 
 #home-feed .sf-who { flex: 1 1 auto; min-width: 0; }
 #home-feed .sf-name-row {
@@ -165,6 +178,16 @@
     color: #f2ede1;
     overflow-wrap: anywhere;
 }
+#home-feed .sf-name-btn {
+    margin: 0; padding: 0;
+    border: 0; background: transparent;
+    text-align: left;
+    cursor: pointer;
+    -webkit-appearance: none; appearance: none;
+    transition: color .16s ease;
+}
+#home-feed .sf-name-btn:hover { color: var(--sf-amber-bright); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+#home-feed .sf-name-btn:focus-visible { outline: 2px solid var(--sf-amber); outline-offset: 2px; border-radius: 4px; }
 #home-feed .sf-badge {
     flex: 0 0 auto;
     padding: 4px 6px;
@@ -245,6 +268,60 @@
     overflow-wrap: inherit; word-break: inherit;
 }
 
+/* 5b. Rich content (content.blocks v1). Разметка — только классами, цвет — из whitelist #hex. */
+#home-feed .sf-body.sf-rich {
+    color: #e9e3d6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+#home-feed .sf-rich .sf-rt { color: inherit; }
+#home-feed .sf-rich .sf-rt-b { font-weight: 700; }
+#home-feed .sf-rich .sf-rt-i { font-style: italic; }
+#home-feed .sf-rich .sf-rt-u { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+#home-feed .sf-rich .sf-rt-s { text-decoration: line-through; }
+#home-feed .sf-rich .sf-rt-u.sf-rt-s { text-decoration: underline line-through; }
+#home-feed .sf-rich .sf-rt-font-sans { font-family: var(--sf-sans); }
+#home-feed .sf-rich .sf-rt-font-serif { font-family: var(--sf-serif); }
+#home-feed .sf-rich .sf-rt-font-mono { font-family: var(--sf-mono); }
+#home-feed .sf-rich .sf-rt-font-display { font-family: var(--sf-display); letter-spacing: .012em; }
+#home-feed .sf-rich .sf-rt-size-s { font-size: 13px; }
+#home-feed .sf-rich .sf-rt-size-m { font-size: 15px; }
+#home-feed .sf-rich .sf-rt-size-l { font-size: 18px; }
+#home-feed .sf-rich .sf-rt-link {
+    color: #e8c98c;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: rgba(232, 201, 140, .5);
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    cursor: pointer;
+}
+#home-feed .sf-rich .sf-rt-link:hover { color: var(--sf-amber-bright); text-decoration-color: currentColor; }
+#home-feed .sf-rich .sf-rimg {
+    display: block;
+    width: auto; max-width: 100%; height: auto; max-height: 560px;
+    margin: 8px 0;
+    border: 1px solid rgba(226, 190, 125, .14);
+    border-radius: 14px;
+    background: #08080a;
+    object-fit: contain;
+}
+#home-feed .sf-rich .sf-rvideo {
+    display: block;
+    width: 100%; max-height: 440px;
+    margin: 8px 0;
+    border: 1px solid rgba(226, 190, 125, .14);
+    border-radius: 14px;
+    background: #000;
+    object-fit: contain;
+}
+#home-feed .sf-rich > .sf-rimg:first-child,
+#home-feed .sf-rich > .sf-rvideo:first-child { margin-top: 0; }
+#home-feed .sf-rich > .sf-rimg:last-child,
+#home-feed .sf-rich > .sf-rvideo:last-child { margin-bottom: 0; }
+
 /* 6. Теги */
 #home-feed .sf-tags {
     display: flex; flex-wrap: wrap; gap: 6px;
@@ -277,8 +354,8 @@
 /* 8. Реакции */
 #home-feed .sf-reactions {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px 5px;
     margin-top: 13px;
 }
 #home-feed .sf-rx {
@@ -309,6 +386,22 @@
 #home-feed .sf-rx:active { transform: scale(.95); }
 #home-feed .sf-rx.is-busy { opacity: .6; }
 #home-feed .sf-rx:focus-visible { outline: 2px solid var(--sf-amber); outline-offset: 1px; }
+/* Негативные реакции (sad, angry, dislike, sick) — приглушённые, красноватые. */
+#home-feed .sf-rx-neg {
+    color: #a5968d;
+    border-color: rgba(217, 107, 67, .15);
+    background: rgba(217, 107, 67, .035);
+}
+#home-feed .sf-rx-neg .sf-rx-emoji { opacity: .82; filter: saturate(.82); }
+#home-feed .sf-rx-neg:hover { border-color: rgba(217, 107, 67, .4); color: #f0b59c; }
+#home-feed .sf-rx-neg:focus-visible { outline-color: #d98b72; }
+#home-feed .sf-rx-neg[aria-pressed="true"] {
+    border-color: rgba(217, 107, 67, .58);
+    background: linear-gradient(180deg, rgba(217, 107, 67, .23), rgba(217, 107, 67, .08));
+    color: #f3b39d;
+    box-shadow: 0 0 16px rgba(217, 107, 67, .1);
+}
+#home-feed .sf-rx-neg[aria-pressed="true"] .sf-rx-emoji { opacity: 1; filter: none; }
 
 /* 9. Нижняя панель действий */
 #home-feed .sf-actions {
@@ -470,8 +563,8 @@
 #home-feed .sf-sk-line { height: 11px; margin-bottom: 8px; }
 #home-feed .sf-sk-90 { width: 92%; }
 #home-feed .sf-sk-70 { width: 64%; }
-#home-feed .sf-sk-pills { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
-#home-feed .sf-sk-pill { height: 34px; border-radius: 12px; }
+#home-feed .sf-sk-pills { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px 5px; align-items: center; }
+  #home-feed .sf-sk-pill { height: 26px; border-radius: 10px; }
 @keyframes sf-shimmer {
     0% { background-position: 200% 0; }
     100% { background-position: -200% 0; }
@@ -562,7 +655,7 @@
     position: fixed;
     left: 50%;
     bottom: calc(88px + env(safe-area-inset-bottom, 0px));
-    z-index: 13000;
+    z-index: 100050;
     max-width: min(420px, calc(100vw - 28px));
     padding: 10px 16px;
     border: 1px solid rgba(226, 190, 125, .4);
@@ -584,12 +677,242 @@
     transform: translate(-50%, 0);
 }
 
+
+/* 13b. Репост: лист выбора чата «Куда отправить» (вне #home-feed, общие токены-литералы) */
+body.sf-rp-lock { overflow: hidden !important; }
+.sf-rp-root {
+    position: fixed; inset: 0;
+    z-index: 100020;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+    color: #e8e2d5;
+    text-align: left;
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    font-size: 14px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+.sf-rp-root[hidden] { display: none !important; }
+.sf-rp-root *, .sf-rp-root *::before, .sf-rp-root *::after { box-sizing: border-box; }
+.sf-rp-root button { -webkit-tap-highlight-color: transparent; }
+.sf-rp-backdrop {
+    position: absolute; inset: 0;
+    background: rgba(4, 4, 6, .74);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.sf-rp-sheet {
+    position: relative; z-index: 1;
+    display: flex; flex-direction: column;
+    width: min(100%, 430px);
+    max-height: min(78dvh, 640px);
+    border: 1px solid rgba(226, 190, 125, .24);
+    border-radius: 22px;
+    background:
+        radial-gradient(120% 70% at 100% 0%, rgba(226, 190, 125, .09), transparent 55%),
+        linear-gradient(180deg, rgba(26, 25, 28, .98), rgba(14, 14, 17, .99));
+    box-shadow: 0 34px 90px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .05);
+    color: #e8e2d5;
+    overflow: hidden;
+    animation: sf-rp-rise .24s ease both;
+}
+@keyframes sf-rp-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+.sf-rp-sheet:focus { outline: none; }
+.sf-rp-head {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 18px 16px 13px 20px;
+    border-bottom: 1px solid rgba(232, 226, 213, .07);
+}
+.sf-rp-head-text { flex: 1 1 auto; min-width: 0; }
+.sf-rp-kicker {
+    color: #e2be7d;
+    font: 600 9.5px/1.4 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: .16em; text-transform: uppercase;
+}
+.sf-rp-title {
+    margin: 3px 0 0;
+    color: #f5dfb0;
+    font: 700 24px/1.15 "Rajdhani", "Segoe UI", system-ui, sans-serif;
+    letter-spacing: .01em;
+}
+.sf-rp-sub {
+    margin: 5px 0 0;
+    color: #a79f8f;
+    font: 400 12.5px/1.45 "Inter", "Segoe UI", system-ui, sans-serif;
+    overflow: hidden; display: -webkit-box;
+    -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+}
+.sf-rp-close {
+    flex: 0 0 auto;
+    width: 38px; height: 38px;
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 0;
+    border: 1px solid rgba(232, 226, 213, .1);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .03);
+    color: #b8b1a3;
+    cursor: pointer;
+    -webkit-appearance: none; appearance: none;
+}
+.sf-rp-close .sf-ic { display: inline-flex; width: 16px; height: 16px; }
+.sf-rp-close .sf-ic svg { display: block; width: 100%; height: 100%; }
+.sf-rp-close:hover:not(:disabled) { color: #f5dfb0; border-color: rgba(226, 190, 125, .34); }
+.sf-rp-close:disabled { opacity: .45; cursor: default; }
+.sf-rp-body {
+    flex: 1 1 auto; min-height: 0;
+    overflow-y: auto;
+    padding: 10px;
+    scrollbar-width: thin; scrollbar-color: rgba(226, 190, 125, .3) transparent;
+}
+.sf-rp-status {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 32px 16px;
+    text-align: center;
+    color: #a79f8f;
+    font: 400 13px/1.5 "Inter", "Segoe UI", system-ui, sans-serif;
+}
+.sf-rp-status-title { color: #e8e2d5; font: 600 13.5px/1.45 "Inter", "Segoe UI", system-ui, sans-serif; overflow-wrap: anywhere; }
+.sf-rp-status-err .sf-rp-status-title { color: #f0b59c; }
+.sf-rp-status-text { font-size: 12px; color: #948c7d; overflow-wrap: anywhere; }
+.sf-rp-empty-ico {
+    width: 42px; height: 42px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 50%;
+    border: 1px solid rgba(226, 190, 125, .28);
+    background: rgba(226, 190, 125, .07);
+    color: #e2be7d; font-size: 18px;
+}
+.sf-rp-spin {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    border: 2px solid rgba(226, 190, 125, .2);
+    border-top-color: #e2be7d;
+    animation: sf-rp-rot .8s linear infinite;
+}
+@keyframes sf-rp-rot { to { transform: rotate(360deg); } }
+.sf-rp-retry {
+    min-height: 34px; padding: 0 14px;
+    border: 1px solid rgba(226, 190, 125, .4);
+    border-radius: 999px;
+    background: rgba(226, 190, 125, .08);
+    color: #f5dfb0;
+    font: 600 11.5px/1 "Inter", "Segoe UI", system-ui, sans-serif;
+    cursor: pointer;
+    -webkit-appearance: none; appearance: none;
+}
+.sf-rp-retry:hover { background: rgba(226, 190, 125, .16); }
+.sf-rp-retry:focus-visible { outline: 2px solid #e2be7d; outline-offset: 2px; }
+.sf-rp-list { display: flex; flex-direction: column; gap: 4px; }
+.sf-rp-chat {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; min-height: 58px;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 14px;
+    background: transparent;
+    color: inherit; font: inherit; text-align: left;
+    cursor: pointer;
+    -webkit-appearance: none; appearance: none;
+    transition: background .16s ease, border-color .16s ease;
+}
+.sf-rp-chat:hover:not(:disabled) { background: rgba(226, 190, 125, .07); border-color: rgba(226, 190, 125, .18); }
+.sf-rp-chat:focus-visible { outline: 2px solid #e2be7d; outline-offset: 1px; }
+.sf-rp-chat:disabled { cursor: default; }
+.sf-rp-chat:disabled:not(.is-sending) { opacity: .45; }
+.sf-rp-chat.is-sending { background: rgba(226, 190, 125, .08); border-color: rgba(226, 190, 125, .24); }
+.sf-rp-av {
+    flex: 0 0 auto;
+    width: 40px; height: 40px;
+    display: inline-flex; align-items: center; justify-content: center;
+    overflow: hidden;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, .14);
+    background: linear-gradient(140deg, #3c4250, #20242e);
+    color: #fff7e6;
+    font: 700 15px/1 "Rajdhani", "Segoe UI", system-ui, sans-serif;
+    text-transform: uppercase;
+    user-select: none; -webkit-user-select: none;
+}
+.sf-rp-av-img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.sf-rp-chat-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sf-rp-chat-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sf-rp-chat-name {
+    color: #f2ede1;
+    font: 600 13.5px/1.3 "Inter", "Segoe UI", system-ui, sans-serif;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sf-rp-unread {
+    flex: 0 0 auto;
+    min-width: 18px; padding: 2px 5px;
+    border-radius: 999px;
+    background: #e2be7d; color: #1a160e;
+    font: 700 9.5px/1.3 "JetBrains Mono", ui-monospace, Consolas, monospace;
+    text-align: center;
+}
+.sf-rp-chat-prev {
+    color: #8f887b;
+    font: 400 12px/1.4 "Inter", "Segoe UI", system-ui, sans-serif;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sf-rp-go {
+    flex: 0 0 auto; margin-left: 4px;
+    color: #bfa87d;
+    font: 600 11px/1.2 "Inter", "Segoe UI", system-ui, sans-serif;
+    white-space: nowrap;
+}
+.sf-rp-send-err {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+    margin: 8px 4px 2px;
+    padding: 10px 12px;
+    border: 1px solid rgba(217, 107, 67, .36);
+    border-radius: 12px;
+    background: rgba(217, 107, 67, .08);
+    color: #f0b59c;
+    font: 400 12px/1.45 "Inter", "Segoe UI", system-ui, sans-serif;
+}
+.sf-rp-send-err-text { flex: 1 1 100%; overflow-wrap: anywhere; }
+.sf-rp-foot {
+    flex: 0 0 auto;
+    display: flex; justify-content: flex-end; gap: 8px;
+    padding: 12px 18px 16px;
+    border-top: 1px solid rgba(232, 226, 213, .07);
+}
+.sf-rp-cancel {
+    min-height: 38px; padding: 0 18px;
+    border: 1px solid rgba(232, 226, 213, .14);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .03);
+    color: #d8d2c5;
+    font: 600 12.5px/1 "Inter", "Segoe UI", system-ui, sans-serif;
+    cursor: pointer;
+    -webkit-appearance: none; appearance: none;
+}
+.sf-rp-cancel:hover:not(:disabled) { border-color: rgba(226, 190, 125, .36); color: #f5dfb0; }
+.sf-rp-cancel:disabled { opacity: .45; cursor: default; }
+.sf-rp-cancel:focus-visible { outline: 2px solid #e2be7d; outline-offset: 2px; }
+
+@media (max-width: 520px) {
+    .sf-rp-root { padding: 0; align-items: stretch; }
+    .sf-rp-sheet { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0; border: 0; }
+    .sf-rp-head { padding: calc(16px + env(safe-area-inset-top, 0px)) 14px 13px 18px; }
+    .sf-rp-title { font-size: 26px; }
+    .sf-rp-body { padding: 8px 10px; }
+    .sf-rp-foot { padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+    .sf-rp-cancel { min-height: 42px; flex: 1 1 auto; }
+    .sf-rp-chat { min-height: 62px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sf-rp-sheet { animation: none; }
+    .sf-rp-spin { animation: none; }
+    .sf-rp-chat { transition: none; }
+}
+
 /* 14. Узкие экраны (360–430px) и десктоп */
 @media (max-width: 380px) {
     #home-feed .sf-card { padding: 13px 12px 8px; border-radius: 18px; }
     #home-feed .sf-compose-btn { min-height: 38px; padding: 0 12px 0 9px; font-size: 12px; gap: 6px; }
     #home-feed .sf-head { gap: 8px 10px; padding: 8px 2px 10px; }
     #home-feed .sf-title { font-size: 26px; }
+    #home-feed .sf-reactions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     #home-feed .sf-rx { min-height: 34px; font-size: 10.5px; }
     #home-feed .sf-act { padding: 6px 6px; font-size: 11px; gap: 5px; }
     #home-feed .sf-avatar { width: 34px; height: 34px; font-size: 14px; }
