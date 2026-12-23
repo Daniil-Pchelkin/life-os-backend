@@ -108,15 +108,15 @@ globalThis.fetch = async (url) => {
   if (body.includes('/access')) {
     if (MODE === 'denied') {
       return json({ status: 'success', available: true, allowed: false,
-                    reason: 'trial_expired', trial_days: 3 });
+  reason: 'trial_expired', trial_days: 7 });
     }
     return json({ status: 'success', available: true, allowed: true,
-                  reason: 'trial', trial_days: 3, trial_days_left: 3 });
+  reason: 'trial', trial_days: 7, trial_days_left: 7 });
   }
   if (body.includes('/plans')) {
     return json({ status: 'success', currency: 'RUB', payment: 'sbp', plans: [
-      { plan_id: 'm1', title: '1 месяц', price_kop: 24900, price: '249 ₽',
-        base_kop: 29900, discount_percent: 17, monthly: true, featured: false },
+  { plan_id: 'm1', title: '1 месяц', price_kop: 17400, price: '174 ₽',
+        base_kop: 29900, discount_percent: 42, monthly: true, featured: false },
     ]});
   }
   return { ok: false, status: 404, json: async () => ({}) };

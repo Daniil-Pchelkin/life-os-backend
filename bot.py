@@ -342,9 +342,9 @@ INTENTS = [
         "price",
         r"(цена|стоимость|сколько\s+стоит|тариф|подписк|price|cost|купить|оплат)",
         [
-            "От 249 ₽ за месяц. Год 1 490 ₽, это 124 ₽ в месяц. "
+            "От 174 ₽ за месяц. Год 1 043 ₽, это 87 ₽ в месяц. "
             "Платишь по СБП, карта не нужна. Все тарифы: /plans.",
-            "249 ₽ за месяц, 890 ₽ за полгода, 1 490 ₽ за год. Никакого "
+            "174 ₽ за месяц, 623 ₽ за полгода, 1 043 ₽ за год. Никакого "
             "автосписания: заплатил, пользуешься. Само ничего не спишется. /plans.",
         ],
     ),
@@ -1325,8 +1325,12 @@ async def cmd_report(message: types.Message) -> None:
 # ===========================================================================
 
 
-def plans_kb() -> InlineKeyboardMarkup:
-    """Кнопки выбора тарифа со скидками (цены в рублях)."""
+def plans_kb(promo_code: str = "") -> InlineKeyboardMarkup:
+    """Кнопки выбора тарифа со скидками (цены в рублях).
+
+    Если передан скидочный промокод, он уходит в callback_data кнопки —
+    цена со скидкой применяется в cb_buy.
+    """
     rows = []
     for p in payments.ordered_plans():
         label = f"{p.title}: {payments.format_rub(p.price_kop)}"
@@ -1334,7 +1338,10 @@ def plans_kb() -> InlineKeyboardMarkup:
             label += f"  (−{p.discount_percent}%)"
         if p.featured:
             label = "🔥 " + label
-        rows.append([InlineKeyboardButton(text=label, callback_data=f"buy:{p.plan_id}")])
+        data = f"buy:{p.plan_id}"
+        if promo_code:
+            data += f"|{promo_code}"
+        rows.append([InlineKeyboardButton(text=label, callback_data=data)])
     rows.append([InlineKeyboardButton(text="🎟 У меня промокод", callback_data="promo_hint")])
     rows.append([InlineKeyboardButton(text="⚡ Открыть приложение", web_app=WebAppInfo(url=webapp_url()))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -1491,9 +1498,9 @@ async def cmd_promo(message: types.Message, command: CommandObject) -> None:
     # Код только со скидкой — показываем тарифы.
     await message.answer(
         f"Код <code>{esc(code, 32)}</code> даёт <b>{pct}%</b> скидки.\n"
-        "Выбери тариф, скидка применится сама.",
+        "Выбери тариф, скидка применится сама. Код сработает один раз.",
         parse_mode=ParseMode.HTML,
-        reply_markup=plans_kb(),
+        reply_markup=plans_kb(code),
     )
 
 
@@ -1570,15 +1577,29 @@ async def cb_buy(callback: CallbackQuery) -> None:
     if not callback.from_user or not callback.message:
         await callback.answer()
         return
-    plan_id = (callback.data or "").split(":", 1)[1] if ":" in (callback.data or "") else ""
+    raw_data = callback.data or ""
+    after = raw_data.split(":", 1)[1] if ":" in raw_data else ""
+    plan_id = after.split("|", 1)[0]
     plan = payments.get_plan(plan_id)
     if plan is None:
         await callback.answer("Такого тарифа нет. Может, кнопка устарела: /plans.",
                               show_alert=True)
         return
 
-    # Цена окончательная и берётся из серверного каталога.
-    amount = payments.price_with_discount(plan, 0)
+    # Скидка берётся только из промокода в callback_data и проверяется
+    # на сервере; цена всё равно считается из серверного каталога.
+    promo_code = ""
+    discount_pct = 0
+    if "|" in raw_data:
+        promo_code = payments.normalise_promo(raw_data.split("|", 1)[1]) or ""
+    if promo_code:
+        info = subscriptions.lookup_promo(promo_code)
+        if info["status"] != subscriptions.PROMO_OK or info["discount_percent"] <= 0:
+            await callback.answer("Промокод больше не действует. Открой /plans заново.",
+                                  show_alert=True)
+            return
+        discount_pct = info["discount_percent"]
+    amount = payments.price_with_discount(plan, discount_pct)
 
     if not subscriptions.has_database():
         await callback.answer("Оплата сейчас недоступна. Попробуй позже.",
@@ -1594,12 +1615,28 @@ async def cb_buy(callback: CallbackQuery) -> None:
         )
         return
 
+    if promo_code:
+        redeemed = await asyncio.to_thread(
+            subscriptions.redeem_discount_promo,
+            callback.from_user.id,
+            callback.from_user.username or display_name(callback.from_user),
+            promo_code,
+        )
+        if redeemed["status"] == subscriptions.PROMO_USED_BY_ME:
+            await callback.answer("Ты уже использовал этот промокод.", show_alert=True)
+            return
+        if redeemed["status"] != subscriptions.PROMO_OK:
+            await callback.answer("Промокод больше не действует. Открой /plans заново.",
+                                  show_alert=True)
+            return
+
     try:
         token = subscriptions.create_sbp_order(
             callback.from_user.id,
             callback.from_user.username or display_name(callback.from_user),
             plan.plan_id,
             amount,
+            promo_code or None,
         )
     except Exception:
         logger.exception("failed to create sbp order")

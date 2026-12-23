@@ -524,8 +524,8 @@ class TestDatabaseErrors(Base):
         self.db.fail_on = "SELECT bonus_days"
         state = access.check_access(1001)
         self.assertTrue(state.allowed)
-        # 3 дня пробника − 1 день = 2 дня, бонус НЕ применился
-        self.assertEqual(state.trial_days_left, 2)
+        # 7 дней пробника − 1 день = 6 дней, бонус НЕ применился
+        self.assertEqual(state.trial_days_left, 6)
 
 
 # ---------------------------------------------------------------------------
@@ -595,7 +595,7 @@ class TestBonusInAccess(Base):
         self._add_user(1001, bonus=0, trial_started=started)
         state = access.check_access(1001)
         self.assertTrue(state.allowed)
-        self.assertEqual(state.trial_days_left, 2)
+        self.assertEqual(state.trial_days_left, 6)
 
 
 # ---------------------------------------------------------------------------

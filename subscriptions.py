@@ -795,6 +795,47 @@ def resolve_promo(code: Optional[str]) -> int:
     return info["discount_percent"]
 
 
+def redeem_discount_promo(telegram_id: int, username: str, code: str) -> dict:
+    """Резервирует скидочный промокод за пользователем (один раз на человека).
+
+    Возвращает ``{"status": PROMO_*, "discount_percent": int}``.
+    Код без скидки (только дни/навсегда) здесь не принимается.
+    """
+    already = _already_redeemed(telegram_id, code)
+    if already:
+        return {"status": PROMO_USED_BY_ME, "discount_percent": 0}
+    now = dt.datetime.now(dt.timezone.utc)
+    with connection() as conn, cursor(conn) as cur:
+        ensure_user(cur, telegram_id, username)
+        cur.execute(
+            """
+            UPDATE promo_codes
+               SET used_count = used_count + 1
+             WHERE code = %s
+               AND is_active
+               AND discount_percent > 0
+               AND (valid_until IS NULL OR valid_until > %s)
+               AND (max_uses IS NULL OR used_count < max_uses)
+            RETURNING discount_percent
+            """,
+            (code, now),
+        )
+        row = cur.fetchone()
+        if not row:
+            return {"status": _rejected_status(cur, code),
+                    "discount_percent": 0}
+        cur.execute(
+            """
+            INSERT INTO promo_redemptions (telegram_id, code, days_granted)
+            VALUES (%s, %s, 0)
+            ON CONFLICT (telegram_id, code) DO NOTHING
+            """,
+            (telegram_id, code),
+        )
+    return {"status": PROMO_OK,
+            "discount_percent": int(row.get("discount_percent") or 0)}
+
+
 def _kill_stale_transactions() -> int:
     """Снимает брошенные соединения «idle in transaction».
 

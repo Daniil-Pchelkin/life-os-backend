@@ -10841,7 +10841,7 @@ const COURSE_QUIZ_FIX = {
         window.authHeaders = authHeaders;
 
         /* ===== КОНТРОЛЬ ДОСТУПА =====
-           После трёх дней пробного периода приложение закрывается, пока нет
+           После пробного периода приложение закрывается, пока нет
            подписки. Сервер — источник истины: GET /access возвращает
            allowed/reason/trial_days_left.
 
@@ -10908,7 +10908,7 @@ const COURSE_QUIZ_FIX = {
             }
             if (foot) {
                 foot.textContent = info && info.trial_days
-                    ? "Пробный был " + info.trial_days + " дня. Дальше только подписка."
+                    ? "Пробный период: " + info.trial_days + " дн. Дальше только подписка."
                     : "Платить по СБП. Карта не нужна.";
             }
             renderGatePlans(info);

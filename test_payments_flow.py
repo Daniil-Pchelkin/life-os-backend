@@ -155,11 +155,24 @@ class FakeCursor:
                         promo["used_count"] += 1
                         self._result = [{"bonus_days": promo["bonus_days"]}]
                         self._rowcount = 1
+        elif "UPDATE promo_codes" in s and "RETURNING discount_percent" in s:
+            code, now = params
+            promo = db["promo"].get(code)
+            self._result = []
+            self._rowcount = 0
+            if promo and promo.get("is_active", True) and promo.get("discount_percent", 0) > 0:
+                until = promo.get("valid_until")
+                if until is None or until > now:
+                    if promo["max_uses"] is None or promo["used_count"] < promo["max_uses"]:
+                        promo["used_count"] += 1
+                        self._result = [{"discount_percent": promo["discount_percent"]}]
+                        self._rowcount = 1
         elif s.startswith("SELECT is_active, valid_until"):
             promo = db["promo"].get(params[0])
             self._result = [dict(promo)] if promo else []
         elif s.startswith("INSERT INTO promo_redemptions"):
-            tg, code, days = params
+            tg, code = params[0], params[1]
+            days = params[2] if len(params) > 2 else 0
             if any(r["telegram_id"] == tg and r["code"] == code
                    for r in db["promo_redemptions"]):
                 raise AssertionError("повторное использование кода")
@@ -257,7 +270,7 @@ class TestSbpOrders(Setup):
 
     def test_create_rejects_unknown_plan(self):
         with self.assertRaises(ValueError):
-            subscriptions.create_sbp_order(5, "t", "m99", 89000)
+            subscriptions.create_sbp_order(5, "t", "m99", payments.PLANS["m6"].price_kop)
 
     def test_create_rejects_bad_amount(self):
         for bad in (0, -10, 1):
@@ -265,24 +278,24 @@ class TestSbpOrders(Setup):
                 subscriptions.create_sbp_order(5, "t", "m1", bad)
 
     def test_attach_payment(self):
-        token = self._create(plan="m1", amount=24900)
+        token = self._create(plan="m1", amount=payments.PLANS["m1"].price_kop)
         subscriptions.attach_sbp_payment(token, "pay_123", "https://qr.nspk.ru/abc")
         row = self.db["sbp_orders"][token]
         self.assertEqual(row["payment_id"], "pay_123")
         self.assertEqual(row["qr_text"], "https://qr.nspk.ru/abc")
 
     def test_payment_activates_subscription(self):
-        token = self._create(plan="m1", amount=24900)
-        result = subscriptions.mark_sbp_order_paid(token, "pay_1", 24900)
+        token = self._create(plan="m1", amount=payments.PLANS["m1"].price_kop)
+        result = subscriptions.mark_sbp_order_paid(token, "pay_1", payments.PLANS["m1"].price_kop)
         self.assertEqual(result["status"], "paid")
         self.assertEqual(self.db["sbp_orders"][token]["status"], "paid")
         self.assertIn(5, self.db["subscriptions"])
 
     def test_duplicate_payment_is_idempotent(self):
         """Главный тест денег: повторное событие не даёт второй срок."""
-        token = self._create(plan="m1", amount=24900)
-        first = subscriptions.mark_sbp_order_paid(token, "pay_1", 24900)
-        second = subscriptions.mark_sbp_order_paid(token, "pay_1", 24900)
+        token = self._create(plan="m1", amount=payments.PLANS["m1"].price_kop)
+        first = subscriptions.mark_sbp_order_paid(token, "pay_1", payments.PLANS["m1"].price_kop)
+        second = subscriptions.mark_sbp_order_paid(token, "pay_1", payments.PLANS["m1"].price_kop)
         self.assertEqual(first["status"], "paid")
         self.assertEqual(second["status"], "already")
         sub = self.db["subscriptions"][5]
@@ -290,44 +303,44 @@ class TestSbpOrders(Setup):
                          "срок не должен увеличиться дважды")
 
     def test_amount_mismatch_is_not_granted(self):
-        token = self._create(plan="m6", amount=89000)
+        token = self._create(plan="m6", amount=payments.PLANS["m6"].price_kop)
         result = subscriptions.mark_sbp_order_paid(token, "pay_1", 9900)
         self.assertEqual(result["status"], "amount_mismatch")
         self.assertNotIn(5, self.db["subscriptions"])
 
     def test_foreign_payment_id_refused(self):
-        token = self._create(plan="m1", amount=24900)
+        token = self._create(plan="m1", amount=payments.PLANS["m1"].price_kop)
         subscriptions.attach_sbp_payment(token, "pay_A")
-        result = subscriptions.mark_sbp_order_paid(token, "pay_B", 24900)
+        result = subscriptions.mark_sbp_order_paid(token, "pay_B", payments.PLANS["m1"].price_kop)
         self.assertEqual(result["status"], "wrong_payment")
         self.assertNotIn(5, self.db["subscriptions"])
 
     def test_unknown_token(self):
         self.assertEqual(
-            subscriptions.mark_sbp_order_paid("a" * 32, "pay", 24900)["status"],
+            subscriptions.mark_sbp_order_paid("a" * 32, "pay", payments.PLANS["m1"].price_kop)["status"],
             "not_found")
 
     def test_extension_stacks(self):
         """Две покупки подряд суммируют срок."""
-        p1 = self._create(plan="m1", amount=24900)
-        e1 = subscriptions.mark_sbp_order_paid(p1, "p1", 24900)["expires_at"]
-        p2 = self._create(plan="m2", amount=44900)
-        e2 = subscriptions.mark_sbp_order_paid(p2, "p2", 44900)["expires_at"]
+        p1 = self._create(plan="m1", amount=payments.PLANS["m1"].price_kop)
+        e1 = subscriptions.mark_sbp_order_paid(p1, "p1", payments.PLANS["m1"].price_kop)["expires_at"]
+        p2 = self._create(plan="m2", amount=payments.PLANS["m2"].price_kop)
+        e2 = subscriptions.mark_sbp_order_paid(p2, "p2", payments.PLANS["m2"].price_kop)["expires_at"]
         self.assertGreater(e2, e1)
         self.assertAlmostEqual((e2 - e1).days, 60, delta=1)
 
     def test_cancel_order(self):
-        token = self._create(plan="m1", amount=24900)
+        token = self._create(plan="m1", amount=payments.PLANS["m1"].price_kop)
         subscriptions.close_sbp_order(token, subscriptions.ORDER_CANCELED)
         self.assertEqual(self.db["sbp_orders"][token]["status"], "canceled")
         self.assertNotIn(5, self.db["subscriptions"])
         # Отмена — не запрет: если человек всё же заплатил, деньги не
         # должны пропасть, поэтому подтверждённая оплата начисляется.
-        result = subscriptions.mark_sbp_order_paid(token, "p", 24900)
+        result = subscriptions.mark_sbp_order_paid(token, "p", payments.PLANS["m1"].price_kop)
         self.assertEqual(result["status"], "paid")
 
     def test_get_order(self):
-        token = self._create(plan="m1", amount=24900)
+        token = self._create(plan="m1", amount=payments.PLANS["m1"].price_kop)
         row = subscriptions.get_sbp_order(token)
         self.assertIsNotNone(row)
         self.assertEqual(row["status"], "pending")
@@ -344,7 +357,7 @@ class TestRefreshOrder(Setup):
 
     def _status(self, **kw):
         base = {"status": "pending", "paid": False, "canceled": False,
-                "amount_kop": 24900, "raw": {"id": "pay_1"}}
+                "amount_kop": payments.PLANS["m1"].price_kop, "raw": {"id": "pay_1"}}
         base.update(kw)
         return base
 
@@ -434,6 +447,36 @@ class TestPromo(Setup):
         self._add_promo("X", max_uses=2)
         subscriptions.consume_promo("X")
         self.assertEqual(self.db["promo"]["X"]["used_count"], 1)
+
+
+class TestDiscountPromoRedeem(Setup):
+    def _add(self, code="SALE30", pct=30, max_uses=None, used=0, active=True):
+        self.db["promo"][code] = {
+            "bonus_days": 0, "discount_percent": pct, "max_uses": max_uses,
+            "used_count": used, "valid_until": None, "is_active": active,
+            "lifetime": False,
+        }
+
+    def test_discount_promo_redeemed_once(self):
+        self._add()
+        out = subscriptions.redeem_discount_promo(9, "u", "SALE30")
+        self.assertEqual(out["status"], subscriptions.PROMO_OK)
+        self.assertEqual(out["discount_percent"], 30)
+        self.assertEqual(self.db["promo"]["SALE30"]["used_count"], 1)
+        again = subscriptions.redeem_discount_promo(9, "u", "SALE30")
+        self.assertEqual(again["status"], subscriptions.PROMO_USED_BY_ME)
+        self.assertEqual(again["discount_percent"], 0)
+        self.assertEqual(self.db["promo"]["SALE30"]["used_count"], 1)
+
+    def test_discount_promo_exhausted(self):
+        self._add(max_uses=1, used=1)
+        out = subscriptions.redeem_discount_promo(9, "u", "SALE30")
+        self.assertEqual(out["status"], subscriptions.PROMO_EXHAUSTED)
+
+    def test_days_promo_is_not_discount_promo(self):
+        self._add(code="DAYS", pct=0)
+        out = subscriptions.redeem_discount_promo(9, "u", "DAYS")
+        self.assertNotEqual(out["status"], subscriptions.PROMO_OK)
 
 
 class TestPromoRedemption(Setup):

@@ -130,8 +130,8 @@ class TestTrialMath(Base):
         self.users[1] = {"trial_started_at": started, "first_seen_at": started}
         state = access.check_access(1)
         self.assertTrue(state.allowed)
-        # осталось меньше 2 суток -> 2 дня «вверх»
-        self.assertEqual(state.trial_days_left, 2)
+        # осталось меньше 2 суток -> 6 дней «вверх» при недельном пробном
+        self.assertEqual(state.trial_days_left, 6)
 
     def test_trial_expired_blocks(self):
         started = dt.datetime.now(UTC) - dt.timedelta(days=access.TRIAL_DAYS + 1)
@@ -230,7 +230,7 @@ class TestAccessText(unittest.TestCase):
 
 class TestTrialConfig(unittest.TestCase):
     def test_trial_is_three_days(self):
-        self.assertEqual(access.TRIAL_DAYS, 3)
+        self.assertEqual(access.TRIAL_DAYS, 7)
 
 
 if __name__ == "__main__":
