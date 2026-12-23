@@ -69,6 +69,10 @@ class AccessState:
             "subscription_active": self.subscription_active,
             "expires_at": self.expires_at.isoformat() if self.expires_at else None,
             "days_left": self.days_left,
+            "lifetime": bool(
+                self.subscription_active and self.expires_at
+                and payments.is_lifetime_expiry(self.expires_at)
+            ),
             "trial_days": TRIAL_DAYS,
         }
 
@@ -279,6 +283,8 @@ def start_trial_if_needed(telegram_id: int, username: str) -> Optional[dt.dateti
 def trial_expiry_text(state: AccessState) -> str:
     """Короткая фраза для UI."""
     if state.subscription_active:
+        if payments.is_lifetime_expiry(state.expires_at):
+            return "Подписка активна навсегда."
         return f"Подписка активна. Осталось дней: {state.days_left}. Не тяни до последнего."
     if state.in_trial:
         return f"Пробный период: {state.trial_days_left} дн. Хватит, чтобы понять, твоё или нет."
@@ -295,6 +301,8 @@ def access_until_text(state: AccessState) -> Optional[str]:
     if not state.allowed:
         return None
     if state.subscription_active and state.expires_at:
+        if payments.is_lifetime_expiry(state.expires_at):
+            return "Доступ навсегда"
         until = state.expires_at
         if until.tzinfo is None:
             until = until.replace(tzinfo=UTC)

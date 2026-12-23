@@ -10503,7 +10503,7 @@ const COURSE_QUIZ_FIX = {
            Статус и тарифы приходят с сервера. Цены здесь только для показа:
            реальную сумму проверяет бот при оплате (pre_checkout_query),
            поэтому подмена цены в клиенте ничего не даёт. */
-        let SUB_STATE = { loaded: false, active: false, available: false, days_left: 0, plans: [] };
+        let SUB_STATE = { loaded: false, active: false, available: false, lifetime: false, days_left: 0, plans: [] };
 
         async function renderSubscription() {
             const badge = document.getElementById("sub-badge");
@@ -10535,7 +10535,7 @@ const COURSE_QUIZ_FIX = {
                 ? `<div class="bmi-row">
                        <div>
                            <div class="bmi-val" style="color:#8fd6b4;">АКТИВНА</div>
-                           <div class="bmi-cat" style="color:var(--ash);">ещё ${escHtml(SUB_STATE.days_left)} дн.</div>
+                           <div class="bmi-cat" style="color:var(--ash);">${SUB_STATE.lifetime ? "навсегда" : "ещё " + escHtml(SUB_STATE.days_left) + " дн."}</div>
                        </div>
                    </div>`
                 : `<div style="font-size:10px; color:var(--ash);">Подписки нет. Тарифы в боте, /plans.</div>`;
@@ -10561,6 +10561,7 @@ const COURSE_QUIZ_FIX = {
             if (sub.ok && sub.data) {
                 SUB_STATE.available = !!sub.data.available;
                 SUB_STATE.active = !!sub.data.active;
+                SUB_STATE.lifetime = !!sub.data.lifetime;
                 SUB_STATE.days_left = Number(sub.data.days_left) || 0;
             } else {
                 SUB_STATE.available = false;

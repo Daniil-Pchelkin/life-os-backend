@@ -1293,6 +1293,7 @@ async def get_subscription_status(
         "plan": sub["plan_id"],
         "expires_at": sub["expires_at"].isoformat() if sub["expires_at"] else None,
         "days_left": sub["days_left"],
+        "lifetime": bool(sub.get("lifetime")),
     }
 
 
@@ -1324,6 +1325,7 @@ async def get_plans(request: Request):
                 "saved_kop": p.saved_kop,
                 "badge": p.badge,
                 "featured": p.featured,
+                "lifetime": p.lifetime,
             }
             for p in payments.ordered_plans()
         ],

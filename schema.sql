@@ -295,7 +295,10 @@ CREATE TABLE IF NOT EXISTS plans (
     is_featured BOOLEAN NOT NULL DEFAULT FALSE,
     sort_order INTEGER NOT NULL DEFAULT 0,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    CONSTRAINT plans_months_reasonable CHECK (months > 0 AND months <= 36),
+    is_lifetime BOOLEAN NOT NULL DEFAULT FALSE,
+    CONSTRAINT plans_months_reasonable CHECK (
+        (is_lifetime AND months = 0) OR (NOT is_lifetime AND months > 0 AND months <= 36)
+    ),
     -- минимум ЮKassa — 1 ₽, скидка не может быть больше 90 %
     CONSTRAINT plans_price_positive CHECK (price_kop >= 100 AND base_kop >= price_kop)
 );
@@ -303,10 +306,16 @@ CREATE TABLE IF NOT EXISTS plans (
 -- Миграция со старых звёздных цен: колонки в Stars больше не нужны.
 ALTER TABLE plans ADD COLUMN IF NOT EXISTS price_kop INTEGER;
 ALTER TABLE plans ADD COLUMN IF NOT EXISTS base_kop INTEGER;
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS is_lifetime BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE plans DROP COLUMN IF EXISTS price_stars;
 ALTER TABLE plans DROP COLUMN IF EXISTS base_stars;
 ALTER TABLE plans DROP CONSTRAINT IF EXISTS plans_discount_sane;
 ALTER TABLE plans DROP CONSTRAINT IF EXISTS plans_price_limit;
+ALTER TABLE plans DROP CONSTRAINT IF EXISTS plans_months_reasonable;
+ALTER TABLE plans
+    ADD CONSTRAINT plans_months_reasonable CHECK (
+        (is_lifetime AND months = 0) OR (NOT is_lifetime AND months > 0 AND months <= 36)
+    );
 
 -- Старая таблица платежей в Stars: код её больше не использует, но
 -- историю покупок не выбрасываем — переименовываем в архив.
@@ -387,13 +396,15 @@ CREATE INDEX IF NOT EXISTS idx_promo_redemptions_code ON promo_redemptions (code
 -- Сид-данные тарифов.
 -- Базовая цена месяца — 299 ₽; скидки за длинный срок считаются от неё.
 -- Цены снижены на ~30% в декабре 2026: 174 / 314 / 623 / 1043 ₽.
+-- «Навсегда» — разовый платёж 2 690 ₽ без срока (is_lifetime = TRUE).
 -- ---------------------------------------------------------------------------
 
-INSERT INTO plans (plan_id, title, months, price_kop, base_kop, badge, is_featured, sort_order) VALUES
-    ('m1',  '1 месяц',      1,  17400,  29900, NULL,                  FALSE, 1),
-    ('m2',  '2 месяца',     2,  31400,  59800, '−47%',                FALSE, 2),
-    ('m6',  '6 месяцев',    6,  62300, 179400, '−65%  ВЫГОДНО',       TRUE,  3),
-    ('m12', '12 месяцев',  12, 104300, 358800, '−71%  МАКСИМУМ',     FALSE, 4)
+INSERT INTO plans (plan_id, title, months, price_kop, base_kop, badge, is_featured, sort_order, is_lifetime) VALUES
+    ('m1',  '1 месяц',      1,  17400,  29900, NULL,                  FALSE, 1, FALSE),
+    ('m2',  '2 месяца',     2,  31400,  59800, '−47%',                FALSE, 2, FALSE),
+    ('m6',  '6 месяцев',    6,  62300, 179400, '−65%  ВЫГОДНО',       TRUE,  3, FALSE),
+    ('m12', '12 месяцев',  12, 104300, 358800, '−71%  МАКСИМУМ',     FALSE, 4, FALSE),
+    ('forever', 'Навсегда', 0, 269000, 269000, '∞ НАВСЕГДА',          FALSE, 5, TRUE)
 ON CONFLICT (plan_id) DO UPDATE
     SET title = EXCLUDED.title,
         months = EXCLUDED.months,
@@ -402,6 +413,7 @@ ON CONFLICT (plan_id) DO UPDATE
         badge = EXCLUDED.badge,
         is_featured = EXCLUDED.is_featured,
         sort_order = EXCLUDED.sort_order,
+        is_lifetime = EXCLUDED.is_lifetime,
         is_active = TRUE;
 
 -- Теперь, когда старые строки заполнены, цены можно объявить обязательными.

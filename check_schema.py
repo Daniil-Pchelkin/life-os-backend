@@ -104,7 +104,7 @@ import payments  # noqa: E402
 seed_plans = {
     m.group(1): (int(m.group(2)), int(m.group(3)))
     for m in re.finditer(
-        r"\('(m\d+)',\s*'[^']*',\s*(\d+),\s*(\d+),\s*(\d+)", sql
+        r"\('(m\d+|forever)',\s*'[^']*',\s*(\d+),\s*(\d+),\s*(\d+)", sql
     )
 }
 py_plans = {p.plan_id: (p.months, p.price_kop) for p in payments.PLANS.values()}
@@ -115,10 +115,10 @@ if seed_plans != py_plans:
 
 # базовая цена месяца тоже должна совпадать
 base_sql = [m.group(3) for m in re.finditer(
-    r"\('(m\d+)',\s*'[^']*',\s*(\d+),\s*(\d+),\s*(\d+)", sql)]
+    r"\('(m\d+|forever)',\s*'[^']*',\s*(\d+),\s*(\d+),\s*(\d+)", sql)]
 if base_sql:
     # base_kop в SQL = месяцы * месячная цена без скидки
-    for m in re.finditer(r"\('(m\d+)',\s*'[^']*',\s*(\d+),\s*(\d+),\s*(\d+)", sql):
+    for m in re.finditer(r"\('(m\d+|forever)',\s*'[^']*',\s*(\d+),\s*(\d+),\s*(\d+)", sql):
         plan = payments.get_plan(m.group(1))
         if plan and int(m.group(4)) != plan.base_kop:
             errors.append(f"base_kop для {m.group(1)}: SQL={m.group(4)} != PY={plan.base_kop}")

@@ -96,17 +96,20 @@ class Plan:
     badge: str = ""
     featured: bool = False
     sort_order: int = 0
+    lifetime: bool = False
 
     @property
     def days(self) -> int:
-        return self.months * 30
+        return 0 if self.lifetime else self.months * 30
 
     @property
     def base_kop(self) -> int:
-        return BASE_MONTHLY_KOP * self.months
+        return self.price_kop if self.lifetime else BASE_MONTHLY_KOP * self.months
 
     @property
     def discount_percent(self) -> int:
+        if self.lifetime:
+            return 0
         base = self.base_kop
         if base <= 0:
             return 0
@@ -114,10 +117,14 @@ class Plan:
 
     @property
     def per_month_kop(self) -> int:
+        if self.lifetime or self.months <= 0:
+            return 0
         return round(self.price_kop / self.months)
 
     @property
     def saved_kop(self) -> int:
+        if self.lifetime:
+            return 0
         return max(0, self.base_kop - self.price_kop)
 
 
@@ -139,6 +146,7 @@ PLANS: Dict[str, Plan] = {
         Plan("m2", "2 месяца", 2, 31400, "−47%", False, 2),
         Plan("m6", "6 месяцев", 6, 62300, "−65% ВЫГОДНО", True, 3),
         Plan("m12", "12 месяцев", 12, 104300, "−71% МАКСИМУМ", False, 4),
+        Plan("forever", "Навсегда", 0, 269000, "∞ НАВСЕГДА", False, 5, True),
     )
 }
 
@@ -162,7 +170,10 @@ def validate_catalog() -> List[str]:
         if plan.plan_id in seen:
             problems.append(f"{plan.plan_id}: повтор")
         seen.add(plan.plan_id)
-        if plan.months <= 0 or plan.months > 36:
+        if plan.lifetime:
+            if plan.months != 0:
+                problems.append(f"{plan.plan_id}: бессрочный тариф должен иметь 0 месяцев")
+        elif plan.months <= 0 or plan.months > 36:
             problems.append(f"{plan.plan_id}: срок {plan.months} мес. вне 1..36")
         if plan.price_kop < MIN_ORDER_KOP:
             problems.append(f"{plan.plan_id}: цена ниже минимума ЮKassa")
@@ -170,9 +181,15 @@ def validate_catalog() -> List[str]:
             problems.append(f"{plan.plan_id}: цена выше базовой")
         if plan.discount_percent >= 90:
             problems.append(f"{plan.plan_id}: скидка ≥ 90 %")
-    # Чем дольше срок, тем дешевле месяц — иначе длинный тариф невыгоден.
     ordered = ordered_plans()
-    for prev, cur in zip(ordered, ordered[1:]):
+    timed = [p for p in ordered if not p.lifetime]
+    life = [p for p in ordered if p.lifetime]
+    if len(life) > 1:
+        problems.append("бессрочный тариф должен быть один")
+    if life and any(p.sort_order >= life[0].sort_order for p in timed):
+        problems.append("бессрочный тариф должен идти после срочных")
+    # Чем дольше срок, тем дешевле месяц — иначе длинный тариф невыгоден.
+    for prev, cur in zip(timed, timed[1:]):
         if cur.months <= prev.months:
             problems.append(f"{cur.plan_id}: порядок тарифов сбит")
         if cur.per_month_kop > prev.per_month_kop:
@@ -239,6 +256,30 @@ def extend_expiry(current: Optional[dt.datetime], months: int,
     return start + dt.timedelta(days=30 * months)
 
 
+#: Бессрочный тариф хранится как очень далёкая дата окончания.
+LIFETIME_YEARS = 200
+
+
+def lifetime_expiry(now: Optional[dt.datetime] = None) -> dt.datetime:
+    now = now or dt.datetime.now(dt.timezone.utc)
+    return now + dt.timedelta(days=365 * LIFETIME_YEARS)
+
+
+def is_lifetime_plan(plan: Optional[Plan]) -> bool:
+    return bool(plan and plan.lifetime)
+
+
+def is_lifetime_expiry(expires_at: Optional[dt.datetime],
+                       now: Optional[dt.datetime] = None) -> bool:
+    """Дата окончания выглядит как бессрочный доступ (в т.ч. промо «навсегда»)."""
+    if not isinstance(expires_at, dt.datetime):
+        return False
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=dt.timezone.utc)
+    now = now or dt.datetime.now(dt.timezone.utc)
+    return expires_at > now + dt.timedelta(days=365 * 100)
+
+
 def is_active(expires_at: Optional[dt.datetime],
               now: Optional[dt.datetime] = None) -> bool:
     """Действует ли оплаченный срок на момент `now`."""
@@ -293,7 +334,12 @@ def catalog_text() -> str:
     ]
     for p in ordered_plans():
         title = _esc(p.title, 60)
-        if p.discount_percent > 0:
+        if p.lifetime:
+            lines.append(
+                f"• <b>{title}</b>: {format_rub(p.price_kop)} — "
+                f"один платёж, доступ без срока"
+            )
+        elif p.discount_percent > 0:
             lines.append(
                 f"• <b>{title}</b>: {format_rub(p.price_kop)} "
                 f"<s>{format_rub(p.base_kop)}</s> <b>−{p.discount_percent}%</b>"
@@ -303,8 +349,8 @@ def catalog_text() -> str:
             lines.append(f"• <b>{title}</b>: {format_rub(p.price_kop)}")
     lines += [
         "",
-        "Дольше срок, дешевле месяц. И это разовая покупка: само ничего "
-        "не спишется.",
+        "Дольше срок — дешевле месяц. «Навсегда» — один платёж без продлений. "
+        "Само ничего не спишется.",
         "",
         "Ткни в тариф, покажу QR. Сканируешь, подтверждаешь, подписка "
         "включается сразу.",

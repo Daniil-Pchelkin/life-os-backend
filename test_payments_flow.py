@@ -105,9 +105,12 @@ class FakeCursor:
             if row and row["status"] == "pending":
                 row["status"] = status
                 self._rowcount = 1
-        elif s.startswith("SELECT expires_at FROM subscriptions"):
+        elif s.startswith("SELECT expires_at") and "FROM subscriptions" in s:
             sub = db["subscriptions"].get(params[0])
-            self._result = [{"expires_at": sub["expires_at"]}] if sub else []
+            self._result = [{
+                "expires_at": sub["expires_at"],
+                "plan_id": sub.get("plan_id"),
+            }] if sub else []
         elif s.startswith("INSERT INTO subscriptions"):
             tg, plan, started, expires = params
             db["subscriptions"][tg] = {
@@ -328,6 +331,30 @@ class TestSbpOrders(Setup):
         e2 = subscriptions.mark_sbp_order_paid(p2, "p2", payments.PLANS["m2"].price_kop)["expires_at"]
         self.assertGreater(e2, e1)
         self.assertAlmostEqual((e2 - e1).days, 60, delta=1)
+
+    def test_forever_plan_grants_lifetime(self):
+        """Тариф «Навсегда»: 2 690 ₽, 0 месяцев, срок ~200 лет."""
+        plan = payments.get_plan("forever")
+        self.assertIsNotNone(plan)
+        self.assertTrue(plan.lifetime)
+        self.assertEqual(plan.price_kop, 269000)
+        self.assertEqual(plan.months, 0)
+        self.assertEqual(plan.days, 0)
+        self.assertEqual(plan.discount_percent, 0)
+        token = self._create(plan="forever", amount=plan.price_kop)
+        result = subscriptions.mark_sbp_order_paid(token, "pay_forever", plan.price_kop)
+        self.assertEqual(result["status"], "paid")
+        self.assertTrue(result["lifetime"])
+        self.assertEqual(result["months"], 0)
+        self.assertGreater((result["expires_at"] - dt.datetime.now(dt.timezone.utc)).days,
+                           365 * 100)
+        sub = self.db["subscriptions"][5]
+        self.assertEqual(sub["plan_id"], "forever")
+        self.assertTrue(payments.is_lifetime_expiry(sub["expires_at"]))
+
+    def test_forever_catalog_is_valid(self):
+        self.assertEqual(payments.validate_catalog(), [])
+        self.assertEqual(payments.ordered_plans()[-1].plan_id, "forever")
 
     def test_cancel_order(self):
         token = self._create(plan="m1", amount=payments.PLANS["m1"].price_kop)

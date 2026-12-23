@@ -448,14 +448,33 @@ def mark_sbp_order_paid(token: str, payment_id: str, amount_kop: int,
             plan_id = claimed["plan_id"]
             plan = payments.get_plan(plan_id)
             months = plan.months if plan else 1
+            is_lifetime_plan = bool(plan and plan.lifetime)
 
             cur.execute(
-                "SELECT expires_at FROM subscriptions WHERE telegram_id = %s FOR UPDATE",
+                "SELECT expires_at, plan_id FROM subscriptions WHERE telegram_id = %s FOR UPDATE",
                 (telegram_id,),
             )
             row = cur.fetchone()
             current_expiry = row["expires_at"] if row else None
-            new_expiry = payments.extend_expiry(current_expiry, months, now=now)
+            current_plan_id = (row.get("plan_id") if hasattr(row, "get") else None) if row else None
+            current_plan = payments.get_plan(current_plan_id) if current_plan_id else None
+            lifetime = is_lifetime_plan or bool(current_plan and current_plan.lifetime) \
+                or payments.is_lifetime_expiry(current_expiry, now=now)
+            if is_lifetime_plan:
+                if current_expiry is not None and current_expiry.tzinfo is None:
+                    current_expiry = current_expiry.replace(tzinfo=dt.timezone.utc)
+                fresh = payments.lifetime_expiry(now)
+                new_expiry = max(current_expiry, fresh) if current_expiry else fresh
+                stored_plan_id = "forever"
+                months = 0
+            elif lifetime:
+                new_expiry = payments.extend_expiry(current_expiry, months, now=now)
+                stored_plan_id = current_plan_id or plan_id
+                months = 0
+            else:
+                new_expiry = payments.extend_expiry(current_expiry, months, now=now)
+                stored_plan_id = plan_id
+            plan_id = stored_plan_id
 
             cur.execute(
                 """
@@ -484,22 +503,25 @@ def mark_sbp_order_paid(token: str, payment_id: str, amount_kop: int,
     # переходе заказа в paid — повторный вебхук вернёт "already" выше).
     # Аналитика не должна ломать выдачу подписки: отдельное соединение,
     # ошибки только логируем.
-    try:
-        import analytics
+    is_test_payment = isinstance(payment_id, str) and payment_id.startswith("test_")
+    if not is_test_payment:
+        try:
+            import analytics
 
-        with connection() as a_conn:
-            analytics.record_event(
-                a_conn, telegram_id, "payment_paid",
-                {"plan": plan_id, "amount_kop": int(amount_kop)},
-            )
-    except Exception:  # noqa: BLE001 — аналитика не критична для оплаты
-        logger.warning("analytics: payment_paid не записан", exc_info=True)
+            with connection() as a_conn:
+                analytics.record_event(
+                    a_conn, telegram_id, "payment_paid",
+                    {"plan": plan_id, "amount_kop": int(amount_kop)},
+                )
+        except Exception:  # noqa: BLE001 — аналитика не критична для оплаты
+            logger.warning("analytics: payment_paid не записан", exc_info=True)
     return {
         "status": "paid",
         "telegram_id": telegram_id,
         "plan_id": plan_id,
         "months": months,
         "expires_at": new_expiry,
+        "lifetime": lifetime,
     }
 
 
@@ -520,6 +542,7 @@ def get_subscription(telegram_id: int) -> Optional[dict]:
         return None
     row["active"] = bool(row["is_active"]) and payments.is_active(row["expires_at"])
     row["days_left"] = payments.days_left(row["expires_at"]) if row["active"] else 0
+    row["lifetime"] = bool(row["active"]) and payments.is_lifetime_expiry(row["expires_at"])
     return row
 
 
@@ -655,8 +678,13 @@ def subscription_status_line(telegram_id: int) -> str:
     if not sub:
         return "Подписки нет. Пробного периода, похоже, тоже. /plans."
     if sub["active"]:
-        until = sub["expires_at"].astimezone(dt.timezone.utc).strftime("%d.%m.%Y")
         plan = payments.get_plan(sub["plan_id"])
+        if sub.get("lifetime") or (plan and plan.lifetime):
+            title = "Навсегда" if plan and plan.lifetime else (plan.title if plan else "Навсегда")
+            if sub.get("lifetime"):
+                title = "Навсегда"
+            return f"Подписка навсегда, тариф «{title}». Продлевать ничего не нужно."
+        until = sub["expires_at"].astimezone(dt.timezone.utc).strftime("%d.%m.%Y")
         title = plan.title if plan else sub["plan_id"]
         return f"Подписка до {until}, тариф «{title}». Осталось {sub['days_left']} дн."
     return "Подписка закончилась. Продлить можно когда угодно. /plans."

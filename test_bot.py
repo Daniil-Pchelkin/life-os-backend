@@ -28,14 +28,14 @@ UTC = dt.timezone.utc
 class TestPlanCatalog(unittest.TestCase):
     def test_discounts_increase_with_term(self):
         """Длинный срок обязан быть выгоднее — иначе нет смысла его предлагать."""
-        ordered = payments.ordered_plans()
+        ordered = [p for p in payments.ordered_plans() if not p.lifetime]
         discounts = [p.discount_percent for p in ordered]
         self.assertEqual(discounts, sorted(discounts))
         self.assertGreaterEqual(discounts[0], 0)
         self.assertGreaterEqual(discounts[-1], 50)
 
     def test_per_month_price_decreases(self):
-        per_month = [p.per_month_kop for p in payments.ordered_plans()]
+        per_month = [p.per_month_kop for p in payments.ordered_plans() if not p.lifetime]
         for a, b in zip(per_month, per_month[1:]):
             self.assertLess(b, a, f"цена месяца должна падать: {per_month}")
 
@@ -58,6 +58,9 @@ class TestPlanCatalog(unittest.TestCase):
     def test_get_plan_is_case_insensitive_but_strict(self):
         self.assertIsNotNone(payments.get_plan("M6"))
         self.assertIsNotNone(payments.get_plan(" m6 "))
+        self.assertIsNotNone(payments.get_plan("Forever"))
+        self.assertTrue(payments.PLANS["forever"].lifetime)
+        self.assertEqual(payments.PLANS["forever"].price_kop, 269000)
 
     def test_catalog_text_mentions_every_plan(self):
         text = payments.catalog_text()

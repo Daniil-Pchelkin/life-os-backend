@@ -168,13 +168,19 @@ class TestSubscriptionEndpoints(unittest.TestCase):
             self.assertIn("₽", p["price"])
             self.assertNotIn("price_stars", p)
         ids = {p["plan_id"] for p in body["plans"]}
-        self.assertEqual(ids, {"m1", "m2", "m6", "m12"})
+        self.assertEqual(ids, {"m1", "m2", "m6", "m12", "forever"})
+        forever = next(p for p in body["plans"] if p["plan_id"] == "forever")
+        self.assertTrue(forever["lifetime"])
+        self.assertEqual(forever["price_kop"], 269000)
+        self.assertEqual(forever["months"], 0)
 
     def test_plans_discounts_are_progressive(self):
         plans = client.get("/plans").json()["plans"]
-        discounts = [p["discount_percent"] for p in plans]
+        timed = [p for p in plans if not p.get("lifetime")]
+        discounts = [p["discount_percent"] for p in timed]
         self.assertEqual(discounts, sorted(discounts))
         self.assertGreaterEqual(discounts[-1], 40)
+        self.assertTrue(plans[-1].get("lifetime"), "бессрочный тариф должен идти последним")
 
     def test_subscription_requires_auth(self):
         r = client.get("/subscription")

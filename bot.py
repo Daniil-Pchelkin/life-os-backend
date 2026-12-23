@@ -8,7 +8,7 @@
 2. **Список команд.** `/start`, `/help` (все команды), `/app`, `/plans`,
    `/sub`, `/promo`, `/invite`, `/stats`, `/tip`, `/motivate`, `/duel`,
    `/id`, `/admin` — с меню кнопок.
-3. **Подписка.** Разовые тарифы 1/2/6/12 месяцев со скидками до −58%,
+3. **Подписка.** Разовые тарифы 1/2/6/12 месяцев и «Навсегда» (2 690 ₽),
    оплата ТОЛЬКО по СБП: бот показывает QR-код, человек платит из
    приложения своего банка. Промокоды. Идемпотентное зачисление.
 4. **Продвигает себя.** Реферальные ссылки, «поделиться» в чаты/сторис,
@@ -343,9 +343,10 @@ INTENTS = [
         r"(цена|стоимость|сколько\s+стоит|тариф|подписк|price|cost|купить|оплат)",
         [
             "От 174 ₽ за месяц. Год 1 043 ₽, это 87 ₽ в месяц. "
+            "Навсегда — 2 690 ₽ один раз, без продлений. "
             "Платишь по СБП, карта не нужна. Все тарифы: /plans.",
             "174 ₽ за месяц, 623 ₽ за полгода, 1 043 ₽ за год. Никакого "
-            "автосписания: заплатил, пользуешься. Само ничего не спишется. /plans.",
+            "автосписания: заплатил, пользуешься. Ещё есть «Навсегда» за 2 690 ₽. /plans.",
         ],
     ),
     (
@@ -910,6 +911,7 @@ async def cmd_help(message: types.Message) -> None:
             "\n<b>Админу</b>\n"
             "/analytics: сводка по продукту, можно с числом дней (/analytics 14)\n"
             "/diag: что с окружением воркера\n"
+            "/testpay: тестовый платёж по тарифу без списания денег\n"
         )
     await message.answer(
         "<b>Что я умею</b>\n\n"
@@ -1334,6 +1336,8 @@ def plans_kb(promo_code: str = "") -> InlineKeyboardMarkup:
     rows = []
     for p in payments.ordered_plans():
         label = f"{p.title}: {payments.format_rub(p.price_kop)}"
+        if p.lifetime:
+            label = "∞ " + label
         if p.discount_percent > 0:
             label += f"  (−{p.discount_percent}%)"
         if p.featured:
@@ -1373,6 +1377,79 @@ async def cmd_sub(message: types.Message) -> None:
         f"<b>Что с подпиской</b>\n\n{esc(status, 300)}{trial_line}",
         parse_mode=ParseMode.HTML,
         reply_markup=plans_kb(),
+    )
+
+
+@router.message(Command("testpay"))
+async def cmd_testpay(message: types.Message, command: CommandObject) -> None:
+    """Тестовый платёж админа: начисляет тариф без обращения к ЮKassa.
+
+    Нужен, чтобы проверить выдачу доступа и новые тарифы в боевом боте
+    без реальных денег. Заказ создаётся в той же таблице с payment_id
+    ``test_...`` и проводится через mark_sbp_order_paid(); аналитика
+    оплат тестовые заказы не учитывает.
+    """
+    if not message.from_user or not _is_admin(message.from_user):
+        return
+    raw = (command.args or "").strip().lower()
+    if not raw:
+        ids = ", ".join(p.plan_id for p in payments.ordered_plans())
+        await message.answer(
+            "Тестовый платёж: <code>/testpay &lt;тариф&gt;</code>\n"
+            f"Доступные тарифы: <code>{ids}</code>\n"
+            "Например: <code>/testpay forever</code>.\n\n"
+            "Деньги не списываются, но тариф зачислится на твой аккаунт.",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+    plan = payments.get_plan(raw)
+    if plan is None:
+        await message.answer("Такого тарифа нет. /testpay без аргумента покажет список.")
+        return
+    if not subscriptions.has_database():
+        await message.answer("База не настроена — тестовый платёж не провести.")
+        return
+
+    telegram_id = message.from_user.id
+    try:
+        token = subscriptions.create_sbp_order(
+            telegram_id,
+            message.from_user.username or display_name(message.from_user),
+            plan.plan_id,
+            plan.price_kop,
+            None,
+        )
+        result = subscriptions.mark_sbp_order_paid(
+            token,
+            "test_" + token,
+            plan.price_kop,
+            "test_charge",
+        )
+        sub = subscriptions.get_subscription(telegram_id)
+    except Exception:
+        logger.exception("testpay failed")
+        await message.answer("Не смог провести тестовый платёж. Смотри логи.")
+        return
+
+    if result.get("status") not in ("paid", "already"):
+        await message.answer(f"Тестовый платёж не прошёл: {result.get('status')}")
+        return
+    if sub and sub.get("active"):
+        if sub.get("lifetime"):
+            access_line = "Доступ навсегда."
+        else:
+            until = sub["expires_at"].astimezone(dt.timezone.utc).strftime("%d.%m.%Y")
+            access_line = f"Подписка до {until}, осталось {sub['days_left']} дн."
+    else:
+        access_line = "Подписка не активна."
+    await message.answer(
+        "🧪 <b>Тестовый платёж</b>\n"
+        f"Тариф: «{esc(plan.title, 40)}» — {payments.format_rub(plan.price_kop)}\n"
+        "Статус: <b>paid</b>, деньги не списывались.\n"
+        f"{esc(access_line, 200)}\n\n"
+        "Проверка: /sub покажет тот же срок.",
+        parse_mode=ParseMode.HTML,
+        reply_markup=webapp_kb("[ Открыть приложение ]"),
     )
 
 
@@ -1561,6 +1638,8 @@ def order_caption(plan: payments.Plan, amount_kop: int, token: str,
             "3. Подтверди платёж\n\n"
             f"<i>Ссылка действует {sbp.order_ttl_minutes()} мин. Подписка "
             "включится сама после оплаты, карта не нужна.</i>"
+            + ("\n\n<b>Доступ навсегда — продлевать ничего не нужно.</b>"
+               if plan.lifetime else "")
         )
     return (
         f"<b>{esc(plan.title, 40)}: {payments.format_rub(amount_kop)}</b>\n\n"
@@ -1569,6 +1648,8 @@ def order_caption(plan: payments.Plan, amount_kop: int, token: str,
         "3. Вернись сюда и нажми «Я оплатил»\n\n"
         f"<i>QR живёт {sbp.order_ttl_minutes()} мин. Подписка включится сама "
         "после оплаты, карта не нужна.</i>"
+        + ("\n\n<b>Доступ навсегда — продлевать ничего не нужно.</b>"
+           if plan.lifetime else "")
     )
 
 
@@ -1736,6 +1817,9 @@ async def cb_check_order(callback: CallbackQuery) -> None:
         plan = result.get("plan") or payments.get_plan(order.get("plan_id", ""))
         plan_title = plan.title if plan else "подписка"
         expires_at = result.get("expires_at")
+        is_lifetime = bool(result.get("lifetime")) or bool(
+            plan and plan.lifetime
+        ) or payments.is_lifetime_expiry(expires_at)
         until = ""
         if isinstance(expires_at, dt.datetime):
             until = expires_at.astimezone(dt.timezone.utc).strftime("%d.%m.%Y")
@@ -1745,7 +1829,8 @@ async def cb_check_order(callback: CallbackQuery) -> None:
             text = (
                 f"<b>Готово, подписка активна</b>\n\n"
                 f"{esc(plan_title, 40)}\n"
-                + (f"Оплачено до {until}\n\n" if until else "\n")
+                + ("Доступ навсегда\n\n" if is_lifetime
+                   else (f"Оплачено до {until}\n\n" if until else "\n"))
                 + f"Спасибо, {esc(display_name(callback.from_user), 60)}. "
                 "Теперь главное: не забросить на третьей неделе."
             )

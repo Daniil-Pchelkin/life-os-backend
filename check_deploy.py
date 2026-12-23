@@ -72,7 +72,7 @@ def main() -> int:
             plans = json.loads(body).get("plans", [])
         except Exception:
             pass
-    check("/plans отдаёт тарифы", len(plans) == 4, f"{len(plans)} тарифов")
+    check("/plans отдаёт тарифы", len(plans) == 5, f"{len(plans)} тарифов")
 
     if plans:
         print("\n  Тарифы:")
