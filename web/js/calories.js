@@ -1824,7 +1824,7 @@
         '.cal-meal[data-m="b"] { --mealmc: var(--amber-bright); }',
         '.cal-meal[data-m="l"] { --mealmc: #486a53; }',
         '.cal-meal[data-m="d"] { --mealmc: #68546e; }',
-        '.cal-meal[data-m="s"] { --mealmc: #dbd7dd; }',
+        '.cal-meal[data-m="s"] { --mealmc: var(--ink); }',
         '.cal-meal .hd { display:flex; align-items:center; gap:8px; padding:9px 10px; background:linear-gradient(90deg, rgba(42,38,32,0.10), rgba(28,26,22,0.01)); border-bottom:1px solid var(--line); font-size:9.5px; letter-spacing:0.12em; color:var(--mealmc, var(--amber)); text-transform:uppercase; }',
         '.cal-meal .hd .cal-meal-ic { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; flex:none; border-radius:50%; background:rgba(28,26,22,0.055); color:var(--mealmc, var(--amber)); }',
         '.cal-meal .hd .cal-meal-ic svg { width:14px; height:14px; display:block; animation:calMealIn 0.6s ease both; }',

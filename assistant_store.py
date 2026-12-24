@@ -166,13 +166,8 @@ def _username(user: Optional[types.User]) -> str:
 
 
 def _has_access(telegram_id: int) -> bool:
-    """Помощник — часть приложения: нужна действующая подписка/триал."""
-    try:
-        return access.check_access(telegram_id).allowed
-    except Exception:
-        logger.exception("не удалось проверить доступ")
-        # Не блокируем человека из-за сбоя проверки: запись в его же данные.
-        return True
+    """Synapse бесплатный: помощник доступен всем."""
+    return True
 
 
 # ===========================================================================
@@ -234,11 +229,11 @@ async def handle_fact(message: types.Message, text: str) -> bool:
         return False
     if not _has_access(message.from_user.id):
         await message.answer(
-            "Помощник без подписки не работает. Нужен активный тариф "
-            "или пробный. /plans, там тарифы.",
+            "Synapse бесплатный: подписки и тарифы не нужны. "
+            "Поддержать проект — /donate.",
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[[InlineKeyboardButton(
-                    text="💎 Тарифы", callback_data="plans")]]),
+                    text="❤️ Поддержать проект", callback_data="donate")]]),
         )
         return False
 

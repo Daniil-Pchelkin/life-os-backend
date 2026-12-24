@@ -221,7 +221,7 @@
             ":root{" +
             "--u2-bg:#f8f4eb;--u2-bg-soft:#f1ebe0;--u2-panel:#f1ebe0;--u2-panel-2:#f1ebe0;" +
             "--u2-line:rgba(44,40,34,0.08);--u2-line-2:rgba(44,40,34,0.16);" +
-            "--u2-amber:#dbd7dd;--u2-amber-hi:#dbd7dd;--u2-amber-dim:#35332d;" +
+            "--u2-amber:var(--ink);--u2-amber-hi:var(--ink);--u2-amber-dim:#35332d;" +
             "--u2-text:#2c2822;--u2-muted:#6b6357;--u2-ok:#3e5e4a;--u2-danger:#35332d;" +
             "--u2-radius:16px;--u2-ease:cubic-bezier(.22,.61,.36,1);" +
             "--u2-dock-h:64px;" +

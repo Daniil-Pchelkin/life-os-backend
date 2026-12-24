@@ -1987,7 +1987,7 @@
             "letter-spacing:.02em;padding:8px 0;border-bottom:1px solid var(--line);margin-bottom:10px;}" +
             P + " .hm-status b{font-weight:700;color:var(--text);}" +
             P + " .hm-ok{color:#486a53;}" +
-            P + " .hm-bad{color:#dbd7dd;}" +
+            P + " .hm-bad{color:var(--ink);}" +
             P + " .hm-amber{color:var(--amber);}" +
             P + " .hm-dim{color:var(--ash);}" +
             P + " .hm-sec{padding:9px 0;border-bottom:1px dashed var(--line);}" +

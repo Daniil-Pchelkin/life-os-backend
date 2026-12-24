@@ -6,7 +6,7 @@
 :root {
   --hot: #de6327;
   --hot-strong: #c24e18;
-  --hot-contrast: #fffaf4;
+  --hot-contrast: #17110c;
   --hot-soft: rgba(222, 99, 39, .11);
   --hot-line: rgba(222, 99, 39, .42);
 }
@@ -239,4 +239,77 @@ body #hud-shell .rp-pdf.rp-pdf {
 body #hud-shell .rp-pdf.rp-pdf:hover {
   background: var(--ink-soft) !important;
   color: var(--paper-card) !important;
+}
+
+
+/* Живое пламя серии: огонь горит и разгорается с длиной серии (--flame 0..1) */
+#view-home #u2-hero .u2-streak { --flame: .25; }
+#view-home #u2-hero .u2-seal svg {
+  filter: drop-shadow(0 0 calc(1px + var(--flame, .25) * 8px) rgba(222, 99, 39, calc(.2 + var(--flame, .25) * .5)));
+  transition: filter .4s ease;
+}
+#view-home #u2-hero .u2-seal svg .fl-fill {
+  transform-box: fill-box;
+  transform-origin: 50% 88%;
+  animation: fl-halo calc(1.9s - var(--flame, .25) * .8s) ease-in-out infinite;
+  opacity: calc(.08 + var(--flame, .25) * .12);
+}
+#view-home #u2-hero .u2-seal svg .fl-outer {
+  transform-box: fill-box;
+  transform-origin: 50% 94%;
+  animation: fl-burn-outer calc(1.7s - var(--flame, .25) * .7s) ease-in-out infinite;
+}
+#view-home #u2-hero .u2-seal svg .fl-inner {
+  transform-box: fill-box;
+  transform-origin: 50% 94%;
+  animation: fl-burn-inner calc(.86s - var(--flame, .25) * .34s) ease-in-out infinite;
+}
+#view-home #u2-hero .u2-seal svg .fl-spark {
+  transform-box: fill-box;
+  animation-name: fl-spark-rise;
+  animation-timing-function: ease-out;
+  animation-iteration-count: infinite;
+  animation-duration: calc(2.1s - var(--flame, .25) * .8s);
+}
+#view-home #u2-hero .u2-seal svg .fl-s1 { animation-delay: .05s; }
+#view-home #u2-hero .u2-seal svg .fl-s2 { animation-delay: .55s; }
+#view-home #u2-hero .u2-seal svg .fl-s3 { animation-delay: 1.0s; }
+#view-home #u2-hero .u2-seal svg .fl-s4 { animation-delay: .35s; }
+#view-home #u2-hero .u2-seal svg .fl-s5 { animation-delay: .8s; }
+#view-home #u2-hero .u2-seal svg .fl-s6 { animation-delay: 1.25s; }
+#view-home #u2-hero .u2-streak.is-zero .u2-seal svg .fl-fill,
+#view-home #u2-hero .u2-streak.is-zero .u2-seal svg .fl-outer,
+#view-home #u2-hero .u2-streak.is-zero .u2-seal svg .fl-inner,
+#view-home #u2-hero .u2-streak.is-zero .u2-seal svg .fl-spark {
+  animation: none !important;
+  opacity: .34 !important;
+}
+@keyframes fl-burn-outer {
+  0%, 100% { transform: translateY(0) rotate(-2deg) scale(calc(.86 + var(--flame, .25) * .22), calc(.9 + var(--flame, .25) * .16)); opacity: .94; }
+  22% { transform: translateY(-1.2px) rotate(1.6deg) scale(calc(.83 + var(--flame, .25) * .24), calc(1 + var(--flame, .25) * .2)); opacity: 1; }
+  46% { transform: translateY(.5px) rotate(-1.2deg) scale(calc(.9 + var(--flame, .25) * .2), calc(.88 + var(--flame, .25) * .18)); opacity: .9; }
+  68% { transform: translateY(-1.5px) rotate(2.2deg) scale(calc(.84 + var(--flame, .25) * .24), calc(1.02 + var(--flame, .25) * .2)); opacity: 1; }
+  84% { transform: translateY(-.4px) rotate(-.6deg) scale(calc(.88 + var(--flame, .25) * .2), calc(.92 + var(--flame, .25) * .16)); opacity: .95; }
+}
+@keyframes fl-burn-inner {
+  0%, 100% { transform: translateY(0) scale(calc(.9 + var(--flame, .25) * .18), calc(.96 + var(--flame, .25) * .16)); opacity: .82; }
+  25% { transform: translateY(-1px) scale(calc(.84 + var(--flame, .25) * .22), calc(1.08 + var(--flame, .25) * .2)); opacity: 1; }
+  55% { transform: translateY(.4px) scale(calc(.95 + var(--flame, .25) * .18), calc(.9 + var(--flame, .25) * .18)); opacity: .9; }
+  80% { transform: translateY(-.7px) scale(calc(.88 + var(--flame, .25) * .2), calc(1.04 + var(--flame, .25) * .2)); opacity: .98; }
+}
+@keyframes fl-halo {
+  0%, 100% { transform: scale(.94); opacity: calc(.08 + var(--flame, .25) * .1); }
+  50% { transform: scale(1.12); opacity: calc(.16 + var(--flame, .25) * .2); }
+}
+@keyframes fl-spark-rise {
+  0% { opacity: 0; transform: translate(0, 5px) scale(.4); }
+  20% { opacity: calc(.35 + var(--flame, .25) * .65); }
+  70% { opacity: calc(.25 + var(--flame, .25) * .5); }
+  100% { opacity: 0; transform: translate(2px, -16px) scale(.2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #view-home #u2-hero .u2-seal svg .fl-fill,
+  #view-home #u2-hero .u2-seal svg .fl-outer,
+  #view-home #u2-hero .u2-seal svg .fl-inner,
+  #view-home #u2-hero .u2-seal svg .fl-spark { animation: none !important; }
 }

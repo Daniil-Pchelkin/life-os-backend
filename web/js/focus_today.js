@@ -694,7 +694,7 @@
                 /* первый день */
                 ".ft-first{margin:10px 0 4px;padding:12px 13px;border-radius:16px;border:1px solid rgba(42,38,32,.3);background:linear-gradient(160deg,rgba(42,38,32,.16),rgba(42,38,32,.04))}",
                 ".ft-first-k{font:600 9.5px/1.3 var(--u2-mono,ui-monospace,Consolas,monospace);letter-spacing:.14em;color:var(--u2-amber,#dbd7dd)}",
-                ".ft-first-t{margin-top:6px;font:600 18px/1.3 var(--u2-sans,'Segoe UI',system-ui,sans-serif);color:#dbd7dd;letter-spacing:-.01em}",
+                ".ft-first-t{margin-top:6px;font:600 18px/1.3 var(--u2-sans,'Segoe UI',system-ui,sans-serif);color:var(--ink);letter-spacing:-.01em}",
                 ".ft-first-m{margin-top:4px;font:12.5px/1.45 var(--u2-sans,'Segoe UI',system-ui,sans-serif);color:var(--u2-text,#2c2822)}",
                 ".ft-first-how{margin-top:4px;font:12px/1.45 var(--u2-sans,'Segoe UI',system-ui,sans-serif);color:var(--u2-muted,#6b6357)}",
                 ".ft-first-act{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}",

@@ -387,7 +387,7 @@
         const V = "html #" + VIEW_ID;
         const css = [
             "/* ---- токены ---- */",
-            V + " { --d-gold:#dbd7dd; --d-hi:#dbd7dd; --d-bright:#dbd7dd; --d-dim:#35332d;",
+            V + " { --d-gold:var(--ink); --d-hi:var(--ink); --d-bright:var(--ink); --d-dim:#35332d;",
             "  --d-text:#2c2822; --d-mute:#6b6357; --d-faint:rgba(107,99,87,.68);",
             "  --d-line:rgba(44,40,34,.085); --d-line-2:rgba(44,40,34,.16);",
             "  --d-panel:#f1ebe0; --d-ok:#486a53; --d-danger:#35332d;",
@@ -501,8 +501,8 @@
             V + " .d-actions .d-primary svg.d-ic{stroke-width:2.2;}",
             V + " .d-actions .d-primary:hover{border-color:rgba(42,38,32,.75); background:linear-gradient(180deg,#dbd7dd 0%,#dbd7dd 55%,#dbd7dd 100%); color:#f1ebe0; box-shadow:0 12px 28px rgba(42,38,32,.3), inset 0 1px 0 rgba(28,26,22,.4);}",
             V + " .d-actions .d-primary:active{transform:scale(.975);}",
-            V + " .d-actions .d-danger{height:auto; border-color:rgba(42,38,32,.28); background:rgba(42,38,32,.035); color:#dbd7dd;}",
-            V + " .d-actions .d-danger:hover{border-color:rgba(42,38,32,.5); background:rgba(42,38,32,.11); color:#dbd7dd;}",
+            V + " .d-actions .d-danger{height:auto; border-color:rgba(42,38,32,.28); background:rgba(42,38,32,.035); color:var(--ink);}",
+            V + " .d-actions .d-danger:hover{border-color:rgba(42,38,32,.5); background:rgba(42,38,32,.11); color:var(--ink);}",
             V + " .d-hint{display:flex; align-items:flex-start; gap:8px; margin-top:12px; font-family:var(--d-sans); font-size:11px; line-height:1.6; letter-spacing:0; color:var(--d-mute); text-transform:none;}",
             V + " .d-hint svg.d-ic{width:14px; height:14px; flex:0 0 14px; margin-top:2px; color:var(--d-dim);}",
             V + " .d-hint span{flex:1 1 auto; min-width:0;}",
@@ -534,7 +534,7 @@
             V + " .d-entry:not(.current) .d-entry-text{display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden;}",
             V + " .d-entry-empty{margin-top:8px; font-family:var(--d-sans); font-size:11.5px; line-height:1.5; font-style:italic; color:var(--d-faint);}",
             V + " .d-tags{display:flex; flex-wrap:wrap; gap:5px; margin-top:9px;}",
-            V + " .d-tag{display:inline-flex; align-items:center; padding:3px 8px; border:1px solid rgba(42,38,32,.2); border-radius:999px; background:rgba(42,38,32,.055); font-family:var(--d-mono); font-size:9px; line-height:1.4; letter-spacing:.02em; text-transform:none; color:#dbd7dd;}",
+            V + " .d-tag{display:inline-flex; align-items:center; padding:3px 8px; border:1px solid rgba(42,38,32,.2); border-radius:999px; background:rgba(42,38,32,.055); font-family:var(--d-mono); font-size:9px; line-height:1.4; letter-spacing:.02em; text-transform:none; color:var(--ink);}",
             V + " .d-entry-foot{display:flex; justify-content:flex-end; margin-top:4px;}",
             V + " .d-entry-del{display:inline-flex; align-items:center; gap:5px; margin:0; padding:5px 8px; border:1px solid transparent; border-radius:8px; background:transparent; font-family:var(--d-mono); font-size:8.5px; line-height:1.4; letter-spacing:.08em; text-transform:uppercase; color:rgba(107,99,87,.82); cursor:pointer; transition:color .16s var(--d-ease), border-color .16s var(--d-ease), background .16s var(--d-ease);}",
             V + " .d-entry-del svg.d-ic{width:12px; height:12px; flex:0 0 12px; stroke-width:1.7;}",

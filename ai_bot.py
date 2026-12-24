@@ -252,16 +252,13 @@ def _username(user: Any) -> str:
 
 
 def _has_access(telegram_id: int) -> bool:
-    try:
-        return access.check_access(telegram_id).allowed
-    except Exception:
-        logger.exception("ИИ-бот: не удалось проверить доступ")
-        return True
+    """Synapse бесплатный: ИИ-помощник доступен всем."""
+    return True
 
 
 def _paywall_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="💎 Тарифы", callback_data="plans")]])
+        [InlineKeyboardButton(text="❤️ Поддержать проект", callback_data="donate")]])
 
 
 def _load_state(telegram_id: int) -> Dict[str, Any]:
@@ -299,7 +296,7 @@ async def handle_ai_message(message: types.Message, text: str, *, addressed: boo
 
     if not _has_access(user.id):
         await message.answer(
-            "ИИ-ассистент Synapse доступен на активном тарифе или в пробном периоде. Тарифы: /plans",
+            "ИИ-ассистент Synapse бесплатный и доступен всем. Поддержать проект — /donate",
             reply_markup=_paywall_kb())
         return True
 
@@ -415,7 +412,7 @@ async def cmd_insights(message: types.Message) -> None:
         return
     if not _has_access(user.id):
         await message.answer(
-            "ИИ-ассистент Synapse доступен на активном тарифе или в пробном периоде. Тарифы: /plans",
+            "ИИ-ассистент Synapse бесплатный и доступен всем. Поддержать проект — /donate",
             reply_markup=_paywall_kb())
         return
     state = _load_state(user.id)
@@ -488,7 +485,7 @@ async def ai_callback(callback: CallbackQuery) -> None:
     except Exception:
         allowed = True
     if not allowed:
-        await callback.answer("Нужен активный тариф или пробный период. /plans", show_alert=True)
+        await callback.answer("Synapse бесплатный — доступ открыт всем.", show_alert=True)
         return
 
     state = _load_state(user.id)

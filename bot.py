@@ -235,7 +235,7 @@ def webapp_kb(text: str = "[ Открыть Synapse ]") -> InlineKeyboardMarkup:
 
 def _billing_free() -> bool:
     """Приложение бесплатное: подписки скрыты, код оплаты сохранён."""
-    return not access.SUBSCRIPTIONS_ENABLED
+    return True
 
 
 def donate_kb() -> InlineKeyboardMarkup:
@@ -261,11 +261,7 @@ def donate_text() -> str:
 
 
 def main_menu_kb() -> InlineKeyboardMarkup:
-    billing_btn = (
-        InlineKeyboardButton(text="❤️ Поддержать проект", callback_data="donate")
-        if _billing_free()
-        else InlineKeyboardButton(text="💎 Подписка", callback_data="plans")
-    )
+    billing_btn = InlineKeyboardButton(text="❤️ Поддержать проект", callback_data="donate")
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="⚡ Открыть приложение", web_app=WebAppInfo(url=webapp_url()))],
@@ -333,7 +329,7 @@ INTENTS = [
         [
             "Привет, {name}. Про день не спрашиваю: сам расскажешь. /app откроет приложение, /help покажет остальное.",
             "О, {name}. Привет. Мотивации у меня на пять минут, "
-            "дальше работа. /app откроет, /plans покажет цены, если хочешь сначала глянуть.",
+            "дальше работа. /app откроет приложение — оно бесплатное.",
             "Здравствуй, {name}. Тут надо делать. Разговаривать не обязательно. "
             "Хотя сначала можно глянуть, что внутри: /about.",
         ],
@@ -356,7 +352,7 @@ INTENTS = [
             "уведомления. А ты как? Если третий день не можешь собраться, /tip. "
             "Приём на две минуты.",
             "Лучше всех, если честно. Мне не надо платить за квартиру. "
-            "Расскажи, как у тебя: /tip или /plans.",
+            "Расскажи, как у тебя: /tip.",
         ],
     ),
     (
@@ -364,8 +360,7 @@ INTENTS = [
         r"(кто\s+(ты|вы)|что\s+(ты\s+такое|такое)|about|\bбот\b)",
         [
             "Synapse. Трекер в Telegram: записываю отжимания, траты, сон "
-            "и настроение, потом показываю графики и рейтинг. /app всё покажет, "
-            "/plans сколько стоит.",
+            "и настроение, потом показываю графики и рейтинг. /app всё покажет — бесплатно.",
             "Я Synapse. Не психолог и не коуч. Просто бот, "
             "который не даёт забыть, что ты собирался начать. /app.",
         ],
@@ -374,11 +369,10 @@ INTENTS = [
         "price",
         r"(цена|стоимость|сколько\s+стоит|тариф|подписк|price|cost|купить|оплат)",
         [
-            "От 174 ₽ за месяц. Год 1 043 ₽, это 87 ₽ в месяц. "
-            "Навсегда — 2 690 ₽ один раз, без продлений. "
-            "Платишь по СБП, карта не нужна. Все тарифы: /plans.",
-            "174 ₽ за месяц, 623 ₽ за полгода, 1 043 ₽ за год. Никакого "
-            "автосписания: заплатил, пользуешься. Ещё есть «Навсегда» за 2 690 ₽. /plans.",
+            "Synapse полностью бесплатный: ни подписок, ни платных тарифов. "
+            "Все функции доступны без оплаты. Если хочешь поддержать проект — /donate.",
+            "Приложение бесплатное и без подписок. Поддержать развитие можно "
+            "добровольным пожертвованием через СБП: /donate.",
         ],
     ),
     (
@@ -961,11 +955,10 @@ async def cmd_help(message: types.Message) -> None:
         "/insights: наблюдения Synapse по твоим записям — сон, настроение, "
         "привычки, расходы\n"
         "/report: PDF-отчёт с историей за всё время\n"
-        "/about: зачем это всё и сколько стоит\n\n"
+        "/about: зачем это всё\n\n"
         "<b>Деньги</b>\n"
-        "/plans: тарифы и скидки\n"
-        "/sub: что с моей подпиской\n"
-        "/promo: промокод\n\n"
+        "/donate: добровольное пожертвование через СБП\n"
+        "Подписок и платных тарифов нет — приложение полностью бесплатное.\n\n"
         "<b>По мелочи</b>\n"
         "/tip: приём дня\n"
         "/motivate: пинок\n"
@@ -988,7 +981,7 @@ async def cmd_help(message: types.Message) -> None:
                 [InlineKeyboardButton(text="📲 Скачать APK для Android",
                                       callback_data="apk")],
                 [assistant_store.menu_button()],
-                [InlineKeyboardButton(text="💎 Тарифы", callback_data="plans")],
+                [InlineKeyboardButton(text="❤️ Поддержать проект", callback_data="donate")],
             ]
         ),
     )
@@ -1738,6 +1731,11 @@ async def cb_buy(callback: CallbackQuery) -> None:
     if not callback.from_user or not callback.message:
         await callback.answer()
         return
+    if _billing_free():
+        await callback.answer()
+        await callback.message.answer(donate_text(), parse_mode=ParseMode.HTML,
+                                      reply_markup=donate_kb())
+        return
     raw_data = callback.data or ""
     after = raw_data.split(":", 1)[1] if ":" in raw_data else ""
     plan_id = after.split("|", 1)[0]
@@ -1756,7 +1754,7 @@ async def cb_buy(callback: CallbackQuery) -> None:
     if promo_code:
         info = subscriptions.lookup_promo(promo_code)
         if info["status"] != subscriptions.PROMO_OK or info["discount_percent"] <= 0:
-            await callback.answer("Промокод больше не действует. Открой /plans заново.",
+            await callback.answer("Промокод больше не действует. Открой /app заново.",
                                   show_alert=True)
             return
         discount_pct = info["discount_percent"]
@@ -1787,7 +1785,7 @@ async def cb_buy(callback: CallbackQuery) -> None:
             await callback.answer("Ты уже использовал этот промокод.", show_alert=True)
             return
         if redeemed["status"] != subscriptions.PROMO_OK:
-            await callback.answer("Промокод больше не действует. Открой /plans заново.",
+            await callback.answer("Промокод больше не действует. Открой /app заново.",
                                   show_alert=True)
             return
 
@@ -2014,21 +2012,17 @@ async def cmd_resume(message: types.Message) -> None:
 async def cb_plans(callback: CallbackQuery) -> None:
     if callback.message:
         await callback.message.answer(
-            payments.catalog_text(), parse_mode=ParseMode.HTML, reply_markup=plans_kb()
+            donate_text(), parse_mode=ParseMode.HTML, reply_markup=donate_kb()
         )
     await callback.answer()
 
 
 @router.callback_query(F.data == "status")
 async def cb_status(callback: CallbackQuery) -> None:
-    if callback.from_user:
-        status = subscriptions.subscription_status_line(callback.from_user.id)
-        if callback.message:
-            await callback.message.answer(
-                f"<b>Что с подпиской</b>\n\n{esc(status, 300)}",
-                parse_mode=ParseMode.HTML,
-                reply_markup=plans_kb(),
-            )
+    if callback.message:
+        await callback.message.answer(
+            donate_text(), parse_mode=ParseMode.HTML, reply_markup=donate_kb()
+        )
     await callback.answer()
 
 
@@ -2070,7 +2064,7 @@ def about_kb() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="❓ Вопросы", callback_data="about:faq"),
             ],
             [
-                InlineKeyboardButton(text="💎 Тарифы", callback_data="plans"),
+                InlineKeyboardButton(text="❤️ Поддержать проект", callback_data="donate"),
                 InlineKeyboardButton(text="🎁 Позвать друга", callback_data="invite"),
             ],
         ]
@@ -2139,7 +2133,7 @@ async def cb_about_section(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "promo_hint")
 async def cb_promo_hint(callback: CallbackQuery) -> None:
-    await callback.answer("Отправь: /promo КОД", show_alert=True)
+    await callback.answer("Подписок и промокодов больше нет: Synapse бесплатный. Поддержать проект — /donate", show_alert=True)
 
 
 # ===========================================================================
@@ -2289,11 +2283,9 @@ def _quick_save(telegram_id: int, username: str, draft: "ai.Draft") -> bool:
 
 async def _quick_paywall(message: types.Message) -> None:
     await message.answer(
-        "Записывать в приложение можно на активном тарифе или пробном периоде. "
-        "Тарифы: /plans",
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text="💎 Тарифы", callback_data="plans")]]
-        ),
+        "Synapse бесплатный: запись доступна без оплаты и подписок. "
+        "Поддержать проект можно здесь: /donate",
+        reply_markup=donate_kb(),
     )
 
 
@@ -2559,7 +2551,7 @@ async def on_text(message: types.Message) -> None:
         "конкретнее: что болит, сколько сделал, сколько потратил. Тогда сохраню.\n\n"
         "• /assist: примеры фраз\n"
         "• «с чего начать»: маршрут новичка\n"
-        "• «тарифы»: подписка и скидки\n"
+        "• /donate: поддержать проект (добровольно)\n"
         "• /help: все команды",
         parse_mode=ParseMode.HTML,
         reply_markup=main_menu_kb(),
@@ -2654,7 +2646,7 @@ async def expiry_reminder_loop(bot: Bot) -> None:
     Цикл просыпается каждые 6 часов, то есть без этой проверки человек
     получал бы до четырёх одинаковых «подписка кончается» в день.
     """
-    if not subscriptions.has_database():
+    if _billing_free() or not subscriptions.has_database():
         return
     while True:
         try:
@@ -3036,14 +3028,7 @@ async def main() -> None:
                 types.BotCommand(command="assist", description="Скажи фразу, я запишу"),
                 types.BotCommand(command="report", description="PDF-отчёт об истории"),
                 types.BotCommand(command="insights", description="Наблюдения Synapse"),
-                *([] if _billing_free() else [
-                    types.BotCommand(command="plans", description="Тарифы и скидки"),
-                    types.BotCommand(command="sub", description="Что с подпиской"),
-                    types.BotCommand(command="promo", description="Промокод"),
-                ]),
-                *([] if not _billing_free() else [
-                    types.BotCommand(command="donate", description="Поддержать проект"),
-                ]),
+                types.BotCommand(command="donate", description="Поддержать проект"),
                 types.BotCommand(command="invite", description="Позвать друга"),
                 types.BotCommand(command="tip", description="Приём дня"),
                 types.BotCommand(command="motivate", description="Пинок"),

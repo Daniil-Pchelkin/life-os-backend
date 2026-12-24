@@ -259,8 +259,8 @@
     }
 
     var DEEP_FIELDS = [
-        ["why", "ПОЧЕМУ ЭТО РАБОТАЕТ", "◇"],
-        ["life", "ПРИМЕР ИЗ ЖИЗНИ", "▸"],
+        ["why", "", ""],
+        ["life", "", ""],
         ["mistake", "ЧАСТАЯ ОШИБКА", "!"],
         ["apply", "КАК ПРИМЕНИТЬ СЕГОДНЯ", "▣"],
         ["check", "МИНИ-ПРОВЕРКА", "?"]
@@ -284,14 +284,16 @@
                 body = `<p>${esc(String(val))}</p>`;
             }
             if (!body) continue;
+            var label = DEEP_FIELDS[i][1]
+                ? `<div class="lbr-deep-label"><span class="lbr-deep-ico" aria-hidden="true">${DEEP_FIELDS[i][2]}</span>${DEEP_FIELDS[i][1]}</div>`
+                : "";
             rows.push(`<div class="lbr-deep-row lbr-deep-${key}" style="--di:${rows.length}">
-                <div class="lbr-deep-label"><span class="lbr-deep-ico" aria-hidden="true">${DEEP_FIELDS[i][2]}</span>${DEEP_FIELDS[i][1]}</div>
+                ${label}
                 <div class="lbr-deep-text">${body}</div>
             </div>`);
         }
         if (!rows.length) return "";
-        return `<section class="lbr-deep" aria-label="Разберём глубже">
-            <div class="lbr-deep-head"><span class="lbr-deep-head-line"></span><span>РАЗБЕРЁМ ГЛУБЖЕ</span><span class="lbr-deep-head-line"></span></div>
+        return `<section class="lbr-deep" aria-label="Дополнение к уроку">
             ${rows.join("")}
         </section>`;
     }
