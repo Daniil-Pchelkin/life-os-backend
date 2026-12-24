@@ -36,6 +36,13 @@ logger = logging.getLogger("axiom.access")
 #: Длина пробного периода в днях. 0 — проб не даётся (доступ строго по оплате).
 TRIAL_DAYS = int(os.getenv("TRIAL_DAYS", "7"))
 
+#: Режим «бесплатно + пожертвования». По умолчанию включён; весь код
+#: подписок и пробного периода остаётся на месте. Чтобы вернуть оплату,
+#: достаточно выставить SUBSCRIPTIONS_ENABLED=1 в окружении.
+SUBSCRIPTIONS_ENABLED = os.getenv("SUBSCRIPTIONS_ENABLED", "0").strip().lower() in (
+    "1", "true", "yes", "on",
+)
+
 #: Сколько дней доступа получает пригласивший за нового пользователя.
 REFERRER_BONUS_DAYS = 3
 #: Сколько дней доступа получает приглашённый.
@@ -74,6 +81,8 @@ class AccessState:
                 and payments.is_lifetime_expiry(self.expires_at)
             ),
             "trial_days": TRIAL_DAYS,
+            "free_mode": not SUBSCRIPTIONS_ENABLED,
+            "subscriptions_enabled": SUBSCRIPTIONS_ENABLED,
         }
 
 
@@ -139,6 +148,9 @@ _ALLOWED_TTL = 60.0
 
 def check_access(telegram_id: int) -> AccessState:
     """Возвращает доступ, переиспользуя недавний положительный ответ."""
+    if not SUBSCRIPTIONS_ENABLED:
+        return AccessState(True, "free", False, 0, False, None, 0)
+
     import time as _time
 
     now = _time.monotonic()
@@ -256,7 +268,7 @@ def start_trial_if_needed(telegram_id: int, username: str) -> Optional[dt.dateti
 
     Возвращает дату начала либо None при ошибке.
     """
-    if TRIAL_DAYS <= 0:
+    if not SUBSCRIPTIONS_ENABLED or TRIAL_DAYS <= 0:
         return None
     now = dt.datetime.now(UTC)
     try:
@@ -282,6 +294,8 @@ def start_trial_if_needed(telegram_id: int, username: str) -> Optional[dt.dateti
 
 def trial_expiry_text(state: AccessState) -> str:
     """Короткая фраза для UI."""
+    if not SUBSCRIPTIONS_ENABLED:
+        return "Synapse бесплатный. Спасибо, что пользуешься."
     if state.subscription_active:
         if payments.is_lifetime_expiry(state.expires_at):
             return "Подписка активна навсегда."

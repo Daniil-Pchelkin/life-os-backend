@@ -15,9 +15,9 @@
     --spc-deep: #e8dfcf;
     --spc-rule: #cfc4b0;
     --spc-rule-strong: #9e9078;
-    --spc-accent: #b8472a;
-    --spc-accent-dark: #8f3520;
-    --spc-danger: #9c2e25;
+    --spc-accent: #7290af;
+    --spc-accent-dark: #587088;
+    --spc-danger: #617a94;
     --spc-paper-on-accent: #fbf4e6;
     --spc-serif: "Literata", "PT Serif", Georgia, "Times New Roman", serif;
     --spc-sans: "Golos Text", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -54,9 +54,9 @@
     --spc-deep: #e8dfcf;
     --spc-rule: #cfc4b0;
     --spc-rule-strong: #9e9078;
-    --spc-accent: #b8472a;
-    --spc-accent-dark: #8f3520;
-    --spc-danger: #9c2e25;
+    --spc-accent: #7290af;
+    --spc-accent-dark: #587088;
+    --spc-danger: #617a94;
     --spc-paper-on-accent: #fbf4e6;
     --spc-serif: "Literata", "PT Serif", Georgia, "Times New Roman", serif;
     --spc-sans: "Golos Text", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -154,7 +154,7 @@
 .spc-close:hover {
     color: var(--spc-accent) !important;
     border-color: var(--spc-accent) !important;
-    background: rgba(184, 71, 42, .05) !important;
+    background: rgba(44,74,96, .05) !important;
 }
 .spc-close .spc-ic, .spc-close svg { display: block; width: 18px; height: 18px; }
 
@@ -465,9 +465,9 @@
     gap: 4px;
     max-width: 100%;
     padding: 3px 4px 3px 7px;
-    border: 1px solid rgba(184, 71, 42, .28);
+    border: 1px solid rgba(44,74,96, .28);
     border-radius: 2px;
-    background: rgba(184, 71, 42, .06);
+    background: rgba(44,74,96, .06);
     font-family: var(--spc-monof);
     font-size: 11px;
     font-weight: 500;
@@ -490,7 +490,7 @@
     cursor: pointer;
 }
 .spc-tag-x svg { display: block; width: 11px; height: 11px; }
-.spc-tag-x:hover { color: var(--spc-accent) !important; background: rgba(184, 71, 42, .08) !important; }
+.spc-tag-x:hover { color: var(--spc-accent) !important; background: rgba(44,74,96, .08) !important; }
 .spc-tag-input {
     /* База 190px: без тегов поле встаёт в одну строку с «Добавить»,
        а как только теги появились — переносится на собственную строку
@@ -719,7 +719,7 @@
     border-top: 1px solid var(--spc-ink);
 }
 .spc-foot .spc-form-error { margin: 0; padding: 0; }
-.spc-foot .spc-form-error:not([hidden]) { padding: 7px 9px; border-left: 2px solid var(--spc-danger); background: rgba(156, 46, 37, .05); }
+.spc-foot .spc-form-error:not([hidden]) { padding: 7px 9px; border-left: 2px solid var(--spc-danger); background: rgba(41,68,87, .05); }
 .spc-foot-actions { display: flex; align-items: stretch; gap: 10px; }
 .spc-cancel {
     flex: none;
@@ -822,8 +822,8 @@
 .spc-tb:hover { color: var(--spc-ink) !important; background: rgba(30, 27, 22, .05) !important; }
 .spc-tb[aria-pressed="true"] {
     color: var(--spc-accent) !important;
-    background: rgba(184, 71, 42, .09) !important;
-    border-color: rgba(184, 71, 42, .45) !important;
+    background: rgba(44,74,96, .09) !important;
+    border-color: rgba(44,74,96, .45) !important;
 }
 .spc-tb:focus-visible { outline-offset: -2px !important; }
 .spc-selbar-sep {
@@ -853,7 +853,7 @@
     width: 13px;
     height: 13px;
     border-radius: 50%;
-    background: var(--spc-tb-sw, #a63a24) !important;
+    background: var(--spc-tb-sw, #66819e) !important;
     border: 1px solid rgba(30, 27, 22, .18);
     transition: outline-color .12s ease;
     outline: 2px solid transparent;

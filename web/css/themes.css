@@ -50,7 +50,7 @@
     width: 10px;
     height: 10px;
     border-radius: 50%;
-    background: #b8472a;
+    background: #7290af;
 }
 .theme-swatch-black { background: #0b0c0e; }
 .theme-swatch-black i {
@@ -100,12 +100,12 @@ html[data-theme="black"] {
     --ash: var(--ink-muted);
     --ash-dark: #c8c0b3;
 
-    --accent: #e06a4d;
-    --accent-dark: #f08a6e;
+    --accent: #96b5d5;
+    --accent-dark: #acc8e4;
     --amber: var(--accent);
-    --amber-bright: #f08a6e;
+    --amber-bright: #acc8e4;
     --amber-dim: var(--ink-muted);
-    --danger: #ff6b5e;
+    --danger: #adcff2;
 
     --rule: #2c2925;
     --rule-strong: #4a443b;
@@ -115,9 +115,9 @@ html[data-theme="black"] {
     --sp-mind: #7fa7c4;
     --sp-body: #88b184;
     --sp-spirit: #b08fbc;
-    --sp-career: #c79a68;
+    --sp-career: #94a8bd;
     --sp-conn: #cf8797;
-    --sp-pair: #d58a7c;
+    --sp-pair: #a4b7ca;
 }
 
 html[data-theme="black"] {
@@ -222,7 +222,7 @@ html[data-theme="black"] .nav-tile {
     border-color: var(--rule) !important;
 }
 html[data-theme="black"] .nav-tile.active {
-    background: rgba(224, 106, 77, .14) !important;
+    background: rgba(158,184,204, .14) !important;
     border-color: var(--accent) !important;
 }
 html[data-theme="black"] .nav-profile {

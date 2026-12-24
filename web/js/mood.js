@@ -641,13 +641,13 @@
             'aria-label="График настроения по дням, точек: ' + n + '">' +
             '<defs>' +
                 '<linearGradient id="' + uid + '-fill" x1="0" y1="0" x2="0" y2="1">' +
-                    '<stop offset="0%" stop-color="#a63a24" stop-opacity="0.34"/>' +
-                    '<stop offset="100%" stop-color="#a63a24" stop-opacity="0.02"/>' +
+                    '<stop offset="0%" stop-color="#66819e" stop-opacity="0.34"/>' +
+                    '<stop offset="100%" stop-color="#66819e" stop-opacity="0.02"/>' +
                 '</linearGradient>' +
                 '<linearGradient id="' + uid + '-stroke" x1="0" y1="0" x2="1" y2="0">' +
-                    '<stop offset="0%" stop-color="#8f3520"/>' +
-                    '<stop offset="50%" stop-color="#a63a24"/>' +
-                    '<stop offset="100%" stop-color="#a63a24"/>' +
+                    '<stop offset="0%" stop-color="#587088"/>' +
+                    '<stop offset="50%" stop-color="#66819e"/>' +
+                    '<stop offset="100%" stop-color="#66819e"/>' +
                 '</linearGradient>' +
             '</defs>' +
             buildAxes(uid, avg) +
@@ -732,7 +732,7 @@
         '.mood-scale-btn {',
         '  padding: 11px 0; cursor: pointer; font-family: "JetBrains Mono", monospace;',
         '  font-size: 12px; font-weight: 700; color: var(--text);',
-        '  background: rgba(166,58,36,0.05); border: 1px solid var(--line-bright);',
+        '  background: rgba(49,82,106,0.05); border: 1px solid var(--line-bright);',
         '  transition: background 0.12s, border-color 0.12s, transform 0.1s;',
         '}',
         '.mood-scale-btn:hover { border-color: var(--amber); }',
@@ -768,10 +768,10 @@
         '  width: 100%; margin-top: 10px; padding: 12px; cursor: pointer;',
         '  font-family: "Literata", "JetBrains Mono", sans-serif; font-size: 12px; font-weight: 700;',
         '  letter-spacing: 0.12em; text-transform: uppercase;',
-        '  color: var(--amber-bright); background: rgba(166,58,36,0.08);',
+        '  color: var(--amber-bright); background: rgba(49,82,106,0.08);',
         '  border: 1px solid var(--amber); transition: background 0.15s;',
         '}',
-        '.mood-save:hover { background: rgba(166,58,36,0.18); }',
+        '.mood-save:hover { background: rgba(49,82,106,0.18); }',
         '.mood-save-inline {',
         '  margin-top: 8px; padding: 7px 14px; cursor: pointer; font-size: 10px;',
         '  font-family: "JetBrains Mono", monospace; letter-spacing: 0.08em;',
@@ -818,7 +818,7 @@
         // --- статистика ---
         '.mood-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }',
         '.mood-stat {',
-        '  padding: 8px 6px; text-align: center; background: rgba(166,58,36,0.04);',
+        '  padding: 8px 6px; text-align: center; background: rgba(49,82,106,0.04);',
         '  border: 1px solid var(--line);',
         '}',
         '.mood-stat .v { font-size: 15px; font-weight: 700; color: var(--amber-bright); line-height: 1.15; }',

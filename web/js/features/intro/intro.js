@@ -272,7 +272,7 @@
     function buildDust(root) {
         var host = root.querySelector(".si-dust");
         if (!host) return;
-        var colors = ["#a63a24", "#a63a24", "#426073", "#486a53", "#68546e", "#a63a24", "#a04336"];
+        var colors = ["#66819e", "#66819e", "#426073", "#486a53", "#68546e", "#66819e", "#6b8198"];
         var i, s, size, dur;
         for (i = 0; i < 34; i++) {
             s = document.createElement("span");

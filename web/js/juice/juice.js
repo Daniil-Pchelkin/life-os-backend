@@ -1,7 +1,7 @@
 /* =========================================================================
    JUICE ENGINE — глобальный слой визуальных и тактильных эффектов Synapse.
 
-   Эстетика: матовый чёрный #f8f4eb + тёплое золото #a63a24 / #a63a24.
+   Эстетика: матовый чёрный #f8f4eb + тёплое золото #66819e / #66819e.
    Никаких разноцветных салютов: только золотые искры, металлический блик,
    пружинная физика и тактильная отдача.
 
@@ -23,9 +23,9 @@
 (function () {
     "use strict";
 
-    var GOLD = "#a63a24";
-    var GOLD_HI = "#a63a24";
-    var CHAMPAGNE = "#a63a24";
+    var GOLD = "#66819e";
+    var GOLD_HI = "#66819e";
+    var CHAMPAGNE = "#66819e";
     var GRAPHITE = "#6b6357";
     var SOUND_KEY = "synapse_sound_v1";
     var STREAK_SEEN_KEY = "synapse_streak_seen_v1";
@@ -282,31 +282,31 @@
         var css = [
             "#juice-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999;}",
             "@keyframes juice-pop{0%{transform:scale(1)}32%{transform:scale(1.08)}62%{transform:scale(.985)}100%{transform:scale(1)}}",
-            ".juice-pop{animation:juice-pop .42s cubic-bezier(.22,1.4,.36,1) both;color:" + GOLD_HI + " !important;text-shadow:0 0 14px rgba(166,58,36,.55);}",
+            ".juice-pop{animation:juice-pop .42s cubic-bezier(.22,1.4,.36,1) both;color:" + GOLD_HI + " !important;text-shadow:0 0 14px rgba(49,82,106,.55);}",
             "@keyframes juice-shake{0%,100%{transform:translate3d(0,0,0)}12%{transform:translate3d(-3px,2px,0)}24%{transform:translate3d(3px,-2px,0)}36%{transform:translate3d(-2px,1px,0)}48%{transform:translate3d(2px,-1px,0)}60%{transform:translate3d(-1px,1px,0)}76%{transform:translate3d(1px,0,0)}}",
             "body.juice-shake{animation:juice-shake .25s linear both;}",
-            "@keyframes juice-shimmer{0%{box-shadow:0 0 0 0 rgba(166,58,36,0)}35%{box-shadow:0 0 26px 3px rgba(166,58,36,.34);border-color:rgba(166,58,36,.55)}100%{box-shadow:0 0 0 0 rgba(166,58,36,0)}}",
+            "@keyframes juice-shimmer{0%{box-shadow:0 0 0 0 rgba(49,82,106,0)}35%{box-shadow:0 0 26px 3px rgba(49,82,106,.34);border-color:rgba(49,82,106,.55)}100%{box-shadow:0 0 0 0 rgba(49,82,106,0)}}",
             ".juice-shimmer{animation:juice-shimmer 1.5s ease-out both;}",
-            "@keyframes juice-card-glow{0%{box-shadow:0 0 0 0 rgba(166,58,36,0)}40%{box-shadow:0 0 0 1px rgba(166,58,36,.5),0 0 30px rgba(166,58,36,.22)}100%{box-shadow:0 0 0 0 rgba(166,58,36,0)}}",
+            "@keyframes juice-card-glow{0%{box-shadow:0 0 0 0 rgba(49,82,106,0)}40%{box-shadow:0 0 0 1px rgba(49,82,106,.5),0 0 30px rgba(49,82,106,.22)}100%{box-shadow:0 0 0 0 rgba(49,82,106,0)}}",
             ".juice-glow{animation:juice-card-glow .9s ease-out both;}",
             /* сцена стрика */
             "#juice-streak{position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity .28s ease;}",
             "#juice-streak.on{opacity:1;}",
             "#juice-streak .js-dim{position:absolute;inset:0;background:radial-gradient(circle at 50% 46%,rgba(248,244,235,.42),rgba(248,244,235,.86) 62%,rgba(248,244,235,.94));backdrop-filter:blur(2px);}",
-            "#juice-streak .js-card{position:relative;z-index:2;text-align:center;padding:26px 34px;border:1px solid rgba(166,58,36,.22);background:linear-gradient(180deg,rgba(241,235,224,.92),rgba(248,244,235,.96));border-radius:22px;box-shadow:0 30px 90px rgba(248,244,235,.7),inset 0 1px 0 rgba(166,58,36,.08);}",
-            "#juice-streak .js-cap{font-family:var(--u2-mono,'JetBrains Mono',monospace);font-size:9px;letter-spacing:.24em;color:rgba(166,58,36,.7);text-transform:uppercase;}",
-            "#juice-streak .js-num{font-family:var(--u2-sans,'Segoe UI',sans-serif);font-weight:800;font-size:88px;line-height:1;color:" + GOLD_HI + ";margin:10px 0 6px;text-shadow:0 0 34px rgba(166,58,36,.35);}",
+            "#juice-streak .js-card{position:relative;z-index:2;text-align:center;padding:26px 34px;border:1px solid rgba(49,82,106,.22);background:linear-gradient(180deg,rgba(241,235,224,.92),rgba(248,244,235,.96));border-radius:22px;box-shadow:0 30px 90px rgba(248,244,235,.7),inset 0 1px 0 rgba(49,82,106,.08);}",
+            "#juice-streak .js-cap{font-family:var(--u2-mono,'JetBrains Mono',monospace);font-size:9px;letter-spacing:.24em;color:rgba(49,82,106,.7);text-transform:uppercase;}",
+            "#juice-streak .js-num{font-family:var(--u2-sans,'Segoe UI',sans-serif);font-weight:800;font-size:88px;line-height:1;color:" + GOLD_HI + ";margin:10px 0 6px;text-shadow:0 0 34px rgba(49,82,106,.35);}",
             "#juice-streak .js-sub{font-family:var(--u2-mono,monospace);font-size:10px;letter-spacing:.16em;color:rgba(44,40,34,.66);text-transform:uppercase;}",
             /* карточка уровня */
             "#juice-level{position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 50%,rgba(248,244,235,.32),rgba(248,244,235,.78));opacity:0;transition:opacity .24s ease;}",
             "#juice-level.on{opacity:1;}",
-            "#juice-level .jl-card{transform:translateY(10px) scale(.96);transition:transform .34s cubic-bezier(.22,1.4,.36,1);width:min(360px,84vw);padding:26px 24px 20px;border-radius:20px;border:1px solid rgba(166,58,36,.28);background:linear-gradient(180deg,rgba(241,235,224,.96),rgba(248,244,235,.98));box-shadow:0 40px 100px rgba(248,244,235,.72),inset 0 1px 0 rgba(166,58,36,.1);text-align:center;}",
+            "#juice-level .jl-card{transform:translateY(10px) scale(.96);transition:transform .34s cubic-bezier(.22,1.4,.36,1);width:min(360px,84vw);padding:26px 24px 20px;border-radius:20px;border:1px solid rgba(49,82,106,.28);background:linear-gradient(180deg,rgba(241,235,224,.96),rgba(248,244,235,.98));box-shadow:0 40px 100px rgba(248,244,235,.72),inset 0 1px 0 rgba(49,82,106,.1);text-align:center;}",
             "#juice-level.on .jl-card{transform:none;}",
-            "#juice-level .jl-kicker{font-family:var(--u2-mono,monospace);font-size:9px;letter-spacing:.24em;color:rgba(166,58,36,.72);text-transform:uppercase;}",
-            "#juice-level .jl-lvl{font-weight:800;font-size:56px;line-height:1;color:" + GOLD_HI + ";margin:8px 0 4px;text-shadow:0 0 30px rgba(166,58,36,.4);}",
+            "#juice-level .jl-kicker{font-family:var(--u2-mono,monospace);font-size:9px;letter-spacing:.24em;color:rgba(49,82,106,.72);text-transform:uppercase;}",
+            "#juice-level .jl-lvl{font-weight:800;font-size:56px;line-height:1;color:" + GOLD_HI + ";margin:8px 0 4px;text-shadow:0 0 30px rgba(49,82,106,.4);}",
             "#juice-level .jl-cap{font-size:13px;color:rgba(44,40,34,.8);}",
-            "#juice-level .jl-unlock{margin-top:12px;padding:10px 12px;border:1px dashed rgba(166,58,36,.28);border-radius:12px;font-size:12.5px;color:rgba(166,58,36,.9);}",
-            "#juice-level .jl-btn{margin-top:16px;width:100%;padding:13px 16px;border-radius:12px;border:1px solid rgba(166,58,36,.5);background:linear-gradient(180deg," + GOLD_HI + "," + GOLD + ");color:#f1ebe0;font-weight:700;font-size:14px;cursor:pointer;}",
+            "#juice-level .jl-unlock{margin-top:12px;padding:10px 12px;border:1px dashed rgba(49,82,106,.28);border-radius:12px;font-size:12.5px;color:rgba(49,82,106,.9);}",
+            "#juice-level .jl-btn{margin-top:16px;width:100%;padding:13px 16px;border-radius:12px;border:1px solid rgba(49,82,106,.5);background:linear-gradient(180deg," + GOLD_HI + "," + GOLD + ");color:#f1ebe0;font-weight:700;font-size:14px;cursor:pointer;}",
             "#juice-level .jl-btn:active{transform:scale(.985);}",
             ".juice-sound-btn{position:relative;}",
             ".juice-sound-btn.is-off{opacity:.45;}",
@@ -408,9 +408,9 @@
             var wt = Math.min(1, w.life / w.ms);
             var wy = w.y + (w.dy || 0) * easeOutCubic(wt);
             var grad = cx2.createLinearGradient(0, wy - 2, 0, wy + 3);
-            grad.addColorStop(0, "rgba(166,58,36,0)");
+            grad.addColorStop(0, "rgba(49,82,106,0)");
             grad.addColorStop(0.5, "rgba(245,208,138," + ((1 - wt) * 0.5).toFixed(3) + ")");
-            grad.addColorStop(1, "rgba(166,58,36,0)");
+            grad.addColorStop(1, "rgba(49,82,106,0)");
             cx2.fillStyle = grad;
             cx2.fillRect(0, wy - 2, cw, 3);
             if (wt >= 1) waves.splice(i, 1);
@@ -432,7 +432,7 @@
             var rg = cx2.createRadialGradient(px, py, 0, px, py, size * 3.4);
             rg.addColorStop(0, "rgba(245,208,138," + (0.95 * alpha2).toFixed(3) + ")");
             rg.addColorStop(0.45, "rgba(229,180,84," + (0.5 * alpha2).toFixed(3) + ")");
-            rg.addColorStop(1, "rgba(166,58,36,0)");
+            rg.addColorStop(1, "rgba(49,82,106,0)");
             cx2.fillStyle = rg;
             cx2.beginPath();
             cx2.arc(px, py, size * 2.2, 0, Math.PI * 2);
@@ -479,13 +479,13 @@
             cx2.rotate(s.rot + (1 - sp) * -0.12);
             cx2.scale(scale, scale);
             cx2.globalAlpha = Math.min(1, st * 2.2);
-            cx2.strokeStyle = "rgba(166,58,36,.92)";
+            cx2.strokeStyle = "rgba(49,82,106,.92)";
             cx2.lineWidth = 2;
             cx2.strokeRect(-s.w / 2, -s.h / 2, s.w, s.h);
             cx2.font = "700 " + s.font + "px 'Segoe UI', system-ui, sans-serif";
             cx2.textAlign = "center";
             cx2.textBaseline = "middle";
-            cx2.fillStyle = "rgba(166,58,36,.96)";
+            cx2.fillStyle = "rgba(49,82,106,.96)";
             cx2.fillText(s.text, 0, 1);
             cx2.restore();
             if (s.life > s.ms) stamps.splice(i, 1);
@@ -661,7 +661,7 @@
                 h: 5 + Math.random() * 9,
                 rot: Math.random() * Math.PI,
                 vr: (Math.random() - 0.5) * 0.006,
-                color: Math.random() < 0.5 ? "rgba(166,58,36,.92)" : "rgba(166,58,36,.8)",
+                color: Math.random() < 0.5 ? "rgba(49,82,106,.92)" : "rgba(49,82,106,.8)",
                 life: 0,
                 ms: 900 + Math.random() * 500
             });

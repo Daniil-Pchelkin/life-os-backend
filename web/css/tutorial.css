@@ -5,9 +5,9 @@
    ============================================================ */
 
 #synapse-tour {
-    --st-amber: #a63a24;
-    --st-amber-bright: #a63a24;
-    --st-amber-dim: #8f3520;
+    --st-amber: #66819e;
+    --st-amber-bright: #66819e;
+    --st-amber-dim: #587088;
     --st-ash: #6b6357;
     --st-line: #e9e2d5;
     --st-panel: #f1ebe0;
@@ -40,9 +40,9 @@
     border-radius: 14px;
     pointer-events: none;
     box-shadow:
-        0 0 0 1px rgba(166,58,36,.55),
+        0 0 0 1px rgba(49,82,106,.55),
         0 0 0 9999px rgba(248,244,235,.82),
-        0 0 28px rgba(166,58,36,.22);
+        0 0 28px rgba(49,82,106,.22);
     transition: top .24s ease, left .24s ease, width .24s ease, height .24s ease, opacity .3s ease;
 }
 .st-spot.is-idle { opacity: 0; }
@@ -51,7 +51,7 @@
     position: absolute;
     inset: -6px;
     border-radius: 18px;
-    border: 1px solid rgba(166,58,36,.45);
+    border: 1px solid rgba(49,82,106,.45);
     animation: st-pulse 2.2s ease-out infinite;
     pointer-events: none;
 }
@@ -71,7 +71,7 @@
     border: 1px solid #e0d7c8;
     border-radius: 10px;
     background: var(--st-panel);
-    box-shadow: 0 24px 60px rgba(248,244,235,.62), 0 0 0 1px rgba(166,58,36,.12), inset 0 1px 0 rgba(28,26,22,.03);
+    box-shadow: 0 24px 60px rgba(248,244,235,.62), 0 0 0 1px rgba(49,82,106,.12), inset 0 1px 0 rgba(28,26,22,.03);
     pointer-events: auto;
     opacity: 0;
     transform: translateY(8px);
@@ -148,7 +148,7 @@
 .st-dots i.is-on {
     background: var(--st-amber);
     transform: scale(1.25);
-    box-shadow: 0 0 8px rgba(166,58,36,.55);
+    box-shadow: 0 0 8px rgba(49,82,106,.55);
 }
 .st-actions {
     display: flex;
@@ -162,7 +162,7 @@
     border-radius: 7px;
     border: 1px solid rgba(107,99,87,.38);
     background: transparent;
-    color: #a63a24;
+    color: #66819e;
     font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
     font-size: 9px;
     letter-spacing: .16em;
@@ -174,18 +174,18 @@
     border-color: var(--st-amber);
     color: var(--st-amber-bright);
     outline: none !important;
-    box-shadow: 0 0 0 2px rgba(166,58,36,.32);
+    box-shadow: 0 0 0 2px rgba(49,82,106,.32);
 }
 .st-btn:focus { outline: none !important; }
 .st-btn:focus:not(:focus-visible) { box-shadow: none; }
 .st-btn[hidden] { display: none; }
 .st-btn.st-next {
-    border-color: rgba(166,58,36,.7);
-    background: rgba(166,58,36,.12);
+    border-color: rgba(49,82,106,.7);
+    background: rgba(49,82,106,.12);
     color: var(--st-amber-bright);
 }
 .st-btn.st-next:hover, .st-btn.st-next:focus-visible {
-    background: rgba(166,58,36,.22);
+    background: rgba(49,82,106,.22);
 }
 
 /* очень узкие экраны: кнопки чуть компактнее */

@@ -12,7 +12,7 @@ body::after {
     pointer-events: none;
     opacity: 0.5;
     background:
-        radial-gradient(38% 32% at 18% 10%, rgba(166,58,36,0.12), rgba(248,244,235,0) 70%),
+        radial-gradient(38% 32% at 18% 10%, rgba(49,82,106,0.12), rgba(248,244,235,0) 70%),
         radial-gradient(34% 30% at 86% 26%, rgba(66,96,115,0.10), rgba(248,244,235,0) 72%),
         radial-gradient(40% 34% at 55% 96%, rgba(104,84,110,0.09), rgba(248,244,235,0) 72%);
     animation: fxAurora 26s ease-in-out infinite alternate;
@@ -28,7 +28,7 @@ body::after {
 @media (hover: hover) and (pointer: fine) {
     .t-btn:hover:not(:disabled),
     .u2-act:hover:not(:disabled) {
-        box-shadow: 0 0 0 1px rgba(166,58,36,0.18), 0 8px 22px rgba(248,244,235,0.35);
+        box-shadow: 0 0 0 1px rgba(49,82,106,0.18), 0 8px 22px rgba(248,244,235,0.35);
     }
 }
 
@@ -36,7 +36,7 @@ body::after {
 .u2-act:focus-visible,
 .t-input:focus-visible,
 .chip:focus-visible {
-    outline: 2px solid rgba(166,58,36,0.55);
+    outline: 2px solid rgba(49,82,106,0.55);
     outline-offset: 2px;
 }
 
@@ -81,7 +81,7 @@ html.motion-ready .dock-btn.active::before {
     position: absolute;
     inset: -2px;
     border-radius: inherit;
-    box-shadow: 0 0 0 1px rgba(166,58,36,0.25);
+    box-shadow: 0 0 0 1px rgba(49,82,106,0.25);
     animation: fxFadePulse 2.6s ease-in-out infinite;
     pointer-events: none;
 }

@@ -25,10 +25,10 @@
     height: 44px;
     padding: 0 15px;
     margin: 0;
-    border: 1px solid rgba(166,58,36,.34);
+    border: 1px solid rgba(49,82,106,.34);
     border-radius: 999px;
     background: linear-gradient(180deg, rgba(241,235,224,.96), rgba(248,244,235,.97));
-    color: #a63a24;
+    color: #66819e;
     font-family: "Segoe UI", system-ui, -apple-system, "Roboto", "Helvetica Neue", Arial, sans-serif;
     font-size: 12px;
     font-weight: 600;
@@ -58,8 +58,8 @@
     height: 6px;
     margin-left: 1px;
     border-radius: 50%;
-    background: #a63a24;
-    box-shadow: 0 0 9px rgba(166,58,36,.9);
+    background: #66819e;
+    box-shadow: 0 0 9px rgba(49,82,106,.9);
 }
 
 .ritual-fab:active {
@@ -67,7 +67,7 @@
 }
 
 .ritual-fab:focus-visible {
-    outline: 2px solid rgba(166,58,36,.8);
+    outline: 2px solid rgba(49,82,106,.8);
     outline-offset: 3px;
 }
 
@@ -75,9 +75,9 @@
 .ritual-fab[data-state="day"] {
     width: 44px;
     padding: 0;
-    border-color: rgba(166,58,36,.2);
+    border-color: rgba(49,82,106,.2);
     background: linear-gradient(180deg, rgba(241,235,224,.93), rgba(248,244,235,.95));
-    color: #b5482e;
+    color: #728fac;
 }
 
 .ritual-fab[data-state="day"] .ritual-fab-text {
@@ -86,10 +86,10 @@
 
 /* вечер, ритуал не сделан: подсвеченная пилюля «Итоги дня» */
 .ritual-fab[data-state="due"] {
-    border-color: rgba(166,58,36,.62);
-    color: #a63a24;
+    border-color: rgba(49,82,106,.62);
+    color: #66819e;
     background: linear-gradient(180deg, rgba(233,226,213,.97), rgba(241,235,224,.98));
-    box-shadow: 0 10px 34px rgba(248,244,235,.55), 0 0 22px rgba(166,58,36,.2), inset 0 1px 0 rgba(28,26,22,.08);
+    box-shadow: 0 10px 34px rgba(248,244,235,.55), 0 0 22px rgba(49,82,106,.2), inset 0 1px 0 rgba(28,26,22,.08);
     animation: ritual-fab-in .5s cubic-bezier(.22, 1, .36, 1) both, ritual-fab-pulse 3.4s ease-in-out .9s infinite;
 }
 
@@ -151,7 +151,7 @@ body.ritual-fab-on #view-home {
     -webkit-overflow-scrolling: touch;
     box-sizing: border-box;
     padding: 20px 18px calc(16px + env(safe-area-inset-bottom, 0px));
-    border: 1px solid rgba(166,58,36,.22);
+    border: 1px solid rgba(49,82,106,.22);
     border-radius: 22px;
     background: linear-gradient(180deg, #f1ebe0 0%, #f8f4eb 58%, #f8f4eb 100%);
     box-shadow: 0 28px 80px rgba(248,244,235,.72), 0 0 0 1px rgba(248,244,235,.55), inset 0 1px 0 rgba(28,26,22,.05);
@@ -175,8 +175,8 @@ body.ritual-fab-on #view-home {
     z-index: 0;
     pointer-events: none;
     background:
-        radial-gradient(90% 55% at 100% 0%, rgba(166,58,36,.16), transparent 62%),
-        radial-gradient(70% 40% at 0% 100%, rgba(166,58,36,.06), transparent 70%);
+        radial-gradient(90% 55% at 100% 0%, rgba(49,82,106,.16), transparent 62%),
+        radial-gradient(70% 40% at 0% 100%, rgba(49,82,106,.06), transparent 70%);
 }
 
 .ritual-head,
@@ -210,15 +210,15 @@ body.ritual-fab-on #view-home {
     line-height: 1;
     letter-spacing: .16em;
     text-transform: uppercase;
-    color: #a63a24;
+    color: #66819e;
 }
 
 .ritual-kicker-dot {
     width: 5px;
     height: 5px;
     border-radius: 50%;
-    background: #a63a24;
-    box-shadow: 0 0 10px rgba(166,58,36,.85);
+    background: #66819e;
+    box-shadow: 0 0 10px rgba(49,82,106,.85);
 }
 
 .ritual-title {
@@ -246,7 +246,7 @@ body.ritual-fab-on #view-home {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid rgba(166,58,36,.12);
+    border: 1px solid rgba(49,82,106,.12);
     border-radius: 50%;
     background: rgba(28,26,22,.03);
     color: #6b6357;
@@ -260,12 +260,12 @@ body.ritual-fab-on #view-home {
 }
 
 .ritual-close:hover {
-    border-color: rgba(166,58,36,.24);
+    border-color: rgba(49,82,106,.24);
     color: #2c2822;
 }
 
 .ritual-close:focus-visible {
-    outline: 2px solid rgba(166,58,36,.8);
+    outline: 2px solid rgba(49,82,106,.8);
     outline-offset: 2px;
 }
 
@@ -283,17 +283,17 @@ body.ritual-fab-on #view-home {
     width: 22px;
     height: 3px;
     border-radius: 2px;
-    background: rgba(166,58,36,.14);
+    background: rgba(49,82,106,.14);
     transition: background .25s ease, width .25s ease;
 }
 
 .ritual-step-dot.is-on {
     width: 34px;
-    background: #a63a24;
+    background: #66819e;
 }
 
 .ritual-step-dot.is-pass {
-    background: rgba(166,58,36,.42);
+    background: rgba(49,82,106,.42);
 }
 
 .ritual-step[hidden],
@@ -335,7 +335,7 @@ body.ritual-fab-on #view-home {
     margin: 0;
     resize: none;
     padding: 13px 13px 28px;
-    border: 1px solid rgba(166,58,36,.14);
+    border: 1px solid rgba(49,82,106,.14);
     border-radius: 14px;
     background: rgba(28,26,22,.028);
     color: #2c2822;
@@ -352,9 +352,9 @@ body.ritual-fab-on #view-home {
 }
 
 .ritual-ta:focus {
-    border-color: rgba(166,58,36,.6);
+    border-color: rgba(49,82,106,.6);
     background: rgba(28,26,22,.045);
-    box-shadow: 0 0 0 3px rgba(166,58,36,.1);
+    box-shadow: 0 0 0 3px rgba(49,82,106,.1);
 }
 
 .ritual-count {
@@ -390,7 +390,7 @@ body.ritual-fab-on #view-home {
     justify-content: center;
     gap: 5px;
     overflow: hidden;
-    border: 1px solid rgba(166,58,36,.13);
+    border: 1px solid rgba(49,82,106,.13);
     border-radius: 14px;
     background: rgba(28,26,22,.025);
     color: #6b6357;
@@ -405,7 +405,7 @@ body.ritual-fab-on #view-home {
 }
 
 .ritual-chip:focus-visible {
-    outline: 2px solid rgba(166,58,36,.75);
+    outline: 2px solid rgba(49,82,106,.75);
     outline-offset: 2px;
 }
 
@@ -422,13 +422,13 @@ body.ritual-fab-on #view-home {
     justify-content: center;
     width: 26px;
     height: 26px;
-    border: 1px solid rgba(166,58,36,.15);
+    border: 1px solid rgba(49,82,106,.15);
     border-radius: 9px;
     font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
     font-size: 13px;
     font-weight: 600;
     line-height: 1;
-    color: #a63a24;
+    color: #66819e;
     transition: border-color .16s ease, background .16s ease, color .16s ease;
 }
 
@@ -446,9 +446,9 @@ body.ritual-fab-on #view-home {
 }
 
 .ritual-chip.is-on {
-    border-color: rgba(166,58,36,.72);
-    background: linear-gradient(180deg, rgba(166,58,36,.2), rgba(166,58,36,.07));
-    color: #a63a24;
+    border-color: rgba(49,82,106,.72);
+    background: linear-gradient(180deg, rgba(49,82,106,.2), rgba(49,82,106,.07));
+    color: #66819e;
     box-shadow: 0 6px 18px rgba(248,244,235,.35), inset 0 1px 0 rgba(28,26,22,.07);
 }
 
@@ -458,13 +458,13 @@ body.ritual-fab-on #view-home {
 }
 
 .ritual-chip.is-on .ritual-chip-num {
-    border-color: rgba(166,58,36,.7);
-    background: rgba(166,58,36,.16);
-    color: #a63a24;
+    border-color: rgba(49,82,106,.7);
+    background: rgba(49,82,106,.16);
+    color: #66819e;
 }
 
 .ritual-chip.is-on .ritual-chip-label {
-    color: #a63a24;
+    color: #66819e;
 }
 
 .ritual-save-hint {
@@ -505,23 +505,23 @@ body.ritual-fab-on #view-home {
 }
 
 .ritual-btn:focus-visible {
-    outline: 2px solid rgba(166,58,36,.8);
+    outline: 2px solid rgba(49,82,106,.8);
     outline-offset: 2px;
 }
 
 .ritual-btn-ghost {
     flex: 0 0 auto;
     min-width: 84px;
-    border: 1px solid rgba(166,58,36,.16);
+    border: 1px solid rgba(49,82,106,.16);
     background: transparent;
     color: #6b6357;
 }
 
 .ritual-btn-main {
-    border: 1px solid rgba(166,58,36,.6);
-    background: linear-gradient(180deg, #a63a24, #a63a24);
+    border: 1px solid rgba(49,82,106,.6);
+    background: linear-gradient(180deg, #66819e, #66819e);
     color: #f1ebe0;
-    box-shadow: 0 8px 22px rgba(166,58,36,.2), inset 0 1px 0 rgba(28,26,22,.35);
+    box-shadow: 0 8px 22px rgba(49,82,106,.2), inset 0 1px 0 rgba(28,26,22,.35);
 }
 
 .ritual-btn-main[disabled],
@@ -547,11 +547,11 @@ body.ritual-fab-on #view-home {
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid rgba(166,58,36,.45);
+    border: 1px solid rgba(49,82,106,.45);
     border-radius: 50%;
-    background: radial-gradient(circle at 35% 25%, rgba(166,58,36,.24), rgba(166,58,36,.05));
-    color: #a63a24;
-    box-shadow: 0 0 30px rgba(166,58,36,.16);
+    background: radial-gradient(circle at 35% 25%, rgba(49,82,106,.24), rgba(49,82,106,.05));
+    color: #66819e;
+    box-shadow: 0 0 30px rgba(49,82,106,.16);
 }
 
 .ritual-lock-ico svg {
@@ -581,7 +581,7 @@ body.ritual-fab-on #view-home {
     max-width: 300px;
     margin: 16px auto 0;
     padding: 10px 12px;
-    border: 1px solid rgba(166,58,36,.12);
+    border: 1px solid rgba(49,82,106,.12);
     border-radius: 12px;
     background: rgba(28,26,22,.03);
     font-size: 11.5px;
@@ -609,11 +609,11 @@ body.ritual-fab-on #view-home {
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid rgba(166,58,36,.6);
+    border: 1px solid rgba(49,82,106,.6);
     border-radius: 50%;
-    background: radial-gradient(circle at 35% 25%, rgba(166,58,36,.34), rgba(166,58,36,.08));
-    color: #a63a24;
-    box-shadow: 0 0 34px rgba(166,58,36,.25);
+    background: radial-gradient(circle at 35% 25%, rgba(49,82,106,.34), rgba(49,82,106,.08));
+    color: #66819e;
+    box-shadow: 0 0 34px rgba(49,82,106,.25);
 }
 
 .ritual-done-ico svg {
@@ -646,7 +646,7 @@ body.ritual-fab-on #view-home {
     font-weight: 500;
     line-height: 1.4;
     letter-spacing: .05em;
-    color: #a63a24;
+    color: #66819e;
 }
 
 body.ritual-open {
@@ -656,9 +656,9 @@ body.ritual-open {
 /* ===================================================== заморозка серии */
 
 #streak-freeze-card {
-    --sf-gold: #a63a24;
-    --sf-gold-hi: #a63a24;
-    --sf-line: rgba(166,58,36,.12);
+    --sf-gold: #66819e;
+    --sf-gold-hi: #66819e;
+    --sf-line: rgba(49,82,106,.12);
     --sf-text: #2c2822;
     --sf-ash: #6b6357;
     position: relative;
@@ -677,11 +677,11 @@ body.ritual-open {
 }
 
 #streak-freeze-card.sf-card-prompt {
-    border-top-color: rgba(166,58,36,.42);
+    border-top-color: rgba(49,82,106,.42);
 }
 
 #streak-freeze-card.sf-card-risk {
-    border-top-color: rgba(160,67,54,.36);
+    border-top-color: rgba(61,86,104,.36);
 }
 
 #streak-freeze-card.sf-card-saved {
@@ -702,9 +702,9 @@ body.ritual-open {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid rgba(166,58,36,.2);
+    border: 1px solid rgba(49,82,106,.2);
     border-radius: 9px;
-    background: rgba(166,58,36,.1);
+    background: rgba(49,82,106,.1);
     color: var(--sf-gold);
 }
 
@@ -721,9 +721,9 @@ body.ritual-open {
 }
 
 .sf-ico.is-warn {
-    border-color: rgba(160,67,54,.32);
-    background: rgba(160,67,54,.12);
-    color: #a04336;
+    border-color: rgba(61,86,104,.32);
+    background: rgba(61,86,104,.12);
+    color: #6b8198;
 }
 
 .sf-title {
@@ -749,19 +749,19 @@ body.ritual-open {
     letter-spacing: .04em;
     text-transform: uppercase;
     white-space: nowrap;
-    color: #a63a24;
+    color: #66819e;
 }
 
 .sf-pill.is-on {
-    border-color: rgba(166,58,36,.46);
-    background: rgba(166,58,36,.1);
+    border-color: rgba(49,82,106,.46);
+    background: rgba(49,82,106,.1);
     color: var(--sf-gold-hi);
 }
 
 .sf-pill.is-warn {
-    border-color: rgba(160,67,54,.42);
-    background: rgba(160,67,54,.1);
-    color: #a04336;
+    border-color: rgba(61,86,104,.42);
+    background: rgba(61,86,104,.1);
+    color: #6b8198;
 }
 
 .sf-text {
@@ -804,16 +804,16 @@ body.ritual-open {
 }
 
 .sf-btn:focus-visible {
-    outline: 2px solid rgba(166,58,36,.8);
+    outline: 2px solid rgba(49,82,106,.8);
     outline-offset: 2px;
 }
 
 .sf-btn-main {
     flex: 1.3 1 auto;
-    border: 1px solid rgba(166,58,36,.56);
-    background: linear-gradient(180deg, #a63a24, #a63a24);
+    border: 1px solid rgba(49,82,106,.56);
+    background: linear-gradient(180deg, #66819e, #66819e);
     color: #f1ebe0;
-    box-shadow: 0 6px 16px rgba(166,58,36,.16), inset 0 1px 0 rgba(28,26,22,.32);
+    box-shadow: 0 6px 16px rgba(49,82,106,.16), inset 0 1px 0 rgba(28,26,22,.32);
 }
 
 .sf-btn-ghost {
@@ -837,8 +837,8 @@ body.ritual-open {
 }
 
 @keyframes ritual-fab-pulse {
-    0%, 100% { box-shadow: 0 10px 34px rgba(248,244,235,.55), 0 0 22px rgba(166,58,36,.2), inset 0 1px 0 rgba(28,26,22,.08), 0 0 0 0 rgba(166,58,36,.22); }
-    50%      { box-shadow: 0 10px 34px rgba(248,244,235,.55), 0 0 22px rgba(166,58,36,.2), inset 0 1px 0 rgba(28,26,22,.08), 0 0 0 7px rgba(166,58,36,0); }
+    0%, 100% { box-shadow: 0 10px 34px rgba(248,244,235,.55), 0 0 22px rgba(49,82,106,.2), inset 0 1px 0 rgba(28,26,22,.08), 0 0 0 0 rgba(49,82,106,.22); }
+    50%      { box-shadow: 0 10px 34px rgba(248,244,235,.55), 0 0 22px rgba(49,82,106,.2), inset 0 1px 0 rgba(28,26,22,.08), 0 0 0 7px rgba(49,82,106,0); }
 }
 
 @keyframes ritual-done-in {
@@ -852,8 +852,8 @@ body.ritual-open {
 }
 
 @keyframes sf-glow {
-    0%, 100% { box-shadow: inset 0 1px 0 rgba(28,26,22,.06), 0 10px 28px rgba(248,244,235,.32), 0 0 0 0 rgba(166,58,36,0); }
-    50%      { box-shadow: inset 0 1px 0 rgba(28,26,22,.06), 0 10px 28px rgba(248,244,235,.32), 0 0 0 6px rgba(166,58,36,.09); }
+    0%, 100% { box-shadow: inset 0 1px 0 rgba(28,26,22,.06), 0 10px 28px rgba(248,244,235,.32), 0 0 0 0 rgba(49,82,106,0); }
+    50%      { box-shadow: inset 0 1px 0 rgba(28,26,22,.06), 0 10px 28px rgba(248,244,235,.32), 0 0 0 6px rgba(49,82,106,.09); }
 }
 
 /* ===================================================== адаптив и reduced motion */

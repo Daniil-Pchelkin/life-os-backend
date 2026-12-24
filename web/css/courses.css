@@ -20,7 +20,7 @@
     border: 1px solid var(--line);
     border-left: 2px solid var(--amber);
     background:
-        linear-gradient(90deg, rgba(166,58,36,0.07), transparent 72%),
+        linear-gradient(90deg, rgba(49,82,106,0.07), transparent 72%),
         var(--bg-panel-2);
     padding: 8px 10px;
     margin-bottom: 14px;
@@ -99,7 +99,7 @@
     border: 1px solid var(--line-bright);
     border-left: 3px solid var(--pillar, var(--amber));
     background:
-        linear-gradient(155deg, var(--pillar-tint, rgba(166,58,36,0.07)), transparent 55%),
+        linear-gradient(155deg, var(--pillar-tint, rgba(49,82,106,0.07)), transparent 55%),
         linear-gradient(180deg, #f1ebe0, #f1ebe0);
     box-shadow: 0 10px 26px rgba(248,244,235,0.28);
     overflow: hidden;
@@ -128,7 +128,7 @@
     z-index: 1;
     pointer-events: none;
     background:
-        radial-gradient(120% 150% at 12% 0%, var(--pillar-soft, rgba(166,58,36,0.14)), transparent 55%),
+        radial-gradient(120% 150% at 12% 0%, var(--pillar-soft, rgba(49,82,106,0.14)), transparent 55%),
         linear-gradient(180deg, rgba(248,244,235,0.04) 35%, rgba(248,244,235,0.72) 100%);
 }
 
@@ -197,12 +197,12 @@
     height: 5px;
     border-radius: 50%;
     background: var(--amber-bright);
-    box-shadow: 0 0 8px rgba(166,58,36,0.65);
+    box-shadow: 0 0 8px rgba(49,82,106,0.65);
 }
 
 .course-badge-resume {
     color: var(--amber-bright);
-    border-color: rgba(166,58,36,0.6);
+    border-color: rgba(49,82,106,0.6);
     animation: courseBadgeBreath 2.6s ease-in-out infinite;
 }
 
@@ -342,7 +342,7 @@
     height: 100%;
     width: 0;
     background: linear-gradient(90deg, var(--pillar, var(--amber)), var(--amber-bright));
-    box-shadow: 0 0 10px var(--pillar-glow, rgba(166,58,36,0.2));
+    box-shadow: 0 0 10px var(--pillar-glow, rgba(49,82,106,0.2));
     transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -379,7 +379,7 @@
     padding: 26px 18px;
     border: 1px dashed var(--line-bright);
     background:
-        linear-gradient(180deg, rgba(166,58,36,0.04), transparent),
+        linear-gradient(180deg, rgba(49,82,106,0.04), transparent),
         var(--bg-panel-2);
     text-align: center;
 }
@@ -439,7 +439,7 @@
 
 .quiz-opt.selected {
     border-color: var(--amber);
-    background: rgba(166,58,36,0.16);
+    background: rgba(49,82,106,0.16);
     color: var(--amber-bright);
 }
 
@@ -461,7 +461,7 @@
 .schem-wrap::after {
     content: '';
     position: absolute; inset: 0;
-    background: linear-gradient(115deg, transparent 42%, rgba(166,58,36,0.07) 50%, transparent 58%);
+    background: linear-gradient(115deg, transparent 42%, rgba(49,82,106,0.07) 50%, transparent 58%);
     background-size: 250% 100%;
     animation: schemSweep 7s linear infinite;
     pointer-events: none;
@@ -507,7 +507,7 @@
 
 /* ---- ПРОСМОТР ВИДЕО ---- */
 .watch-timer {
-    border: 1px solid var(--amber-dim); background: rgba(166,58,36,0.07);
+    border: 1px solid var(--amber-dim); background: rgba(49,82,106,0.07);
     padding: 10px; margin-top: 8px; text-align: center;
 }
 
@@ -516,7 +516,7 @@
 }
 
 .watch-timer.done {
-    border-color: var(--amber-bright); background: rgba(166,58,36,0.15); 
+    border-color: var(--amber-bright); background: rgba(49,82,106,0.15); 
 }
 
 .watch-clock {
@@ -541,7 +541,7 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 1px dashed var(--line-bright); background: var(--bg-panel-2); padding: 18px; cursor: pointer; text-align: center; transition: border-color 0.15s, background 0.15s; 
 }
 
-.video-ph:hover { border-color: var(--amber); background: rgba(166,58,36,0.08); }
+.video-ph:hover { border-color: var(--amber); background: rgba(49,82,106,0.08); }
 
 .video-ph span {
     color: var(--amber-bright); font-weight: 700; letter-spacing: 0.08em; 
@@ -638,11 +638,11 @@
 
 /* ---- ВИДЕО УРОКА ---- */
 .video-req {
-    display: flex; flex-direction: column; gap: 3px; margin: 12px 0 8px; padding: 8px 10px; border: 1px solid var(--line-bright); border-left: 3px solid var(--danger); background: rgba(140,62,52,0.07); 
+    display: flex; flex-direction: column; gap: 3px; margin: 12px 0 8px; padding: 8px 10px; border: 1px solid var(--line-bright); border-left: 3px solid var(--danger); background: rgba(51,78,98,0.07); 
 }
 
 .video-req.video-ok {
-    border-left-color: var(--amber); background: rgba(166,58,36,0.08); 
+    border-left-color: var(--amber); background: rgba(49,82,106,0.08); 
 }
 
 .video-req-badge {
@@ -664,7 +664,7 @@
 
 /* ---- ВИДЕО УРОКА ---- */
 .video-wrap.is-watched .video-ph {
-    border-style: solid; border-color: var(--amber-dim); background: rgba(166,58,36,0.06); cursor: default; 
+    border-style: solid; border-color: var(--amber-dim); background: rgba(49,82,106,0.06); cursor: default; 
 }
 
 .video-done-mark {
@@ -697,7 +697,7 @@
         --lift: -4px;
         border-color: var(--pillar, var(--amber));
         box-shadow: 0 18px 38px rgba(248,244,235,0.5),
-                    0 0 24px var(--pillar-glow, rgba(166,58,36,0.2));
+                    0 0 24px var(--pillar-glow, rgba(49,82,106,0.2));
     }
 
     .course-card:hover .course-img {
@@ -711,7 +711,7 @@
 
 .course-card:active {
     transform: scale(0.99);
-    box-shadow: 0 0 18px rgba(166,58,36,0.16);
+    box-shadow: 0 0 18px rgba(49,82,106,0.16);
 }
 
 /* Короткая вспышка в момент клика — до открытия модалки. */
@@ -765,7 +765,7 @@
     border-radius: 18px;
     border-left: 3px solid var(--pillar, var(--amber));
     background:
-        linear-gradient(155deg, var(--pillar-tint, rgba(166,58,36,0.07)), transparent 55%),
+        linear-gradient(155deg, var(--pillar-tint, rgba(49,82,106,0.07)), transparent 55%),
         linear-gradient(180deg, #f1ebe0, #f1ebe0);
 }
 
@@ -839,7 +839,7 @@
 
 #courses-list .course-progress-main .course-mini-bar > i {
     background: linear-gradient(90deg, var(--pillar, var(--amber)), var(--amber-bright));
-    box-shadow: 0 0 10px var(--pillar-glow, rgba(166,58,36,0.2));
+    box-shadow: 0 0 10px var(--pillar-glow, rgba(49,82,106,0.2));
 }
 
 #courses-list .course-card.is-done .course-progress-main .course-mini-bar > i {
@@ -883,8 +883,8 @@
 }
 
 @keyframes timerPulse {
-    0%, 100% { box-shadow: 0 0 0 rgba(166,58,36,0); }
-    50% { box-shadow: 0 0 16px rgba(166,58,36,0.35); }
+    0%, 100% { box-shadow: 0 0 0 rgba(49,82,106,0); }
+    50% { box-shadow: 0 0 16px rgba(49,82,106,0.35); }
 }
 
 @keyframes cardIn {
@@ -901,8 +901,8 @@
 
 /* «Дыхание» бейджа «ПРОДОЛЖИТЬ» — единственная постоянная анимация. */
 @keyframes courseBadgeBreath {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(166,58,36,0); }
-    50%      { box-shadow: 0 0 12px rgba(166,58,36,0.2); }
+    0%, 100% { box-shadow: 0 0 0 0 rgba(49,82,106,0); }
+    50%      { box-shadow: 0 0 12px rgba(49,82,106,0.2); }
 }
 
 /* Кольцо прогресса дорисовывается от полного оборота. */
@@ -912,9 +912,9 @@
 
 /* Вспышка при клике по карточке перед открытием модалки. */
 @keyframes courseOpen {
-    0%   { box-shadow: 0 0 0 0 var(--pillar-glow, rgba(166,58,36,0.2)); }
-    45%  { box-shadow: 0 0 0 2px var(--pillar-line, rgba(166,58,36,0.38)),
-                       0 0 30px var(--pillar-glow, rgba(166,58,36,0.2)); }
+    0%   { box-shadow: 0 0 0 0 var(--pillar-glow, rgba(49,82,106,0.2)); }
+    45%  { box-shadow: 0 0 0 2px var(--pillar-line, rgba(49,82,106,0.38)),
+                       0 0 30px var(--pillar-glow, rgba(49,82,106,0.2)); }
     100% { box-shadow: 0 0 0 0 transparent; }
 }
 
@@ -1114,7 +1114,7 @@
 .lbr-note-warn {
     color: var(--danger);
     border-left-color: var(--danger);
-    background: rgba(140,62,52,0.07);
+    background: rgba(51,78,98,0.07);
 }
 
 .lbr-note-warn .lbr-note-label { color: var(--danger); }
@@ -1303,7 +1303,7 @@
     color: var(--lv-a, var(--amber));
     font-size: 15px;
     line-height: 1;
-    background: rgba(166,58,36,0.05);
+    background: rgba(49,82,106,0.05);
 }
 
 .lvis-cap-text {
@@ -1559,11 +1559,11 @@
 
 .lbr-deep-check {
     border-left-color: var(--amber);
-    background: linear-gradient(180deg, rgba(166,58,36,0.05), transparent), var(--bg-panel, #f1ebe0);
+    background: linear-gradient(180deg, rgba(49,82,106,0.05), transparent), var(--bg-panel, #f1ebe0);
 }
 
 .lbr-deep-check .lbr-deep-ico {
-    background: rgba(166,58,36,0.12);
+    background: rgba(49,82,106,0.12);
 }
 
 @keyframes lvDeepIn {
@@ -1634,7 +1634,7 @@
     box-shadow: none !important;
 }
 #view-courses #courses-list .course-card:focus-visible {
-    outline: 1px dashed var(--accent, #b8472a) !important;
+    outline: 1px dashed var(--accent, #7290af) !important;
     outline-offset: 3px;
 }
 
@@ -1701,7 +1701,7 @@
     height: 5px;
     margin-right: 6px;
     vertical-align: 1px;
-    background: var(--pillar, var(--accent, #b8472a));
+    background: var(--pillar, var(--accent, #7290af));
 }
 
 #view-courses #courses-list .course-cover .course-badge {
@@ -1729,7 +1729,7 @@
     transform: none !important;
 }
 #view-courses #courses-list .course-cover .course-badge-resume {
-    color: var(--accent-dark, #8f3520) !important;
+    color: var(--accent-dark, #587088) !important;
 }
 #view-courses #courses-list .course-cover .course-badge-resume .course-badge-dot {
     display: inline-block !important;
@@ -1869,7 +1869,7 @@
     white-space: nowrap;
 }
 #view-courses #courses-list .course-card .course-meta .course-xp {
-    color: var(--accent-dark, #8f3520) !important;
+    color: var(--accent-dark, #587088) !important;
     font-weight: 700 !important;
 }
 
@@ -1904,7 +1904,7 @@
     inset: auto !important;
     display: block !important;
     margin: 0 !important;
-    color: var(--accent-dark, #8f3520) !important;
+    color: var(--accent-dark, #587088) !important;
     font-family: var(--font-mono, 'JetBrains Mono', monospace) !important;
     font-size: 10px !important;
     font-weight: 700 !important;
@@ -1962,7 +1962,7 @@
     height: 100% !important;
     min-width: 0;
     border-radius: 0 !important;
-    background: var(--accent, #b8472a) !important;
+    background: var(--accent, #7290af) !important;
     background-image: none !important;
     box-shadow: none !important;
     transition: none !important;
@@ -2005,9 +2005,9 @@
     min-height: 40px !important;
     margin: 0 !important;
     padding: 10px 12px !important;
-    border: 1px solid var(--accent-dark, #8f3520) !important;
+    border: 1px solid var(--accent-dark, #587088) !important;
     border-radius: 2px !important;
-    background: var(--accent, #b8472a) !important;
+    background: var(--accent, #7290af) !important;
     background-image: none !important;
     color: var(--paper-card, #faf7ef) !important;
     font-family: var(--font-body, 'Golos Text', sans-serif) !important;
@@ -2023,7 +2023,7 @@
 }
 #view-courses #courses-list .course-card .course-foot .t-btn:hover,
 #view-courses #courses-list .course-card .course-foot .t-btn:focus-visible {
-    background: var(--accent-dark, #8f3520) !important;
+    background: var(--accent-dark, #587088) !important;
     color: var(--paper-card, #faf7ef) !important;
     transform: none !important;
     box-shadow: none !important;
@@ -2085,7 +2085,7 @@
 /* --- сводка над списком (если показана) --------------------------------- */
 .courses-summary {
     border: 1px solid rgba(30, 27, 22, 0.22) !important;
-    border-left: 2px solid var(--accent, #b8472a) !important;
+    border-left: 2px solid var(--accent, #7290af) !important;
     border-radius: 2px !important;
     background: var(--paper-card, #faf7ef) !important;
     background-image: none !important;
@@ -2093,7 +2093,7 @@
 }
 .courses-summary b { font-family: var(--font-mono, 'JetBrains Mono', monospace) !important; }
 .courses-summary .is-done-num { color: #496348 !important; }
-.courses-summary .is-live-num { color: var(--accent-dark, #8f3520) !important; }
+.courses-summary .is-live-num { color: var(--accent-dark, #587088) !important; }
 .courses-summary-sep { color: var(--rule-strong, #9e9078) !important; }
 
 /* --- узкие телефоны ----------------------------------------------------- */

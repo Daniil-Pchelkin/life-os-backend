@@ -233,14 +233,46 @@ def webapp_kb(text: str = "[ Открыть Synapse ]") -> InlineKeyboardMarkup:
     )
 
 
+def _billing_free() -> bool:
+    """Приложение бесплатное: подписки скрыты, код оплаты сохранён."""
+    return not access.SUBSCRIPTIONS_ENABLED
+
+
+def donate_kb() -> InlineKeyboardMarkup:
+    """Кнопки поддержки проекта через тот же СБП-поток."""
+    rows = []
+    for p in payments.ordered_plans():
+        rows.append([InlineKeyboardButton(
+            text=f"Поддержать · {payments.format_rub(p.price_kop)}",
+            callback_data=f"buy:{p.plan_id}",
+        )])
+    rows.append([InlineKeyboardButton(text="⚡ Открыть приложение",
+                                      web_app=WebAppInfo(url=webapp_url()))])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def donate_text() -> str:
+    return (
+        "<b>Synapse бесплатный</b>\n\n"
+        "Никаких подписок и сроков: все функции доступны без оплаты.\n"
+        "Если хочешь поддержать проект — можно оставить пожертвование через СБП. "
+        "Это добровольно и ничего не блокирует; спасибо тебе."
+    )
+
+
 def main_menu_kb() -> InlineKeyboardMarkup:
+    billing_btn = (
+        InlineKeyboardButton(text="❤️ Поддержать проект", callback_data="donate")
+        if _billing_free()
+        else InlineKeyboardButton(text="💎 Подписка", callback_data="plans")
+    )
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="⚡ Открыть приложение", web_app=WebAppInfo(url=webapp_url()))],
             [InlineKeyboardButton(text="📲 Скачать APK для Android", callback_data="apk")],
             [assistant_store.menu_button()],
             [
-                InlineKeyboardButton(text="💎 Подписка", callback_data="plans"),
+                billing_btn,
                 InlineKeyboardButton(text="ℹ️ О боте", callback_data="about"),
             ],
             [
@@ -675,7 +707,11 @@ async def _accept_pair_via_api(code: str, telegram_id: int) -> Optional[dict]:
 
 
 @router.message(CommandStart())
-async def cmd_start(message: types.Message) -> None:
+async def cmd_start(message: types.Message, command: Optional[CommandObject] = None) -> None:
+    payload = (command.args or "").strip() if command else ""
+    if payload == "donate":
+        await cmd_donate(message)
+        return
     await _send_welcome(message, referrer_id=None)
 
 
@@ -1353,13 +1389,35 @@ def plans_kb(promo_code: str = "") -> InlineKeyboardMarkup:
 
 @router.message(Command("plans"))
 async def cmd_plans(message: types.Message) -> None:
+    if _billing_free():
+        await message.answer(donate_text(), parse_mode=ParseMode.HTML,
+                             reply_markup=donate_kb())
+        return
     await message.answer(
         payments.catalog_text(), parse_mode=ParseMode.HTML, reply_markup=plans_kb()
     )
 
 
+@router.message(Command("donate"))
+async def cmd_donate(message: types.Message) -> None:
+    await message.answer(donate_text(), parse_mode=ParseMode.HTML,
+                         reply_markup=donate_kb())
+
+
+@router.callback_query(F.data == "donate")
+async def cb_donate(callback: CallbackQuery) -> None:
+    await callback.answer()
+    if callback.message:
+        await callback.message.answer(donate_text(), parse_mode=ParseMode.HTML,
+                                      reply_markup=donate_kb())
+
+
 @router.message(Command("sub"))
 async def cmd_sub(message: types.Message) -> None:
+    if _billing_free():
+        await message.answer(donate_text(), parse_mode=ParseMode.HTML,
+                             reply_markup=donate_kb())
+        return
     if not message.from_user:
         return
     status = subscriptions.subscription_status_line(message.from_user.id)
@@ -1455,6 +1513,10 @@ async def cmd_testpay(message: types.Message, command: CommandObject) -> None:
 
 @router.message(Command("promo"))
 async def cmd_promo(message: types.Message, command: CommandObject) -> None:
+    if _billing_free():
+        await message.answer(donate_text(), parse_mode=ParseMode.HTML,
+                             reply_markup=donate_kb())
+        return
     raw = command.args
     if not raw:
         await message.answer(
@@ -1618,7 +1680,8 @@ async def cmd_invite(message: types.Message) -> None:
 def order_kb(token: str, pay_url: str = "") -> InlineKeyboardMarkup:
     """Кнопки оплаты: открыть страницу ЮKassa (или QR) и «Я оплатил»."""
     url = pay_url or sbp.order_url(token)
-    label = "💳 Оплатить по СБП" if pay_url else "💳 Открыть страницу оплаты"
+    label = (("❤️ Поддержать по СБП" if _billing_free() else "💳 Оплатить по СБП")
+             if pay_url else "💳 Открыть страницу оплаты")
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text=label, url=url)],
@@ -1630,6 +1693,23 @@ def order_kb(token: str, pay_url: str = "") -> InlineKeyboardMarkup:
 def order_caption(plan: payments.Plan, amount_kop: int, token: str,
                   redirect: bool = False) -> str:
     """Текст к QR-коду. Короткий: у подписи к фото лимит 1024 символа."""
+    if _billing_free():
+        title = "Поддержка Synapse"
+        tail = ("<i>Спасибо! Это добровольное пожертвование: приложение "
+                "остаётся бесплатным, ничего не блокируется.</i>")
+        if redirect:
+            return (
+                f"<b>{title}: {payments.format_rub(amount_kop)}</b>\n\n"
+                "1. Нажми кнопку «Поддержать по СБП»\n"
+                "2. Выбери банк — приложение банка откроется само\n"
+                "3. Подтверди платёж\n\n" + tail
+            )
+        return (
+            f"<b>{title}: {payments.format_rub(amount_kop)}</b>\n\n"
+            "1. Открой приложение банка → «Оплата по QR»\n"
+            "2. Сканируй код и подтверди\n"
+            "3. Вернись сюда и нажми «Я оплатил»\n\n" + tail
+        )
     if redirect:
         return (
             f"<b>{esc(plan.title, 40)}: {payments.format_rub(amount_kop)}</b>\n\n"
@@ -1825,6 +1905,10 @@ async def cb_check_order(callback: CallbackQuery) -> None:
             until = expires_at.astimezone(dt.timezone.utc).strftime("%d.%m.%Y")
         if status == "already":
             text = "Этот платёж уже зачтён ✅ Второй раз не начислю, но спасибо."
+        elif _billing_free():
+            text = ("<b>Спасибо за поддержку проекта ❤️</b>\n\n"
+                    "Synapse остаётся бесплатным для всех. "
+                    "Твоё пожертвование помогает его развивать.")
         else:
             text = (
                 f"<b>Готово, подписка активна</b>\n\n"
@@ -2952,9 +3036,14 @@ async def main() -> None:
                 types.BotCommand(command="assist", description="Скажи фразу, я запишу"),
                 types.BotCommand(command="report", description="PDF-отчёт об истории"),
                 types.BotCommand(command="insights", description="Наблюдения Synapse"),
-                types.BotCommand(command="plans", description="Тарифы и скидки"),
-                types.BotCommand(command="sub", description="Что с подпиской"),
-                types.BotCommand(command="promo", description="Промокод"),
+                *([] if _billing_free() else [
+                    types.BotCommand(command="plans", description="Тарифы и скидки"),
+                    types.BotCommand(command="sub", description="Что с подпиской"),
+                    types.BotCommand(command="promo", description="Промокод"),
+                ]),
+                *([] if not _billing_free() else [
+                    types.BotCommand(command="donate", description="Поддержать проект"),
+                ]),
                 types.BotCommand(command="invite", description="Позвать друга"),
                 types.BotCommand(command="tip", description="Приём дня"),
                 types.BotCommand(command="motivate", description="Пинок"),

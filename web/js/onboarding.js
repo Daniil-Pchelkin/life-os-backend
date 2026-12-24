@@ -544,7 +544,7 @@
                 '  text-align:left; background:var(--bg-panel); border:1px solid var(--line); color:var(--text); padding:10px 11px;',
                 '  font:inherit; cursor:pointer; animation:onbIn 0.25s ease-out both; }',
                 '.onb-opt:hover { border-color:var(--line-bright); }',
-                '.onb-opt.on { border-color:var(--amber); background:rgba(166,58,36,0.08); }',
+                '.onb-opt.on { border-color:var(--amber); background:rgba(49,82,106,0.08); }',
                 '.onb-opt-ic { grid-row:1 / span 2; color:var(--amber-dim); display:flex; }',
                 '.onb-opt.on .onb-opt-ic { color:var(--amber-bright); }',
                 '.onb-opt-t { font-size:12.5px; color:var(--text); }',

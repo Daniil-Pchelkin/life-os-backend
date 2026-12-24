@@ -264,7 +264,7 @@
         return [
             ".ex-card{border:1px solid var(--line);border-radius:10px;background:var(--bg-panel);padding:10px 12px;margin-bottom:8px}",
             ".ex-h{font-size:11px;letter-spacing:.14em;color:var(--amber);margin-bottom:6px}",
-            ".ex-subj{font-size:13px;line-height:1.35;color:#a63a24;letter-spacing:.04em;margin:2px 0 6px;padding:6px 8px;border-left:2px solid rgba(166,58,36,.55);background:rgba(166,58,36,.07)}",
+            ".ex-subj{font-size:13px;line-height:1.35;color:#66819e;letter-spacing:.04em;margin:2px 0 6px;padding:6px 8px;border-left:2px solid rgba(49,82,106,.55);background:rgba(49,82,106,.07)}",
             ".ex-q{font-size:12px;color:var(--text);line-height:1.5;margin-bottom:8px}",
             ".ex-in{width:100%;min-height:74px;resize:vertical;background:var(--bg-panel-2);border:1px solid var(--line);border-radius:8px;color:var(--text);font:12px/1.5 inherit;padding:8px}",
             ".ex-btn{border:1px solid var(--amber-dim);border-radius:8px;background:var(--bg-panel-2);color:var(--amber);font:600 11px/1 inherit;padding:9px 12px;cursor:pointer;margin-top:6px;margin-right:6px}",

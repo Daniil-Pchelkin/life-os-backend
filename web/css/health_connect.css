@@ -2,7 +2,7 @@
    HEALTH_CONNECT.CSS — карточка «Health Connect» (Android APK)
    Префикс: .hc- / #hc-
    Палитра как у sleep_tracker/pulse: фон #f8f4eb, панель #f1ebe0,
-   золото #a63a24, светлое золото #a63a24, приглушённый #8f3520.
+   золото #66819e, светлое золото #66819e, приглушённый #587088.
    Внешних ресурсов нет; карточка монтируется в #hardware-health-slot
    на вкладке «Здоровье» → «Данные» (только в нативном APK).
    ============================================================================ */
@@ -14,7 +14,7 @@
     border: 1px solid #e9e2d5;
     border-radius: 16px;
     background:
-        radial-gradient(120% 90% at 100% 0%, rgba(166,58,36,.06), transparent 60%),
+        radial-gradient(120% 90% at 100% 0%, rgba(49,82,106,.06), transparent 60%),
         #f1ebe0;
     overflow: hidden;
     color: #2c2822;
@@ -57,7 +57,7 @@
     font-size: 12px;
     letter-spacing: .14em;
     font-weight: 700;
-    color: #a63a24;
+    color: #66819e;
     text-transform: uppercase;
     line-height: 1.25;
 }
@@ -77,7 +77,7 @@
     padding: 4px 8px;
     border-radius: 999px;
     border: 1px solid #e0d7c8;
-    color: #8f3520;
+    color: #587088;
     background: #f8f4eb;
     white-space: nowrap;
 }
@@ -87,7 +87,7 @@
     margin-top: 12px;
     font-size: 12.5px;
     line-height: 1.5;
-    color: #a63a24;
+    color: #66819e;
 }
 
 /* --- метрики --- */
@@ -123,7 +123,7 @@
     font-size: 21px;
     font-weight: 700;
     line-height: 1.1;
-    color: #a63a24;
+    color: #66819e;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -167,15 +167,15 @@
 }
 
 .hc-btn:hover {
-    border-color: #7a583a;
+    border-color: #596674;
     background: #f1ebe0;
-    color: #a63a24;
+    color: #66819e;
 }
 
 .hc-btn:active { transform: scale(.985); }
 
 .hc-btn:focus-visible {
-    outline: 2px solid rgba(166,58,36,.7);
+    outline: 2px solid rgba(49,82,106,.7);
     outline-offset: 2px;
 }
 
@@ -186,15 +186,15 @@
 }
 
 .hc-btn-primary {
-    border-color: rgba(166,58,36,.55);
-    background: linear-gradient(180deg, rgba(166,58,36,.2), rgba(166,58,36,.09));
-    color: #a63a24;
+    border-color: rgba(49,82,106,.55);
+    background: linear-gradient(180deg, rgba(49,82,106,.2), rgba(49,82,106,.09));
+    color: #66819e;
 }
 
 .hc-btn-primary:hover {
-    border-color: #a63a24;
-    background: linear-gradient(180deg, rgba(166,58,36,.28), rgba(166,58,36,.13));
-    color: #a63a24;
+    border-color: #66819e;
+    background: linear-gradient(180deg, rgba(49,82,106,.28), rgba(49,82,106,.13));
+    color: #66819e;
 }
 
 /* --- подвал --- */
@@ -208,18 +208,18 @@
     min-height: 14px;
 }
 
-.hc-foot--err { color: #a04336; }
+.hc-foot--err { color: #6b8198; }
 
 /* --- цвет точки по состоянию --- */
 #hc-card[data-state="loading"] .hc-dot {
-    background: #8f3520;
-    box-shadow: 0 0 0 3px rgba(143,53,32,.18);
+    background: #587088;
+    box-shadow: 0 0 0 3px rgba(34,59,78,.18);
 }
 
 #hc-card[data-state="need"] .hc-dot,
 #hc-card[data-state="partial"] .hc-dot {
-    background: #a63a24;
-    box-shadow: 0 0 0 3px rgba(166,58,36,.18);
+    background: #66819e;
+    box-shadow: 0 0 0 3px rgba(49,82,106,.18);
 }
 
 #hc-card[data-state="ok"] .hc-dot {
@@ -235,8 +235,8 @@
 #hc-card[data-state="off"] .hc-title { color: #6b6357; }
 
 #hc-card[data-error="1"] .hc-dot {
-    background: #8c3e34;
-    box-shadow: 0 0 0 3px rgba(140,62,52,.2);
+    background: #5f7285;
+    box-shadow: 0 0 0 3px rgba(51,78,98,.2);
 }
 
 /* --- компактные экраны --- */

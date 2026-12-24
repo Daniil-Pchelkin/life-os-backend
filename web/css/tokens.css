@@ -23,12 +23,12 @@
     --ash-dark: #4a4439;
 
     /* --- акцент и служебные цвета --- */
-    --accent: #b8472a;
-    --accent-dark: #8f3520;
+    --accent: #7290af;
+    --accent-dark: #587088;
     --amber: var(--accent);
-    --amber-bright: #a63a24;
+    --amber-bright: #66819e;
     --amber-dim: var(--ink-muted);
-    --danger: #9c2e25;
+    --danger: #617a94;
 
     /* --- линии --- */
     --rule: #cfc4b0;
@@ -50,9 +50,9 @@
     --sp-mind: #3b5e75;    /* Разум */
     --sp-body: #496348;    /* Тело */
     --sp-spirit: #6a4a6e;  /* Дух */
-    --sp-career: #8c5c2b;  /* Карьера */
+    --sp-career: #5c7085;  /* Карьера */
     --sp-conn: #8b4356;    /* Связи */
-    --sp-pair: #a0473b;    /* Пара */
+    --sp-pair: #6d8298;    /* Пара */
 }
 
 /* Слоты аппаратных модулей (пульс/сон/голос) */

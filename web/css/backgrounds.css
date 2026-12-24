@@ -38,11 +38,11 @@
     background-image:
         radial-gradient(1.2px 1.2px at 22px 34px, rgba(28,26,22,0.85), transparent 60%),
         radial-gradient(1px 1px at 94px 78px, rgba(59,94,117,0.7), transparent 60%),
-        radial-gradient(1.4px 1.4px at 148px 22px, rgba(166,58,36,0.8), transparent 60%),
+        radial-gradient(1.4px 1.4px at 148px 22px, rgba(49,82,106,0.8), transparent 60%),
         radial-gradient(1px 1px at 62px 122px, rgba(59,94,117,0.6), transparent 60%),
         radial-gradient(1.6px 1.6px at 196px 96px, rgba(28,26,22,0.75), transparent 60%),
         radial-gradient(1px 1px at 118px 164px, rgba(59,94,117,0.55), transparent 60%),
-        radial-gradient(1.2px 1.2px at 244px 150px, rgba(166,58,36,0.6), transparent 60%),
+        radial-gradient(1.2px 1.2px at 244px 150px, rgba(49,82,106,0.6), transparent 60%),
         radial-gradient(1px 1px at 172px 60px, rgba(28,26,22,0.5), transparent 60%);
     background-size: 280px 280px;
     background-repeat: repeat;
@@ -78,15 +78,15 @@
 :root[data-bg="sunset"] #u2-bgfx {
     opacity: 1;
     background:
-        linear-gradient(180deg, #f1ebe0 0%, #f1ebe0 32%, #e9e2d5 58%, #e0d7c8 80%, #7c3c33 100%);
+        linear-gradient(180deg, #f1ebe0 0%, #f1ebe0 32%, #e9e2d5 58%, #e0d7c8 80%, #576676 100%);
 }
 :root[data-bg="sunset"] #u2-bgfx::before {
     background:
-        radial-gradient(60% 42% at 72% 88%, rgba(166,58,36,0.3), rgba(160,67,54,0.08) 45%, transparent 72%),
-        radial-gradient(45% 32% at 20% 60%, rgba(140,62,52,0.12), transparent 70%);
+        radial-gradient(60% 42% at 72% 88%, rgba(49,82,106,0.3), rgba(61,86,104,0.08) 45%, transparent 72%),
+        radial-gradient(45% 32% at 20% 60%, rgba(51,78,98,0.12), transparent 70%);
 }
 :root[data-bg="sunset"] #u2-bgfx::after {
-    background: linear-gradient(0deg, rgba(166,58,36,0.07), transparent 38%);
+    background: linear-gradient(0deg, rgba(49,82,106,0.07), transparent 38%);
 }
 
 /* ---------- неон ---------- */
@@ -94,13 +94,13 @@
     opacity: 1;
     background:
         radial-gradient(70% 55% at 8% 6%, rgba(59,94,117,0.13), transparent 60%),
-        radial-gradient(70% 55% at 94% 90%, rgba(140,62,52,0.13), transparent 60%),
+        radial-gradient(70% 55% at 94% 90%, rgba(51,78,98,0.13), transparent 60%),
         linear-gradient(180deg, #f8f4eb, #f8f4eb);
 }
 :root[data-bg="neon"] #u2-bgfx::before {
     background-image:
         linear-gradient(90deg, rgba(59,94,117,0.07) 1px, transparent 1px),
-        linear-gradient(0deg, rgba(140,62,52,0.055) 1px, transparent 1px);
+        linear-gradient(0deg, rgba(51,78,98,0.055) 1px, transparent 1px);
     background-size: 46px 46px;
     -webkit-mask-image: linear-gradient(180deg, transparent, #f8f4eb 30%, #f8f4eb 70%, transparent);
     mask-image: linear-gradient(180deg, transparent, #f8f4eb 30%, #f8f4eb 70%, transparent);
@@ -108,7 +108,7 @@
 :root[data-bg="neon"] #u2-bgfx::after {
     background:
         linear-gradient(115deg, transparent 32%, rgba(59,94,117,0.055) 46%, transparent 50%),
-        linear-gradient(115deg, transparent 58%, rgba(140,62,52,0.055) 72%, transparent 77%);
+        linear-gradient(115deg, transparent 58%, rgba(51,78,98,0.055) 72%, transparent 77%);
 }
 
 /* ---------- северное сияние ---------- */
@@ -185,7 +185,7 @@
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 }
-.u2-bg-opt:focus-visible { outline: 2px solid rgba(166,58,36,0.6); outline-offset: 2px; border-radius: 10px; }
+.u2-bg-opt:focus-visible { outline: 2px solid rgba(49,82,106,0.6); outline-offset: 2px; border-radius: 10px; }
 .u2-bg-thumb {
     position: relative;
     display: block;
@@ -198,10 +198,10 @@
     box-shadow: inset 0 0 0 1px rgba(248,244,235,0.3);
     transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
-.u2-bg-opt:hover .u2-bg-thumb { border-color: rgba(166,58,36,0.38); }
+.u2-bg-opt:hover .u2-bg-thumb { border-color: rgba(49,82,106,0.38); }
 .u2-bg-opt.is-sel .u2-bg-thumb {
-    border-color: var(--amber, #a63a24);
-    box-shadow: 0 0 0 1px var(--amber, #a63a24), 0 0 14px rgba(166,58,36,0.18);
+    border-color: var(--amber, #66819e);
+    box-shadow: 0 0 0 1px var(--amber, #66819e), 0 0 14px rgba(49,82,106,0.18);
 }
 .u2-bg-check {
     position: absolute;
@@ -213,7 +213,7 @@
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    background: var(--amber, #a63a24);
+    background: var(--amber, #66819e);
     color: #f1ebe0;
     font-size: 10px;
     font-weight: 700;
@@ -230,7 +230,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.u2-bg-opt.is-sel .u2-bg-name { color: var(--amber-bright, #a63a24); }
+.u2-bg-opt.is-sel .u2-bg-name { color: var(--amber-bright, #66819e); }
 .u2-bg-hint {
     margin-top: 6px;
     font-size: 9px;
@@ -241,7 +241,7 @@
 /* превью фонов в настройках */
 .u2-bg-thumb[data-bg-prev="base"] {
     background:
-        radial-gradient(70% 60% at 50% 105%, rgba(166,58,36,0.16), transparent 70%),
+        radial-gradient(70% 60% at 50% 105%, rgba(49,82,106,0.16), transparent 70%),
         linear-gradient(160deg, #f1ebe0, #f8f4eb);
 }
 .u2-bg-thumb[data-bg-prev="stars"] {
@@ -262,15 +262,15 @@
 }
 .u2-bg-thumb[data-bg-prev="sunset"] {
     background:
-        radial-gradient(60% 42% at 72% 88%, rgba(166,58,36,0.5), transparent 72%),
-        linear-gradient(180deg, #f1ebe0 0%, #f1ebe0 32%, #e9e2d5 58%, #e0d7c8 80%, #7c3c33 100%);
+        radial-gradient(60% 42% at 72% 88%, rgba(49,82,106,0.5), transparent 72%),
+        linear-gradient(180deg, #f1ebe0 0%, #f1ebe0 32%, #e9e2d5 58%, #e0d7c8 80%, #576676 100%);
 }
 .u2-bg-thumb[data-bg-prev="neon"] {
     background:
         linear-gradient(90deg, rgba(59,94,117,0.12) 1px, transparent 1px) 0 0 / 12px 12px,
-        linear-gradient(0deg, rgba(140,62,52,0.1) 1px, transparent 1px) 0 0 / 12px 12px,
+        linear-gradient(0deg, rgba(51,78,98,0.1) 1px, transparent 1px) 0 0 / 12px 12px,
         radial-gradient(70% 60% at 10% 6%, rgba(59,94,117,0.22), transparent 60%),
-        radial-gradient(70% 60% at 94% 90%, rgba(140,62,52,0.22), transparent 60%),
+        radial-gradient(70% 60% at 94% 90%, rgba(51,78,98,0.22), transparent 60%),
         linear-gradient(180deg, #f8f4eb, #f8f4eb);
 }
 .u2-bg-thumb[data-bg-prev="aurora"] {

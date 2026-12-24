@@ -38,7 +38,7 @@
     var IMAGE_COMPRESS_OVER = Math.floor(2.5 * 1024 * 1024);
     var MAX_VIDEO_BYTES = 12 * 1024 * 1024;
 
-    var DEFAULT_STYLE = { font: "sans", color: "#a63a24", size: "m", align: "left", bold: false, italic: false };
+    var DEFAULT_STYLE = { font: "sans", color: "#66819e", size: "m", align: "left", bold: false, italic: false };
     var FONTS = [
         { value: "sans", label: "Golos Text" },
         { value: "serif", label: "Literata" },
@@ -51,7 +51,7 @@
         { value: "l", label: "L", title: "Крупный" }
     ];
     var COLORS = [
-        { value: "#a63a24", name: "Терракота" },
+        { value: "#66819e", name: "Терракота" },
         { value: "#1e1b16", name: "Чернила" },
         { value: "#8a5a12", name: "Охра" },
         { value: "#6b2e3f", name: "Бордо" },
@@ -301,7 +301,7 @@
        Сохраняемое значение не меняется: в токенах/разметке остаётся оригинал
        (см. data-spc-ink и marksWithElement), так что paper-тема и бэкенд
        получают те же цвета, что и раньше. */
-    var SPC_NIGHT_FALLBACK = "#e06a4d";
+    var SPC_NIGHT_FALLBACK = "#96b5d5";
     function spcNightTheme() {
         try { return document.documentElement.getAttribute("data-theme") === "black"; } catch (e) { return false; }
     }
@@ -370,7 +370,7 @@
     /* hex (бумажный оригинал) → цвет для показа в текущей теме */
     function displayInk(hex) {
         var v = String(hex == null ? "" : hex).trim().toLowerCase();
-        if (!/^#[0-9a-f]{6}$/.test(v)) return spcNightTheme() ? SPC_NIGHT_FALLBACK : "#a63a24";
+        if (!/^#[0-9a-f]{6}$/.test(v)) return spcNightTheme() ? SPC_NIGHT_FALLBACK : "#66819e";
         if (!spcNightTheme()) return v;
         return spcNightInk(v);
     }

@@ -2239,8 +2239,8 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
 
             <div class="t-panel">
                 <div class="micro-row">
-                    <span>ПОДПИСКА // ДОСТУП</span>
-                    <span style="color:var(--amber);" id="sub-badge">СМОТРЮ</span>
+                    <span>ПОДДЕРЖКА ПРОЕКТА</span>
+                    <span style="color:var(--amber);" id="sub-badge">БЕСПЛАТНО</span>
                 </div>
                 <div id="sub-body">
                     <div style="font-size:10px; color:var(--ash);">Смотрю, что с подпиской.</div>
@@ -10613,7 +10613,7 @@ const COURSE_QUIZ_FIX = {
            Статус и тарифы приходят с сервера. Цены здесь только для показа:
            реальную сумму проверяет бот при оплате (pre_checkout_query),
            поэтому подмена цены в клиенте ничего не даёт. */
-        let SUB_STATE = { loaded: false, active: false, available: false, lifetime: false, days_left: 0, plans: [] };
+        let SUB_STATE = { loaded: false, active: false, available: false, lifetime: false, days_left: 0, plans: [], free_mode: true };
 
         async function renderSubscription() {
             const badge = document.getElementById("sub-badge");
@@ -10635,6 +10635,17 @@ const COURSE_QUIZ_FIX = {
             if (!SUB_STATE.available) {
                 badge.innerText = "НЕДОСТУПНО";
                 body.innerHTML = `<div style="font-size:10px; color:var(--ash);">Подписка не грузится.</div>`;
+                return;
+            }
+
+            if (SUB_STATE.free_mode) {
+                badge.innerText = "БЕСПЛАТНО";
+                badge.style.color = "var(--accent)";
+                body.innerHTML = `<div style="font-size:10px; color:var(--ash);">Synapse бесплатный: все функции доступны без подписок и сроков. Хочешь поддержать проект — можно оставить пожертвование.</div>`;
+                if (plansEl) {
+                    const botUrl = (document.querySelector('meta[name="bot-url"]') || {}).content || "https://t.me/Obsession_Learn_Bot";
+                    plansEl.innerHTML = `<a class="t-btn t-btn-amber" style="display:block;text-align:center;text-decoration:none;" target="_blank" rel="noopener" href="${escHtml(botUrl)}?start=donate">❤️ Поддержать проект</a>`;
+                }
                 return;
             }
 
@@ -10663,11 +10674,15 @@ const COURSE_QUIZ_FIX = {
         }
 
         async function loadSubscription() {
-            const [sub, plans] = await Promise.all([
+            const [sub, plans, acc] = await Promise.all([
                 apiFetch("/subscription"),
                 apiFetch("/plans"),
+                apiFetch("/access"),
             ]);
             SUB_STATE.loaded = true;
+            if (acc.ok && acc.data) {
+                SUB_STATE.free_mode = !!acc.data.free_mode || acc.data.reason === "free";
+            }
             if (sub.ok && sub.data) {
                 SUB_STATE.available = !!sub.data.available;
                 SUB_STATE.active = !!sub.data.active;

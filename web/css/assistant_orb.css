@@ -11,27 +11,27 @@
   overflow: visible;
   background:
     radial-gradient(circle at 32% 24%, #e0d7c8 0%, #f1ebe0 36%, #f8f4eb 72%, #f8f4eb 100%);
-  border-color: rgba(166,58,36,.64);
-  color: #a63a24;
+  border-color: rgba(49,82,106,.64);
+  color: #66819e;
   box-shadow:
-    0 0 0 4px rgba(166,58,36,.13),
+    0 0 0 4px rgba(49,82,106,.13),
     0 14px 32px rgba(248,244,235,.52),
-    0 0 24px rgba(166,58,36,.34),
-    inset 0 1px 1px rgba(166,58,36,.26),
+    0 0 24px rgba(49,82,106,.34),
+    inset 0 1px 1px rgba(49,82,106,.26),
     inset 0 -6px 12px rgba(248,244,235,.55);
 }
 
 #u2-assist-open.syn-orb-ready:hover {
   box-shadow:
-    0 0 0 5px rgba(166,58,36,.17),
+    0 0 0 5px rgba(49,82,106,.17),
     0 18px 36px rgba(248,244,235,.55),
-    0 0 32px rgba(166,58,36,.46),
-    inset 0 1px 1px rgba(166,58,36,.3),
+    0 0 32px rgba(49,82,106,.46),
+    inset 0 1px 1px rgba(49,82,106,.3),
     inset 0 -6px 12px rgba(248,244,235,.55);
 }
 
 #u2-assist-open.syn-orb-ready:focus-visible {
-  outline: 2px solid rgba(166,58,36,.85);
+  outline: 2px solid rgba(49,82,106,.85);
   outline-offset: 3px;
 }
 
@@ -96,8 +96,8 @@
 /* Док-палочка у края остаётся золотой и прячет сферу, как раньше прятала иконку. */
 #u2-assist-open.syn-orb-ready.u2-docked {
   overflow: hidden;
-  background: linear-gradient(180deg, #a63a24 0%, #a63a24 48%, #8f3520 100%);
-  border-color: rgba(166,58,36,.72);
+  background: linear-gradient(180deg, #66819e 0%, #66819e 48%, #587088 100%);
+  border-color: rgba(49,82,106,.72);
 }
 
 #u2-assist-open.syn-orb-ready.u2-docked .syn-orb {
@@ -121,8 +121,8 @@
 @media (max-height: 420px) {
   #u2-assist-open.syn-orb-ready {
     box-shadow:
-      0 0 0 3px rgba(166,58,36,.13),
+      0 0 0 3px rgba(49,82,106,.13),
       0 10px 22px rgba(248,244,235,.5),
-      0 0 18px rgba(166,58,36,.3);
+      0 0 18px rgba(49,82,106,.3);
   }
 }

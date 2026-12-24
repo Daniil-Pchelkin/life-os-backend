@@ -405,7 +405,7 @@
        для показа поднимаем их светлоту, сохраняя оттенок. Сами сохранённые
        значения не меняются: при возврате на paper всё выглядит как прежде. */
     var NIGHT_LUMINANCE = _relLum(17, 18, 21); /* #111215 — карточка ночи */
-    var NIGHT_ACCENT_FALLBACK = "#e06a4d";
+    var NIGHT_ACCENT_FALLBACK = "#96b5d5";
     function isNightTheme() {
         try { return document.documentElement.getAttribute("data-theme") === "black"; } catch (e) { return false; }
     }
@@ -463,7 +463,7 @@
     function toPaperColor(hex) {
         var night = isNightTheme();
         hex = str(hex || "").trim();
-        if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return night ? NIGHT_ACCENT_FALLBACK : "#a63a24";
+        if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return night ? NIGHT_ACCENT_FALLBACK : "#66819e";
         var r = parseInt(hex.substr(1, 2), 16);
         var g = parseInt(hex.substr(3, 2), 16);
         var b = parseInt(hex.substr(5, 2), 16);

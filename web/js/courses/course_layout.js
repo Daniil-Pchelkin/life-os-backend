@@ -26,7 +26,7 @@
         mind: "#3b5e75",
         inner_state: "#6a4a6e",
         body: "#496348",
-        career: "#8c5c2b",
+        career: "#5c7085",
         connections: "#8b4356"
     };
 

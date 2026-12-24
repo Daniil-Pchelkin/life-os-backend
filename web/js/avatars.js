@@ -17,15 +17,15 @@
     "use strict";
 
     var LIST = [
-        { id: "ember",    name: "Уголь",   from: "#a63a24", to: "#8c3e34", glyph: "✦" },
+        { id: "ember",    name: "Уголь",   from: "#66819e", to: "#5f7285", glyph: "✦" },
         { id: "aurora",   name: "Сияние",  from: "#3e5e4a", to: "#4b6473", glyph: "◎" },
         { id: "midnight", name: "Полночь", from: "#426073", to: "#e0d7c8", glyph: "☾" },
         { id: "forest",   name: "Хвоя",    from: "#486a53", to: "#e0d7c8", glyph: "❖" },
-        { id: "sand",     name: "Песок",   from: "#a63a24", to: "#7a583a", glyph: "☀" },
+        { id: "sand",     name: "Песок",   from: "#66819e", to: "#596674", glyph: "☀" },
         { id: "steel",    name: "Сталь",   from: "#2c2822", to: "#6b6357", glyph: "◈" },
-        { id: "wine",     name: "Вино",    from: "#a54236", to: "#e0d7c8", glyph: "❥" },
+        { id: "wine",     name: "Вино",    from: "#6d859d", to: "#e0d7c8", glyph: "❥" },
         { id: "ash",      name: "Пепел",   from: "#464036", to: "#e0d7c8", glyph: "✧" },
-        { id: "coral",    name: "Коралл",  from: "#a54236", to: "#8c3e34", glyph: "✺" },
+        { id: "coral",    name: "Коралл",  from: "#6d859d", to: "#5f7285", glyph: "✺" },
         { id: "mint",     name: "Мята",    from: "#3e5e4a", to: "#4b6473", glyph: "❋" },
         { id: "plum",     name: "Слива",   from: "#464036", to: "#645468", glyph: "♢" },
         { id: "sky",      name: "Небо",    from: "#3b5e75", to: "#4b6473", glyph: "☁" }
