@@ -1591,6 +1591,9 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
     <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
     <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#f1eadd">
+<script>
+(function(){try{var t=(localStorage.getItem("axiom_theme")||"").toLowerCase();var b=(t==="black"||t==="dark"||t==="night"||t==="obsidian");document.documentElement.setAttribute("data-theme",b?"black":"paper");document.documentElement.style.colorScheme=b?"dark":"light";}catch(e){document.documentElement.setAttribute("data-theme","paper");}})();
+</script>
 <link rel="stylesheet" href="css/fx_plus.css">
   <link rel="stylesheet" href="css/intro.css">
   <link rel="stylesheet" href="css/tutorial.css">
@@ -1618,6 +1621,12 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
          первый кадр мигнёт пустым белым/чёрным экраном до загрузки CSS.
          Логику снятия заставки см. в скрипте перед </body>. -->
     <link rel="stylesheet" href="css/journal.css">
+    <link rel="stylesheet" href="css/themes.css">
+    <link rel="stylesheet" href="css/themes_shell.css">
+    <link rel="stylesheet" href="css/themes_health.css">
+    <link rel="stylesheet" href="css/themes_learn.css">
+    <link rel="stylesheet" href="css/themes_data.css">
+    <link rel="stylesheet" href="css/themes_social.css">
 <style id="splash-style">
         /* Заставка — обложка «полевого журнала»: тёплая бумага, чернила,
            терракота. Только тонкая рамка, линейная печать-синапс и
@@ -2506,9 +2515,28 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
                 <button class="t-btn set-done" type="button" onclick="closeModals()">Готово</button>
             </header>
 
-            <section class="set-sec" data-set-sec="avatar" aria-labelledby="set-h-avatar">
+            <section class="set-sec" data-set-sec="theme" aria-labelledby="set-h-theme">
                 <div class="set-sec-head">
                     <span class="set-num">01</span>
+                    <h3 class="set-sec-title" id="set-h-theme">Оформление</h3>
+                    <span class="set-sec-meta">2 темы</span>
+                </div>
+                <p class="set-lead">Дневная бумага или чёрная ночь. Выбор сохраняется на этом устройстве.</p>
+                <div class="theme-picker" role="group" aria-label="Тема оформления">
+                    <button type="button" class="theme-option" data-theme-choice="paper" onclick="setAppTheme('paper')" aria-pressed="false">
+                        <span class="theme-swatch theme-swatch-paper" aria-hidden="true"><i></i></span>
+                        <span><span class="theme-option-name">Полевой журнал</span><span class="theme-option-note">Тёплая бумага и терракота</span></span>
+                    </button>
+                    <button type="button" class="theme-option" data-theme-choice="black" onclick="setAppTheme('black')" aria-pressed="false">
+                        <span class="theme-swatch theme-swatch-black" aria-hidden="true"><i></i></span>
+                        <span><span class="theme-option-name">Чёрная ночь</span><span class="theme-option-note">Графит, чернила и костяной свет</span></span>
+                    </button>
+                </div>
+            </section>
+
+            <section class="set-sec" data-set-sec="avatar" aria-labelledby="set-h-avatar">
+                <div class="set-sec-head">
+                    <span class="set-num">02</span>
                     <h3 class="set-sec-title" id="set-h-avatar">Знак профиля</h3>
                     <span class="set-sec-meta">12 знаков</span>
                 </div>
@@ -2518,7 +2546,7 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
 
             <section class="set-sec" data-set-sec="sound" aria-labelledby="set-h-sound">
                 <div class="set-sec-head">
-                    <span class="set-num">02</span>
+                    <span class="set-num">03</span>
                     <h3 class="set-sec-title" id="set-h-sound">Звук</h3>
                 </div>
 
@@ -2557,7 +2585,7 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
 
             <section class="set-sec" data-set-sec="screen" aria-labelledby="set-h-screen">
                 <div class="set-sec-head">
-                    <span class="set-num">03</span>
+                    <span class="set-num">04</span>
                     <h3 class="set-sec-title" id="set-h-screen">Экран и движение</h3>
                 </div>
 
@@ -2588,7 +2616,7 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
 
             <section class="set-sec" data-set-sec="personal" aria-labelledby="set-h-personal">
                 <div class="set-sec-head">
-                    <span class="set-num">04</span>
+                    <span class="set-num">05</span>
                     <h3 class="set-sec-title" id="set-h-personal">Личное</h3>
                 </div>
 
@@ -2608,7 +2636,7 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
 
             <section class="set-sec" data-set-sec="onboard" aria-labelledby="set-h-onboard">
                 <div class="set-sec-head">
-                    <span class="set-num">06</span>
+                    <span class="set-num">07</span>
                     <h3 class="set-sec-title" id="set-h-onboard">Знакомство под цель</h3>
                     <span class="set-sec-meta">4 вопроса</span>
                 </div>
@@ -2618,7 +2646,7 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
 
             <section class="set-sec" data-set-sec="backup" aria-labelledby="set-h-backup">
                 <div class="set-sec-head">
-                    <span class="set-num">07</span>
+                    <span class="set-num">08</span>
                     <h3 class="set-sec-title" id="set-h-backup">Резервная копия</h3>
                     <span class="set-sec-meta">Безопасно</span>
                 </div>
@@ -10660,6 +10688,7 @@ const COURSE_QUIZ_FIX = {
         function openSettings() {
             playOpenModal();
             syncSettingsUI();
+            try { if (window.ThemeModule && typeof window.ThemeModule.render === "function") window.ThemeModule.render(); } catch (e) { }
             try { if (window.VoiceOverlayUI) window.VoiceOverlayUI.refresh(); } catch (e) { }
             document.getElementById("modal-settings").classList.add("open");
         }

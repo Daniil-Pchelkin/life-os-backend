@@ -389,6 +389,29 @@
     // График
     // ------------------------------------------------------------------
 
+    // Палитра графика: днём — бумага и терракота, ночью («Чёрная ночь») —
+    // графит и костяные чернила. Светлая ветка оставлена без изменений.
+    function graphPalette() {
+        if (document.documentElement.getAttribute("data-theme") === "black") {
+            return {
+                bg: "#111215",
+                grid: "rgba(240,235,225,0.07)",
+                idle: "rgba(240,235,225,0.30)",
+                line: "#f08a6e",
+                glow: "rgba(224,106,77,0.40)",
+                dot: "#f08a6e"
+            };
+        }
+        return {
+            bg: "#f8f4eb",
+            grid: "rgba(166,58,36,0.07)",
+            idle: "rgba(166,58,36,0.35)",
+            line: "#a63a24",
+            glow: "rgba(166,58,36,0.45)",
+            dot: "#a63a24"
+        };
+    }
+
     function drawGraph() {
         var canvas = els.graph;
         if (!canvas) return;
@@ -402,13 +425,14 @@
         var ctx = canvas.getContext("2d");
         if (!ctx) return;
 
+        var pal = graphPalette();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, cssW, cssH);
-        ctx.fillStyle = "#f8f4eb";
+        ctx.fillStyle = pal.bg;
         ctx.fillRect(0, 0, cssW, cssH);
 
         // Сетка еле видна: она нужна только чтобы глаз читал масштаб.
-        ctx.strokeStyle = "rgba(166,58,36,0.07)";
+        ctx.strokeStyle = pal.grid;
         ctx.lineWidth = 1;
         for (var gx = 1; gx < 8; gx++) {
             var x = (cssW / 8) * gx;
@@ -431,7 +455,7 @@
             if (tNow - wave[i].t <= WAVE_WINDOW) pts.push(wave[i]);
         }
         if (pts.length < 2) {
-            ctx.strokeStyle = "rgba(166,58,36,0.35)";
+            ctx.strokeStyle = pal.idle;
             ctx.beginPath();
             ctx.moveTo(0, cssH / 2);
             ctx.lineTo(cssW, cssH / 2);
@@ -446,10 +470,10 @@
         if (!maxAbs) maxAbs = 1;
         var t0 = pts[0].t;
         var span = Math.max(0.4, tNow - t0);
-        ctx.strokeStyle = "#a63a24";
+        ctx.strokeStyle = pal.line;
         ctx.lineWidth = 1.8;
         ctx.lineJoin = "round";
-        ctx.shadowColor = "rgba(166,58,36,0.45)";
+        ctx.shadowColor = pal.glow;
         ctx.shadowBlur = 4;
         ctx.beginPath();
         for (var k = 0; k < pts.length; k++) {
@@ -465,7 +489,7 @@
         var last = pts[pts.length - 1];
         var lx = cssW - 1;
         var ly = cssH / 2 - (last.v / maxAbs) * (cssH * 0.38);
-        ctx.fillStyle = "#a63a24";
+        ctx.fillStyle = pal.dot;
         ctx.beginPath();
         ctx.arc(clamp(lx, 2, cssW - 2), clamp(ly, 2, cssH - 2), 2, 0, Math.PI * 2);
         ctx.fill();
@@ -796,6 +820,11 @@
         // проверяем регулярно и вставляем карточку только если её нет.
         setInterval(mount, 1500);
         window.addEventListener("resize", function () {
+            if (els.modal && !els.modal.hidden) drawGraph();
+        });
+        // Переключение темы на лету: канвас хранит пиксели, поэтому его нужно
+        // перерисовать вручную (CSS-переменные на него не действуют).
+        window.addEventListener("synapse-theme-change", function () {
             if (els.modal && !els.modal.hidden) drawGraph();
         });
         window.addEventListener("pagehide", function () {

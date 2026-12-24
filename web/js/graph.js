@@ -870,6 +870,29 @@
         c.closePath();
     }
 
+    /* Палитра полотна. Светлая «бумага» остаётся без изменений, тёмная
+       «Чёрная ночь» берёт цвета из тех же токенов, что и CSS. */
+    var GRAPH_LIGHT = {
+        isDark: false, bg: "#f1eadd", bgRgb: "241,234,221",
+        inkRgb: "30,27,22", mutedRgb: "107,99,87",
+        accentRgb: "184,71,42", deepRgb: "143,53,32", greenRgb: "86,107,74",
+        noteRgb: "250,247,239", gridDot: "rgba(30,27,22,0.10)"
+    };
+    var GRAPH_DARK = {
+        isDark: true, bg: "#0b0c0e", bgRgb: "11,12,14",
+        inkRgb: "240,235,225", mutedRgb: "154,146,133",
+        accentRgb: "224,106,77", deepRgb: "240,138,110", greenRgb: "150,174,134",
+        noteRgb: "21,22,26", gridDot: "rgba(240,235,225,0.09)"
+    };
+    var graphPal = GRAPH_LIGHT;
+
+    function refreshGraphPalette() {
+        var dark = false;
+        try { dark = document.documentElement.dataset.theme === "black"; } catch (e) {}
+        graphPal = dark ? GRAPH_DARK : GRAPH_LIGHT;
+        return graphPal;
+    }
+
     /* ==================== НЕЙРОСЕТЬ: геометрия и фон ==================== */
 
     function hashStr(s) {
@@ -942,6 +965,7 @@
     }
 
     function drawBgNet(t) {
+        var G = graphPal;
         var net = buildBgNet();
         var pts = net.pts, i, e;
         var ox = -camera.x * camera.z * 0.045, oy = -camera.y * camera.z * 0.045;
@@ -957,7 +981,7 @@
             var ax = px[e.a], ay = py[e.a], bx = px[e.b], by = py[e.b];
             var dx = bx - ax, dy = by - ay;
             var mx = (ax + bx) / 2 - dy * e.bend, my = (ay + by) / 2 + dx * e.bend;
-            var col = "30,27,22";
+            var col = G.inkRgb;
             ctx.beginPath();
             ctx.moveTo(ax, ay);
             ctx.quadraticCurveTo(mx, my, bx, by);
@@ -978,7 +1002,7 @@
             var p = pts[i];
             var rr = p.r + (reducedMotion ? 0 : Math.sin(t * 0.6 + p.ph) * 0.35);
             /* типографская точка на полях — без свечения и градиентов */
-            ctx.fillStyle = p.warm ? "rgba(30,27,22,0.16)" : "rgba(107,99,87,0.15)";
+            ctx.fillStyle = "rgba(" + (p.warm ? G.inkRgb : G.mutedRgb) + "," + (p.warm ? 0.16 : 0.15) + ")";
             ctx.beginPath();
             ctx.arc(px[i], py[i], Math.max(0.9, rr * 0.42), 0, 6.283);
             ctx.fill();
@@ -1011,11 +1035,12 @@
     }
 
     function drawDendrites(nd, t, r, sx, sy, alphaN, hot) {
+        var G = graphPal;
         var ds = dendritesOf(nd);
         var z = Math.max(0.35, camera.z);
         var cool = !!nd.skeleton;
-        var rgb = cool ? "86,107,74" : "30,27,22";
-        var tip = cool ? "86,107,74" : "184,71,42";
+        var rgb = cool ? G.greenRgb : G.inkRgb;
+        var tip = cool ? G.greenRgb : G.accentRgb;
         ctx.save();
         ctx.lineCap = "round";
         for (var i = 0; i < ds.length; i++) {
@@ -1069,14 +1094,14 @@
 
     function drawBackground(t) {
         /* чистая бумага — без свечений, линз и градиентов */
-        ctx.fillStyle = "#f1eadd";
+        ctx.fillStyle = graphPal.bg;
         ctx.fillRect(0, 0, W, H);
 
         /* едва заметная точечная сетка — как на миллиметровке полевого блокнота */
         var step = 56;
         var ox = ((-camera.x * camera.z) % step + step) % step;
         var oy = ((-camera.y * camera.z) % step + step) % step;
-        ctx.fillStyle = "rgba(30,27,22,0.10)";
+        ctx.fillStyle = graphPal.gridDot;
         for (var x = ox; x < W; x += step) {
             for (var y = oy; y < H; y += step) {
                 ctx.fillRect(x, y, 1.2, 1.2);
@@ -1126,6 +1151,7 @@
 
     function draw(ts) {
         if (!ctx || !resizeCanvas()) return;
+        var G = refreshGraphPalette();
         var t = ts / 1000;
         var focusUid = searchQuery ? searchBest : (hoverUid || selectedUid);
 
@@ -1165,11 +1191,11 @@
             ctx.quadraticCurveTo(cmx, cmy, b.sx, b.sy);
             if (e.type === "link") {
                 ctx.setLineDash([]);
-                ctx.strokeStyle = hotEdge ? "rgba(184,71,42," + Math.min(1, alpha * 1.05) + ")" : "rgba(30,27,22," + Math.min(0.62, alpha * 1.2) + ")";
+                ctx.strokeStyle = "rgba(" + (hotEdge ? G.accentRgb : G.inkRgb) + "," + (hotEdge ? Math.min(1, alpha * 1.05) : Math.min(0.62, alpha * 1.2)) + ")";
                 ctx.lineWidth = hotEdge ? 1.7 : 0.9;
             } else {
                 ctx.setLineDash([2, 4]);
-                ctx.strokeStyle = hotEdge ? "rgba(86,107,74," + Math.min(1, alpha * 1.2) + ")" : "rgba(86,107,74," + Math.min(0.55, alpha * 0.9) + ")";
+                ctx.strokeStyle = "rgba(" + G.greenRgb + "," + (hotEdge ? Math.min(1, alpha * 1.2) : Math.min(0.55, alpha * 0.9)) + ")";
                 ctx.lineWidth = hotEdge ? 1.3 : 0.9;
             }
             ctx.stroke();
@@ -1182,7 +1208,7 @@
                 var spa = qPoint(a.sx, a.sy, cmx, cmy, b.sx, b.sy, ua);
                 var spb = qPoint(a.sx, a.sy, cmx, cmy, b.sx, b.sy, ub);
                 var br = e.type === "link" ? (hotEdge ? 2.0 : 1.5) : 1.3;
-                var bcol = e.type === "link" ? (hotEdge ? "184,71,42" : "30,27,22") : "86,107,74";
+                var bcol = e.type === "link" ? (hotEdge ? G.accentRgb : G.inkRgb) : G.greenRgb;
                 var balpha = Math.min(0.85, alpha * (hotEdge ? 2.4 : 2.1));
                 ctx.fillStyle = "rgba(" + bcol + "," + balpha.toFixed(3) + ")";
                 ctx.beginPath(); ctx.arc(spa.x, spa.y, br, 0, 6.283); ctx.fill();
@@ -1193,7 +1219,7 @@
             var showPulse = !reducedMotion && alpha > 0.12 && elen > 16;
             if (showPulse) {
                 var nPulse = hotEdge ? 2 : 1;
-                var pcol = e.type === "link" ? (hotEdge ? "184,71,42" : "143,53,32") : "86,107,74";
+                var pcol = e.type === "link" ? (hotEdge ? G.accentRgb : G.deepRgb) : G.greenRgb;
                 var pSpeed = e.type === "link" ? (0.16 + ((eh >> 3) % 100) / 100 * 0.10) : 0.11;
                 for (var pk = 0; pk < nPulse; pk++) {
                     var pu = ((t * pSpeed + (eh % 100) / 100 + pk * 0.5) % 1 + 1) % 1;
@@ -1210,7 +1236,7 @@
             if (hotEdge && e.type === "tag" && mode !== "links" && e.tags && e.tags.length) {
                 var tq = qPoint(a.sx, a.sy, cmx, cmy, b.sx, b.sy, 0.5);
                 ctx.font = "9px 'JetBrains Mono', ui-monospace, monospace";
-                ctx.fillStyle = "rgba(86,107,74,0.85)";
+                ctx.fillStyle = "rgba(" + G.greenRgb + ",0.85)";
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
                 ctx.fillText("#" + e.tags[0], tq.x, tq.y - 6);
@@ -1236,42 +1262,42 @@
                 /* активный узел — терракотовая печать */
                 ctx.beginPath();
                 ctx.arc(sx, sy, r, 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(184,71,42," + (0.96 * alphaN) + ")";
+                ctx.fillStyle = "rgba(" + G.accentRgb + "," + (0.96 * alphaN) + ")";
                 ctx.fill();
                 ctx.lineWidth = Math.max(1, r * 0.1);
-                ctx.strokeStyle = "rgba(143,53,32," + (0.9 * alphaN) + ")";
+                ctx.strokeStyle = "rgba(" + G.deepRgb + "," + (0.9 * alphaN) + ")";
                 ctx.stroke();
                 ctx.beginPath();
                 ctx.arc(sx, sy, r * 0.34, 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(250,247,239," + (0.94 * alphaN) + ")";
+                ctx.fillStyle = "rgba(" + G.noteRgb + "," + (0.94 * alphaN) + ")";
                 ctx.fill();
             } else if (nd.skeleton) {
                 /* тег — оливковая пунктирная печать */
                 ctx.beginPath();
                 ctx.arc(sx, sy, r * 0.86, 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(250,247,239," + (0.9 * alphaN) + ")";
+                ctx.fillStyle = "rgba(" + G.noteRgb + "," + (0.9 * alphaN) + ")";
                 ctx.fill();
                 ctx.setLineDash([2.4, 2.4]);
-                ctx.strokeStyle = "rgba(86,107,74," + (0.8 * alphaN) + ")";
+                ctx.strokeStyle = "rgba(" + G.greenRgb + "," + (0.8 * alphaN) + ")";
                 ctx.lineWidth = 1.1;
                 ctx.stroke();
                 ctx.setLineDash([]);
                 ctx.beginPath();
                 ctx.arc(sx, sy, Math.max(1.4, r * 0.3), 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(86,107,74," + (0.86 * alphaN) + ")";
+                ctx.fillStyle = "rgba(" + G.greenRgb + "," + (0.86 * alphaN) + ")";
                 ctx.fill();
             } else {
                 /* заметка — чернильная печать: бумага, кольцо, жирная точка */
                 ctx.beginPath();
                 ctx.arc(sx, sy, r, 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(250,247,239," + (0.96 * alphaN) + ")";
+                ctx.fillStyle = "rgba(" + G.noteRgb + "," + (0.96 * alphaN) + ")";
                 ctx.fill();
                 ctx.lineWidth = Math.max(1.2, r * 0.125);
-                ctx.strokeStyle = "rgba(30,27,22," + (0.86 * alphaN) + ")";
+                ctx.strokeStyle = "rgba(" + G.inkRgb + "," + (0.86 * alphaN) + ")";
                 ctx.stroke();
                 ctx.beginPath();
                 ctx.arc(sx, sy, r * 0.30, 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(30,27,22," + (0.88 * alphaN) + ")";
+                ctx.fillStyle = "rgba(" + G.inkRgb + "," + (0.88 * alphaN) + ")";
                 ctx.fill();
             }
 
@@ -1280,7 +1306,7 @@
                 var pulse = reducedMotion ? 0 : Math.sin(t * 2.4) * 1.2;
                 ctx.beginPath();
                 ctx.arc(sx, sy, r + 5 + pulse, 0, Math.PI * 2);
-                ctx.strokeStyle = matched ? "rgba(184,71,42,0.85)" : "rgba(184,71,42,0.6)";
+                ctx.strokeStyle = "rgba(" + G.accentRgb + "," + (matched ? 0.85 : 0.6) + ")";
                 ctx.lineWidth = 1.1;
                 ctx.stroke();
             }
@@ -1342,20 +1368,20 @@
             var ty = box.y + 9;
             ctx.textAlign = box.align;
             if (L.hot) {
-                ctx.fillStyle = "rgba(250,247,239,0.97)";
+                ctx.fillStyle = "rgba(" + G.noteRgb + ",0.97)";
                 roundedRect(ctx, box.x - 6, box.y - 1, lw + 12, 20, 3);
                 ctx.fill();
-                ctx.strokeStyle = "rgba(184,71,42,0.55)";
+                ctx.strokeStyle = "rgba(" + G.accentRgb + ",0.55)";
                 ctx.lineWidth = 0.8;
                 ctx.stroke();
-                ctx.fillStyle = "rgba(143,53,32," + (0.98 * L.alpha) + ")";
+                ctx.fillStyle = "rgba(" + G.deepRgb + "," + (0.98 * L.alpha) + ")";
             } else {
                 /* бумажная обводка, чтобы подпись читалась поверх линий */
-                ctx.strokeStyle = "rgba(241,234,221,0.88)";
+                ctx.strokeStyle = "rgba(" + G.bgRgb + ",0.88)";
                 ctx.lineWidth = 3;
                 ctx.lineJoin = "round";
                 ctx.strokeText(L.text, tx, ty);
-                ctx.fillStyle = "rgba(30,27,22," + (0.82 * L.alpha) + ")";
+                ctx.fillStyle = "rgba(" + G.inkRgb + "," + (0.82 * L.alpha) + ")";
             }
             ctx.fillText(L.text, tx, ty);
         }
@@ -1363,15 +1389,15 @@
         /* Пустое состояние / «ничего не найдено». */
         if (!nodes.length) {
             ctx.textAlign = "center";
-            ctx.fillStyle = "rgba(184,71,42,0.95)";
+            ctx.fillStyle = "rgba(" + G.accentRgb + ",0.95)";
             ctx.font = "600 12px 'JetBrains Mono', ui-monospace, monospace";
             ctx.fillText("ПОКА ПУСТО", W / 2, H / 2 - 12);
-            ctx.fillStyle = "rgba(107,99,87,0.9)";
+            ctx.fillStyle = "rgba(" + G.mutedRgb + ",0.9)";
             ctx.font = "400 13px 'Golos Text', 'Segoe UI', system-ui, sans-serif";
             ctx.fillText("＋ новая запись — первый узел графа", W / 2, H / 2 + 14);
         } else if (searchQuery && !searchMatches.length) {
             ctx.textAlign = "center";
-            ctx.fillStyle = "rgba(143,53,32,0.9)";
+            ctx.fillStyle = "rgba(" + G.deepRgb + ",0.9)";
             ctx.font = "10.5px 'JetBrains Mono', ui-monospace, monospace";
             ctx.fillText("НИЧЕГО НЕ НАЙДЕНО", W / 2, H - 40);
         }
@@ -2864,6 +2890,10 @@
     } else {
         boot();
     }
+    document.addEventListener("synapse-theme-change", function () {
+        refreshGraphPalette();
+        try { drawOnce(); } catch (e) {}
+    });
 
     window.__GRAPH = {
         refresh: refresh,

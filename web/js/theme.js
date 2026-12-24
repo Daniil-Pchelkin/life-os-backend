@@ -1,77 +1,141 @@
 /* =====================================================================
-   SYNAPSE · ТЕМА ОФОРМЛЕНИЯ — ЕДИНАЯ ТЁМНАЯ
-   ---------------------------------------------------------------------
-   Оформление приложения зафиксировано: глубокая тёмная тема с золотым
-   акцентом и единым нейронным фоном (css/graph_bg.css). Переключателя
-   темы и пресетов курса в настройках больше нет.
-
-   Модуль оставлен как совместимый API (его вызывает загрузчик модулей
-   и renderAll). Любой вызов set/apply/toggle/init оставляет только
-   тёмную тему: снимает data-theme, удаляет старый <style> светлой темы,
-   чистит устаревший выбор в localStorage и state. Никакой светлой темы,
-   никаких исключений при мусорных аргументах и старых сохранениях.
+   SYNAPSE · ТЕМА ОФОРМЛЕНИЯ
+   Две темы: «paper» (Полевой журнал — тёплая бумага, терракота) и
+   «black» (Чёрная ночь — графит, костяные чернила, терракотовый акцент).
+   Выбор хранится в localStorage['axiom_theme'] и state.modules.theme.mode,
+   применяется через data-theme на <html> до отрисовки (см. inline-скрипт
+   в <head> index.html). Модуль совместим со старым API ThemeModule.
    ===================================================================== */
 (function () {
     "use strict";
 
-    var MODE = "dark";
     var KEY_LS = "axiom_theme";
-    var LIGHT_ATTR = "data-theme";
-    var LIGHT_STYLE_ID = "theme-light-css";
-    var META_COLOR = "#f8f4eb";
+    var MODES = {
+        paper: {
+            id: "paper",
+            label: "Полевой журнал",
+            note: "Тёплая бумага и терракота",
+            meta: "#f1eadd",
+            telegram: "#f1eadd",
+            scheme: "light"
+        },
+        black: {
+            id: "black",
+            label: "Чёрная ночь",
+            note: "Графит, чернила и костяной свет",
+            meta: "#08090b",
+            telegram: "#08090b",
+            scheme: "dark"
+        }
+    };
 
     function byId(id) {
         try { return document.getElementById(id); } catch (e) { return null; }
     }
 
-    /* Убираем всё, что могло остаться от прежней светлой темы. */
-    function cleanDocument() {
-        try {
-            var root = document.documentElement;
-            if (root && root.removeAttribute) root.removeAttribute(LIGHT_ATTR);
-        } catch (e) { }
-        try {
-            var style = byId(LIGHT_STYLE_ID);
-            if (style && style.parentNode) style.parentNode.removeChild(style);
-        } catch (e) { }
-        try {
-            var meta = document.querySelector ? document.querySelector('meta[name="theme-color"]') : null;
-            if (meta && meta.setAttribute) meta.setAttribute("content", META_COLOR);
-        } catch (e) { }
+    function norm(v) {
+        var s = String(v == null ? "" : v).toLowerCase().trim();
+        if (s === "black" || s === "dark" || s === "night" || s === "obsidian") return "black";
+        return "paper";
     }
 
-    /* Старый выбор «light» в хранилище и state больше не действует. */
-    function cleanState() {
+    function fromStorage() {
         try {
-            if (window.localStorage && localStorage.removeItem) localStorage.removeItem(KEY_LS);
+            var v = window.localStorage ? localStorage.getItem(KEY_LS) : null;
+            return v ? norm(v) : null;
+        } catch (e) { return null; }
+    }
+
+    function fromState() {
+        try {
+            if (typeof state !== "undefined" && state && state.modules && state.modules.theme &&
+                state.modules.theme.mode) return norm(state.modules.theme.mode);
+        } catch (e) { }
+        return null;
+    }
+
+    function current() {
+        var root = document.documentElement;
+        var attr = root && root.getAttribute ? root.getAttribute("data-theme") : null;
+        return attr ? norm(attr) : (fromStorage() || fromState() || "paper");
+    }
+
+    var MODE = current();
+
+    function updateMeta(mode) {
+        var cfg = MODES[mode] || MODES.paper;
+        try {
+            var metas = document.querySelectorAll ? document.querySelectorAll('meta[name="theme-color"]') : [];
+            for (var i = 0; i < metas.length; i++) metas[i].setAttribute("content", cfg.meta);
         } catch (e) { }
         try {
-            if (typeof state !== "undefined" && state && typeof state === "object" && state.modules && state.modules[ "theme" ]) {
-                state.modules[ "theme" ].mode = MODE;
+            if (typeof Telegram !== "undefined" && Telegram && Telegram.WebApp) {
+                var wa = Telegram.WebApp;
+                if (typeof wa.setHeaderColor === "function") wa.setHeaderColor(cfg.telegram);
+                if (typeof wa.setBackgroundColor === "function") wa.setBackgroundColor(cfg.meta);
             }
         } catch (e) { }
     }
 
-    /* Всегда тёмная. Аргумент принимается и игнорируется. */
+    function render() {
+        var btns = document.querySelectorAll ? document.querySelectorAll("[data-theme-choice]") : [];
+        for (var i = 0; i < btns.length; i++) {
+            var on = btns[i].getAttribute("data-theme-choice") === MODE;
+            btns[i].classList.toggle("is-on", on);
+            btns[i].setAttribute("aria-pressed", on ? "true" : "false");
+        }
+        var lbl = byId("lbl-app-theme");
+        if (lbl) lbl.textContent = (MODES[MODE] || MODES.paper).label;
+        return "";
+    }
+
     function apply(mode, opts) {
-        cleanDocument();
-        cleanState();
+        MODE = norm(mode);
+        var cfg = MODES[MODE];
+        var root = document.documentElement;
+        if (root) {
+            root.setAttribute("data-theme", MODE);
+            try { root.style.colorScheme = cfg.scheme; } catch (e) { }
+        }
+        try { if (window.localStorage) localStorage.setItem(KEY_LS, MODE); } catch (e) { }
         try {
-            if (typeof Telegram !== "undefined" && Telegram && Telegram.WebApp &&
-                typeof Telegram.WebApp.setHeaderColor === "function") {
-                Telegram.WebApp.setHeaderColor(META_COLOR);
+            if (typeof state !== "undefined" && state) {
+                state.modules = state.modules || {};
+                state.modules.theme = state.modules.theme || {};
+                state.modules.theme.mode = MODE;
+            }
+        } catch (e) { }
+        updateMeta(MODE);
+        render();
+        if (!(opts && (opts.quiet || opts.silent))) {
+            try { if (typeof saveState === "function") saveState(); } catch (e) { }
+            try { if (typeof showToast === "function") showToast("ТЕМА: " + cfg.label.toUpperCase()); } catch (e) { }
+        }
+        try {
+            if (typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+                window.dispatchEvent(new CustomEvent("synapse-theme-change", { detail: { mode: MODE } }));
             }
         } catch (e) { }
         return MODE;
     }
 
     function set(mode, opts) { return apply(mode, opts); }
-    function toggle() { return apply(MODE); }
+    function toggle() { return apply(MODE === "black" ? "paper" : "black"); }
     function get() { return MODE; }
-    function normalizeState(raw) { return { mode: MODE }; }
-    function render() { return ""; }
-    function mount() { return null; }
-    function init() { return apply(MODE, { quiet: true }); }
+    function normalizeState(raw) {
+        var m = norm(raw && raw.mode ? raw.mode : raw);
+        return { mode: m };
+    }
+    function mount() { render(); return null; }
+    function init() {
+        var saved = fromStorage();
+        var st = fromState();
+        /* localStorage — источник истины после явного выбора; иначе берём state. */
+        MODE = saved || st || current() || "paper";
+        return apply(MODE, { quiet: true });
+    }
+
+    window.setAppTheme = function (mode) { return apply(mode); };
 
     var API = {
         apply: apply,
@@ -79,12 +143,13 @@
         get: get,
         toggle: toggle,
         mount: mount,
-        THEMES: [MODE],
+        init: init,
+        THEMES: [MODES.paper, MODES.black],
+        MODE: MODE,
         normalizeState: normalizeState,
         render: render,
-        init: init,
         _css: function () { return ""; },
-        _vars: function () { return []; }
+        _vars: function () { return ["--paper", "--paper-card", "--ink", "--accent", "--rule"]; }
     };
 
     window.ThemeModule = API;

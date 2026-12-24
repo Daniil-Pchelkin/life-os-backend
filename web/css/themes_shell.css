@@ -1,0 +1,1281 @@
+/* SYNAPSE · ЧЁРНАЯ НОЧЬ · overrides for themes_shell.css (owner: subagent) */
+
+/* ==========================================================================
+   SYNAPSE · ЧЁРНАЯ НОЧЬ · оболочка и главная
+   --------------------------------------------------------------------------
+   Ночная смена того же «полевого журнала»: графит, костяные чернила,
+   терракота. Плоские карточки, тонкие линейки, без свечений и градиентных
+   «открыток». ВСЕ правила — только под html[data-theme="black"], светлая
+   paper-тема не меняется.
+
+   Палитра ночи (см. css/themes.css):
+     paper #08090b · deep #0b0c0e · card #111215 · tint #17181c
+     ink #f0ebe1 · ink-soft #cfc8bc · muted #9a9285
+     accent #e06a4d · accent-dark #f08a6e · rule #2c2925 · rule-strong #4a443b
+   На терракотовых заливках текст становится тёмным (#160b08): костяные
+   чернила на ночном акценте дают недостаточный контраст.
+
+   Содержание:
+     1. Токены оболочки, шапка #u2-top, фон #u2-ambient, общие панели
+     2. Главная: hero «Полевой журнал» (ui_home.js, editorial)
+     3. #ft-today — «Главное на сегодня» (focus_today.js)
+     4. Погода: строка в hero и шторка выбора города (weather.css)
+     5. Шторка «Ещё» (nav.js) — добивка литералов
+     6. Настройки: точечные остатки (settings_fullscreen.css)
+     7. Ритуал вечера: плавающая кнопка и шит (evening_ritual.css)
+     8. Чаты (chats.css)
+     9. Профиль (profile.css)
+    10. Сплэш, вход, интро, обучение (index.html, intro.css, tutorial.css,
+        onboarding.js)
+   ========================================================================== */
+
+/* ==========================================================================
+   1. ТОКЕНЫ ОБОЛОЧКИ, ШАПКА, ФОН, ОБЩИЕ ПАНЕЛИ
+   ========================================================================== */
+
+html[data-theme="black"] {
+    --u2-bg: #08090b;
+    --u2-bg-soft: #0b0c0e;
+    --u2-panel: #111215;
+    --u2-panel-2: #17181c;
+    --u2-line: rgba(240, 235, 225, .10);
+    --u2-line-2: rgba(240, 235, 225, .19);
+    --u2-amber: #e06a4d;
+    --u2-amber-hi: #f08a6e;
+    --u2-amber-dim: #f08a6e;
+    --u2-text: #f0ebe1;
+    --u2-muted: #9a9285;
+    --u2-ok: #8fc9a4;
+    --u2-danger: #ff9483;
+}
+
+/* Тихая решётка вместо тёплых пятен; без дрейфа. */
+html[data-theme="black"] #u2-ambient::before {
+    background: none !important;
+    animation: none !important;
+}
+html[data-theme="black"] #u2-ambient::after {
+    opacity: .55 !important;
+    background-image:
+        linear-gradient(rgba(240, 235, 225, .032) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(240, 235, 225, .032) 1px, transparent 1px) !important;
+    animation: none !important;
+}
+
+/* Шапка профиля */
+html[data-theme="black"] #u2-top {
+    background: linear-gradient(180deg, rgba(12, 13, 16, .96), rgba(8, 9, 11, .88)) !important;
+    border-bottom-color: rgba(240, 235, 225, .10) !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] #u2-top .u2-ava {
+    background: rgba(224, 106, 77, .14) !important;
+    border-color: rgba(224, 106, 77, .38) !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #u2-top .u2-icon {
+    background: rgba(240, 235, 225, .035) !important;
+    border-color: rgba(240, 235, 225, .12) !important;
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] #u2-top .u2-icon:hover {
+    background: rgba(240, 235, 225, .07) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #u2-top .u2-icon:active {
+    background: rgba(224, 106, 77, .14) !important;
+}
+
+/* Общие панели: убираем тёплую тень-свечение, фон приходит из --u2-panel */
+html[data-theme="black"] .t-panel {
+    background: var(--u2-panel) !important;
+    border-color: var(--u2-line) !important;
+    box-shadow: none !important;
+    color: var(--u2-text);
+}
+html[data-theme="black"] .modal-panel {
+    background: #111215 !important;
+    border-color: rgba(240, 235, 225, .16) !important;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .6) !important;
+    color: var(--u2-text);
+}
+html[data-theme="black"] *::-webkit-scrollbar-thumb {
+    background: #34302a !important;
+}
+
+/* Полноэкранные слои (fullscreen_panels.css): база красит сцену в светлый
+   #f8f4eb !important для .u2-fs-backdrop и .u2-fs-self — в ночи это графит. */
+html[data-theme="black"] .u2-fullscreen-panel.u2-fs-backdrop,
+html[data-theme="black"] .u2-fullscreen-panel.u2-fs-self {
+    background: #08090b !important;
+    background-color: #08090b !important;
+    background-image: none !important;
+}
+
+/* Глобальный тост (inline-стили index.html): терракота + тёмные чернила */
+html[data-theme="black"] .toast {
+    background: #e06a4d !important;
+    color: #160b08 !important;
+    border-color: rgba(22, 11, 8, .4) !important;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, .5) !important;
+}
+
+/* ==========================================================================
+   2. ГЛАВНАЯ · HERO «ПОЛЕВОЙ ЖУРНАЛ» (ui_home.js · editorial)
+   ========================================================================== */
+
+html[data-theme="black"] #view-home #u2-hero {
+    --ed-paper: #111215;
+    --ed-ink: #f0ebe1;
+    --ed-muted: #9a9285;
+    --ed-accent: #e06a4d;
+    --ed-accent-deep: #f08a6e;
+    --ed-rule: #2c2925;
+    border-color: #2c2925 !important;
+    border-top-color: #f0ebe1 !important;
+    background: #111215 !important;
+    background-image: none !important;
+    color: #f0ebe1 !important;
+    box-shadow: none !important;
+}
+
+/* Заморозка серии: литералы, которые editorial красит в тёмные чернила */
+html[data-theme="black"] #view-home #u2-hero #streak-freeze-card .sf-ico.is-ok {
+    color: #8fc9a4 !important;
+}
+html[data-theme="black"] #view-home #u2-hero #streak-freeze-card .sf-pill {
+    border-color: rgba(240, 235, 225, .34) !important;
+}
+html[data-theme="black"] #view-home #u2-hero #streak-freeze-card .sf-pill.is-on {
+    border-color: #e06a4d !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #view-home #u2-hero #streak-freeze-card .sf-btn-ghost {
+    border-color: rgba(240, 235, 225, .36) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #view-home #u2-hero #streak-freeze-card .sf-btn-main {
+    background-color: #e06a4d !important;
+    border-color: #e06a4d !important;
+    color: #160b08 !important;
+}
+html[data-theme="black"] #view-home #u2-hero #streak-freeze-card .sf-btn-main:hover {
+    background-color: #f08a6e !important;
+    border-color: #f08a6e !important;
+}
+html[data-theme="black"] #view-home #u2-hero .u2-lvl-track {
+    background: rgba(240, 235, 225, .12) !important;
+}
+
+/* ==========================================================================
+   3. #ft-today — «ГЛАВНОЕ НА СЕГОДНЯ» (focus_today.js)
+   ========================================================================== */
+
+html[data-theme="black"] #ft-today {
+    background: #111215 !important;
+    background-image: none !important;
+    border-color: #2c2925 !important;
+    box-shadow: none !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #ft-today .ft-kicker-dot {
+    box-shadow: none !important;
+}
+html[data-theme="black"] #ft-today .ft-mode {
+    background: rgba(240, 235, 225, .045) !important;
+    color: #9a9285 !important;
+}
+html[data-theme="black"] #ft-today .ft-mode:hover {
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #ft-today .ft-mode.is-on {
+    border-color: rgba(224, 106, 77, .6) !important;
+    background: rgba(224, 106, 77, .14) !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #ft-today .ft-first-t {
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #ft-today .ft-check {
+    border-color: rgba(240, 235, 225, .3) !important;
+    background: transparent !important;
+}
+html[data-theme="black"] #ft-today .ft-check.is-on {
+    border-color: #8fc9a4 !important;
+    background: rgba(143, 201, 164, .16) !important;
+    color: #8fc9a4 !important;
+}
+html[data-theme="black"] #ft-today .ft-task-t {
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #ft-today .ft-task.is-done .ft-task-t {
+    color: #9a9285 !important;
+    text-decoration-color: rgba(154, 146, 133, .6) !important;
+}
+html[data-theme="black"] #ft-today .ft-rec {
+    border-top-color: rgba(240, 235, 225, .1) !important;
+}
+html[data-theme="black"] #ft-today .ft-rec-t {
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #ft-today .ft-rec[data-kind="done"] .ft-rec-t {
+    color: #8fc9a4 !important;
+}
+html[data-theme="black"] #ft-today .ft-link {
+    color: #e06a4d !important;
+}
+html[data-theme="black"] #ft-today .ft-link:hover {
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #ft-today .ft-input {
+    background: #0b0c0e !important;
+    border-color: rgba(240, 235, 225, .16) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #ft-today .ft-input::placeholder {
+    color: #9a9285 !important;
+}
+html[data-theme="black"] #ft-today .ft-check:focus-visible,
+html[data-theme="black"] #ft-today .ft-mode:focus-visible,
+html[data-theme="black"] #ft-today .ft-add-btn:focus-visible,
+html[data-theme="black"] #ft-today .ft-first-cta:focus-visible,
+html[data-theme="black"] #ft-today .ft-link:focus-visible {
+    outline: 2px solid #f08a6e !important;
+    outline-offset: 2px;
+}
+
+/* ==========================================================================
+   4. ПОГОДА · СТРОКА В HERO И ШТОРКА ВЫБОРА ГОРОДА (weather.css)
+   ========================================================================== */
+
+html[data-theme="black"] .wx-hero {
+    background: rgba(224, 106, 77, .08) !important;
+    border-color: rgba(224, 106, 77, .2) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .wx-hero:hover {
+    background: rgba(224, 106, 77, .12) !important;
+    border-color: rgba(224, 106, 77, .38) !important;
+}
+/* Внутри hero погодная строка живёт на графите: убираем тёмные литералы */
+html[data-theme="black"] #view-home #u2-hero .u2-hero-wx .wx-h-desc {
+    color: #e6dfd2 !important;
+}
+html[data-theme="black"] #view-home #u2-hero .u2-hero-wx .wx-h-feels,
+html[data-theme="black"] #view-home #u2-hero .u2-hero-wx .wx-h-l2,
+html[data-theme="black"] #view-home #u2-hero .u2-hero-wx .wx-h-adv {
+    color: #b3ab9e !important;
+}
+html[data-theme="black"] #view-home #u2-hero .u2-hero-wx .wx-h-city,
+html[data-theme="black"] #view-home #u2-hero .u2-hero-wx .wx-h-temp {
+    color: #f08a6e !important;
+}
+
+html[data-theme="black"] .wx-modal {
+    background: rgba(0, 0, 0, .68) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .wx-modal-sheet {
+    background: #111215 !important;
+    background-image: none !important;
+    border-color: #2c2925 !important;
+    box-shadow: 0 -18px 50px rgba(0, 0, 0, .55) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .wx-modal-t {
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .wx-modal-k {
+    color: #f08a6e !important;
+}
+html[data-theme="black"] .wx-modal-x {
+    border-color: rgba(240, 235, 225, .14) !important;
+    background: rgba(240, 235, 225, .045) !important;
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] .wx-modal-x:hover {
+    background: rgba(224, 106, 77, .1) !important;
+    border-color: rgba(224, 106, 77, .45) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .wx-search {
+    border-color: rgba(240, 235, 225, .12) !important;
+    background: rgba(240, 235, 225, .04) !important;
+}
+html[data-theme="black"] .wx-search:focus-within {
+    border-color: rgba(224, 106, 77, .5) !important;
+    background: rgba(224, 106, 77, .06) !important;
+}
+html[data-theme="black"] .wx-search-in {
+    background: transparent !important;
+    border-color: transparent !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .wx-search-in::placeholder {
+    color: #9a9285 !important;
+}
+html[data-theme="black"] .wx-search-ico {
+    color: #e06a4d !important;
+}
+html[data-theme="black"] .wx-res-hint {
+    color: #9a9285 !important;
+}
+html[data-theme="black"] .wx-res {
+    border-color: rgba(240, 235, 225, .08) !important;
+    background: rgba(240, 235, 225, .025) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .wx-res:hover,
+html[data-theme="black"] .wx-res:active {
+    border-color: rgba(224, 106, 77, .4) !important;
+    background: rgba(224, 106, 77, .08) !important;
+}
+html[data-theme="black"] .wx-res.is-sel {
+    border-color: rgba(224, 106, 77, .6) !important;
+    background: rgba(224, 106, 77, .12) !important;
+}
+html[data-theme="black"] .wx-res-sub {
+    color: #9a9285 !important;
+}
+html[data-theme="black"] .wx-res-pin {
+    color: #e06a4d !important;
+}
+html[data-theme="black"] .wx-auto {
+    border-color: rgba(240, 235, 225, .22) !important;
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] .wx-auto:hover {
+    border-color: rgba(224, 106, 77, .5) !important;
+    background: rgba(224, 106, 77, .07) !important;
+}
+html[data-theme="black"] .wx-auto-ico {
+    color: #e06a4d !important;
+}
+html[data-theme="black"] .wx-auto-s {
+    color: #e06a4d !important;
+}
+html[data-theme="black"] .wx-modal-note {
+    color: #9a9285 !important;
+}
+
+/* ==========================================================================
+   5. ШТОРКА «ЕЩЁ» (nav.js) — литералы поверх токенов
+   ========================================================================== */
+
+html[data-theme="black"] .nav-sheet-body::-webkit-scrollbar-thumb {
+    background: rgba(240, 235, 225, .16) !important;
+}
+html[data-theme="black"] .nav-sheet-grab i {
+    background: rgba(240, 235, 225, .22) !important;
+}
+html[data-theme="black"] .nav-sheet-close {
+    background: rgba(240, 235, 225, .04) !important;
+}
+html[data-theme="black"] .nav-sheet-close:active {
+    background: rgba(240, 235, 225, .09) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .nav-profile {
+    background: #0b0c0e !important;
+    border-color: rgba(224, 106, 77, .22) !important;
+}
+html[data-theme="black"] .nav-tile {
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .nav-tile:active {
+    border-color: rgba(224, 106, 77, .4) !important;
+}
+
+/* ==========================================================================
+   6. НАСТРОЙКИ — точечные остатки (settings_fullscreen.css)
+   ========================================================================== */
+
+/* Внимание: в этой сборке #modal-settings.modal-backdrop — не подсветка под
+   окном, а сам полноэкранный лист настроек (settings_fullscreen.css делает
+   .modal-box прозрачным). Поэтому фон должен быть НЕПРОЗРАЧНЫМ: полупрозрачный
+   rgba() здесь просвечивал главную сквозь настройки. */
+html[data-theme="black"] #modal-settings.modal-backdrop {
+    background-color: var(--paper) !important;
+    background-image: radial-gradient(rgba(240, 235, 225, .045) 0.5px, transparent 0.5px) !important;
+    background-size: 4px 4px !important;
+}
+/* Выбранная смена/день расписания: терракотовый тинт вместо костяной плашки
+   (базовое правило красит .on в var(--ink) — в ночи это почти белый блок). */
+html[data-theme="black"] body #modal-settings #schedule-settings-section .sch-shift.on,
+html[data-theme="black"] body #modal-settings #schedule-settings-section .sch-day.on {
+    color: #f08a6e !important;
+    background: rgba(224, 106, 77, .16) !important;
+    border-color: rgba(224, 106, 77, .7) !important;
+}
+html[data-theme="black"] body #modal-settings #schedule-settings-section .sch-shift:hover,
+html[data-theme="black"] body #modal-settings #schedule-settings-section .sch-day:hover {
+    border-color: rgba(240, 235, 225, .42) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] body #modal-settings #schedule-settings-section .sch-shift.on:hover,
+html[data-theme="black"] body #modal-settings #schedule-settings-section .sch-day.on:hover {
+    border-color: #e06a4d !important;
+    color: #f08a6e !important;
+}
+
+/* ==========================================================================
+   7. РИТУАЛ ВЕЧЕРА · FAB И ШИТ (evening_ritual.css)
+   ========================================================================== */
+
+html[data-theme="black"] .ritual-fab {
+    background: #141518 !important;
+    background-image: none !important;
+    border-color: rgba(224, 106, 77, .5) !important;
+    color: #f08a6e !important;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, .5) !important;
+}
+html[data-theme="black"] .ritual-fab[data-state="day"],
+html[data-theme="black"] .ritual-fab[data-state="due"],
+html[data-theme="black"] .ritual-fab[data-state="done"] {
+    background: #141518 !important;
+    background-image: none !important;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, .5) !important;
+}
+html[data-theme="black"] .ritual-fab[data-state="day"] {
+    color: #f08a6e !important;
+}
+html[data-theme="black"] .ritual-fab[data-state="due"] {
+    border-color: #e06a4d !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] .ritual-fab[data-state="done"] {
+    border-color: rgba(143, 201, 164, .45) !important;
+    color: #8fc9a4 !important;
+}
+html[data-theme="black"] .ritual-fab[data-state="done"] .ritual-fab-ico {
+    color: #8fc9a4 !important;
+}
+html[data-theme="black"] .ritual-fab-dot {
+    background: #e06a4d !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] .ritual-backdrop {
+    background: rgba(0, 0, 0, .72) !important;
+}
+html[data-theme="black"] .ritual-card {
+    background: #111215 !important;
+    background-image: none !important;
+    border: 1px solid #2c2925 !important;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, .6) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .ritual-glow {
+    background: none !important;
+}
+html[data-theme="black"] .ritual-kicker {
+    color: #e06a4d !important;
+}
+html[data-theme="black"] .ritual-kicker-dot {
+    background: #e06a4d !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] .ritual-title,
+html[data-theme="black"] .ritual-q,
+html[data-theme="black"] .ritual-lock-text,
+html[data-theme="black"] .ritual-done-title {
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .ritual-sub,
+html[data-theme="black"] .ritual-hint,
+html[data-theme="black"] .ritual-count,
+html[data-theme="black"] .ritual-save-hint,
+html[data-theme="black"] .ritual-lock-note,
+html[data-theme="black"] .ritual-done-text {
+    color: #9a9285 !important;
+}
+html[data-theme="black"] .ritual-close {
+    border-color: rgba(240, 235, 225, .12) !important;
+    background: rgba(240, 235, 225, .04) !important;
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] .ritual-close:hover {
+    border-color: rgba(224, 106, 77, .35) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .ritual-step-dot {
+    background: rgba(240, 235, 225, .14) !important;
+}
+html[data-theme="black"] .ritual-step-dot.is-on {
+    background: #e06a4d !important;
+}
+html[data-theme="black"] .ritual-step-dot.is-pass {
+    background: rgba(224, 106, 77, .45) !important;
+}
+html[data-theme="black"] .ritual-ta {
+    border-color: rgba(240, 235, 225, .14) !important;
+    background: rgba(240, 235, 225, .035) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .ritual-ta::placeholder {
+    color: #8a8377 !important;
+}
+html[data-theme="black"] .ritual-ta:focus {
+    border-color: rgba(224, 106, 77, .6) !important;
+    background: rgba(240, 235, 225, .05) !important;
+}
+html[data-theme="black"] .ritual-chip {
+    border-color: rgba(240, 235, 225, .12) !important;
+    background: rgba(240, 235, 225, .03) !important;
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] .ritual-chip-label {
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] .ritual-chip-num {
+    border-color: rgba(224, 106, 77, .3) !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] .ritual-chip.is-on {
+    border-color: rgba(224, 106, 77, .7) !important;
+    background: rgba(224, 106, 77, .16) !important;
+    box-shadow: none !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] .ritual-chip.is-on .ritual-chip-num,
+html[data-theme="black"] .ritual-chip.is-on .ritual-chip-label {
+    color: #f08a6e !important;
+    border-color: rgba(224, 106, 77, .55) !important;
+}
+html[data-theme="black"] .ritual-btn-ghost {
+    border-color: rgba(240, 235, 225, .14) !important;
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] .ritual-btn-main {
+    border-color: #e06a4d !important;
+    background: #e06a4d !important;
+    background-image: none !important;
+    color: #160b08 !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] .ritual-btn-main:hover {
+    background: #f08a6e !important;
+    border-color: #f08a6e !important;
+}
+html[data-theme="black"] .ritual-lock-last {
+    border-color: rgba(240, 235, 225, .12) !important;
+    background: rgba(240, 235, 225, .035) !important;
+    color: #9a9285 !important;
+}
+html[data-theme="black"] .ritual-lock-ico {
+    border-color: rgba(224, 106, 77, .45) !important;
+    background: rgba(224, 106, 77, .08) !important;
+    color: #f08a6e !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] .ritual-done-ico {
+    border-color: rgba(224, 106, 77, .6) !important;
+    background: rgba(224, 106, 77, .1) !important;
+    color: #f08a6e !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] .ritual-done-meta {
+    color: #f08a6e !important;
+}
+
+/* ==========================================================================
+   8. ЧАТЫ (chats.css)
+   ========================================================================== */
+
+html[data-theme="black"] #synapse-chats-root.sc-root {
+    --sc-bg: #08090b;
+    --sc-panel: #111215;
+    --sc-panel-2: #17181c;
+    --sc-line: rgba(240, 235, 225, .09);
+    --sc-line-2: rgba(240, 235, 225, .17);
+    --sc-text: #f0ebe1;
+    --sc-muted: #9a9285;
+    --sc-dim: #8a8377;
+    --sc-amber: #e06a4d;
+    --sc-amber-hi: #f08a6e;
+    --sc-amber-dim: #f08a6e;
+    --sc-danger: #ff9483;
+    color-scheme: dark;
+}
+
+html[data-theme="black"] #view-chats.active > #synapse-chats-root.sc-root {
+    background: #08090b !important;
+    background-image:
+        radial-gradient(rgba(240, 235, 225, .04) 0.55px, transparent 0.7px) !important;
+    background-size: 19px 19px !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-head {
+    background: linear-gradient(180deg, rgba(11, 12, 14, .97), rgba(8, 9, 11, .86)) !important;
+    border-bottom-color: rgba(240, 235, 225, .09) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-sub {
+    background: #0b0c0e !important;
+    border-bottom-color: rgba(240, 235, 225, .08) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-icon-btn {
+    background: rgba(240, 235, 225, .04) !important;
+    border-color: rgba(240, 235, 225, .12) !important;
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-icon-btn:hover {
+    background: rgba(224, 106, 77, .1) !important;
+    border-color: rgba(224, 106, 77, .42) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-search-input {
+    background: rgba(240, 235, 225, .04) !important;
+    border-color: rgba(240, 235, 225, .12) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-search-input:focus {
+    border-color: rgba(224, 106, 77, .5) !important;
+    background: rgba(240, 235, 225, .055) !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-search-input::placeholder,
+html[data-theme="black"] #synapse-chats-root .sc-input::placeholder {
+    color: #8a8377 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-search-clear:hover {
+    background: rgba(240, 235, 225, .07) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-list,
+html[data-theme="black"] #synapse-chats-root .sc-msgs {
+    scrollbar-color: #3a342d transparent !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-list::-webkit-scrollbar-thumb,
+html[data-theme="black"] #synapse-chats-root .sc-msgs::-webkit-scrollbar-thumb {
+    background: #3a342d !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-peer:hover,
+html[data-theme="black"] #synapse-chats-root .sc-item:hover {
+    background: rgba(240, 235, 225, .035) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-item.is-unread {
+    background: rgba(224, 106, 77, .055) !important;
+    box-shadow: inset 2px 0 0 #e06a4d !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-item.is-unread .sc-item-preview {
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-item-name,
+html[data-theme="black"] #synapse-chats-root .sc-peer-name {
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-avatar {
+    color: #f0ebe1 !important;
+    box-shadow: inset 0 0 0 2px #e06a4d, inset 0 0 0 3px rgba(240, 235, 225, .22) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-avatar-letter {
+    text-shadow: none !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-badge {
+    background: #e06a4d !important;
+    background-image: none !important;
+    color: #160b08 !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-state-ico {
+    background: rgba(224, 106, 77, .07) !important;
+    background-image: none !important;
+    border-color: rgba(224, 106, 77, .3) !important;
+    color: #f08a6e !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-state-error .sc-state-ico {
+    color: #ff9483 !important;
+    border-color: rgba(255, 148, 131, .35) !important;
+    background: rgba(255, 148, 131, .07) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-state-title,
+html[data-theme="black"] #synapse-chats-root .sc-state-text {
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-state-title {
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-btn-primary {
+    border-color: rgba(224, 106, 77, .5) !important;
+    background: rgba(224, 106, 77, .16) !important;
+    background-image: none !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-btn-primary:hover {
+    border-color: rgba(224, 106, 77, .7) !important;
+    background: rgba(224, 106, 77, .24) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-btn-ghost {
+    background: rgba(240, 235, 225, .04) !important;
+    border-color: rgba(240, 235, 225, .14) !important;
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-btn-link {
+    color: #f08a6e !important;
+    text-decoration-color: rgba(224, 106, 77, .5) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-banner {
+    background: rgba(255, 148, 131, .08) !important;
+    background-image: none !important;
+    border-color: rgba(255, 148, 131, .36) !important;
+    color: #ffb3a6 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-banner .sc-btn-link {
+    color: #ffb3a6 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-skel-shine {
+    background: linear-gradient(90deg, rgba(240, 235, 225, .035) 0%, rgba(240, 235, 225, .085) 50%, rgba(240, 235, 225, .035) 100%) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-day {
+    color: #9a9285 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-bubble {
+    background: #17181c !important;
+    border-color: rgba(240, 235, 225, .1) !important;
+    color: #f0ebe1 !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-row.mine .sc-bubble {
+    border-color: rgba(224, 106, 77, .5) !important;
+    background: #2c1c17 !important;
+    color: #f0ebe1 !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-row.mine .sc-bubble a {
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-row.is-failed .sc-bubble {
+    border-color: rgba(255, 148, 131, .6) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-repost {
+    background: rgba(240, 235, 225, .035) !important;
+    border-color: rgba(224, 106, 77, .25) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-row.mine .sc-repost {
+    border-color: rgba(240, 235, 225, .3) !important;
+    border-left: 2px solid #f08a6e !important;
+    background: rgba(240, 235, 225, .07) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-meta {
+    color: #9a9285 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-row.mine .sc-meta {
+    color: rgba(240, 235, 225, .62) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-msg-pending {
+    color: rgba(240, 235, 225, .7) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-retry {
+    border-color: rgba(255, 148, 131, .45) !important;
+    background: rgba(255, 148, 131, .12) !important;
+    color: #ffb3a6 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-retry:hover {
+    background: rgba(255, 148, 131, .22) !important;
+    border-color: rgba(255, 148, 131, .65) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-row.mine .sc-retry:hover {
+    background: rgba(240, 235, 225, .12) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-spinner {
+    border-color: rgba(240, 235, 225, .16) !important;
+    border-top-color: #e06a4d !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-compose {
+    background: linear-gradient(180deg, rgba(11, 12, 14, .92), rgba(8, 9, 11, .98)) !important;
+    border-top-color: rgba(240, 235, 225, .1) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-input {
+    background: rgba(240, 235, 225, .045) !important;
+    border-color: rgba(240, 235, 225, .13) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-input:focus {
+    border-color: rgba(224, 106, 77, .5) !important;
+    background: rgba(240, 235, 225, .06) !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-send {
+    background: #e06a4d !important;
+    background-image: none !important;
+    border-color: #e06a4d !important;
+    color: #160b08 !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-send:disabled {
+    background: rgba(240, 235, 225, .1) !important;
+    border-color: transparent !important;
+    color: rgba(240, 235, 225, .4) !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-send-error {
+    border-color: rgba(255, 148, 131, .4) !important;
+    background: rgba(255, 148, 131, .08) !important;
+    color: #ffb3a6 !important;
+}
+html[data-theme="black"] #synapse-chats-root .sc-compose-hint,
+html[data-theme="black"] #synapse-chats-root .sc-compose-note {
+    color: #8a8377 !important;
+}
+
+/* ==========================================================================
+   9. ПРОФИЛЬ (profile.css)
+   ========================================================================== */
+
+html[data-theme="black"] #view-profile .sp {
+    --sp-panel: #111215;
+    --sp-panel-2: #17181c;
+    --sp-line: #2c2925;
+    --sp-line-gold: rgba(224, 106, 77, .3);
+    --sp-gold: #e06a4d;
+    --sp-gold-hi: #f08a6e;
+    --sp-gold-deep: #f08a6e;
+    --sp-text: #f0ebe1;
+    --sp-muted: #cfc8bc;
+    --sp-faint: #9a9285;
+    --sp-danger: #ff9483;
+}
+
+html[data-theme="black"] #view-profile .sp-hero::before {
+    background-color: #0b0c0e !important;
+    background-image: radial-gradient(rgba(240, 235, 225, .1) 0.55px, transparent 0.65px) !important;
+    border-bottom-color: #2c2925 !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #view-profile .sp-hero {
+    border-color: #2c2925 !important;
+    background: #111215 !important;
+    background-image: none !important;
+}
+html[data-theme="black"] #view-profile .sp-hero-glow {
+    display: none !important;
+}
+html[data-theme="black"] #view-profile .sp-avatar-halo {
+    border-color: #4a443b !important;
+    background: none !important;
+}
+html[data-theme="black"] #view-profile .sp-avatar {
+    background: #1b1c20 !important;
+    border-color: rgba(224, 106, 77, .45) !important;
+}
+html[data-theme="black"] #view-profile .sp-avatar-img {
+    background: #0b0c0e !important;
+    border-color: #4a443b !important;
+}
+html[data-theme="black"] #view-profile .sp-avatar-initial {
+    background: #e06a4d !important;
+    color: #160b08 !important;
+    text-shadow: none !important;
+    box-shadow: inset 0 0 0 3px #e06a4d, inset 0 0 0 4px rgba(22, 11, 8, .35) !important;
+}
+html[data-theme="black"] #view-profile .sp-eyebrow {
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #view-profile .sp-eyebrow::before {
+    background: #e06a4d !important;
+}
+html[data-theme="black"] #view-profile .sp-stats {
+    border-top-color: #4a443b !important;
+    border-bottom-color: #2c2925 !important;
+    background: rgba(240, 235, 225, .025) !important;
+    background-image: none !important;
+}
+html[data-theme="black"] #view-profile .sp-stat + .sp-stat::before {
+    background: #2c2925 !important;
+}
+html[data-theme="black"] #view-profile .sp-count {
+    border-color: #4a443b !important;
+    background: rgba(224, 106, 77, .08) !important;
+    background-image: none !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #view-profile .sp-panel {
+    background: #111215 !important;
+    background-image: none !important;
+    border-color: #2c2925 !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] #view-profile .sp-section-head {
+    border-bottom-color: #2c2925 !important;
+}
+html[data-theme="black"] #view-profile .sp-section-title::before {
+    background: rgba(224, 106, 77, .1) !important;
+    border-color: rgba(224, 106, 77, .5) !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #view-profile .sp-photo-grid {
+    border-color: #2c2925 !important;
+}
+html[data-theme="black"] #view-profile .sp-photo-tile {
+    background: #0b0c0e !important;
+    border-color: #2c2925 !important;
+}
+html[data-theme="black"] #view-profile .sp-photo-fallback {
+    background: #0b0c0e !important;
+    background-image: repeating-linear-gradient(135deg, rgba(240, 235, 225, .05) 0 1px, transparent 1px 9px) !important;
+    color: #9a9285 !important;
+}
+html[data-theme="black"] #view-profile .sp-photo-del {
+    background: rgba(17, 18, 21, .92) !important;
+    border-color: #4a443b !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #view-profile .sp-photo-del:hover {
+    background: #e06a4d !important;
+    border-color: #e06a4d !important;
+    color: #160b08 !important;
+}
+html[data-theme="black"] #view-profile .sp-photo-add {
+    background-color: transparent !important;
+    background-image: repeating-linear-gradient(135deg, rgba(240, 235, 225, .06) 0 1px, transparent 1px 9px) !important;
+    border-color: #2c2925 !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #view-profile .sp-photo-add:hover:not(:disabled) {
+    background-color: rgba(224, 106, 77, .08) !important;
+    background-image: repeating-linear-gradient(135deg, rgba(224, 106, 77, .18) 0 1px, transparent 1px 9px) !important;
+    border-color: #4a443b !important;
+    color: #e06a4d !important;
+}
+html[data-theme="black"] #view-profile .sp-photo-add:disabled {
+    border-color: #2c2925 !important;
+    color: #6f6a60 !important;
+}
+html[data-theme="black"] #view-profile .sp-photos-hint {
+    color: #9a9285 !important;
+}
+html[data-theme="black"] #view-profile .sp-tag {
+    border-color: rgba(224, 106, 77, .42) !important;
+    background: rgba(224, 106, 77, .08) !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #view-profile .sp-post {
+    border-color: #2c2925 !important;
+    background: #111215 !important;
+    background-image: none !important;
+}
+html[data-theme="black"] #view-profile .sp-post:hover {
+    border-color: #4a443b !important;
+    background: #131417 !important;
+}
+html[data-theme="black"] #view-profile .sp-post-video,
+html[data-theme="black"] #view-profile .sp-post-video video {
+    background: #0b0c0e !important;
+    border-color: #2c2925 !important;
+}
+html[data-theme="black"] #view-profile .sp-post-foot {
+    border-top-color: #2c2925 !important;
+}
+html[data-theme="black"] #view-profile .sp-empty-icon {
+    border-color: #4a443b !important;
+    color: #f08a6e !important;
+    background: rgba(224, 106, 77, .07) !important;
+    background-image: none !important;
+}
+html[data-theme="black"] #view-profile .sp-skel {
+    background: linear-gradient(100deg, rgba(240, 235, 225, .05) 22%, rgba(224, 106, 77, .12) 45%, rgba(240, 235, 225, .05) 68%) !important;
+}
+html[data-theme="black"] #view-profile .sp-skel-hero,
+html[data-theme="black"] #view-profile .sp-skel-panel {
+    background: #111215 !important;
+    border-color: #2c2925 !important;
+}
+html[data-theme="black"] #view-profile .sp-error {
+    background: #111215 !important;
+    border-color: #2c2925 !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] #view-profile .sp-error-icon {
+    border-color: #4a443b !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #view-profile .sp-lightbox {
+    background: #08090b !important;
+    background-image: none !important;
+}
+html[data-theme="black"] #view-profile .sp-lightbox-img {
+    background: #0b0c0e !important;
+    border-color: #4a443b !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] #view-profile .sp-lightbox-caption {
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #view-profile .sp-lightbox-close,
+html[data-theme="black"] #view-profile .sp-lightbox-nav {
+    background: #17181c !important;
+    border-color: #4a443b !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #view-profile .sp-lightbox-close:hover,
+html[data-theme="black"] #view-profile .sp-lightbox-nav:hover {
+    background: #f0ebe1 !important;
+    border-color: #f0ebe1 !important;
+    color: #111215 !important;
+}
+html[data-theme="black"] .sp-toast {
+    background: #1b1c20 !important;
+    border-color: #4a443b !important;
+    color: #f0ebe1 !important;
+    box-shadow: 0 16px 36px -12px rgba(0, 0, 0, .7) !important;
+}
+html[data-theme="black"] #view-profile #profile-about {
+    background: #111215 !important;
+    border-color: #2c2925 !important;
+}
+html[data-theme="black"] #view-profile #profile-about .micro-row,
+html[data-theme="black"] #view-profile #profile-about .upd-about-row {
+    border-bottom-color: #2c2925 !important;
+}
+html[data-theme="black"] #view-profile #profile-about .upd-about-ver {
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #view-profile #profile-about .t-btn {
+    border-color: #4a443b !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #view-profile #profile-about .t-btn:hover {
+    background: #f0ebe1 !important;
+    border-color: #f0ebe1 !important;
+    color: #111215 !important;
+}
+html[data-theme="black"] #view-profile #profile-about .upd-about-banner {
+    border-color: rgba(224, 106, 77, .5) !important;
+    background: rgba(224, 106, 77, .08) !important;
+    color: #f08a6e !important;
+}
+
+/* ==========================================================================
+   10. СПЛЭШ, ВХОД, ИНТРО, ОБУЧЕНИЕ
+   ========================================================================== */
+
+/* --- 10.1 #splash (inline style в head index.html) --- */
+html[data-theme="black"] #splash {
+    background-color: #08090b !important;
+    background-image: none !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #splash::before {
+    background-image: radial-gradient(rgba(240, 235, 225, .07) .6px, transparent .8px) !important;
+    opacity: .5 !important;
+}
+html[data-theme="black"] #splash .splash-frame {
+    border-color: rgba(240, 235, 225, .5) !important;
+}
+html[data-theme="black"] #splash .splash-frame::before {
+    border-color: rgba(240, 235, 225, .16) !important;
+}
+html[data-theme="black"] #splash .splash-frame::after {
+    background: #e06a4d !important;
+}
+html[data-theme="black"] #splash .splash-mast {
+    border-bottom-color: rgba(240, 235, 225, .3) !important;
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] #splash .splash-mast span:first-child {
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #splash .splash-mast span:nth-child(2) {
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] #splash .splash-mast span:last-child {
+    color: #9a9285 !important;
+}
+html[data-theme="black"] #splash .splash-seal .ss-ring {
+    stroke: #f0ebe1 !important;
+}
+html[data-theme="black"] #splash .splash-seal .ss-ring-in {
+    stroke: rgba(240, 235, 225, .3) !important;
+}
+html[data-theme="black"] #splash .splash-seal .ss-line {
+    stroke: #f0ebe1 !important;
+}
+html[data-theme="black"] #splash .splash-seal .ss-node {
+    fill: #f0ebe1 !important;
+}
+html[data-theme="black"] #splash .splash-seal .ss-vesicle {
+    stroke: #e06a4d !important;
+}
+html[data-theme="black"] #splash .splash-seal .ss-spark {
+    fill: #e06a4d !important;
+}
+html[data-theme="black"] #splash .splash-name {
+    color: #f0ebe1 !important;
+    text-shadow: none !important;
+}
+html[data-theme="black"] #splash .splash-name::after {
+    color: #e06a4d !important;
+}
+html[data-theme="black"] #splash .splash-sub {
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] #splash .splash-status {
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] #splash .splash-status::before {
+    background: #e06a4d !important;
+}
+html[data-theme="black"] #splash .splash-bar {
+    background: rgba(240, 235, 225, .2) !important;
+}
+html[data-theme="black"] #splash .splash-bar i {
+    background: #e06a4d !important;
+}
+html[data-theme="black"] #splash .splash-foot {
+    color: #9a9285 !important;
+}
+
+/* --- 10.2 Экран входа --- */
+html[data-theme="black"] html body .app-login {
+    background-image: none !important;
+    background-color: #08090b !important;
+}
+html[data-theme="black"] html body .app-login-box {
+    background: #111215 !important;
+    border-color: #2c2925 !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] html body .app-login-box::before {
+    background: #e06a4d !important;
+    opacity: .8 !important;
+}
+html[data-theme="black"] html body .app-login-code {
+    background-color: rgba(224, 106, 77, .08) !important;
+    background-image: none !important;
+    border-color: rgba(224, 106, 77, .4) !important;
+    color: #f08a6e !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] html body .app-login-status.ok {
+    color: #8fc9a4 !important;
+}
+
+/* --- 10.3 Интро --- */
+html[data-theme="black"] #synapse-intro.synapse-intro {
+    background-color: #08090b !important;
+    background-image: none !important;
+}
+html[data-theme="black"] #synapse-intro::after {
+    border-color: rgba(240, 235, 225, .28) !important;
+}
+html[data-theme="black"] #synapse-intro .si-bg {
+    background-image: radial-gradient(rgba(240, 235, 225, .06) .6px, transparent .8px) !important;
+}
+html[data-theme="black"] #synapse-intro .si-grid {
+    background-image:
+        linear-gradient(rgba(240, 235, 225, .04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(240, 235, 225, .04) 1px, transparent 1px) !important;
+}
+
+/* --- 10.4 Тур (tutorial.css) --- */
+html[data-theme="black"] #synapse-tour {
+    --st-amber: #e06a4d;
+    --st-amber-bright: #f08a6e;
+    --st-amber-dim: #f08a6e;
+    --st-ash: #9a9285;
+    --st-line: #2c2925;
+    --st-panel: #111215;
+    --st-text: #f0ebe1;
+}
+html[data-theme="black"] .st-spot {
+    box-shadow:
+        0 0 0 1px rgba(224, 106, 77, .65),
+        0 0 0 9999px rgba(0, 0, 0, .78),
+        0 0 0 0 transparent !important;
+}
+html[data-theme="black"] .st-spot::after {
+    border-color: rgba(224, 106, 77, .5) !important;
+}
+html[data-theme="black"] .st-card {
+    background: #111215 !important;
+    border-color: #2c2925 !important;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .55) !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] .st-text {
+    color: #cfc8bc !important;
+}
+html[data-theme="black"] .st-dots i {
+    background: rgba(240, 235, 225, .25) !important;
+}
+html[data-theme="black"] .st-dots i.is-on {
+    background: #e06a4d !important;
+    box-shadow: none !important;
+}
+html[data-theme="black"] .st-btn {
+    border-color: rgba(240, 235, 225, .2) !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] .st-btn:hover,
+html[data-theme="black"] .st-btn:focus-visible {
+    box-shadow: 0 0 0 2px rgba(224, 106, 77, .35) !important;
+}
+html[data-theme="black"] .st-btn.st-next {
+    border-color: #e06a4d !important;
+    background: rgba(224, 106, 77, .16) !important;
+    color: #f08a6e !important;
+}
+html[data-theme="black"] .st-btn.st-next:hover,
+html[data-theme="black"] .st-btn.st-next:focus-visible {
+    background: rgba(224, 106, 77, .26) !important;
+}
+
+/* --- 10.5 Онбординг (js/onboarding.js инжектит #onb-css) --- */
+html[data-theme="black"] #onb-overlay {
+    background: rgba(8, 9, 11, .95) !important;
+}
+html[data-theme="black"] #onb-overlay .onb-opt {
+    background: #111215 !important;
+    border-color: #2c2925 !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #onb-overlay .onb-opt:hover {
+    border-color: #4a443b !important;
+}
+html[data-theme="black"] #onb-overlay .onb-opt.on {
+    border-color: #e06a4d !important;
+    background: rgba(224, 106, 77, .14) !important;
+}
+html[data-theme="black"] #onb-overlay .onb-card,
+html[data-theme="black"] #onb-overlay .onb-hab {
+    background: #111215 !important;
+    border-color: #2c2925 !important;
+}
+html[data-theme="black"] #onb-overlay .onb-btn {
+    background: #17181c !important;
+    border-color: #2c2925 !important;
+    color: #f0ebe1 !important;
+}
+html[data-theme="black"] #onb-overlay .onb-btn.pri {
+    background: #e06a4d !important;
+    border-color: #e06a4d !important;
+    color: #160b08 !important;
+}
+html[data-theme="black"] #onb-overlay .onb-btn.ghost {
+    color: #9a9285 !important;
+}
+html[data-theme="black"] #onb-overlay .onb-res-h {
+    color: #160b08 !important;
+    background: #e06a4d !important;
+}
+html[data-theme="black"] #onb-overlay .onb-dot.on {
+    box-shadow: none !important;
+}
+html[data-theme="black"] #onb-overlay .onb-q-t,
+html[data-theme="black"] #onb-overlay .onb-res-t,
+html[data-theme="black"] #onb-overlay .onb-card-t,
+html[data-theme="black"] #onb-overlay .onb-time-v {
+    color: #f08a6e !important;
+}
+html[data-theme="black"] #onb-overlay .onb-q-h,
+html[data-theme="black"] #onb-overlay .onb-q-n,
+html[data-theme="black"] #onb-overlay .onb-brand,
+html[data-theme="black"] #onb-overlay .onb-opt-s,
+html[data-theme="black"] #onb-overlay .onb-res-s,
+html[data-theme="black"] #onb-overlay .onb-card-s,
+html[data-theme="black"] #onb-overlay .onb-hab-k,
+html[data-theme="black"] #onb-overlay .onb-time-k,
+html[data-theme="black"] #onb-overlay .onb-hab-s,
+html[data-theme="black"] #onb-overlay .onb-time-w,
+html[data-theme="black"] #onb-overlay .onb-tip,
+html[data-theme="black"] #onb-overlay .onb-res-done {
+    color: #9a9285 !important;
+}

@@ -293,6 +293,88 @@
         }
         return "";
     }
+
+    /* --------- цвет при показе в «Чёрной ночи» ---------
+       В постах хранится бумажная палитра (тёмные чернила, терракота, охра…).
+       На графите такие цвета не читаются, поэтому для показа поднимаем их
+       светлоту в HSL до контраста ≥ 4.5 к карточке #111215, сохраняя оттенок.
+       Сохраняемое значение не меняется: в токенах/разметке остаётся оригинал
+       (см. data-spc-ink и marksWithElement), так что paper-тема и бэкенд
+       получают те же цвета, что и раньше. */
+    var SPC_NIGHT_FALLBACK = "#e06a4d";
+    function spcNightTheme() {
+        try { return document.documentElement.getAttribute("data-theme") === "black"; } catch (e) { return false; }
+    }
+    function spcChannel(c) {
+        c = c / 255;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+    function spcLum(r, g, b) {
+        return 0.2126 * spcChannel(r) + 0.7152 * spcChannel(g) + 0.0722 * spcChannel(b);
+    }
+    var SPC_NIGHT_LUM = spcLum(17, 18, 21); /* #111215 — карточка ночи */
+    function spcHex2(n) {
+        var v = Math.max(0, Math.min(255, Math.round(n)));
+        return (v < 16 ? "0" : "") + v.toString(16);
+    }
+    function spcRgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        var max = Math.max(r, g, b), min = Math.min(r, g, b);
+        var h = 0, s = 0, l = (max + min) / 2;
+        if (max !== min) {
+            var d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+            else if (max === g) h = (b - r) / d + 2;
+            else h = (r - g) / d + 4;
+            h /= 6;
+        }
+        return [h, s, l];
+    }
+    function spcHslToRgb(h, s, l) {
+        if (s === 0) { var v = Math.round(l * 255); return [v, v, v]; }
+        function hue(p, q, t) {
+            if (t < 0) t += 1;
+            if (t > 1) t -= 1;
+            if (t < 1 / 6) return p + (q - p) * 6 * t;
+            if (t < 1 / 2) return q;
+            if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+            return p;
+        }
+        var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        var p = 2 * l - q;
+        return [
+            Math.round(hue(p, q, h + 1 / 3) * 255),
+            Math.round(hue(p, q, h) * 255),
+            Math.round(hue(p, q, h - 1 / 3) * 255)
+        ];
+    }
+    function spcNightInk(hex) {
+        var r = parseInt(hex.substr(1, 2), 16);
+        var g = parseInt(hex.substr(3, 2), 16);
+        var b = parseInt(hex.substr(5, 2), 16);
+        function contrast(rr, gg, bb) {
+            return (spcLum(rr, gg, bb) + 0.05) / (SPC_NIGHT_LUM + 0.05);
+        }
+        if (contrast(r, g, b) >= 4.5) return hex.toLowerCase();
+        var hsl = spcRgbToHsl(r, g, b);
+        var l = hsl[2];
+        var out = [r, g, b];
+        for (var i = 0; i < 40 && l < 0.96; i++) {
+            l = Math.min(0.96, l + 0.03);
+            out = spcHslToRgb(hsl[0], hsl[1], l);
+            if (contrast(out[0], out[1], out[2]) >= 4.5) break;
+        }
+        return "#" + spcHex2(out[0]) + spcHex2(out[1]) + spcHex2(out[2]);
+    }
+    /* hex (бумажный оригинал) → цвет для показа в текущей теме */
+    function displayInk(hex) {
+        var v = String(hex == null ? "" : hex).trim().toLowerCase();
+        if (!/^#[0-9a-f]{6}$/.test(v)) return spcNightTheme() ? SPC_NIGHT_FALLBACK : "#a63a24";
+        if (!spcNightTheme()) return v;
+        return spcNightInk(v);
+    }
+
     function safeLinkUrl(raw) {
         if (typeof raw !== "string") return "";
         var url = raw.trim();
@@ -330,7 +412,10 @@
             else if (cl.contains("spc-size-l")) m = withMark(m, "size", "l");
         }
         if (el.style) {
-            var color = hexFromCssColor(el.style.color);
+            /* В «Чёрной ночи» inline-цвет показан осветлённым; оригинал
+               хранится в data-spc-ink — при чтении из редактора берём его. */
+            var storedInk = (el.getAttribute && el.getAttribute("data-spc-ink")) || "";
+            var color = hexFromCssColor(storedInk || el.style.color);
             if (color) m = withMark(m, "color", color);
             if (el.style.fontFamily) {
                 var ff = el.style.fontFamily.toLowerCase();
@@ -447,7 +532,10 @@
             if (m.font) cls.push("spc-font-" + m.font);
             if (m.size) cls.push("spc-size-" + m.size);
             span.className = cls.join(" ");
-            if (m.color && HEX_RE.test(m.color)) span.style.color = m.color;
+            if (m.color && HEX_RE.test(m.color)) {
+                span.style.color = displayInk(m.color);
+                span.setAttribute("data-spc-ink", m.color);
+            }
         }
         var textNode = document.createTextNode(token.text);
         if (span) { span.appendChild(textNode); return span; }
@@ -1061,7 +1149,7 @@
             sw.setAttribute("aria-label", "Цвет: " + COLORS[c].name);
             sw.setAttribute("aria-pressed", "false");
             sw.title = "Цвет: " + COLORS[c].name;
-            sw.style.setProperty("--spc-tb-sw", COLORS[c].value);
+            sw.style.setProperty("--spc-tb-sw", displayInk(COLORS[c].value));
             sw.appendChild(make("span", "spc-tb-sw-dot"));
             row1.appendChild(sw);
         }
@@ -1776,7 +1864,7 @@
         card.setAttribute("data-align", st.align);
         card.setAttribute("data-bold", st.bold ? "true" : "false");
         card.setAttribute("data-italic", st.italic ? "true" : "false");
-        card.style.setProperty("--spc-pv-color", st.color);
+        card.style.setProperty("--spc-pv-color", displayInk(st.color));
 
         var titleRaw = els.title.value;
         if (titleRaw.trim()) {
@@ -2704,6 +2792,24 @@
         bindEvents();
         renderAll();
     }
+
+    /* Смена темы на лету (setAppTheme): обновляем свотчи палитры и, если
+       редактор открыт, перерисовываем его и предпросмотр в новых цветах. */
+    try {
+        window.addEventListener("synapse-theme-change", function () {
+            if (!els) return;
+            try {
+                var sws = document.querySelectorAll("[data-spc-color]");
+                for (var i = 0; i < sws.length; i++) {
+                    sws[i].style.setProperty("--spc-tb-sw", displayInk(sws[i].getAttribute("data-spc-color")));
+                }
+                if (state.open) {
+                    rebuildEditor(canonicalize());
+                    renderAll();
+                }
+            } catch (e) { /* тихо */ }
+        }, false);
+    } catch (e) { /* тихо */ }
 
     /* ----------------------------- публичный API ----------------------------- */
 

@@ -1,0 +1,620 @@
+/* SYNAPSE · ЧЁРНАЯ НОЧЬ · overrides for themes_learn.css (owner: subagent)
+   Учебные разделы: Учёба/курсы, Речь (vocab), Книги, Игры, План дня, Арена.
+   Все правила — только под html[data-theme="black"], светлая тема не меняется.
+   Палитра: --paper #08090b, --paper-card #111215, --paper-deep #0b0c0e,
+   --paper-tint #17181c, --ink #f0ebe1, --ink-soft #cfc8bc, --ink-muted #9a9285,
+   --accent #e06a4d, --accent-dark #f08a6e, --rule #2c2925, --rule-strong #4a443b. */
+
+/* =====================================================================
+   1. ТОКЕНЫ ДИЗАЙН-СИСТЕМ, КОТОРЫЕ JS ВНЕДРЯЕТ В :root / .vr-root
+   (ui_screens.js · ui_base.js · nav.js: ui_home.js; vocab_pro.css; voice_power.css)
+   Без этого .t-panel, .u2-*, .vr-*, .vpx-* остаются бумажными.
+   ===================================================================== */
+html[data-theme="black"] {
+    /* u2 design system (ui_screens.js / nav.js / ui_base.js / ui_home.js) */
+    --u2-bg: #08090b;
+    --u2-bg-soft: #0b0c0e;
+    --u2-panel: #111215;
+    --u2-panel-2: #111215;
+    --u2-line: rgba(240, 235, 225, .10);
+    --u2-line-2: rgba(240, 235, 225, .20);
+    --u2-amber: #e06a4d;
+    --u2-amber-hi: #f08a6e;
+    --u2-amber-dim: #b8826e;
+    --u2-text: #f0ebe1;
+    --u2-muted: #9a9285;
+    --u2-ok: #88b184;
+    --u2-danger: #ff6b5e;
+}
+
+html[data-theme="black"] .vr-root {
+    --vr-bg: #08090b;
+    --vr-surface: #111215;
+    --vr-surface-2: #111215;
+    --vr-surface-3: #17181c;
+    --vr-line: rgba(240, 235, 225, .10);
+    --vr-line-gold: rgba(224, 106, 77, .34);
+    --vr-amber: #e06a4d;
+    --vr-amber-hi: #f08a6e;
+    --vr-amber-deep: #f08a6e;
+    --vr-amber-ink: #160b08;
+    --vr-ink: #f0ebe1;
+    --vr-ink-2: #f08a6e;
+    --vr-ink-3: #b6ae9f;
+    --vr-ink-4: #9a9285;
+    --vr-ink-5: #9a9285;
+}
+
+html[data-theme="black"] .vpx-card {
+    --vpx-bg: #08090b;
+    --vpx-panel: #111215;
+    --vpx-panel-2: #111215;
+    --vpx-line: #2c2925;
+    --vpx-line-2: #4a443b;
+    --vpx-amber: #e06a4d;
+    --vpx-amber-hi: #f08a6e;
+    --vpx-amber-dim: #b8826e;
+    --vpx-text: #f0ebe1;
+    --vpx-ash: #9a9285;
+    --vpx-danger: #ff6b5e;
+}
+
+/* =====================================================================
+   2. ПЛАН ДНЯ — js/coach2.js инжектит собственный <style id="coach2-css">
+   (CSS_TEXT). Панель #coach2-panel и модалка предпросмотра (.dp-modal)
+   носят class .dp-root, поэтому перекрашиваем локальные --dp-* и
+   единичные светлые литералы (ring, gradient подложки, модалка, toast).
+   ===================================================================== */
+html[data-theme="black"] .dp-root {
+    --dp-bg: #111215;
+    --dp-bg2: #0d0e11;
+    --dp-panel: #17181c;
+    --dp-line: rgba(240, 235, 225, .10);
+    --dp-line2: rgba(240, 235, 225, .20);
+    --dp-amber: #e06a4d;
+    --dp-hi: #f08a6e;
+    --dp-dim: #b8826e;
+    --dp-text: #f0ebe1;
+    --dp-muted: #9a9285;
+}
+
+html[data-theme="black"] #coach2-panel .dp-ring > span { background: #111215; }
+html[data-theme="black"] #coach2-panel .dp-ring { border: 1px solid var(--rule); }
+
+html[data-theme="black"] #coach2-panel .dp-focus-input::placeholder,
+html[data-theme="black"] #coach2-panel .dp-input::placeholder,
+html[data-theme="black"] #coach2-panel .dp-textarea::placeholder { color: #8f887c; }
+html[data-theme="black"] #coach2-panel .dp-focus-input { color: var(--ink); }
+html[data-theme="black"] #coach2-panel .dp-focus-input:focus { border-bottom-color: rgba(224, 106, 77, .6); }
+
+html[data-theme="black"] #coach2-panel .dp-btn,
+html[data-theme="black"] .dp-root .dp-btn {
+    background: rgba(240, 235, 225, .05);
+    border-color: var(--dp-line2);
+    color: var(--dp-text);
+}
+html[data-theme="black"] #coach2-panel .dp-btn:hover,
+html[data-theme="black"] .dp-root .dp-btn:hover {
+    background: rgba(224, 106, 77, .10);
+    border-color: rgba(224, 106, 77, .45);
+}
+html[data-theme="black"] #coach2-panel .dp-btn-primary,
+html[data-theme="black"] .dp-root .dp-btn-primary {
+    background: rgba(224, 106, 77, .16);
+    border-color: rgba(224, 106, 77, .46);
+    color: var(--dp-hi);
+}
+html[data-theme="black"] #coach2-panel .dp-btn-primary:hover,
+html[data-theme="black"] .dp-root .dp-btn-primary:hover { background: rgba(224, 106, 77, .24); }
+html[data-theme="black"] #coach2-panel .dp-btn-ghost,
+html[data-theme="black"] .dp-root .dp-btn-ghost {
+    background: transparent;
+    border-color: var(--dp-line);
+    color: var(--dp-muted);
+}
+html[data-theme="black"] #coach2-panel .dp-btn-danger,
+html[data-theme="black"] .dp-root .dp-btn-danger {
+    background: rgba(255, 107, 94, .10);
+    border-color: rgba(255, 107, 94, .40);
+    color: #ff8a7a;
+}
+
+html[data-theme="black"] #coach2-panel .dp-bar { background: rgba(240, 235, 225, .10); }
+html[data-theme="black"] #coach2-panel .dp-bar > i {
+    background: var(--accent);
+    background-image: none;
+}
+
+html[data-theme="black"] #coach2-panel .dp-check { background: rgba(240, 235, 225, .04); }
+html[data-theme="black"] #coach2-panel .dp-check.is-on {
+    background: rgba(224, 106, 77, .18);
+    border-color: var(--dp-amber);
+    color: var(--dp-hi);
+}
+html[data-theme="black"] #coach2-panel .dp-tool:hover,
+html[data-theme="black"] .dp-root .dp-tool:hover { background: rgba(240, 235, 225, .06); }
+html[data-theme="black"] #coach2-panel .dp-tool.dp-tool-del:hover,
+html[data-theme="black"] .dp-root .dp-tool.dp-tool-del:hover {
+    color: #ff8a7a;
+    border-color: rgba(255, 107, 94, .40);
+}
+html[data-theme="black"] #coach2-panel .dp-empty { background: rgba(240, 235, 225, .02); }
+html[data-theme="black"] #coach2-panel .dp-item-edit {
+    background: rgba(224, 106, 77, .06);
+    border-color: rgba(224, 106, 77, .30);
+}
+html[data-theme="black"] #coach2-panel .dp-item-confirm {
+    background: rgba(255, 107, 94, .07);
+    border-color: rgba(255, 107, 94, .32);
+}
+html[data-theme="black"] #coach2-panel .dp-item.dp-is-done { opacity: .62; }
+
+html[data-theme="black"] #coach2-panel .dp-preset {
+    background: linear-gradient(160deg, rgba(240, 235, 225, .055), rgba(240, 235, 225, .012));
+    border-color: var(--dp-line);
+}
+html[data-theme="black"] #coach2-panel .dp-preset:hover {
+    background: rgba(224, 106, 77, .10);
+    border-color: rgba(224, 106, 77, .45);
+}
+html[data-theme="black"] #coach2-panel .dp-err {
+    color: #ff8a7a;
+    background: rgba(255, 107, 94, .09);
+    border-color: rgba(255, 107, 94, .32);
+}
+html[data-theme="black"] #coach2-panel .dp-banner {
+    background: rgba(224, 106, 77, .08);
+    border-color: rgba(224, 106, 77, .36);
+}
+html[data-theme="black"] #coach2-panel .dp-side,
+html[data-theme="black"] .dp-root .dp-side { color: var(--dp-dim); }
+
+html[data-theme="black"] .dp-modal-veil {
+    background: rgba(4, 5, 7, .74);
+}
+html[data-theme="black"] .dp-modal {
+    background: #111215;
+    border: 1px solid var(--rule);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .6);
+}
+html[data-theme="black"] .dp-modal .dp-modal-focus { background: rgba(240, 235, 225, .04); }
+html[data-theme="black"] .dp-modal .dp-modal-list { background: rgba(240, 235, 225, .025); }
+
+/* =====================================================================
+   3. АРЕНА — js/arena.js (CSS-массив, скоуп .ar2) + шапка .ar2-head из
+   css/visuals.css (у неё светлый градиент литералом).
+   ===================================================================== */
+html[data-theme="black"] .ar2 {
+    --line: rgba(240, 235, 225, .10);
+    --line2: rgba(240, 235, 225, .20);
+    --amber: #e06a4d;
+    --amber2: #f08a6e;
+    --muted: #9a9285;
+    --ink: #f0ebe1;
+    --card: #111215;
+    --card2: #17181c;
+    --red: #ff7a6b;
+    --green: #8fbf9a;
+}
+
+html[data-theme="black"] #view-arena .ar2-head {
+    background: #111215;
+    border-color: var(--rule);
+    box-shadow: none;
+}
+html[data-theme="black"] #view-arena .ar2-analytics { background: rgba(240, 235, 225, .05); }
+
+html[data-theme="black"] .ar2-head { background: #111215; box-shadow: none; }
+html[data-theme="black"] .ar2-rating { background: #111215; border-color: var(--line); }
+html[data-theme="black"] .ar2-metric { background: #111215; }
+html[data-theme="black"] .ar2-badge { color: #160b08; }
+html[data-theme="black"] .ar2-step { color: var(--muted); }
+html[data-theme="black"] .ar2-step.on { color: var(--amber); }
+html[data-theme="black"] .ar2-step.cur .n { color: #160b08; }
+html[data-theme="black"] .ar2-label .hint { color: var(--muted); }
+html[data-theme="black"] .ar2-topic { background: #0d0e11; }
+html[data-theme="black"] .ar2-topic::placeholder,
+html[data-theme="black"] .ar2-composer textarea::placeholder { color: #8f887c; }
+html[data-theme="black"] .ar2-idea {
+    border-color: rgba(240, 235, 225, .16);
+    background: rgba(240, 235, 225, .035);
+    color: #b6ae9f;
+}
+html[data-theme="black"] .ar2-cat { background: #111215; }
+html[data-theme="black"] .ar2-cat .g,
+html[data-theme="black"] .ar2-cat .h { color: #9a9285; }
+html[data-theme="black"] .ar2-cat .n { color: #d8d1c5; }
+html[data-theme="black"] .ar2-cat.on {
+    background: rgba(224, 106, 77, .14);
+    border-color: rgba(224, 106, 77, .55);
+}
+html[data-theme="black"] .ar2-cat.on .g { color: var(--amber); }
+html[data-theme="black"] .ar2-cat.on .n { color: var(--amber2); }
+html[data-theme="black"] .ar2-quick-hint,
+html[data-theme="black"] .ar2-note span,
+html[data-theme="black"] .ar2-topic-source .v,
+html[data-theme="black"] .ar2-debate-hint,
+html[data-theme="black"] .ar2-msg .meta,
+html[data-theme="black"] .ar2-feed-empty,
+html[data-theme="black"] .ar2-picks-mini,
+html[data-theme="black"] .ar2-picks-mini b,
+html[data-theme="black"] .ar2-pick-options span,
+html[data-theme="black"] .ar2-pick-note,
+html[data-theme="black"] .ar2-check-card .people,
+html[data-theme="black"] .ar2-check-card .people i,
+html[data-theme="black"] .ar2-result-hero .topic,
+html[data-theme="black"] .ar2-vote-split i,
+html[data-theme="black"] .ar2-result-date,
+html[data-theme="black"] .ar2-hist-row .meta,
+html[data-theme="black"] .ar2-hist-row .pick,
+html[data-theme="black"] .ar2-lb-row .place,
+html[data-theme="black"] .ar2-empty .d,
+html[data-theme="black"] .ar2-foot,
+html[data-theme="black"] .ar2-pulse-note { color: var(--muted); }
+html[data-theme="black"] .ar2-btn { background: #17181c; }
+html[data-theme="black"] .ar2-btn-main { background: var(--amber); border-color: var(--amber); color: #160b08; }
+html[data-theme="black"] .ar2-btn-main:hover:not(:disabled) { background: var(--amber2); border-color: var(--amber2); }
+html[data-theme="black"] .ar2-btn-quick { background: rgba(224, 106, 77, .12); border-color: rgba(224, 106, 77, .6); color: var(--amber2); }
+html[data-theme="black"] .ar2-btn-quick:hover:not(:disabled) { background: rgba(224, 106, 77, .2); border-color: var(--amber); color: #160b08; }
+html[data-theme="black"] .ar2-btn-ghost:hover:not(:disabled) { border-color: rgba(224, 106, 77, .45); color: var(--amber2); }
+html[data-theme="black"] .ar2-radar span { box-shadow: none; }
+html[data-theme="black"] .ar2-pulse-note .dot { box-shadow: none; background: var(--green); }
+html[data-theme="black"] .ar2-debate-bar { background: rgba(240, 235, 225, .03); }
+html[data-theme="black"] .ar2-feed-readonly { background: #0d0e11; }
+html[data-theme="black"] .ar2-msg .bubble { background: #1c1d22; border-color: var(--line); }
+html[data-theme="black"] .ar2-msg.me .bubble { background: rgba(224, 106, 77, .18); border-color: rgba(224, 106, 77, .36); }
+html[data-theme="black"] .ar2-composer textarea { background: #0d0e11; }
+html[data-theme="black"] .ar2-composer textarea:focus { border-color: rgba(224, 106, 77, .55); box-shadow: 0 0 0 3px rgba(224, 106, 77, .10); }
+html[data-theme="black"] .ar2-send { color: #160b08; }
+html[data-theme="black"] .ar2-send:hover { background: var(--amber2); border-color: var(--amber2); }
+html[data-theme="black"] .ar2-pick-overlay { background: rgba(4, 5, 7, .74); }
+html[data-theme="black"] .ar2-pick-card { background: #111215; border-color: rgba(224, 106, 77, .35); }
+html[data-theme="black"] .ar2-pick-options button { background: #17181c; }
+html[data-theme="black"] .ar2-pick-options button:hover { background: rgba(224, 106, 77, .12); border-color: rgba(224, 106, 77, .55); }
+html[data-theme="black"] .ar2-vote-track { background: #26241f; }
+html[data-theme="black"] .ar2-vote-track .fill { background: var(--amber); background-image: none; }
+html[data-theme="black"] .ar2-vote-options button { background: #17181c; }
+html[data-theme="black"] .ar2-vote-options button:hover { background: rgba(224, 106, 77, .10); border-color: rgba(224, 106, 77, .5); }
+html[data-theme="black"] .ar2-result-grid .cell { background: #111215; }
+html[data-theme="black"] .ar2-result .ar2-note span { color: var(--muted); }
+html[data-theme="black"] .ar2-lb-row { border-bottom-color: rgba(240, 235, 225, .07); }
+html[data-theme="black"] .ar2-lb-row.me { background: rgba(224, 106, 77, .08); }
+html[data-theme="black"] .ar2-skel { background: linear-gradient(90deg, #141519, #1c1d22, #141519); }
+html[data-theme="black"] .ar2-toast {
+    background: #1b1c20;
+    border-color: rgba(224, 106, 77, .4);
+    color: var(--amber2);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+}
+html[data-theme="black"] .ar2-result.win .ar2-result-hero .label,
+html[data-theme="black"] .ar2-result-grid b.up { color: var(--green); }
+html[data-theme="black"] .ar2-result.loss .ar2-result-hero .label,
+html[data-theme="black"] .ar2-result-grid b.down { color: var(--red); }
+
+/* =====================================================================
+   4. ИГРЫ — js/games.js (style#gm-css): .gm-root + «полевая редакция».
+   Перекрываем локальные --gm-* и светлые литералы (плитки, ячейки,
+   ответы, аватары, статусы). Всё с префиксом html[data-theme="black"].
+   ===================================================================== */
+html[data-theme="black"] .gm-root {
+    --gm-amber: #e06a4d;
+    --gm-amber-hi: #f08a6e;
+    --gm-amber-dim: #b8826e;
+    --gm-text: #f0ebe1;
+    --gm-muted: #9a9285;
+    --gm-panel: #111215;
+    --gm-panel2: #0d0e11;
+    --gm-line: rgba(240, 235, 225, .16);
+    --gm-line2: rgba(240, 235, 225, .26);
+    --gm-red: #ff7a6b;
+    --gm-green: #8fbf9a;
+}
+
+html[data-theme="black"] .gm-root .gm-hero { border-color: rgba(240, 235, 225, .18); }
+html[data-theme="black"] .gm-root .gm-hero-stats { border-top-color: rgba(240, 235, 225, .24); border-bottom-color: rgba(240, 235, 225, .24); }
+html[data-theme="black"] .gm-root .gm-hero-stats div { border-right-color: rgba(240, 235, 225, .14); }
+
+html[data-theme="black"] .gm-root .gm-diff-btn { border-color: rgba(240, 235, 225, .18); }
+html[data-theme="black"] .gm-root .gm-diff-btn:hover { border-color: rgba(240, 235, 225, .36); }
+html[data-theme="black"] .gm-root .gm-diff-btn.is-on { border-color: var(--accent); background: var(--paper-tint); }
+
+html[data-theme="black"] .gm-root .gm-card {
+    --gm-c: #e8dfd2 !important;
+    --gm-c-line: rgba(240, 235, 225, .24) !important;
+    --gm-c-bg: #17181c !important;
+    --gm-card-glow: transparent !important;
+    border-color: rgba(240, 235, 225, .16);
+}
+html[data-theme="black"] .gm-root .gm-card:hover { border-color: rgba(240, 235, 225, .40); }
+html[data-theme="black"] .gm-root .gm-card-ico {
+    color: var(--ink) !important;
+    border-color: rgba(240, 235, 225, .24);
+    background: #17181c;
+}
+html[data-theme="black"] .gm-root .gm-card-foot { border-top-color: rgba(240, 235, 225, .12); }
+html[data-theme="black"] .gm-root .gm-card-go { border-color: rgba(240, 235, 225, .24); background: transparent; }
+html[data-theme="black"] .gm-root .gm-badge { color: var(--accent-dark); }
+
+html[data-theme="black"] .gm-root .gm-back { border-color: rgba(240, 235, 225, .24); }
+html[data-theme="black"] .gm-root .gm-ghero { border-color: rgba(240, 235, 225, .18); }
+html[data-theme="black"] .gm-root .gm-gicon {
+    color: var(--ink);
+    border-color: rgba(240, 235, 225, .24);
+    background: #17181c;
+}
+html[data-theme="black"] .gm-root .gm-chip { border-color: rgba(240, 235, 225, .22); }
+html[data-theme="black"] .gm-root .gm-chip-good { color: #8fbf9a; border-color: rgba(143, 191, 154, .5); }
+html[data-theme="black"] .gm-root .gm-chip-bad { color: var(--accent-dark); border-color: rgba(224, 106, 77, .5); }
+html[data-theme="black"] .gm-root .gm-stage { border-color: rgba(240, 235, 225, .16); }
+html[data-theme="black"] .gm-root .gm-bar { background: rgba(240, 235, 225, .14); }
+html[data-theme="black"] .gm-root .gm-btn { border-color: rgba(240, 235, 225, .28); }
+html[data-theme="black"] .gm-root .gm-btn:hover { background: #1c1d22; border-color: rgba(240, 235, 225, .42); }
+html[data-theme="black"] .gm-root .gm-btn-amber {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #160b08;
+    font-weight: 700;
+}
+html[data-theme="black"] .gm-root .gm-btn-amber:hover { background: var(--accent-dark); border-color: var(--accent-dark); color: #160b08; }
+html[data-theme="black"] .gm-root .gm-input { border-color: rgba(240, 235, 225, .28) !important; background: #0d0e11 !important; }
+html[data-theme="black"] .gm-root .gm-input::placeholder { color: rgba(154, 146, 133, .75); }
+
+html[data-theme="black"] .gm-root .gm-cell { border-color: rgba(240, 235, 225, .20); background: #17181c; }
+html[data-theme="black"] .gm-root .gm-cell:not(:disabled):hover { border-color: rgba(240, 235, 225, .45); }
+html[data-theme="black"] .gm-root .gm-cell.is-lit { background: var(--accent); border-color: var(--accent-dark); color: #160b08; }
+html[data-theme="black"] .gm-root .gm-cell.is-picked { background: #2a231f; border-color: var(--accent); }
+html[data-theme="black"] .gm-root .gm-cell.is-correct { background: #1b2a20; border-color: #5f8f6a; color: #a8d4b0; }
+html[data-theme="black"] .gm-root .gm-cell.is-wrong { background: #33201c; border-color: var(--accent); }
+html[data-theme="black"] .gm-root .gm-cell.is-mine { background: #33201c; border-color: rgba(224, 106, 77, .6); color: var(--accent-dark); }
+html[data-theme="black"] .gm-root .gm-cell.is-current { color: var(--accent-dark); }
+html[data-theme="black"] .gm-root .gm-cell.is-start { color: #8fbf9a; }
+
+html[data-theme="black"] .gm-root .gm-biz { border-color: rgba(126, 168, 196, .4); }
+html[data-theme="black"] .gm-root .gm-biz-kicker { color: #8fb8d0; }
+html[data-theme="black"] .gm-root .gm-biz-phone { color: #8fb8d0; }
+html[data-theme="black"] .gm-root .gm-biz-bank { border-color: rgba(224, 106, 77, .45); }
+html[data-theme="black"] .gm-root .gm-ask-icon,
+html[data-theme="black"] .gm-root .gm-quiz-avatar,
+html[data-theme="black"] .gm-root .gm-nb-symbol,
+html[data-theme="black"] .gm-root .gm-result-ico {
+    border-color: rgba(240, 235, 225, .24);
+    background: #17181c;
+}
+html[data-theme="black"] .gm-root .gm-nb-symbol { color: var(--accent-dark); }
+html[data-theme="black"] .gm-root .gm-answer { border-color: rgba(240, 235, 225, .24); }
+html[data-theme="black"] .gm-root .gm-answer.is-correct { border-color: #5f8f6a; background: #1b2a20; color: #a8d4b0; }
+html[data-theme="black"] .gm-root .gm-answer.is-wrong { border-color: var(--accent); background: #33201c; color: #ff9f8b; }
+html[data-theme="black"] .gm-root .gm-opt { border-color: rgba(240, 235, 225, .22); }
+html[data-theme="black"] .gm-root .gm-opt.is-on { border-color: var(--accent); background: #2a231f; }
+html[data-theme="black"] .gm-root .gm-opt.is-correct { border-color: #5f8f6a; background: #1b2a20; }
+html[data-theme="black"] .gm-root .gm-opt.is-wrong { border-color: var(--accent); background: #33201c; }
+html[data-theme="black"] .gm-root .gm-person,
+html[data-theme="black"] .gm-root .gm-bag-item { border-color: rgba(240, 235, 225, .16); background: #17181c; }
+html[data-theme="black"] .gm-root .gm-result { border-color: rgba(240, 235, 225, .18); }
+
+/* =====================================================================
+   5. КНИГИ — js/books.js (style#bk-css): марка-инициалы на обложке
+   ===================================================================== */
+html[data-theme="black"] .bk-root .bk-cover-art .bk-cv-mark {
+    background: rgba(8, 9, 11, .55);
+    border-color: rgba(224, 106, 77, .6);
+    color: var(--accent-dark);
+}
+
+/* =====================================================================
+   6. УЧЁБА — внутренний экран курса (css/courses.css + ui_screens.js)
+   ===================================================================== */
+html[data-theme="black"] .u2-root .micro-row > span:first-child { color: var(--ink-muted); }
+
+/* заблокированные дни: вместо кремовой плашки — тёмная плитка */
+html[data-theme="black"] #view-courses .day-chip.locked,
+html[data-theme="black"] .day-chip.locked {
+    color: #8a8377;
+    background: #17181c;
+    border-color: var(--rule);
+}
+html[data-theme="black"] .day-chip:not(.locked):not(.cur):not(.done) {
+    background: #141518;
+    color: var(--ink-soft);
+    border-color: var(--rule);
+}
+
+/* сцена урока: снаружи тёмная рамка, SVG-арт уже ночной */
+html[data-theme="black"] #view-courses .lvis,
+html[data-theme="black"] .lvis {
+    background: #111215;
+    border-color: var(--rule);
+}
+html[data-theme="black"] .lvis-cap { background: rgba(240, 235, 225, .025); }
+
+/* кремовые бумажные иллюстрации уроков → ночная инверсия с сохранением терракоты */
+html[data-theme="black"] #view-courses img.lesson-img,
+html[data-theme="black"] img.lesson-img {
+    background: #0d0e11;
+    border-color: var(--rule);
+    filter: invert(.93) hue-rotate(180deg) saturate(.82) brightness(.94) contrast(1.04);
+}
+html[data-theme="black"] .video-frame,
+html[data-theme="black"] .lbr-video-frame { background: #0d0e11; border-color: var(--rule); }
+
+/* ==========================================================================
+   7. КНИГИ — библиотека, повторение, статистика, карточка книги, читалка,
+      заметки/цитаты/карточки, модалки (js/books.js инжектит свой .bk-* CSS)
+   ========================================================================== */
+
+/* 7.1 локальные токены книг (.bk-root / .bk-reader / .bk-modal / .bk-rd-busy) */
+html[data-theme="black"] .bk-root,
+html[data-theme="black"] .bk-reader,
+html[data-theme="black"] .bk-modal,
+html[data-theme="black"] .bk-rd-busy {
+    --bk-amber: var(--accent);
+    --bk-amber-hi: var(--accent-dark);
+    --bk-amber-dim: var(--accent-dark);
+    --bk-text: var(--ink);
+    --bk-muted: var(--ink-muted);
+    --bk-panel: var(--paper-card);
+    --bk-panel2: var(--paper-tint);
+    --bk-line: var(--rule);
+    --bk-line2: var(--rule-strong);
+}
+
+/* 7.2 «полевая редакция» книг: тёмные линейки вместо rgba(30,27,22,*) */
+html[data-theme="black"] .bk-root .bk-add { border-color: rgba(240, 235, 225, .28); }
+html[data-theme="black"] .bk-root .bk-add:hover { background: var(--paper-tint); }
+html[data-theme="black"] .bk-root .bk-seg { border-bottom-color: var(--rule-strong); }
+html[data-theme="black"] .bk-root .bk-demo { border-top-color: var(--rule); border-bottom-color: var(--rule); }
+html[data-theme="black"] .bk-root .bk-demo-acts button { border-color: var(--rule-strong); }
+html[data-theme="black"] .bk-root .bk-demo-acts button:hover { border-color: var(--ink-muted); background: var(--paper-tint); }
+html[data-theme="black"] .bk-root .bk-hero { border-color: var(--rule); }
+html[data-theme="black"] .bk-root .bk-bar { background: rgba(240, 235, 225, .10); }
+html[data-theme="black"] .bk-root .bk-btn { border-color: var(--rule-strong); }
+html[data-theme="black"] .bk-root .bk-btn:hover { border-color: var(--ink-muted); background: var(--paper-tint); }
+html[data-theme="black"] .bk-root .bk-btn-amber,
+html[data-theme="black"] .bk-root .bk-btn-amber:hover { border-color: transparent; background: var(--accent); color: #12100e; }
+html[data-theme="black"] .bk-root .bk-btn-amber:hover { background: var(--accent-dark); }
+html[data-theme="black"] .bk-root .bk-btn-danger { border-color: rgba(240, 138, 110, .45); }
+html[data-theme="black"] .bk-root .bk-pageform input { border-color: var(--rule-strong) !important; }
+html[data-theme="black"] .bk-root .bk-chip { border-color: var(--rule); }
+html[data-theme="black"] .bk-root .bk-chip:hover { border-color: var(--ink-muted); }
+html[data-theme="black"] .bk-root .bk-chip.on b { color: rgba(18, 16, 14, .78); }
+html[data-theme="black"] .bk-root .bk-card { border-color: var(--rule); }
+html[data-theme="black"] .bk-root .bk-card:hover,
+html[data-theme="black"] .bk-root .bk-card:focus-visible { border-color: var(--rule-strong); }
+html[data-theme="black"] .bk-root .bk-mini { background: rgba(240, 235, 225, .10); }
+html[data-theme="black"] .bk-root .bk-cover { border-color: var(--rule); }
+html[data-theme="black"] .bk-root .bk-cover--card { border-bottom-color: var(--rule); }
+html[data-theme="black"] .bk-root .bk-cover-art .bk-cv-bottom { border-top-color: var(--rule-strong); }
+html[data-theme="black"] .bk-root .bk-cover-art .bk-cv-mark { background: rgba(17, 18, 21, .65); }
+html[data-theme="black"] .bk-root .bk-cover--card .bk-cover-art::before { border-color: rgba(240, 235, 225, .14); }
+html[data-theme="black"] .bk-root .bk-pill { border-color: var(--rule-strong); }
+html[data-theme="black"] .bk-root .bk-pill--done { color: #9cc7a3; border-color: #9cc7a3; }
+html[data-theme="black"] .bk-root .bk-pill--dropped { border-color: var(--rule-strong); }
+html[data-theme="black"] .bk-root .bk-empty { border-color: var(--rule-strong); }
+html[data-theme="black"] .bk-root .bk-empty-art { border-color: var(--rule-strong); }
+html[data-theme="black"] .bk-root .bk-stars { color: rgba(240, 235, 225, .2); }
+
+/* 7.3 базовые .bk-* (вне «полевой редакции»): панели, формы, заметки, таймер */
+html[data-theme="black"] .bk-root .bk-panel,
+html[data-theme="black"] .bk-panel { box-shadow: none; border-color: var(--rule); }
+html[data-theme="black"] .bk-sec-head > span:last-child { color: var(--ink-muted); }
+html[data-theme="black"] .bk-note-date { color: var(--ink-muted); }
+html[data-theme="black"] .bk-note-del { color: var(--ink-muted); }
+html[data-theme="black"] .bk-note-del:hover { color: var(--accent-dark); background: rgba(224, 106, 77, .12); }
+html[data-theme="black"] .bk-note-text { color: var(--ink-soft); }
+html[data-theme="black"] .bk-input,
+html[data-theme="black"] .bk-textarea { background: var(--paper-deep); border-color: var(--rule-strong); color: var(--ink); }
+html[data-theme="black"] .bk-input::placeholder,
+html[data-theme="black"] .bk-textarea::placeholder { color: var(--ink-muted); opacity: .8; }
+html[data-theme="black"] .bk-quoteform { background: rgba(240, 235, 225, .025); }
+html[data-theme="black"] .bk-quote-text { color: var(--ink); }
+html[data-theme="black"] .bk-ibtn { color: var(--ink-muted); background: rgba(240, 235, 225, .035); }
+html[data-theme="black"] .bk-ibtn.bk-card-del:hover { color: var(--accent-dark); }
+html[data-theme="black"] .bk-tts { background: rgba(240, 235, 225, .035); }
+html[data-theme="black"] .bk-tts.on,
+html[data-theme="black"] .bk-tts.on:hover { color: #12100e; }
+html[data-theme="black"] .bk-timer-screen { background: var(--paper-deep); border-color: var(--rule); box-shadow: none; }
+html[data-theme="black"] .bk-timer-time { text-shadow: none; }
+html[data-theme="black"] .bk-live.on i { box-shadow: none; }
+html[data-theme="black"] .bk-live i { background: var(--ink-muted); }
+html[data-theme="black"] .bk-kpi-n,
+html[data-theme="black"] .bk-tempo-note,
+html[data-theme="black"] .bk-file-note,
+html[data-theme="black"] .bk-tempo-line.is-muted { color: var(--ink-muted); }
+html[data-theme="black"] .bk-file-ico { background: var(--paper-tint); border-color: var(--rule); }
+html[data-theme="black"] .bk-file-badge { color: var(--accent-dark); border-color: rgba(224, 106, 77, .45); }
+html[data-theme="black"] .bk-range { background: transparent; }
+html[data-theme="black"] .bk-range button.on { background: rgba(224, 106, 77, .16); }
+
+/* 7.4 статистика: кольцо цели, график, категории */
+html[data-theme="black"] .bk-ring-track { stroke: rgba(240, 235, 225, .12); }
+html[data-theme="black"] .bk-ring-val { stroke: var(--accent); }
+html[data-theme="black"] .bk-chart .bk-bar-rect { fill: var(--accent); }
+html[data-theme="black"] .bk-chart .bk-bar-rect.zero { fill: rgba(240, 235, 225, .12); }
+html[data-theme="black"] .bk-chart .bk-grid-line { stroke: rgba(240, 235, 225, .10); }
+html[data-theme="black"] .bk-chart .bk-axis { fill: var(--ink-muted); }
+html[data-theme="black"] .bk-cat-bar { background: rgba(240, 235, 225, .10); }
+html[data-theme="black"] .bk-chart-tip { background: var(--paper-card); border-color: var(--rule-strong); box-shadow: none; }
+
+/* 7.5 повторение (флеш-карточки) */
+html[data-theme="black"] .bk-reviewpanel { background: var(--paper-card); background-image: none; border-color: var(--accent); }
+html[data-theme="black"] .bk-review-bar { background: rgba(240, 235, 225, .10); }
+html[data-theme="black"] .bk-review-card { background: var(--paper-tint); background-image: none; border-color: var(--rule-strong); box-shadow: none; }
+html[data-theme="black"] .bk-review-front { color: var(--ink); }
+html[data-theme="black"] .bk-review-back { color: var(--ink-soft); }
+html[data-theme="black"] .bk-review-answer { border-top-color: var(--rule-strong); }
+html[data-theme="black"] .bk-btn-again { color: var(--accent-dark); border-color: var(--rule-strong); background: transparent; }
+html[data-theme="black"] .bk-btn-know,
+html[data-theme="black"] .bk-btn-know:hover { color: #12100e; border-color: transparent; background: var(--accent); box-shadow: none; }
+html[data-theme="black"] .bk-btn-know:hover { background: var(--accent-dark); }
+html[data-theme="black"] .bk-review-done-art { color: #12100e; background: var(--accent); box-shadow: none; }
+html[data-theme="black"] .bk-review-stat,
+html[data-theme="black"] .bk-review-global div { background: rgba(240, 235, 225, .03); }
+html[data-theme="black"] .bk-review-done h3,
+html[data-theme="black"] .bk-review-empty h3,
+html[data-theme="black"] .bk-review-intro b { color: var(--ink); }
+html[data-theme="black"] .bk-review-stat b { color: var(--ink); }
+html[data-theme="black"] .bk-review-empty { background: rgba(224, 106, 77, .05); border-color: rgba(224, 106, 77, .3); }
+
+/* 7.6 модалки (добавить книгу / оценка / цитата / карточка) */
+html[data-theme="black"] .bk-modal { background: rgba(5, 6, 8, .74); }
+html[data-theme="black"] .bk-modal-panel { background: var(--paper-card); border-color: var(--rule-strong); box-shadow: none; color: var(--ink); }
+html[data-theme="black"] .bk-x:hover { background: rgba(240, 235, 225, .06); }
+html[data-theme="black"] .bk-x { border-color: var(--rule); color: var(--ink-muted); }
+html[data-theme="black"] .bk-rate button { color: rgba(240, 235, 225, .22); }
+html[data-theme="black"] .bk-rate button.on { color: var(--accent); text-shadow: none; }
+html[data-theme="black"] .bk-review-close { border-color: var(--rule); color: var(--ink-muted); }
+html[data-theme="black"] .bk-review-close:hover { color: var(--accent-dark); border-color: var(--accent); }
+html[data-theme="black"] .bk-finish-mins { background: rgba(240, 235, 225, .03); border-color: var(--rule); }
+
+/* 7.7 читалка */
+html[data-theme="black"] .bk-reader { background: var(--paper); }
+html[data-theme="black"] .bk-rd-top { border-bottom-color: var(--rule); }
+html[data-theme="black"] .bk-rd-back { background: rgba(240, 235, 225, .04); border-color: var(--rule-strong); }
+html[data-theme="black"] .bk-rd-back:active { background: rgba(240, 235, 225, .08); }
+html[data-theme="black"] .bk-rd-badge { border-color: rgba(224, 106, 77, .45); }
+html[data-theme="black"] .bk-rd-textpage { background: var(--paper-card); background-image: none; border-color: var(--rule); box-shadow: none; }
+html[data-theme="black"] .bk-rd-pagebody { color: var(--ink); }
+html[data-theme="black"] .bk-rd-pagebody .bk-rd-h { color: var(--accent); }
+html[data-theme="black"] .bk-rd-bottom { background: var(--paper-deep); border-top-color: var(--rule); }
+html[data-theme="black"] .bk-rd-nav { background: rgba(240, 235, 225, .04); border-color: var(--rule-strong); }
+html[data-theme="black"] .bk-rd-range::-webkit-slider-runnable-track { background: rgba(240, 235, 225, .16); }
+html[data-theme="black"] .bk-rd-range::-moz-range-track { background: rgba(240, 235, 225, .16); }
+html[data-theme="black"] .bk-rd-range::-webkit-slider-thumb { box-shadow: none; }
+html[data-theme="black"] .bk-rd-hint { color: var(--ink-muted); }
+html[data-theme="black"] .bk-rd-canvas { box-shadow: none; }
+html[data-theme="black"] .bk-rd-tts { background: rgba(240, 235, 225, .04); border-color: var(--rule); }
+html[data-theme="black"] .bk-rd-spin { border-color: rgba(224, 106, 77, .3); border-top-color: var(--accent); }
+html[data-theme="black"] .bk-rd-busy { background: rgba(8, 9, 11, .82); }
+html[data-theme="black"] .bk-review-cta { background: rgba(224, 106, 77, .05); border-color: rgba(224, 106, 77, .32); }
+
+
+/* 8. Курсы: код столпа (.course-group-code) -------------------------------------------------
+   Цвет кода приходит inline-переменной --pillar (тёмные печатные чернила
+   светлой темы: #3b5e75, #6a4a6e, #496348, #8c5c2b, #8b4356). На графите
+   #111215 они дают контраст 2.5–3.3:1 при кегле 8px — нечитаемо. В ночи
+   поднимаем только текстовые коды до пастельных вариантов тех же столпов
+   (контраст 8–10:1); заливки/линии карточек не трогаем. */
+html[data-theme="black"] #view-courses #courses-list .course-group-code {
+    color: #cbbfa9 !important;
+    border-color: #cbbfa9 !important;
+}
+html[data-theme="black"] #view-courses #courses-list .course-group[style*="--pillar:#3b5e75"] .course-group-code {
+    color: #8fb4cb !important;
+    border-color: #8fb4cb !important;
+}
+html[data-theme="black"] #view-courses #courses-list .course-group[style*="--pillar:#6a4a6e"] .course-group-code {
+    color: #c3a3c7 !important;
+    border-color: #c3a3c7 !important;
+}
+html[data-theme="black"] #view-courses #courses-list .course-group[style*="--pillar:#496348"] .course-group-code {
+    color: #a9c49a !important;
+    border-color: #a9c49a !important;
+}
+html[data-theme="black"] #view-courses #courses-list .course-group[style*="--pillar:#8c5c2b"] .course-group-code {
+    color: #d6aa6a !important;
+    border-color: #d6aa6a !important;
+}
+html[data-theme="black"] #view-courses #courses-list .course-group[style*="--pillar:#8b4356"] .course-group-code {
+    color: #d99aa8 !important;
+    border-color: #d99aa8 !important;
+}

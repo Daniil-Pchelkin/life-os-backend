@@ -1,0 +1,281 @@
+/* ==========================================================================
+   SYNAPSE · ЧЁРНАЯ НОЧЬ · overrides for themes_social.css (owner: social-black)
+   --------------------------------------------------------------------------
+   Ночная смена «полевого журнала» для социальных разделов, ИИ-чата и
+   плавающих помощников. Всё — только под html[data-theme="black"]:
+   светлая paper-тема не меняется ни на один пиксель.
+
+   Палитра ночи (согласована с css/themes.css):
+     paper #08090b · card #111215 · deep #17181c · ink #f0ebe1
+     ink-soft #cfc8bc · muted #9a9285 · accent #e06a4d · accent-dark #f08a6e
+     rule #2c2925 · rule-strong #4a443b
+   На залитых терракотой кнопках текст становится тёмным («#170b07»):
+   костяные чернила на акценте ночи дают недостаточный контраст.
+   ========================================================================== */
+
+/* ==========================================================================
+   1. ЛЕНТА «СЕГОДНЯ» (css/social_feed.css)
+   ========================================================================== */
+html[data-theme="black"] #home-feed.home-feed,
+html[data-theme="black"] .sf-toast,
+html[data-theme="black"] .sf-rp-root {
+    --sf-ink: #f0ebe1;
+    --sf-soft: #cfc8bc;
+    --sf-muted: #9a9285;
+    --sf-paper: #08090b;
+    --sf-card: #111215;
+    --sf-deep: #17181c;
+    --sf-rule: #2c2925;
+    --sf-rule-strong: #4a443b;
+    --sf-accent: #e06a4d;
+    --sf-accent-dark: #f08a6e;
+    --sf-danger: #ff8a7a;
+}
+html[data-theme="black"] #home-feed.home-feed { color-scheme: dark; }
+
+/* 1.1 Сплошные терракотовые кнопки: тёмные чернила вместо бумажных.
+   Ховер осветляет акцент до accent-dark — текст остаётся тёмным. */
+html[data-theme="black"] #home-feed .sf-compose-btn,
+html[data-theme="black"] #home-feed .sf-c-send {
+    color: #170b07 !important;
+}
+html[data-theme="black"] #home-feed .sf-compose-btn { border-color: #f08a6e !important; }
+html[data-theme="black"] #home-feed .sf-compose-btn:hover {
+    background: #f08a6e !important;
+    border-color: #f08a6e !important;
+}
+html[data-theme="black"] #home-feed .sf-c-send { border-color: #f08a6e !important; }
+
+/* 1.2 Тонированные подложки, которые в исходнике заданы светлой охрой/чернилами */
+html[data-theme="black"] #home-feed .sf-del:hover {
+    background: rgba(255, 138, 122, .1) !important;
+}
+html[data-theme="black"] #home-feed .sf-rx:hover {
+    background: rgba(240, 235, 225, .06) !important;
+}
+html[data-theme="black"] #home-feed .sf-rx:active {
+    background: rgba(224, 106, 77, .16) !important;
+}
+html[data-theme="black"] #home-feed .sf-rx[aria-pressed="true"] {
+    background: rgba(224, 106, 77, .14) !important;
+}
+html[data-theme="black"] #home-feed .sf-rx.sf-rx-neg[aria-pressed="true"] {
+    background: rgba(255, 138, 122, .12) !important;
+}
+
+/* 1.3 Тост и лист «Репост» живут вне корня ленты: у них свои fallback-цвета
+   в var(--sf-*). Переменные уже переопределены выше, здесь — только то,
+   что зашито литералами. */
+html[data-theme="black"] .sf-rp-backdrop { background: rgba(0, 0, 0, .66); }
+html[data-theme="black"] .sf-rp-chat:hover,
+html[data-theme="black"] .sf-rp-chat.is-sending { background: rgba(224, 106, 77, .12) !important; }
+html[data-theme="black"] .sf-rp-av-img { filter: grayscale(.7) sepia(.1) contrast(1.02) brightness(.92); }
+html[data-theme="black"] #home-feed .sf-avatar-img { filter: grayscale(.75) sepia(.1) contrast(1.02) brightness(.92); }
+/* Нативные контролы видео и скроллбары листа репоста — в тёмном исполнении */
+html[data-theme="black"] .sf-rp-root { color-scheme: dark; }
+html[data-theme="black"] .sf-toast { color-scheme: dark; }
+
+/* ==========================================================================
+   2. РЕДАКТОР ПОСТА (css/social_composer.css)
+   ========================================================================== */
+html[data-theme="black"] .spc-root,
+html[data-theme="black"] .spc-selbar,
+html[data-theme="black"] .spc-linkpop {
+    --spc-ink: #f0ebe1;
+    --spc-soft: #cfc8bc;
+    --spc-muted: #9a9285;
+    --spc-paper: #08090b;
+    --spc-card: #111215;
+    --spc-deep: #17181c;
+    --spc-rule: #2c2925;
+    --spc-rule-strong: #4a443b;
+    --spc-accent: #e06a4d;
+    --spc-accent-dark: #f08a6e;
+    --spc-danger: #ff8a7a;
+    --spc-paper-on-accent: #170b07;
+}
+html[data-theme="black"] .spc-root { color-scheme: dark; }
+html[data-theme="black"] .spc-selbar,
+html[data-theme="black"] .spc-linkpop { color-scheme: dark; }
+
+/* 2.1 Затемнение сцены и бумажная «сетка» шапки: на графите она светлая */
+html[data-theme="black"] .spc-backdrop { background: rgba(0, 0, 0, .66); }
+html[data-theme="black"] .spc-head {
+    background-image: radial-gradient(rgba(240, 235, 225, .07) .55px, transparent .7px);
+}
+/* Плавающие панели (форматирование выделения, вставка ссылки) в исходнике
+   обведены чернилами: ночью костяная рамка 1px выглядела бы белым контуром.
+   Меняем её на тонкую линейку rule-strong. Тень не задаём: journal.css
+   глобально сбрасывает box-shadow (плоские карточки). */
+html[data-theme="black"] .spc-selbar,
+html[data-theme="black"] .spc-linkpop {
+    border-color: #4a443b;
+}
+
+/* 2.2 Тонированные состояния (были рассчитаны на светлую бумагу) */
+html[data-theme="black"] .spc-close:hover { background: rgba(224, 106, 77, .12) !important; }
+html[data-theme="black"] .spc-attach-btn:hover { background: rgba(240, 235, 225, .07) !important; }
+html[data-theme="black"] .spc-tag {
+    border-color: rgba(224, 106, 77, .38);
+    background: rgba(224, 106, 77, .1);
+}
+html[data-theme="black"] .spc-tag-x:hover {
+    background: rgba(224, 106, 77, .18) !important;
+}
+html[data-theme="black"] .spc-foot .spc-form-error:not([hidden]) {
+    background: rgba(255, 138, 122, .1);
+}
+html[data-theme="black"] .spc-submit .spc-spinner {
+    border-color: rgba(23, 11, 7, .35);
+    border-top-color: #170b07;
+}
+html[data-theme="black"] .spc-tb:hover { background: rgba(240, 235, 225, .07) !important; }
+html[data-theme="black"] .spc-tb[aria-pressed="true"] {
+    background: rgba(224, 106, 77, .16) !important;
+    border-color: rgba(224, 106, 77, .55) !important;
+}
+html[data-theme="black"] .spc-tb-sw:hover { background: rgba(240, 235, 225, .07) !important; }
+html[data-theme="black"] .spc-tb-sw-dot { border-color: rgba(240, 235, 225, .28); }
+/* Превью: «бумажная» тень карточки-листа на тёмном фоне не нужна */
+html[data-theme="black"] .spc-preview-card { box-shadow: none; }
+
+/* ==========================================================================
+   3. ИИ-ЧАТ (css/assistant_ai.css + инжектируемые стили ai_chat.js)
+   ========================================================================== */
+html[data-theme="black"] #assistant-panel.u2-open {
+    --ai-ink: #f0ebe1;
+    --ai-soft: #cfc8bc;
+    --ai-muted: #9a9285;
+    --ai-paper: #08090b;
+    --ai-card: #111215;
+    --ai-deep: #17181c;
+    --ai-rule: #2c2925;
+    --ai-rule-strong: #4a443b;
+    --ai-accent: #e06a4d;
+    --ai-accent-dark: #f08a6e;
+    --ai-danger: #ff8a7a;
+    --ai-on-accent: #170b07;
+    color-scheme: dark;
+}
+
+/* 3.1 Фон панели: светлая крапинка → едва заметная костяная */
+html[data-theme="black"] #assistant-panel.u2-open {
+    background-image: radial-gradient(rgba(240, 235, 225, .07) .55px, transparent .75px) !important;
+}
+
+/* 3.2 Тонированные состояния: ошибка, микрофон, кнопки, голос, чипы */
+html[data-theme="black"] #assistant-panel.u2-open .assist-msg-error .assist-msg-text {
+    background-color: rgba(255, 138, 122, .1) !important;
+    border-color: rgba(255, 138, 122, .45) !important;
+}
+html[data-theme="black"] #assistant-panel.u2-open .assist-mic:hover {
+    background: rgba(224, 106, 77, .14) !important;
+}
+html[data-theme="black"] #assistant-panel.u2-open .assist-btn:hover {
+    background: rgba(240, 235, 225, .07) !important;
+}
+html[data-theme="black"] #assistant-panel.u2-open .assist-actions:has(#assist-save:not([hidden])) #assist-understand:hover {
+    background: rgba(240, 235, 225, .07) !important;
+}
+html[data-theme="black"] #assistant-panel.u2-open .assist-voice-btn.is-on {
+    background: rgba(224, 106, 77, .14) !important;
+}
+html[data-theme="black"] #assistant-panel.u2-open .assist-example-chip:focus-visible {
+    background: rgba(224, 106, 77, .12) !important;
+}
+html[data-theme="black"] #assistant-panel.u2-open .assist-clear:hover {
+    background: rgba(224, 106, 77, .12);
+}
+
+/* 3.3 Быстрые подсказки и наблюдения. Их стили инжектит ai_chat.js
+   (#assist-insights-style) поверх --u2-* из ui_home.js, а те остаются
+   светлыми. Перебиваем только внутри блока подсказок, не трогая оболочку. */
+html[data-theme="black"] #assist-insights #assist-insight-list {
+    border-color: rgba(240, 235, 225, .16);
+    border-left-color: #e06a4d;
+    background: rgba(224, 106, 77, .08);
+}
+html[data-theme="black"] #assist-insights .assist-insight-head { color: #e06a4d; }
+html[data-theme="black"] #assist-insights .assist-insight-chip {
+    border-color: rgba(224, 106, 77, .3);
+    background: rgba(240, 235, 225, .04);
+    color: #f0ebe1;
+}
+html[data-theme="black"] #assist-insights .assist-insight-chip:hover,
+html[data-theme="black"] #assist-insights .assist-insight-chip:focus-visible {
+    border-color: #e06a4d;
+    background: rgba(224, 106, 77, .16);
+}
+html[data-theme="black"] #assist-insights .assist-insight-arrow { color: #e06a4d; }
+html[data-theme="black"] #assist-insights .assist-quick-chip {
+    border-color: rgba(224, 106, 77, .42);
+    background: rgba(224, 106, 77, .09);
+    color: #e06a4d;
+}
+html[data-theme="black"] #assist-insights .assist-quick-chip:hover,
+html[data-theme="black"] #assist-insights .assist-quick-chip:focus-visible {
+    border-color: #e06a4d;
+    background: rgba(224, 106, 77, .2);
+    color: #f08a6e;
+}
+
+/* ==========================================================================
+   4. ПЛАВАЮЩИЙ ОРБ АССИСТЕНТА (css/assistant_orb.css + SVG из assistant_orb.js)
+   --------------------------------------------------------------------------
+   SVG строит assistant_orb.js с зашитыми цветами «золотой сферы». Цвета
+   presentation-атрибутов (stop-color/fill/stroke) перебиваются CSS, поэтому
+   орб перекрашивается без правок JS и сам следует за сменой темы.
+   ========================================================================== */
+html[data-theme="black"] #u2-assist-open.syn-orb-ready {
+    background: #14151a;
+    border-color: #5c2f25;
+    color: #e06a4d;
+    box-shadow:
+        0 0 0 1px #2c2925,
+        0 6px 16px rgba(0, 0, 0, .55);
+}
+html[data-theme="black"] #u2-assist-open.syn-orb-ready:hover {
+    border-color: #e06a4d;
+    box-shadow:
+        0 0 0 1px #4a443b,
+        0 8px 18px rgba(0, 0, 0, .6);
+}
+html[data-theme="black"] #u2-assist-open.syn-orb-ready:focus-visible {
+    outline: 2px solid #e06a4d;
+    outline-offset: 3px;
+}
+/* Док-палочка у края: плоский терракотовый штрих вместо градиентной «свечи» */
+html[data-theme="black"] #u2-assist-open.syn-orb-ready.u2-docked {
+    background: #c25a40;
+    border-color: rgba(224, 106, 77, .72);
+}
+html[data-theme="black"] #u2-assist-open.syn-orb-ready.u2-docked:hover {
+    background: #e06a4d;
+}
+
+/* 4.1 Тело сферы: костяной шар → глубокий графит */
+html[data-theme="black"] #u2-assist-open.syn-orb-ready .syn-orb stop[stop-color="#e0d7c8"] { stop-color: #34312d !important; }
+html[data-theme="black"] #u2-assist-open.syn-orb-ready .syn-orb stop[stop-color="#f1ebe0"] { stop-color: #1a1b1f !important; }
+html[data-theme="black"] #u2-assist-open.syn-orb-ready .syn-orb stop[stop-color="#f8f4eb"] { stop-color: #0e0f12 !important; }
+/* 4.2 Линии каркаса и узлы: терракота ночи */
+html[data-theme="black"] #u2-assist-open.syn-orb-ready .syn-orb stop[stop-color="#a63a24"] { stop-color: #e06a4d !important; }
+html[data-theme="black"] #u2-assist-open.syn-orb-ready .syn-orb stop[stop-color="#b5482e"] { stop-color: #ec8a6c !important; }
+html[data-theme="black"] #u2-assist-open.syn-orb-ready .syn-orb stop[stop-color="#7a583a"] { stop-color: #b07a5c !important; }
+html[data-theme="black"] #u2-assist-open.syn-orb-ready .syn-orb [fill="#a63a24"] { fill: #e8876c !important; }
+html[data-theme="black"] #u2-assist-open.syn-orb-ready .syn-orb [stroke="#a63a24"] { stroke: #e06a4d !important; }
+/* 4.3 Гало узлов и верхний блик — приглушаем, чтобы сфера не «светилась» */
+html[data-theme="black"] #u2-assist-open.syn-orb-ready .syn-orb stop[stop-opacity=".55"] { stop-opacity: .3 !important; }
+html[data-theme="black"] #u2-assist-open.syn-orb-ready .syn-orb stop[stop-opacity=".32"] { stop-opacity: .22 !important; }
+html[data-theme="black"] #u2-assist-open.syn-orb-ready .syn-orb stop[stop-opacity=".98"] { stop-opacity: .85 !important; }
+
+/* ==========================================================================
+   5. ПОЛНОЭКРАННЫЕ СЛОИ (css/fullscreen_panels.css)
+   Светлая «сцена» #f8f4eb → глубокий графит. Поверхности получают свои
+   тёмные фоны из тем своих модулей (редактор, чат, ридер, игры и т.д.).
+   ========================================================================== */
+html[data-theme="black"] .u2-fullscreen-panel.u2-fs-backdrop,
+html[data-theme="black"] .u2-fullscreen-panel.u2-fs-self {
+    background: #08090b !important;
+    background-color: #08090b !important;
+}
+html[data-theme="black"] .u2-fullscreen-panel { color-scheme: dark; }

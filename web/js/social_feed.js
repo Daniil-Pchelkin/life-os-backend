@@ -400,12 +400,74 @@
         return 0.2126 * _linChannel(r) + 0.7152 * _linChannel(g) + 0.0722 * _linChannel(b);
     }
     var PAPER_LUMINANCE = _relLum(250, 247, 239); /* #faf7ef — карточка на бумаге */
+    /* «Чёрная ночь»: карточка #111215. Цвета, сохранённые в постах для бумаги
+       (тёмные чернила, терракота, бордо, индиго…), на графите не читаются —
+       для показа поднимаем их светлоту, сохраняя оттенок. Сами сохранённые
+       значения не меняются: при возврате на paper всё выглядит как прежде. */
+    var NIGHT_LUMINANCE = _relLum(17, 18, 21); /* #111215 — карточка ночи */
+    var NIGHT_ACCENT_FALLBACK = "#e06a4d";
+    function isNightTheme() {
+        try { return document.documentElement.getAttribute("data-theme") === "black"; } catch (e) { return false; }
+    }
+    function _rgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        var max = Math.max(r, g, b), min = Math.min(r, g, b);
+        var h = 0, s = 0, l = (max + min) / 2;
+        if (max !== min) {
+            var d = max - min;
+            s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+            else if (max === g) h = (b - r) / d + 2;
+            else h = (r - g) / d + 4;
+            h /= 6;
+        }
+        return [h, s, l];
+    }
+    function _hslToRgb(h, s, l) {
+        if (s === 0) { var v = Math.round(l * 255); return [v, v, v]; }
+        function hue(p, q, t) {
+            if (t < 0) t += 1;
+            if (t > 1) t -= 1;
+            if (t < 1 / 6) return p + (q - p) * 6 * t;
+            if (t < 1 / 2) return q;
+            if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+            return p;
+        }
+        var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        var p = 2 * l - q;
+        return [
+            Math.round(hue(p, q, h + 1 / 3) * 255),
+            Math.round(hue(p, q, h) * 255),
+            Math.round(hue(p, q, h - 1 / 3) * 255)
+        ];
+    }
+    function _hex2(n) {
+        var v = Math.max(0, Math.min(255, Math.round(n)));
+        return (v < 16 ? "0" : "") + v.toString(16);
+    }
+    function toNightColor(r, g, b) {
+        function contrast(rr, gg, bb) {
+            return (_relLum(rr, gg, bb) + 0.05) / (NIGHT_LUMINANCE + 0.05);
+        }
+        if (contrast(r, g, b) >= 4.5) return "#" + _hex2(r) + _hex2(g) + _hex2(b);
+        var hsl = _rgbToHsl(r, g, b);
+        var l = hsl[2];
+        var out = [r, g, b];
+        for (var i = 0; i < 40 && l < 0.96; i++) {
+            l = Math.min(0.96, l + 0.03);
+            out = _hslToRgb(hsl[0], hsl[1], l);
+            if (contrast(out[0], out[1], out[2]) >= 4.5) break;
+        }
+        return "#" + _hex2(out[0]) + _hex2(out[1]) + _hex2(out[2]);
+    }
     function toPaperColor(hex) {
+        var night = isNightTheme();
         hex = str(hex || "").trim();
-        if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return "#a63a24";
+        if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return night ? NIGHT_ACCENT_FALLBACK : "#a63a24";
         var r = parseInt(hex.substr(1, 2), 16);
         var g = parseInt(hex.substr(3, 2), 16);
         var b = parseInt(hex.substr(5, 2), 16);
+        if (night) return toNightColor(r, g, b);
         function contrast(rr, gg, bb) {
             return (PAPER_LUMINANCE + 0.05) / (_relLum(rr, gg, bb) + 0.05);
         }
@@ -416,11 +478,7 @@
             if (k <= 0.05) { k = 0.05; break; }
             if (contrast(r * k, g * k, b * k) >= 4.5) break;
         }
-        function two(n) {
-            var v = Math.max(0, Math.min(255, Math.round(n)));
-            return (v < 16 ? "0" : "") + v.toString(16);
-        }
-        return "#" + two(r * k) + two(g * k) + two(b * k);
+        return "#" + _hex2(r * k) + _hex2(g * k) + _hex2(b * k);
     }
 
     function findPost(id) {
@@ -1960,6 +2018,16 @@
         try {
             window.addEventListener("synapse:post-published", onPostPublished, false);
             document.addEventListener("synapse:post-published", onPostPublished, false);
+            /* Тема сменилась на лету (setAppTheme): перерисовываем ленту, чтобы
+               авторские цвета постов пересчитались под новый фон. */
+            window.addEventListener("synapse-theme-change", onThemeChange, false);
+        } catch (e) { /* тихо */ }
+    }
+
+    function onThemeChange() {
+        try {
+            if (!S.loaded && !S.error) return;
+            renderFeed();
         } catch (e) { /* тихо */ }
     }
 

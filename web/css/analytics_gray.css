@@ -6,12 +6,12 @@
    Теперь журнал светлый, поэтому здесь остаётся только одно: снять
    прежние градиенты и тени и вернуть плоский лист бумаги. Набор,
    линейки и палитра живут в js/reports.js (IG_CSS, раздел «Полевой
-   журнал»). Селектор :root:not([data-theme="light"]) сохранён ради
+   журнал»). Селектор :root:not([data-theme="light"]):not([data-theme="black"]) сохранён ради
    специфичности — он перекрывает старые правила из IG_CSS.
    ===================================================================== */
 
-:root:not([data-theme="light"]) #view-reports #reports-panel,
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info {
     --rp-card-bg: #faf7ef;
     --rp-surface: #faf7ef;
     --rp-chip: rgba(30,27,22,.03);
@@ -42,44 +42,44 @@
 }
 
 /* ---------- 1. Шапка-сводка: лист с терракотовой линейкой ---------- */
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-hero {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-hero {
     border: 1px solid #d3c8b4;
     border-top: 2px solid #b8472a;
     background: #faf7ef;
     box-shadow: none;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-hero::before {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-hero::before {
     content: none;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-hero-orb {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-hero-orb {
     display: none;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-hero .rp-ig-ring-track {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-hero .rp-ig-ring-track {
     stroke: rgba(30,27,22,.10);
 }
 
 /* ---------- 2. Плитки, кольца, карточки, подсказки ---------- */
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-tile,
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-rings,
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-card,
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-hint {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-tile,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-rings,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-card,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-hint {
     border-color: #d3c8b4;
     background: #faf7ef;
     box-shadow: none;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-hint {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-hint {
     border: 0;
     border-top: 1px solid #d3c8b4;
     border-radius: 0;
     background: transparent;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-tile::before,
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-card::before {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-tile::before,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-card::before {
     content: none;
 }
 
 /* ---------- 3. «Главное за всё время» ---------- */
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-pulse {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-pulse {
     border-color: #d3c8b4;
     border-left: 2px solid #b8472a;
     background: #faf7ef;
@@ -87,8 +87,8 @@
 }
 
 /* ---------- 4. Пустые состояния: чистый лист ---------- */
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-zero,
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-void {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-zero,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-void {
     border: 1px solid #d3c8b4;
     border-top: 2px solid #b8472a;
     background: #faf7ef;
@@ -96,72 +96,72 @@
 }
 
 /* ---------- 5. Вложенные мини-карточки ---------- */
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-fact,
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-goal,
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-flow-col {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-fact,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-goal,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-flow-col {
     border-color: #d3c8b4;
     background: rgba(30,27,22,.025);
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-note {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-note {
     border: 0;
     border-left: 2px solid #a4977e;
     border-radius: 0;
     background: transparent;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-chip {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-chip {
     border-color: #d3c8b4;
     background: transparent;
 }
 
 /* ---------- 6. Вкладки и переключатели ---------- */
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-tab {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-tab {
     background: transparent;
     border-color: #d3c8b4;
     color: #443e35;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-tab.on,
-:root:not([data-theme="light"]) #view-reports #reports-panel .rp-tab.on {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-tab.on,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-tab.on {
     background: #faf7ef;
     border-color: #a4977e;
     border-bottom: 2px solid #b8472a;
     color: #8f3520;
     box-shadow: none;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel .rp-tabs {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-tabs {
     background: transparent;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel .rp-switch {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-switch {
     border-color: #d3c8b4;
     background: transparent;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel .rp-sw.on {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-sw.on {
     background: #faf7ef;
     box-shadow: none;
     border-color: #a4977e;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel.rp-info .rp-ig-alltime {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-alltime {
     background: #faf7ef;
     border-color: #a4977e;
 }
 
 /* ---------- 7. Классические блоки отчёта (резервный путь) ---------- */
-:root:not([data-theme="light"]) #view-reports #reports-panel .rp-card,
-:root:not([data-theme="light"]) #view-reports #reports-panel .rp-kpi,
-:root:not([data-theme="light"]) #view-reports #reports-panel .rp-summary {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-card,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-kpi,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-summary {
     border-color: #d3c8b4;
     background: #faf7ef;
     box-shadow: none;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel .rp-card::before,
-:root:not([data-theme="light"]) #view-reports #reports-panel .rp-summary::before {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-card::before,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-summary::before {
     content: none;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel .rp-empty,
-:root:not([data-theme="light"]) #view-reports #reports-panel .rp-empty-big {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-empty,
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-empty-big {
     border-color: #d3c8b4;
     background: transparent;
 }
-:root:not([data-theme="light"]) #view-reports #reports-panel .rp-mini-3 > div {
+:root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-mini-3 > div {
     background: rgba(30,27,22,.025);
     border-color: #d3c8b4;
 }
