@@ -198,7 +198,8 @@ async def _tg_webhook_boot() -> bool:
             secret_token=secret[:64],
         )
         try:
-            from telegram import BotCommand
+            from aiogram import types
+            BotCommand = types.BotCommand
             await bot.set_my_commands([
                 BotCommand(command="app", description="Открыть приложение"),
                 BotCommand(command="apk", description="Скачать APK для Android"),
