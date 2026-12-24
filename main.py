@@ -197,6 +197,26 @@ async def _tg_webhook_boot() -> bool:
             drop_pending_updates=False,
             secret_token=secret[:64],
         )
+        try:
+            from telegram import BotCommand
+            await bot.set_my_commands([
+                BotCommand(command="app", description="Открыть приложение"),
+                BotCommand(command="apk", description="Скачать APK для Android"),
+                BotCommand(command="assist", description="Скажи фразу, я запишу"),
+                BotCommand(command="report", description="PDF-отчёт об истории"),
+                BotCommand(command="insights", description="Наблюдения Synapse"),
+                BotCommand(command="donate", description="Поддержать проект"),
+                BotCommand(command="invite", description="Позвать друга"),
+                BotCommand(command="tip", description="Приём дня"),
+                BotCommand(command="motivate", description="Пинок"),
+                BotCommand(command="duel", description="Арена: бой или спор"),
+                BotCommand(command="stats", description="Мои цифры"),
+                BotCommand(command="id", description="Мой Telegram ID"),
+                BotCommand(command="about", description="О боте"),
+                BotCommand(command="help", description="Все команды"),
+            ])
+        except Exception:
+            _tg_log.exception("не удалось обновить список команд бота")
         _tg_app.update({"bot": bot, "dp": dp, "secret": secret})
         _tg_log.info("telegram webhook установлен: %s", url)
         return True
