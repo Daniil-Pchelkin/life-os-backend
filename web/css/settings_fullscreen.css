@@ -514,7 +514,7 @@ html body #modal-settings .interest-chip.on {
 }
 
 html body #modal-settings .interest-chip.on::before {
-    color: #b1c2d5;
+    color: #595348;
 }
 
 /* ---------- 7. Кнопки действий ---------- */
@@ -619,7 +619,7 @@ html body #modal-settings .t-btn.set-reset {
     text-transform: uppercase;
     color: var(--danger);
     background: transparent;
-    border: 1px dashed rgba(41,68,87, 0.55);
+    border: 1px dashed rgba(42,38,32,0.55);
     border-radius: 0 !important;
     cursor: pointer;
     transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -627,7 +627,7 @@ html body #modal-settings .t-btn.set-reset {
 
 html body #modal-settings .t-btn.set-reset:hover {
     color: var(--danger);
-    background: rgba(41,68,87, 0.07);
+    background: rgba(42,38,32,0.07);
     border-color: var(--danger);
 }
 

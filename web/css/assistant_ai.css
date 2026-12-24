@@ -16,9 +16,9 @@
     --ai-deep: #e8dfcf;
     --ai-rule: #cfc4b0;
     --ai-rule-strong: #9e9078;
-    --ai-accent: #7290af;
-    --ai-accent-dark: #587088;
-    --ai-danger: #617a94;
+    --ai-accent: #595348;
+    --ai-accent-dark: #35332d;
+    --ai-danger: #595348;
     --ai-on-accent: #fbf4e6;
     --ai-serif: "Literata", "PT Serif", Georgia, "Times New Roman", serif;
     --ai-sans: "Golos Text", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -177,8 +177,8 @@
 }
 
 #assistant-panel.u2-open .assist-msg-error .assist-msg-text {
-    background-color: rgba(41,68,87, .05) !important;
-    border: 1px solid rgba(41,68,87, .4) !important;
+    background-color: rgba(42,38,32,.05) !important;
+    border: 1px solid rgba(42,38,32,.4) !important;
     border-left: 3px solid var(--ai-danger) !important;
     color: var(--ai-danger) !important;
 }
@@ -412,7 +412,7 @@
 }
 #assistant-panel.u2-open .assist-mic svg { display: block; width: 20px; height: 20px; }
 #assistant-panel.u2-open .assist-mic:hover {
-    background: rgba(44,74,96, .07) !important;
+    background: rgba(42,38,32,.07) !important;
     color: var(--ai-accent) !important;
 }
 #assistant-panel.u2-open .assist-mic:active { transform: none; }
@@ -518,7 +518,7 @@
 #assistant-panel.u2-open .assist-voice-btn.is-on {
     color: var(--ai-accent) !important;
     border-color: var(--ai-accent) !important;
-    background: rgba(44,74,96, .07) !important;
+    background: rgba(42,38,32,.07) !important;
 }
 
 /* ---------- быстрые подсказки ---------- */
@@ -548,7 +548,7 @@
 #assistant-panel.u2-open .assist-example-chip:focus-visible {
     color: var(--ai-accent) !important;
     border-color: var(--ai-accent) !important;
-    background: rgba(44,74,96, .05) !important;
+    background: rgba(42,38,32,.05) !important;
     outline: none;
 }
 
@@ -592,7 +592,7 @@
 #assistant-panel.u2-open .assist-clear:hover {
     color: var(--ai-accent);
     border-color: var(--ai-accent);
-    background: rgba(44,74,96, .06);
+    background: rgba(42,38,32,.06);
 }
 #assistant-panel.u2-open .assist-head-actions {
     display: inline-flex;

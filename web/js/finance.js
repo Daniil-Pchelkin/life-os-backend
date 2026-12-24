@@ -80,11 +80,11 @@
     var NEEDS = { food: 1, groceries: 1, transport: 1, housing: 1, health: 1, sport: 1, study: 1, comm: 1, subs: 1 };
 
     var CAT_COLOR = {
-        food: "#66819e", groceries: "#66819e", transport: "#728fac",
-        housing: "#5f7285", health: "#486a53", sport: "#3b5e75",
-        study: "#426073", clothes: "#728fac", tech: "#426073",
-        fun: "#6b8198", subs: "#68546e", comm: "#426073",
-        gifts: "#66819e", other: "#6b6357", custom: "#728fac"
+        food: "#dbd7dd", groceries: "#dbd7dd", transport: "#dbd7dd",
+        housing: "#35332d", health: "#486a53", sport: "#35332d",
+        study: "#35332d", clothes: "#dbd7dd", tech: "#35332d",
+        fun: "#dbd7dd", subs: "#68546e", comm: "#35332d",
+        gifts: "#dbd7dd", other: "#6b6357", custom: "#dbd7dd"
     };
 
     function catMeta(id) {
@@ -1419,8 +1419,8 @@
         /* -- кнопки «показать все» и мелкие действия ----------------------- */
         '.fin-more { display: block; width: 100%; box-sizing: border-box; margin: 8px 0 0; padding: 8px 10px; min-height: 32px; background: transparent; border: 1px dashed var(--line-bright); color: var(--ash); font: inherit; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; }',
         '.fin-more:active { color: var(--amber); border-color: var(--amber); }',
-        '.fin-addbig { display: block; width: 100%; box-sizing: border-box; margin: 2px 0 10px; padding: 13px 10px; min-height: 46px; background: rgba(49,82,106,0.12); border: 1px solid var(--amber); color: var(--amber-bright); font: inherit; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; cursor: pointer; }',
-        '.fin-addbig:active { background: rgba(49,82,106,0.24); }',
+        '.fin-addbig { display: block; width: 100%; box-sizing: border-box; margin: 2px 0 10px; padding: 13px 10px; min-height: 46px; background: rgba(42,38,32,0.12); border: 1px solid var(--amber); color: var(--amber-bright); font: inherit; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; cursor: pointer; }',
+        '.fin-addbig:active { background: rgba(42,38,32,0.24); }',
         /* -- заголовок дня в истории ---------------------------------------- */
         '.fin-day { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 10px 0 4px; padding-bottom: 3px; border-bottom: 1px solid var(--line); font-size: 8.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ash); }',
         '.fin-day b { color: var(--text); font-size: 10px; letter-spacing: 0.04em; white-space: nowrap; }',
@@ -1469,7 +1469,7 @@
         '.fin-tile .s { font-size: 8px; color: var(--ash); letter-spacing: 0.04em; margin-top: 3px; line-height: 1.35; overflow-wrap: anywhere; }',
         '.fin-tile .s.bad { color: var(--danger); }',
         '.fin-tile .s.ok { color: #486a53; }',
-        '.fin-tile.acc { background: linear-gradient(165deg, rgba(49,82,106,0.16), rgba(49,82,106,0.04)); border-color: var(--amber); }',
+        '.fin-tile.acc { background: linear-gradient(165deg, rgba(42,38,32,0.16), rgba(42,38,32,0.04)); border-color: var(--amber); }',
         '.fin-tile.acc .k { color: var(--amber); }',
         '.fin-tile.acc .v { color: var(--amber-bright); }',
         '.fin-tile.acc::before { content: ""; position: absolute; left: 0; top: 0; width: 100%; height: 2px; background: var(--amber); }',
@@ -1523,7 +1523,7 @@
         '.fin-priv b { color: var(--amber); font-weight: 700; }',
         '.fin-tabs { display: flex; gap: 4px; margin-bottom: 10px; }',
         '.fin-tab { flex: 1 1 0; min-height: 40px; background: var(--bg-panel-2); border: 1px solid var(--line-bright); color: var(--ash); font: inherit; font-size: 9px; font-weight: 700; letter-spacing: 0.1em; cursor: pointer; padding: 0 4px; }',
-        '.fin-tab.on { background: rgba(49,82,106,0.16); border-color: var(--amber); color: var(--amber-bright); }',
+        '.fin-tab.on { background: rgba(42,38,32,0.16); border-color: var(--amber); color: var(--amber-bright); }',
         '.fin-card { background: linear-gradient(160deg, #f1ebe0, #f1ebe0); border: 1px solid var(--line-bright); padding: 12px; margin-bottom: 10px; position: relative; }',
         '.fin-card::after { content: ""; position: absolute; left: 0; top: 0; width: 3px; height: 26px; background: var(--amber); }',
         '.fin-bal-lbl { font-size: 9px; color: var(--ash); letter-spacing: 0.14em; text-transform: uppercase; }',
@@ -1558,7 +1558,7 @@
         '.fin-btn.amber { background: var(--amber); border-color: var(--amber); color: #f8f4eb; }',
         '.fin-btn.full { width: 100%; display: block; margin-top: 8px; font-size: 11px; letter-spacing: 0.12em; }',
         '.fin-btn.mini { min-height: 40px; font-size: 9px; padding: 0 8px; }',
-        '.fin-btn.danger { color: var(--danger); border-color: rgba(51,78,98,0.5); }',
+        '.fin-btn.danger { color: var(--danger); border-color: rgba(42,38,32,0.5); }',
         '.fin-g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }',
         '.fin-fld { margin-bottom: 8px; }',
         '.fin-fld label { display: block; font-size: 8px; color: var(--ash); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 3px; }',
@@ -1887,18 +1887,18 @@
     function finHeroArt() {
         return '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true">' +
             '<defs>' +
-            '<radialGradient id="vuFinGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#66819e" stop-opacity=".3"/><stop offset="1" stop-color="#66819e" stop-opacity="0"/></radialGradient>' +
-            '<linearGradient id="vuFinG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#66819e"/><stop offset="1" stop-color="#728fac"/></linearGradient>' +
+            '<radialGradient id="vuFinGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#dbd7dd" stop-opacity=".3"/><stop offset="1" stop-color="#dbd7dd" stop-opacity="0"/></radialGradient>' +
+            '<linearGradient id="vuFinG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dbd7dd"/><stop offset="1" stop-color="#dbd7dd"/></linearGradient>' +
             '</defs>' +
             '<circle cx="48" cy="48" r="45" fill="url(#vuFinGlow)"/>' +
-            '<circle class="vu-fx-pulse" cx="48" cy="48" r="35" stroke="#66819e" stroke-opacity=".25" stroke-width="1" stroke-dasharray="3 5"/>' +
-            '<rect x="15" y="36" width="50" height="34" rx="9" fill="#f1ebe0" stroke="#66819e" stroke-width="1.7"/>' +
-            '<path d="M15 45h50" stroke="#66819e" stroke-opacity=".45" stroke-width="1.4"/>' +
-            '<rect x="51" y="48" width="23" height="11" rx="5.5" fill="#f8f4eb" stroke="#66819e" stroke-width="1.4"/>' +
-            '<circle cx="60" cy="53.5" r="2.2" fill="#66819e"/>' +
+            '<circle class="vu-fx-pulse" cx="48" cy="48" r="35" stroke="#dbd7dd" stroke-opacity=".25" stroke-width="1" stroke-dasharray="3 5"/>' +
+            '<rect x="15" y="36" width="50" height="34" rx="9" fill="#f1ebe0" stroke="#dbd7dd" stroke-width="1.7"/>' +
+            '<path d="M15 45h50" stroke="#dbd7dd" stroke-opacity=".45" stroke-width="1.4"/>' +
+            '<rect x="51" y="48" width="23" height="11" rx="5.5" fill="#f8f4eb" stroke="#dbd7dd" stroke-width="1.4"/>' +
+            '<circle cx="60" cy="53.5" r="2.2" fill="#dbd7dd"/>' +
             '<g class="vu-fx-float"><circle cx="30" cy="25" r="9" fill="url(#vuFinG)"/>' +
             '<path d="M25.5 25h9M30 20.5v9" stroke="#f1ebe0" stroke-width="1.7" stroke-linecap="round"/></g>' +
-            '<g class="vu-fx-float2"><circle cx="72" cy="26" r="6.5" fill="#66819e" opacity=".65"/>' +
+            '<g class="vu-fx-float2"><circle cx="72" cy="26" r="6.5" fill="#dbd7dd" opacity=".65"/>' +
             '<path d="M69 26h6M72 23v6" stroke="#f1ebe0" stroke-width="1.5" stroke-linecap="round"/></g>' +
             '<path class="vu-fx-draw" d="M22 78c9-6 15-2 22-7 7-4 12-11 22-13" stroke="#3e5e4a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
             '<circle cx="66" cy="58" r="2.4" fill="#3e5e4a"/>' +
@@ -1907,11 +1907,11 @@
 
     function finEmptyArt() {
         return '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
-            '<circle cx="32" cy="32" r="27" stroke="#66819e" stroke-opacity=".3" stroke-width="1.2" stroke-dasharray="3 5"/>' +
-            '<rect x="15" y="23" width="34" height="24" rx="6" stroke="#66819e" stroke-width="1.5" opacity=".8"/>' +
-            '<path d="M15 30h34" stroke="#66819e" stroke-opacity=".45" stroke-width="1.2"/>' +
-            '<circle cx="42" cy="38" r="2.4" fill="#66819e" opacity=".8"/>' +
-            '<path d="M24 16h16" stroke="#66819e" stroke-opacity=".5" stroke-width="1.5" stroke-linecap="round"/>' +
+            '<circle cx="32" cy="32" r="27" stroke="#dbd7dd" stroke-opacity=".3" stroke-width="1.2" stroke-dasharray="3 5"/>' +
+            '<rect x="15" y="23" width="34" height="24" rx="6" stroke="#dbd7dd" stroke-width="1.5" opacity=".8"/>' +
+            '<path d="M15 30h34" stroke="#dbd7dd" stroke-opacity=".45" stroke-width="1.2"/>' +
+            '<circle cx="42" cy="38" r="2.4" fill="#dbd7dd" opacity=".8"/>' +
+            '<path d="M24 16h16" stroke="#dbd7dd" stroke-opacity=".5" stroke-width="1.5" stroke-linecap="round"/>' +
             '</svg>';
     }
 

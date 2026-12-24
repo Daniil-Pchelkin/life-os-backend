@@ -1,0 +1,242 @@
+/* =====================================================================
+   Synapse — финальная палитра: 90% монохром (бумага/чернила),
+   ~5% оранжевого акцента (кнопки, огонёк, активная линия дока) и
+   SVG-анимации. Подключается последней после themes_edges.css.
+   ===================================================================== */
+:root {
+  --hot: #de6327;
+  --hot-strong: #c24e18;
+  --hot-contrast: #fffaf4;
+  --hot-soft: rgba(222, 99, 39, .11);
+  --hot-line: rgba(222, 99, 39, .42);
+}
+html[data-theme="black"] {
+  --hot: #ff8748;
+  --hot-strong: #ffa36b;
+  --hot-contrast: #16130f;
+  --hot-soft: rgba(255, 135, 72, .13);
+  --hot-line: rgba(255, 135, 72, .40);
+}
+
+/* --- Главная: редакционные переменные держим монохромными --- */
+html:not([data-theme="black"]) #view-home #u2-hero {
+  --ed-paper: #faf8f2 !important;
+  --ed-ink: #1c1a16 !important;
+  --ed-muted: #6c665b !important;
+  --ed-accent: #1c1a16 !important;
+  --ed-accent-deep: #1c1a16 !important;
+  --ed-rule: #cfc7b7 !important;
+}
+html[data-theme="black"] #view-home #u2-hero {
+  --ed-paper: #14120f !important;
+  --ed-ink: #f1ece2 !important;
+  --ed-muted: #a39d91 !important;
+  --ed-accent: #f1ece2 !important;
+  --ed-accent-deep: #f1ece2 !important;
+  --ed-rule: #3a352d !important;
+}
+
+/* --- ~5% оранжевого: главные действия и знак серии --- */
+body #hud-shell .t-btn-amber.t-btn-amber,
+body #modal-settings .t-btn-amber.t-btn-amber,
+body #hud-shell .t-btn-primary.t-btn-primary,
+body #modal-settings .t-btn-primary.t-btn-primary,
+body #hud-shell .sf-compose-btn.sf-compose-btn,
+body #modal-settings .sf-compose-btn.sf-compose-btn,
+body #hud-shell .u2-post-btn.u2-post-btn,
+body #modal-settings .u2-post-btn.u2-post-btn,
+body #hud-shell .course-start-btn.course-start-btn,
+body #modal-settings .course-start-btn.course-start-btn,
+body #hud-shell .btn-amber.btn-amber,
+body #modal-settings .btn-amber.btn-amber,
+body #hud-shell .rp-cta.rp-cta,
+body #modal-settings .rp-cta.rp-cta,
+body #hud-shell .btn-accent.btn-accent,
+body #modal-settings .btn-accent.btn-accent {
+  background: var(--hot) !important;
+  border-color: var(--hot-strong) !important;
+  color: var(--hot-contrast) !important;
+  box-shadow: none !important;
+}
+body #hud-shell .t-btn-amber:hover.t-btn-amber:hover,
+body #modal-settings .t-btn-amber:hover.t-btn-amber:hover,
+body #hud-shell .t-btn-primary:hover.t-btn-primary:hover,
+body #modal-settings .t-btn-primary:hover.t-btn-primary:hover,
+body #hud-shell .sf-compose-btn:hover.sf-compose-btn:hover,
+body #modal-settings .sf-compose-btn:hover.sf-compose-btn:hover,
+body #hud-shell .u2-post-btn:hover.u2-post-btn:hover,
+body #modal-settings .u2-post-btn:hover.u2-post-btn:hover,
+body #hud-shell .course-start-btn:hover.course-start-btn:hover,
+body #modal-settings .course-start-btn:hover.course-start-btn:hover,
+body #hud-shell .btn-amber:hover.btn-amber:hover,
+body #modal-settings .btn-amber:hover.btn-amber:hover,
+body #hud-shell .rp-cta:hover.rp-cta:hover,
+body #modal-settings .rp-cta:hover.rp-cta:hover,
+body #hud-shell .btn-accent:hover.btn-accent:hover,
+body #modal-settings .btn-accent:hover.btn-accent:hover {
+  background: var(--hot-strong) !important;
+}
+body #hud-shell .t-btn-amber.t-btn-amber svg,
+body #hud-shell .sf-compose-btn svg,
+body #hud-shell .u2-post-btn svg,
+body #hud-shell .course-start-btn svg { color: inherit !important; }
+
+/* Огонёк серии — единственный постоянный оранжевый знак на главной */
+#view-home #u2-hero .u2-seal {
+  color: var(--hot) !important;
+}
+#view-home #u2-hero .u2-seal svg {
+  color: var(--hot) !important;
+}
+#view-home #u2-hero .u2-seal svg > circle {
+  stroke: var(--hot) !important;
+}
+
+/* Активная линия нижнего дока — тонкий оранжевый штрих */
+.bottom-dock.u2-dock .dock-btn.active::after {
+  background: var(--hot) !important;
+  animation: ink-underline .42s cubic-bezier(.2, .7, .2, 1) both;
+}
+
+/* --- SVG-анимации --- */
+@keyframes ink-underline {
+  from { transform: scaleX(.15); opacity: .2; }
+  to   { transform: scaleX(1);  opacity: 1; }
+}
+@keyframes flame-sway {
+  0%, 100% { transform: rotate(-1.4deg) scale(1); }
+  50%      { transform: rotate(1.6deg) scale(1.015, .985); }
+}
+@keyframes flame-flicker {
+  0%   { transform: scale(.96, 1.02) translateY(0); opacity: .88; }
+  35%  { transform: scale(1.03, .97) translateY(.4px); opacity: 1; }
+  65%  { transform: scale(.98, 1.04) translateY(-.5px); opacity: .92; }
+  100% { transform: scale(1.04, .96) translateY(.2px); opacity: 1; }
+}
+@keyframes spark-rise {
+  0%   { opacity: 0; transform: translateY(4px) scale(.6); }
+  25%  { opacity: .95; }
+  70%  { opacity: .75; }
+  100% { opacity: 0; transform: translateY(-12px) scale(.3); }
+}
+@keyframes svg-breathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.09); }
+}
+@keyframes svg-slide-arrow {
+  0%   { transform: translateX(0); }
+  50%  { transform: translateX(3px); }
+  100% { transform: translateX(0); }
+}
+@keyframes svg-draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes active-dot {
+  0%, 100% { box-shadow: 0 0 0 0 var(--hot-soft); }
+  50%      { box-shadow: 0 0 0 4px transparent; }
+}
+
+/* Пламя серии: покачивание контура + живое мерцание сердцевины + искры */
+#view-home #u2-hero .u2-seal svg .fl-outer {
+  transform-origin: 48px 70px;
+  animation: flame-sway 3.2s ease-in-out infinite;
+}
+#view-home #u2-hero .u2-seal svg .fl-inner {
+  transform-origin: 42px 68px;
+  animation: flame-flicker 1.15s ease-in-out infinite;
+}
+#view-home #u2-hero .u2-seal svg .fl-spark {
+  opacity: 0;
+  transform-origin: center;
+  animation: spark-rise 2.2s ease-out infinite;
+}
+#view-home #u2-hero .u2-seal svg .fl-s1 { animation-delay: .1s; }
+#view-home #u2-hero .u2-seal svg .fl-s2 { animation-delay: .85s; animation-duration: 2.6s; }
+#view-home #u2-hero .u2-seal svg .fl-s3 { animation-delay: 1.45s; animation-duration: 2.4s; }
+#view-home #u2-hero .u2-streak.is-zero .u2-seal svg .fl-outer,
+#view-home #u2-hero .u2-streak.is-zero .u2-seal svg .fl-inner,
+#view-home #u2-hero .u2-streak.is-zero .u2-seal svg .fl-spark {
+  animation-play-state: paused;
+  animation: none;
+  opacity: .5;
+}
+
+/* SVG-иконки: живые активные вкладки, наведение и рисование линий */
+.bottom-dock.u2-dock .dock-btn.active .u2-ico,
+.tab-btn.active > svg,
+.seg-btn.active > svg,
+.v2-tab.active svg,
+.h2-tab.active svg,
+.rp-tab.active svg,
+.c2-tab.active svg,
+.settings-tab-btn.active svg,
+.gm-diff-btn.active svg,
+.tabs button.active svg {
+  animation: svg-breathe 2.8s ease-in-out infinite;
+  transform-origin: 50% 55%;
+}
+.bottom-dock.u2-dock .dock-btn:hover .u2-ico,
+.t-btn:hover svg,
+.sf-compose-btn:hover svg,
+.u2-post-btn:hover svg,
+button:hover > svg,
+a:hover > svg,
+[role="button"]:hover > svg {
+  animation: svg-slide-arrow .55s ease-in-out;
+}
+.settings .btn svg,
+.t-btn svg,
+.dock-btn .u2-ico svg,
+.tab-btn svg,
+.seg-btn svg {
+  transition: transform .22s cubic-bezier(.2, .7, .2, 1), opacity .22s ease;
+}
+.t-btn:active svg,
+.sf-compose-btn:active svg,
+.u2-post-btn:active svg {
+  transform: scale(.9);
+}
+.t-ico-tab svg,
+.fs-head svg,
+.card .t-head svg {
+  animation: active-dot 3.2s ease-in-out infinite;
+}
+
+/* Тонкая прорисовка SVG-галочек и крестиков там, где есть stroke-dasharray */
+svg .tick,
+svg .check,
+svg .x-mark {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: svg-draw .7s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #view-home #u2-hero .u2-seal svg .fl-outer,
+  #view-home #u2-hero .u2-seal svg .fl-inner,
+  #view-home #u2-hero .u2-seal svg .fl-spark,
+  .bottom-dock.u2-dock .dock-btn.active .u2-ico,
+  .tab-btn.active > svg,
+  .seg-btn.active > svg,
+  .v2-tab.active svg,
+  .h2-tab.active svg,
+  .rp-tab.active svg,
+  .c2-tab.active svg,
+  .settings-tab-btn.active svg,
+  .gm-diff-btn.active svg,
+  .tabs button.active svg,
+  .bottom-dock.u2-dock .dock-btn.active::after {
+    animation: none !important;
+  }
+}
+
+/* Второстепенная контурная кнопка PDF — монохромная, без сиреневого */
+body #hud-shell .rp-pdf.rp-pdf {
+  background: var(--ink) !important;
+  color: var(--paper-card) !important;
+  border-color: var(--ink) !important;
+}
+body #hud-shell .rp-pdf.rp-pdf:hover {
+  background: var(--ink-soft) !important;
+  color: var(--paper-card) !important;
+}

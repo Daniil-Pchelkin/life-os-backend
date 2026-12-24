@@ -60,12 +60,12 @@ html body::after { display: none !important; content: none !important; }
     will-change: transform;
     background:
         radial-gradient(46% 40% at 50% 30%,
-            rgba(49,82,106,0.17) 0%,
-            rgba(49,82,106,0.07) 32%,
-            rgba(49,82,106,0) 72%),
-        radial-gradient(28% 30% at 86% 8%, rgba(49,82,106,0.10), rgba(49,82,106,0) 70%),
-        radial-gradient(36% 36% at 8% 88%, rgba(66,96,115,0.085), rgba(66,96,115,0) 72%),
-        radial-gradient(40% 32% at 50% 112%, rgba(49,82,106,0.055), rgba(49,82,106,0) 70%),
+            rgba(42,38,32,0.17) 0%,
+            rgba(42,38,32,0.07) 32%,
+            rgba(42,38,32,0) 72%),
+        radial-gradient(28% 30% at 86% 8%, rgba(42,38,32,0.10), rgba(42,38,32,0) 70%),
+        radial-gradient(36% 36% at 8% 88%, rgba(42,38,32,0.085), rgba(42,38,32,0) 72%),
+        radial-gradient(40% 32% at 50% 112%, rgba(42,38,32,0.055), rgba(42,38,32,0) 70%),
         linear-gradient(180deg, #f1ebe0 0%, #f8f4eb 46%, #f8f4eb 100%);
     animation: saGlowDrift 42s ease-in-out infinite alternate;
 }
@@ -98,31 +98,31 @@ html body::after { display: none !important; content: none !important; }
 
 #synapse-ambient .sa-link {
     fill: none;
-    stroke: rgba(49,82,106,0.115);
+    stroke: rgba(42,38,32,0.115);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
 }
 
 #synapse-ambient .sa-link.sa-cool {
-    stroke: rgba(66,96,115,0.085);
+    stroke: rgba(42,38,32,0.085);
 }
 
 #synapse-ambient .sa-pulse {
     fill: none;
-    stroke: #66819e;
+    stroke: #595348;
     stroke-width: 1.9;
     stroke-linecap: round;
     stroke-dasharray: 2.4 97.6;
     stroke-dashoffset: 0;
     vector-effect: non-scaling-stroke;
-    filter: drop-shadow(0 0 4px rgba(49,82,106,0.75));
+    filter: drop-shadow(0 0 4px rgba(42,38,32,0.75));
     animation: saSignal var(--sa-dur, 9s) linear infinite;
     animation-delay: var(--sa-delay, 0s);
 }
 
 #synapse-ambient .sa-pulse.sa-cool {
-    stroke: #3b5e75;
-    filter: drop-shadow(0 0 4px rgba(66,96,115,0.65));
+    stroke: #35332d;
+    filter: drop-shadow(0 0 4px rgba(42,38,32,0.65));
 }
 
 #synapse-ambient .sa-flare-warm { fill: url(#sa-glow-warm); }
@@ -134,7 +134,7 @@ html body::after { display: none !important; content: none !important; }
     animation-delay: var(--sa-delay, -1s);
 }
 
-#synapse-ambient .sa-node-warm { fill: #66819e; }
+#synapse-ambient .sa-node-warm { fill: #595348; }
 #synapse-ambient .sa-node-cool { fill: #2c2822; }
 
 /* Лёгкое зерно поверх фона — без тяжёлых фильтров */
@@ -187,7 +187,7 @@ html body::after { display: none !important; content: none !important; }
    --------------------------------------------------------------------- */
 html #modal-settings.modal-backdrop {
     background:
-        radial-gradient(72% 46% at 50% 0%, rgba(49,82,106,0.13) 0%, rgba(49,82,106,0) 62%),
+        radial-gradient(72% 46% at 50% 0%, rgba(42,38,32,0.13) 0%, rgba(42,38,32,0) 62%),
         linear-gradient(180deg, rgba(248,244,235,0.91) 0%, rgba(248,244,235,0.96) 100%) !important;
     -webkit-backdrop-filter: blur(14px) saturate(0.9) !important;
     backdrop-filter: blur(14px) saturate(0.9) !important;

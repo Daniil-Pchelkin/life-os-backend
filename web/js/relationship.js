@@ -2168,7 +2168,7 @@
     function jarSvg(total, drop) {
         var n = Math.max(0, Math.min(24, num(total, 0)));
         var flies = "";
-        var palette = ["#66819e", "#66819e", "#6b8198", "#66819e"];
+        var palette = ["#dbd7dd", "#dbd7dd", "#dbd7dd", "#dbd7dd"];
         for (var i = 0; i < n; i++) {
             /* Детерминированно «случайные» точки внутри банки: стая
                распределяется по всему стеклу, а не выстраивается в столбик. */
@@ -2187,18 +2187,18 @@
         return '<svg class="rel-jar-svg" viewBox="0 0 120 150" aria-hidden="true">' +
             '<defs>' +
             '<linearGradient id="rel-glass" x1="0" y1="0" x2="1" y2="1">' +
-            '<stop offset="0" stop-color="rgba(49,82,106,.16)"/>' +
-            '<stop offset=".45" stop-color="rgba(49,82,106,.04)"/>' +
-            '<stop offset="1" stop-color="rgba(61,86,104,.08)"/>' +
+            '<stop offset="0" stop-color="rgba(42,38,32,.16)"/>' +
+            '<stop offset=".45" stop-color="rgba(42,38,32,.04)"/>' +
+            '<stop offset="1" stop-color="rgba(42,38,32,.08)"/>' +
             '</linearGradient>' +
             '<linearGradient id="rel-lid" x1="0" y1="0" x2="0" y2="1">' +
-            '<stop offset="0" stop-color="#66819e"/>' +
-            '<stop offset=".55" stop-color="#66819e"/>' +
+            '<stop offset="0" stop-color="#dbd7dd"/>' +
+            '<stop offset=".55" stop-color="#dbd7dd"/>' +
             '<stop offset="1" stop-color="#8f352000"/>' +
             '</linearGradient>' +
             '<radialGradient id="rel-glow" cx=".5" cy=".55" r=".55">' +
-            '<stop offset="0" stop-color="rgba(61,86,104,.30)"/>' +
-            '<stop offset="1" stop-color="rgba(61,86,104,0)"/>' +
+            '<stop offset="0" stop-color="rgba(42,38,32,.30)"/>' +
+            '<stop offset="1" stop-color="rgba(42,38,32,0)"/>' +
             '</radialGradient>' +
             '<filter id="rel-firefly-glow" x="-200%" y="-200%" width="500%" height="500%">' +
             '<feGaussianBlur stdDeviation="2.2" result="b"/>' +
@@ -2206,19 +2206,19 @@
             '</filter>' +
             '</defs>' +
             '<ellipse cx="60" cy="142" rx="38" ry="4.5" fill="rgba(248,244,235,.5)"/>' +
-            '<rect x="33" y="9" width="54" height="12" rx="6" fill="#728fac"/>' +
-            '<rect x="36" y="11" width="48" height="3.2" rx="1.6" fill="rgba(49,82,106,.7)"/>' +
+            '<rect x="33" y="9" width="54" height="12" rx="6" fill="#dbd7dd"/>' +
+            '<rect x="36" y="11" width="48" height="3.2" rx="1.6" fill="rgba(42,38,32,.7)"/>' +
             '<rect x="33" y="18" width="54" height="3" rx="1.5" fill="rgba(122,88,58,.8)"/>' +
             '<rect x="38" y="21" width="44" height="5" rx="2.5" fill="rgba(241,235,224,.75)"/>' +
             '<path d="M30 31 h60 a12 12 0 0 1 12 12 v69 a28 28 0 0 1 -28 28 h-28 a28 28 0 0 1 -28 -28 v-69 a12 12 0 0 1 12 -12 z" ' +
-            'fill="rgba(241,235,224,.62)" stroke="rgba(49,82,106,.30)" stroke-width="1.2"/>' +
+            'fill="rgba(241,235,224,.62)" stroke="rgba(42,38,32,.30)" stroke-width="1.2"/>' +
             '<path d="M30 31 h60 a12 12 0 0 1 12 12 v69 a28 28 0 0 1 -28 28 h-28 a28 28 0 0 1 -28 -28 v-69 a12 12 0 0 1 12 -12 z" ' +
             'fill="url(#rel-glass)"/>' +
             '<ellipse cx="60" cy="112" rx="34" ry="30" fill="url(#rel-glow)"/>' +
-            '<path d="M26 102 q34 10 68 0 v10 a28 28 0 0 1 -28 28 h-12 a28 28 0 0 1 -28 -28 z" fill="rgba(61,86,104,.09)"/>' +
-            '<path d="M44 44 v50" stroke="rgba(49,82,106,.26)" stroke-width="2.4" stroke-linecap="round"/>' +
-            '<path d="M49 47 v28" stroke="rgba(49,82,106,.13)" stroke-width="1.1" stroke-linecap="round"/>' +
-            '<path d="M79 54 v38" stroke="rgba(61,86,104,.16)" stroke-width="1.6" stroke-linecap="round"/>' +
+            '<path d="M26 102 q34 10 68 0 v10 a28 28 0 0 1 -28 28 h-12 a28 28 0 0 1 -28 -28 z" fill="rgba(42,38,32,.09)"/>' +
+            '<path d="M44 44 v50" stroke="rgba(42,38,32,.26)" stroke-width="2.4" stroke-linecap="round"/>' +
+            '<path d="M49 47 v28" stroke="rgba(42,38,32,.13)" stroke-width="1.1" stroke-linecap="round"/>' +
+            '<path d="M79 54 v38" stroke="rgba(42,38,32,.16)" stroke-width="1.6" stroke-linecap="round"/>' +
             flies +
             '<text class="rel-jar-count" x="60" y="126" text-anchor="middle">' + n + '</text>' +
             '</svg>';
@@ -2680,7 +2680,7 @@
             box.setAttribute("aria-hidden", "true");
             document.body.appendChild(box);
         }
-        var colors = ["#6b8198", "#6d859d", "#66819e", "#66819e", "#66819e"];
+        var colors = ["#dbd7dd", "#dbd7dd", "#dbd7dd", "#dbd7dd", "#dbd7dd"];
         var n = Math.max(4, Math.min(28, num(count, 12)));
         for (var i = 0; i < n; i++) {
             var s = document.createElement("span");

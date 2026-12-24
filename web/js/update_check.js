@@ -371,7 +371,7 @@
         'justify-content:center;overflow:auto;}',
         '.upd-back.critical .upd-body{flex:0 0 auto;}',
         '.upd-kicker{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#6b6357;}',
-        '.upd-title{margin-top:8px;font-size:17px;font-weight:700;color:var(--amber-bright,#66819e);line-height:1.3;}',
+        '.upd-title{margin-top:8px;font-size:17px;font-weight:700;color:var(--amber-bright,#dbd7dd);line-height:1.3;}',
         '.upd-sub{margin-top:4px;font-size:11px;color:#6b6357;}',
         '.upd-body{flex:1;min-height:0;}',
         '.upd-notes{margin:14px 0 0;padding-left:18px;font-size:12px;line-height:1.55;color:#464036;}',
@@ -381,7 +381,7 @@
         '.upd-btn{display:block;width:100%;padding:12px 14px;background:#e9e2d5;color:#2c2822;',
         'border:1px solid #e0d7c8;border-radius:10px;font:inherit;font-size:13px;cursor:pointer;}',
         '.upd-btn:active{transform:translateY(1px);}',
-        '.upd-btn-primary{background:var(--amber,#66819e);border-color:var(--amber,#66819e);',
+        '.upd-btn-primary{background:var(--amber,#dbd7dd);border-color:var(--amber,#dbd7dd);',
         'color:#f8f4eb;font-weight:700;}',
         '.upd-btn-ghost{background:transparent;color:#6b6357;border-color:#e0d7c8;}',
         '.upd-back.critical .upd-actions{flex-direction:row;flex-wrap:wrap;}',
@@ -389,12 +389,12 @@
         '.upd-foot{margin-top:12px;font-size:10px;color:#6b6357;line-height:1.4;}',
         /* панель «О приложении» в профиле */
         '.upd-about-row{display:flex;align-items:center;justify-content:space-between;gap:12px;}',
-        '.upd-about-ver{font-size:12px;color:var(--amber,#66819e);letter-spacing:.04em;}',
+        '.upd-about-ver{font-size:12px;color:var(--amber,#dbd7dd);letter-spacing:.04em;}',
         '.upd-about-hint{font-size:10px;color:var(--ash,#6b6357);margin-top:6px;line-height:1.4;}',
         /* постоянная плашка «Доступно обновление X»: остаётся, даже когда
            модалку закрыли или отложили */
-        '.upd-about-banner{margin-top:8px;padding:9px 11px;border:1px solid rgba(49,82,106,.55);',
-        'border-radius:9px;background:rgba(49,82,106,.09);color:var(--amber,#66819e);',
+        '.upd-about-banner{margin-top:8px;padding:9px 11px;border:1px solid rgba(42,38,32,.55);',
+        'border-radius:9px;background:rgba(42,38,32,.09);color:var(--amber,#dbd7dd);',
         'font-size:11px;font-weight:700;line-height:1.35;cursor:pointer;}',
         '.upd-about-banner[hidden]{display:none;}',
         '.upd-about-banner:active{transform:translateY(1px);}'

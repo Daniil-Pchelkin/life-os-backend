@@ -79,9 +79,9 @@
 
     var PHASE_COLOR = {
         WAKE: "var(--ash-dark, #e0d7c8)",
-        LIGHT: "var(--amber-dim, #596674)",
-        DEEP: "var(--amber, #66819e)",
-        REM: "var(--sp-pair, #6b8198)"
+        LIGHT: "var(--amber-dim, #35332d)",
+        DEEP: "var(--amber, #dbd7dd)",
+        REM: "var(--sp-pair, #dbd7dd)"
     };
 
     /* ------------------------------------------------------------------ */
@@ -1648,7 +1648,7 @@
         return '' +
             '<svg class="slp-ring" viewBox="0 0 120 120" aria-hidden="true">' +
             '  <circle cx="60" cy="60" r="' + R + '" fill="none" stroke="rgba(28,26,22,.06)" stroke-width="5"/>' +
-            '  <circle cx="60" cy="60" r="' + R + '" fill="none" stroke="var(--amber, #66819e)" stroke-width="5"' +
+            '  <circle cx="60" cy="60" r="' + R + '" fill="none" stroke="var(--amber, #dbd7dd)" stroke-width="5"' +
             '    stroke-linecap="round" stroke-dasharray="' + dash.toFixed(2) + ' ' + C.toFixed(2) + '"' +
             '    transform="rotate(-90 60 60)"/>' +
             '  <text x="60" y="64" text-anchor="middle" class="slp-ring-num">' + label + '</text>' +

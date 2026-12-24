@@ -32,29 +32,29 @@
     var TROPHY_ART =
         '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true">' +
         '<defs>' +
-        '<radialGradient id="vuRecGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#66819e" stop-opacity=".32"/><stop offset="1" stop-color="#66819e" stop-opacity="0"/></radialGradient>' +
-        '<linearGradient id="vuRecGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#66819e"/><stop offset="1" stop-color="#728fac"/></linearGradient>' +
+        '<radialGradient id="vuRecGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#dbd7dd" stop-opacity=".32"/><stop offset="1" stop-color="#dbd7dd" stop-opacity="0"/></radialGradient>' +
+        '<linearGradient id="vuRecGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dbd7dd"/><stop offset="1" stop-color="#dbd7dd"/></linearGradient>' +
         '</defs>' +
         '<circle cx="48" cy="48" r="45" fill="url(#vuRecGlow)"/>' +
-        '<circle class="vu-fx-pulse" cx="48" cy="48" r="34" stroke="#66819e" stroke-opacity=".25" stroke-width="1" stroke-dasharray="2 5"/>' +
+        '<circle class="vu-fx-pulse" cx="48" cy="48" r="34" stroke="#dbd7dd" stroke-opacity=".25" stroke-width="1" stroke-dasharray="2 5"/>' +
         '<g class="vu-fx-swing">' +
-        '<path d="M34 22h28v13a14 14 0 0 1-28 0z" fill="#f1ebe0" stroke="#66819e" stroke-width="1.7"/>' +
-        '<path d="M34 26H23a10 10 0 0 0 11 12M62 26h11a10 10 0 0 1-11 12" stroke="#66819e" stroke-opacity=".65" stroke-width="1.5" stroke-linecap="round"/>' +
+        '<path d="M34 22h28v13a14 14 0 0 1-28 0z" fill="#f1ebe0" stroke="#dbd7dd" stroke-width="1.7"/>' +
+        '<path d="M34 26H23a10 10 0 0 0 11 12M62 26h11a10 10 0 0 1-11 12" stroke="#dbd7dd" stroke-opacity=".65" stroke-width="1.5" stroke-linecap="round"/>' +
         '<path d="M48 29l2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z" fill="url(#vuRecGrad)"/>' +
         '</g>' +
-        '<path d="M48 51v13" stroke="#66819e" stroke-width="1.7" stroke-linecap="round"/>' +
-        '<path d="M35 71h26" stroke="#66819e" stroke-width="1.8" stroke-linecap="round"/>' +
-        '<circle class="vu-fx-float" cx="17" cy="30" r="2" fill="#66819e"/>' +
-        '<circle class="vu-fx-float2" cx="80" cy="40" r="1.6" fill="#66819e" opacity=".7"/>' +
-        '<circle class="vu-fx-float" cx="75" cy="16" r="1.2" fill="#66819e" opacity=".7"/>' +
+        '<path d="M48 51v13" stroke="#dbd7dd" stroke-width="1.7" stroke-linecap="round"/>' +
+        '<path d="M35 71h26" stroke="#dbd7dd" stroke-width="1.8" stroke-linecap="round"/>' +
+        '<circle class="vu-fx-float" cx="17" cy="30" r="2" fill="#dbd7dd"/>' +
+        '<circle class="vu-fx-float2" cx="80" cy="40" r="1.6" fill="#dbd7dd" opacity=".7"/>' +
+        '<circle class="vu-fx-float" cx="75" cy="16" r="1.2" fill="#dbd7dd" opacity=".7"/>' +
         '</svg>';
 
     var MEDAL_EMPTY_ART =
         '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
-        '<circle cx="32" cy="24" r="13" stroke="#66819e" stroke-width="1.6" opacity=".7"/>' +
-        '<circle cx="32" cy="24" r="8" stroke="#66819e" stroke-width="1" opacity=".4"/>' +
-        '<path d="M25 35l-6 22 13-7 13 7-6-22" stroke="#66819e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>' +
-        '<circle cx="32" cy="24" r="2" fill="#66819e" opacity=".8"/>' +
+        '<circle cx="32" cy="24" r="13" stroke="#dbd7dd" stroke-width="1.6" opacity=".7"/>' +
+        '<circle cx="32" cy="24" r="8" stroke="#dbd7dd" stroke-width="1" opacity=".4"/>' +
+        '<path d="M25 35l-6 22 13-7 13 7-6-22" stroke="#dbd7dd" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>' +
+        '<circle cx="32" cy="24" r="2" fill="#dbd7dd" opacity=".8"/>' +
         '</svg>';
 
     var HERO_HTML =

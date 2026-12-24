@@ -84,14 +84,14 @@
 /* --- двенадцать характеров: плоские чернила/терракота подложки ------- */
 /* Залитые: эмблема-печать. Контурные: бумажный медальон. */
 .avatar-kit[data-avatar="ember"] {
-    --av-bg: var(--accent, #7290af);
+    --av-bg: var(--accent, #595348);
     --av-fg: var(--paper-card, #faf7ef);
-    --av-ring: var(--accent-dark, #587088);
+    --av-ring: var(--accent-dark, #35332d);
 }
 .avatar-kit[data-avatar="aurora"] {
     --av-bg: var(--paper-card, #faf7ef);
-    --av-fg: var(--accent-dark, #587088);
-    --av-ring: var(--accent, #7290af);
+    --av-fg: var(--accent-dark, #35332d);
+    --av-ring: var(--accent, #595348);
 }
 .avatar-kit[data-avatar="midnight"] {
     --av-bg: var(--ink, #1e1b16);
@@ -115,7 +115,7 @@
 }
 .avatar-kit[data-avatar="wine"] {
     --av-bg: var(--paper-card, #faf7ef);
-    --av-fg: var(--accent-dark, #587088);
+    --av-fg: var(--accent-dark, #35332d);
     --av-ring: var(--ink, #1e1b16);
 }
 .avatar-kit[data-avatar="ash"] {
@@ -125,12 +125,12 @@
 }
 .avatar-kit[data-avatar="coral"] {
     --av-bg: var(--paper-card, #faf7ef);
-    --av-fg: var(--accent, #7290af);
-    --av-ring: var(--accent, #7290af);
+    --av-fg: var(--accent, #595348);
+    --av-ring: var(--accent, #595348);
 }
 .avatar-kit[data-avatar="mint"] {
     --av-bg: var(--paper-deep, #e8dfcf);
-    --av-fg: var(--accent-dark, #587088);
+    --av-fg: var(--accent-dark, #35332d);
     --av-ring: var(--rule-strong, #9e9078);
 }
 .avatar-kit[data-avatar="plum"] {
@@ -211,7 +211,7 @@
     right: 0;
     top: -1px;
     height: 3px;
-    background: var(--accent, #7290af);
+    background: var(--accent, #595348);
     opacity: 0;
     pointer-events: none;
 }
@@ -219,7 +219,7 @@
 .avatar-choice:hover { background: rgba(30, 27, 22, 0.04); }
 .avatar-choice:hover .avatar-kit { transform: none; }
 .avatar-choice:active .avatar-kit { transform: scale(0.94); }
-.avatar-choice:focus-visible { outline: 2px solid var(--accent, #7290af); outline-offset: -3px; }
+.avatar-choice:focus-visible { outline: 2px solid var(--accent, #595348); outline-offset: -3px; }
 
 .avatar-choice.is-on {
     background: var(--paper-card, #faf7ef);
@@ -240,7 +240,7 @@
 }
 
 .avatar-choice.is-on .avatar-choice-name {
-    color: var(--accent-dark, #587088);
+    color: var(--accent-dark, #35332d);
     font-weight: 600;
 }
 

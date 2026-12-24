@@ -397,18 +397,18 @@
                 bg: "#111215",
                 grid: "rgba(240,235,225,0.07)",
                 idle: "rgba(240,235,225,0.30)",
-                line: "#acc8e4",
-                glow: "rgba(158,184,204,0.40)",
-                dot: "#acc8e4"
+                line: "#dbd7dd",
+                glow: "rgba(232,226,216,0.40)",
+                dot: "#dbd7dd"
             };
         }
         return {
             bg: "#f8f4eb",
-            grid: "rgba(49,82,106,0.07)",
-            idle: "rgba(49,82,106,0.35)",
-            line: "#66819e",
-            glow: "rgba(49,82,106,0.45)",
-            dot: "#66819e"
+            grid: "rgba(42,38,32,0.07)",
+            idle: "rgba(42,38,32,0.35)",
+            line: "#dbd7dd",
+            glow: "rgba(42,38,32,0.45)",
+            dot: "#dbd7dd"
         };
     }
 

@@ -28,23 +28,23 @@
     --rp-text: #1e1b16;
     --rp-ash: #6f6759;
     --rp-dim: #6f6759;
-    --rp-amber: #7290af;
-    --rp-amber-bright: #587088;
-    --rp-amber-dim: #7290af;
-    --rp-orange: #7290af;
+    --rp-amber: #595348;
+    --rp-amber-bright: #35332d;
+    --rp-amber-dim: #595348;
+    --rp-orange: #595348;
     --rp-green: #566b4a;
     --rp-good: #566b4a;
-    --rp-cyan: #476372;
-    --rp-blue: #476372;
+    --rp-cyan: #35332d;
+    --rp-blue: #35332d;
     --rp-violet: #72596a;
-    --rp-pink: #6a7e92;
-    --rp-bad: #637a92;
+    --rp-pink: #35332d;
+    --rp-bad: #35332d;
 }
 
 /* ---------- 1. Шапка-сводка: лист с терракотовой линейкой ---------- */
 :root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-hero {
     border: 1px solid #d3c8b4;
-    border-top: 2px solid #7290af;
+    border-top: 2px solid #595348;
     background: #faf7ef;
     box-shadow: none;
 }
@@ -81,7 +81,7 @@
 /* ---------- 3. «Главное за всё время» ---------- */
 :root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-pulse {
     border-color: #d3c8b4;
-    border-left: 2px solid #7290af;
+    border-left: 2px solid #595348;
     background: #faf7ef;
     box-shadow: none;
 }
@@ -90,7 +90,7 @@
 :root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-zero,
 :root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel.rp-info .rp-ig-void {
     border: 1px solid #d3c8b4;
-    border-top: 2px solid #7290af;
+    border-top: 2px solid #595348;
     background: #faf7ef;
     box-shadow: none;
 }
@@ -123,8 +123,8 @@
 :root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-tab.on {
     background: #faf7ef;
     border-color: #a4977e;
-    border-bottom: 2px solid #7290af;
-    color: #587088;
+    border-bottom: 2px solid #595348;
+    color: #35332d;
     box-shadow: none;
 }
 :root:not([data-theme="light"]):not([data-theme="black"]) #view-reports #reports-panel .rp-tabs {

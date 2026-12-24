@@ -30,8 +30,8 @@
     height: 2px;
     width: 42%;
     border-radius: 2px;
-    background: linear-gradient(90deg, rgba(49,82,106,0), #66819e 55%, rgba(49,82,106,0.95));
-    box-shadow: 0 0 10px rgba(49,82,106,0.45);
+    background: linear-gradient(90deg, rgba(42,38,32,0), #595348 55%, rgba(42,38,32,0.95));
+    box-shadow: 0 0 10px rgba(42,38,32,0.45);
     animation: vlSlide 1.1s ease-in-out infinite;
 }
 
@@ -102,8 +102,8 @@ body {
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    border: 1.5px solid rgba(49,82,106,0.18);
-    border-top-color: #66819e;
+    border: 1.5px solid rgba(42,38,32,0.18);
+    border-top-color: #595348;
     animation: sfVwSpin 0.8s linear infinite;
 }
 

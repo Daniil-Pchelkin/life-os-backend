@@ -66,7 +66,7 @@
    -------------------------------------------------------------------------- */
 .u2-streak-dot.is-live {
   animation: none !important;
-  box-shadow: 0 0 0 1px rgba(49,82,106,.22), 0 0 6px rgba(49,82,106,.45) !important;
+  box-shadow: 0 0 0 1px rgba(42,38,32,.22), 0 0 6px rgba(42,38,32,.45) !important;
 }
 
 .u2-streak-dot.is-live::after {
@@ -74,7 +74,7 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(49,82,106,.55);
+  box-shadow: 0 0 0 1px rgba(42,38,32,.55);
   pointer-events: none;
   animation: syn-dot-ring 2.6s ease-out infinite;
   will-change: transform, opacity;
@@ -101,7 +101,7 @@
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: 0 0 0 1px rgba(49,82,106,.5), 0 0 16px rgba(49,82,106,.28);
+  box-shadow: 0 0 0 1px rgba(42,38,32,.5), 0 0 16px rgba(42,38,32,.28);
   animation: syn-fab-halo 3.4s ease-in-out .9s infinite;
   will-change: transform, opacity;
 }
