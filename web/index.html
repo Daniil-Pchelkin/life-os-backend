@@ -72,13 +72,13 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
       без CDN в рантайме: CSP script-src 'self' разрешает и сам движок, и его
       worker с того же origin. Подключается только к разделу «Книги».
     -->
-    <link rel="stylesheet" href="css/fonts.css">
+    <link rel="stylesheet" href="css/fonts.css?v=165">
     <!--
       Дизайн-токены темы (CSS-переменные) живут только в css/tokens.css.
       Ссылка стоит ПЕРЕД inline <style>: порядок каскада не меняется,
       переменные доступны всем правилам ниже.
     -->
-    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/tokens.css?v=165">
     <style>
         * {
             box-sizing: border-box;
@@ -1572,20 +1572,20 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
       Единый слой дизайна курсов — ПРАВЬ ВИД КУРСОВ ЗДЕСЬ.
       Подключён последним, чтобы перекрывать старые копии правил в inline <style>.
     -->
-    <link rel="stylesheet" href="css/courses.css">
+    <link rel="stylesheet" href="css/courses.css?v=165">
     <!-- Сфера «Люди»: друзья, чат и шеринг результатов (см. js/friends.js). -->
-    <link rel="stylesheet" href="css/friends.css">
+    <link rel="stylesheet" href="css/friends.css?v=165">
     <!-- Сфера «Отношения»: пары, тепло, банка моментов (см. js/relationship.js). -->
-    <link rel="stylesheet" href="css/relationship.css">
-    <link rel="stylesheet" href="css/avatars.css">
-<link rel="stylesheet" href="css/pulse.css">
-<link rel="stylesheet" href="css/sleep_tracker.css">
-<link rel="stylesheet" href="css/voice_power.css">
-<link rel="stylesheet" href="css/motion.css">
-<link rel="stylesheet" href="css/evening_ritual.css">
-<link rel="stylesheet" href="css/health_connect.css">
-<link rel="stylesheet" href="css/view_loading.css">
-    <link rel="stylesheet" href="css/settings_fullscreen.css">
+    <link rel="stylesheet" href="css/relationship.css?v=165">
+    <link rel="stylesheet" href="css/avatars.css?v=165">
+<link rel="stylesheet" href="css/pulse.css?v=165">
+<link rel="stylesheet" href="css/sleep_tracker.css?v=165">
+<link rel="stylesheet" href="css/voice_power.css?v=165">
+<link rel="stylesheet" href="css/motion.css?v=165">
+<link rel="stylesheet" href="css/evening_ritual.css?v=165">
+<link rel="stylesheet" href="css/health_connect.css?v=165">
+<link rel="stylesheet" href="css/view_loading.css?v=165">
+    <link rel="stylesheet" href="css/settings_fullscreen.css?v=165">
     <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
     <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
@@ -1594,40 +1594,40 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
 <script>
 (function(){try{var t=(localStorage.getItem("axiom_theme")||"").toLowerCase();var b=(t==="black"||t==="dark"||t==="night"||t==="obsidian");document.documentElement.setAttribute("data-theme",b?"black":"paper");document.documentElement.style.colorScheme=b?"dark":"light";}catch(e){document.documentElement.setAttribute("data-theme","paper");}})();
 </script>
-<link rel="stylesheet" href="css/fx_plus.css">
-  <link rel="stylesheet" href="css/intro.css">
-  <link rel="stylesheet" href="css/tutorial.css">
-  <link rel="stylesheet" href="css/analytics.css">
-  <link rel="stylesheet" href="css/planner.css">
-  <link rel="stylesheet" href="css/weather.css">
-    <link rel="stylesheet" href="css/backgrounds.css">
-  <link rel="stylesheet" href="css/reports.css">
-    <link rel="stylesheet" href="css/visuals.css">
-    <link rel="stylesheet" href="css/assistant_ai.css">
+<link rel="stylesheet" href="css/fx_plus.css?v=165">
+  <link rel="stylesheet" href="css/intro.css?v=165">
+  <link rel="stylesheet" href="css/tutorial.css?v=165">
+  <link rel="stylesheet" href="css/analytics.css?v=165">
+  <link rel="stylesheet" href="css/planner.css?v=165">
+  <link rel="stylesheet" href="css/weather.css?v=165">
+    <link rel="stylesheet" href="css/backgrounds.css?v=165">
+  <link rel="stylesheet" href="css/reports.css?v=165">
+    <link rel="stylesheet" href="css/visuals.css?v=165">
+    <link rel="stylesheet" href="css/assistant_ai.css?v=165">
     <!-- Единый нейронный фон (как в «Графе мыслей»): слой #synapse-ambient и фиксация тёмной темы. -->
-    <link rel="stylesheet" href="css/graph_bg.css">
-  <link rel="stylesheet" href="css/social_feed.css">
-  <link rel="stylesheet" href="css/social_composer.css">
-  <link rel="stylesheet" href="css/analytics_gray.css">
-  <link rel="stylesheet" href="css/profile.css">
-  <link rel="stylesheet" href="css/chats.css">
-  <link rel="stylesheet" href="css/fullscreen_panels.css">
-  <link rel="stylesheet" href="css/assistant_orb.css">
-  <link rel="stylesheet" href="css/perf.css">
-  <script src="js/perf.js"></script>
+    <link rel="stylesheet" href="css/graph_bg.css?v=165">
+  <link rel="stylesheet" href="css/social_feed.css?v=165">
+  <link rel="stylesheet" href="css/social_composer.css?v=165">
+  <link rel="stylesheet" href="css/analytics_gray.css?v=165">
+  <link rel="stylesheet" href="css/profile.css?v=165">
+  <link rel="stylesheet" href="css/chats.css?v=165">
+  <link rel="stylesheet" href="css/fullscreen_panels.css?v=165">
+  <link rel="stylesheet" href="css/assistant_orb.css?v=165">
+  <link rel="stylesheet" href="css/perf.css?v=165">
+  <script src="js/perf.js?v=165"></script>
 
     <!-- ===== ЗАСТАВКА ЗАГРУЗКИ =====
          Стили заставки живут в <head> и подключаются раньше body: иначе
          первый кадр мигнёт пустым белым/чёрным экраном до загрузки CSS.
          Логику снятия заставки см. в скрипте перед </body>. -->
-    <link rel="stylesheet" href="css/journal.css">
-    <link rel="stylesheet" href="css/themes.css">
-    <link rel="stylesheet" href="css/themes_shell.css">
-    <link rel="stylesheet" href="css/themes_health.css">
-    <link rel="stylesheet" href="css/themes_learn.css">
-    <link rel="stylesheet" href="css/themes_data.css">
-<link rel="stylesheet" href="css/themes_social.css">
-<link rel="stylesheet" href="css/themes_edges.css">
+    <link rel="stylesheet" href="css/journal.css?v=165">
+    <link rel="stylesheet" href="css/themes.css?v=165">
+    <link rel="stylesheet" href="css/themes_shell.css?v=165">
+    <link rel="stylesheet" href="css/themes_health.css?v=165">
+    <link rel="stylesheet" href="css/themes_learn.css?v=165">
+    <link rel="stylesheet" href="css/themes_data.css?v=165">
+<link rel="stylesheet" href="css/themes_social.css?v=165">
+<link rel="stylesheet" href="css/themes_edges.css?v=165">
 <style id="splash-style">
         /* Заставка — обложка «полевого журнала»: тёплая бумага, чернила,
            терракота. Только тонкая рамка, линейная печать-синапс и
@@ -1751,9 +1751,9 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
     <!-- JuiceEngine: тактильная отдача, звук и canvas-эффекты.
          Обычный (не defer) скрипт: ядро ниже вызывает window.Juice
          сразу при первом рендере шапки. -->
-    <script src="js/juice/juice.js"></script>
-    <script src="js/audio/music.js"></script>
-<link rel="stylesheet" href="css/palette.css">
+    <script src="js/juice/juice.js?v=165"></script>
+    <script src="js/audio/music.js?v=165"></script>
+<link rel="stylesheet" href="css/palette.css?v=165">
 </head>
 <body>
     <!-- Единый нейронный фон: фиксированный слой под контентом (z-index:0, .hud-shell z-index:2). -->
@@ -2667,10 +2667,10 @@ img-src 'self' data: blob: https://*.ytimg.com https://*.ggpht.com https://91-22
     </div>
 
 
-    <script src="js/native/telegram_link.js"></script>
-    <script src="js/native/background.js"></script>
-    <script src="js/features/assistant/ai_chat.js"></script>
-    <script src="js/features/assistant/voice_overlay.js"></script>
+    <script src="js/native/telegram_link.js?v=165"></script>
+    <script src="js/native/background.js?v=165"></script>
+    <script src="js/features/assistant/ai_chat.js?v=165"></script>
+    <script src="js/features/assistant/voice_overlay.js?v=165"></script>
     <script>
         const PILLARS = [
             { id: "mind", code: "CL-1", short: "РАЗУМ", ru: "Разум и Интеллект", archetype: "СТРАТЕГ РАЗУМА", nx: 52, ny: 92, tx: 162, ty: 82 },
@@ -12777,7 +12777,7 @@ const COURSE_QUIZ_FIX = {
             }
             __modLoads[name] = new Promise((resolve) => {
                 const s = document.createElement("script");
-                s.src = "js/" + name + ".js";
+                s.src = "js/" + name + ".js?v=165";
                 s.async = false;              // порядок как в списке раздела
                 s.dataset.appModule = name;
                 s.onload = () => {
@@ -13192,21 +13192,21 @@ const COURSE_QUIZ_FIX = {
         }).then(finish, function () { clearTimeout(slowTimer); finish(); });
     })();
     </script>
-    <script src="js/features/widgets/widget_sync.js" defer></script>
-    <script src="js/features/backup/backup.js" defer></script>
-    <script src="js/features/motion/haptics.js" defer></script>
-    <script src="js/features/motion/motion.js" defer></script>
-    <script src="js/features/ritual/evening_ritual.js" defer></script>
+    <script src="js/features/widgets/widget_sync.js?v=165" defer></script>
+    <script src="js/features/backup/backup.js?v=165" defer></script>
+    <script src="js/features/motion/haptics.js?v=165" defer></script>
+    <script src="js/features/motion/motion.js?v=165" defer></script>
+    <script src="js/features/ritual/evening_ritual.js?v=165" defer></script>
     <!-- ripple.js отключён: он рисовал вспышку на весь экран при каждом касании. -->
-    <script src="js/features/intro/intro.js" defer></script>
-    <script src="js/features/tutorial/tutorial.js" defer></script>
-    <script src="js/features/analytics/analytics.js" defer></script>
-    <script src="js/features/visuals/visuals.js" defer></script>
-    <script src="js/features/planner/schedule.js" defer></script>
-    <script src="js/features/planner/intake.js" defer></script>
-    <script src="js/features/weather/weather.js" defer></script>
-    <script src="js/fullscreen_panels.js" defer></script>
-    <script src="js/assistant_orb.js" defer></script>
+    <script src="js/features/intro/intro.js?v=165" defer></script>
+    <script src="js/features/tutorial/tutorial.js?v=165" defer></script>
+    <script src="js/features/analytics/analytics.js?v=165" defer></script>
+    <script src="js/features/visuals/visuals.js?v=165" defer></script>
+    <script src="js/features/planner/schedule.js?v=165" defer></script>
+    <script src="js/features/planner/intake.js?v=165" defer></script>
+    <script src="js/features/weather/weather.js?v=165" defer></script>
+    <script src="js/fullscreen_panels.js?v=165" defer></script>
+    <script src="js/assistant_orb.js?v=165" defer></script>
     <script>
     /* Слоты для аппаратных функций (пульс, сон, голос). Пересоздаются
        после каждого рендера раздела, чтобы модули всегда могли смонтироваться. */

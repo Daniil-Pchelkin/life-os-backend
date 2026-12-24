@@ -6,33 +6,46 @@
    остаются прежними: мы лишь меняем оформление и внутреннее содержимое.
    ========================================================================== */
 
-/* Тёмная обсидианово-золотая сфера: линии читаются, низ остаётся глубоким. */
+/* Круглая сфера без квадратной обёртки: светлая тема — терракота, тёмная — кость. */
 #u2-assist-open.syn-orb-ready {
-  overflow: visible;
-  background:
-    radial-gradient(circle at 32% 24%, #e0d7c8 0%, #f1ebe0 36%, #f8f4eb 72%, #f8f4eb 100%);
-  border-color: rgba(42,38,32,.64);
-  color: #595348;
-  box-shadow:
-    0 0 0 4px rgba(42,38,32,.13),
-    0 14px 32px rgba(248,244,235,.52),
-    0 0 24px rgba(42,38,32,.34),
-    inset 0 1px 1px rgba(42,38,32,.26),
-    inset 0 -6px 12px rgba(248,244,235,.55);
+  --orb-body-hi: #fbf2e2;
+  --orb-body: #efe6d4;
+  --orb-line: #d95f2b;
+  --orb-line2: #a43f18;
+  --orb-glow: #d95f2b;
+  --orb-inner-dot: #f4ead8;
+  width: 56px !important;
+  height: 56px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  background: transparent !important;
+  color: #d95f2b !important;
+  box-shadow: none !important;
+  filter: drop-shadow(0 4px 10px rgba(42, 38, 32, .16));
 }
-
-#u2-assist-open.syn-orb-ready:hover {
-  box-shadow:
-    0 0 0 5px rgba(42,38,32,.17),
-    0 18px 36px rgba(248,244,235,.55),
-    0 0 32px rgba(42,38,32,.46),
-    inset 0 1px 1px rgba(42,38,32,.3),
-    inset 0 -6px 12px rgba(248,244,235,.55);
+html[data-theme="black"] #u2-assist-open.syn-orb-ready {
+  --orb-body-hi: #4a443b;
+  --orb-body: #151412;
+  --orb-line: #efe8dd;
+  --orb-line2: #9b9488;
+  --orb-glow: #efe8dd;
+  --orb-inner-dot: #151412;
+  color: #efe8dd !important;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, .55));
 }
-
+#u2-assist-open.syn-orb-ready:hover,
+#u2-assist-open.syn-orb-ready:active {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  transform: none;
+}
 #u2-assist-open.syn-orb-ready:focus-visible {
-  outline: 2px solid rgba(42,38,32,.85);
+  outline: 2px solid var(--orb-line);
   outline-offset: 3px;
+  border-radius: 50%;
 }
 
 /* Старый смайлик/звёздочка больше не показывается — узел кнопки не заменяем. */
@@ -63,13 +76,37 @@
 #u2-assist-open .syn-orb__wire {
   transform-box: view-box;
   transform-origin: 50% 50%;
-  animation: syn-orb-spin 34s linear infinite;
+  animation: syn-orb-spin 16s linear infinite;
   will-change: transform;
 }
 
 @keyframes syn-orb-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+/* Линии-связи и узлы дышат, пунктир течёт по строкам. */
+#u2-assist-open .syn-orb__links {
+  animation: syn-orb-links 3.4s ease-in-out infinite;
+}
+#u2-assist-open .syn-orb__links line {
+  stroke-dasharray: 2 2.6;
+  animation: syn-orb-dash 2.8s linear infinite;
+}
+#u2-assist-open .syn-orb__nodes {
+  animation: syn-orb-nodes 4.6s ease-in-out infinite;
+}
+@keyframes syn-orb-links {
+  0%, 100% { opacity: .35; }
+  50% { opacity: 1; }
+}
+@keyframes syn-orb-dash {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -9.2; }
+}
+@keyframes syn-orb-nodes {
+  0%, 100% { opacity: .65; }
+  50% { opacity: 1; }
 }
 
 /* Едва заметное «дыхание» центрального синапса — только opacity. */
@@ -86,10 +123,12 @@
 }
 
 /* Свёрнутая панель / док-палочка / drag: анимации не крутятся впустую. */
-#u2-assist-open.is-open .syn-orb__wire,
-#u2-assist-open.is-open .syn-orb__pulse,
-#u2-assist-open.u2-dragging .syn-orb__wire,
-#u2-assist-open.u2-dragging .syn-orb__pulse {
+#u2-assist-open.is-open .syn-orb__wire, #u2-assist-open.is-open .syn-orb__pulse,
+#u2-assist-open.is-open .syn-orb__links, #u2-assist-open.is-open .syn-orb__links line,
+#u2-assist-open.is-open .syn-orb__nodes,
+#u2-assist-open.u2-dragging .syn-orb__wire, #u2-assist-open.u2-dragging .syn-orb__pulse,
+#u2-assist-open.u2-dragging .syn-orb__links, #u2-assist-open.u2-dragging .syn-orb__links line,
+#u2-assist-open.u2-dragging .syn-orb__nodes {
   animation-play-state: paused;
 }
 
@@ -110,8 +149,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #u2-assist-open .syn-orb__wire,
-  #u2-assist-open .syn-orb__pulse {
+  #u2-assist-open .syn-orb__wire, #u2-assist-open .syn-orb__pulse,
+  #u2-assist-open .syn-orb__links, #u2-assist-open .syn-orb__links line, #u2-assist-open .syn-orb__nodes {
     animation: none;
   }
 }

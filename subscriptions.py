@@ -324,6 +324,19 @@ def create_sbp_order(telegram_id: int, username: str, plan_id: str,
     token = sbp.make_token()
     with connection() as conn, cursor(conn) as cur:
         ensure_user(cur, telegram_id, username)
+        # Заказ доната ссылается на plan_id='donate' по внешнему ключу.
+        # Скрытый служебный план нужен только для целостности БД и не попадает
+        # в витрину (он не описан в payments.PLANS и помечен is_active=false).
+        cur.execute(
+            """
+            INSERT INTO plans
+                (plan_id, title, months, price_kop, base_kop, badge,
+                 is_featured, sort_order, is_active, is_lifetime)
+            VALUES ('donate', 'Поддержка проекта', 1, 1000, 1000, NULL,
+                    FALSE, 99, FALSE, FALSE)
+            ON CONFLICT (plan_id) DO NOTHING
+            """
+        )
         cur.execute(
             """
             INSERT INTO sbp_orders

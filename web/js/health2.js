@@ -7624,6 +7624,7 @@ var GROUPS = [
             ".h2-row-wrap{flex-wrap:wrap;gap:6px;margin-top:8px}" +
             ".h2-disc-inline{margin-top:8px;font-size:9px;color:var(--ash-dark);line-height:1.5}" +
             ".h2-kbinner{display:none}" +
+            ".h2-kb1 .h2-groups,.h2-kb1 .h2-kb-syms{display:none!important}" +
             ".h2-kbinner.on{display:block}" +
             ".h2-legacy{position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden}" +
             /* Восемь разделов: каждый живой блок index.html получает data-h2x
