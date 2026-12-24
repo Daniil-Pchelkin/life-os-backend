@@ -530,8 +530,8 @@
         var off = c * (1 - p / 100);
         return '<div class="vr-ring" role="img" aria-label="' + esc(sub + ": " + label) + '">' +
             '<svg viewBox="0 0 76 76" width="76" height="76" aria-hidden="true">' +
-            '<defs><linearGradient id="vrGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e3b6"/><stop offset="1" stop-color="#c49a57"/></linearGradient></defs>' +
-            '<circle cx="38" cy="38" r="' + r + '" fill="none" stroke="rgba(232,226,213,.09)" stroke-width="5"/>' +
+            '<defs><linearGradient id="vrGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a63a24"/><stop offset="1" stop-color="#b5482e"/></linearGradient></defs>' +
+            '<circle cx="38" cy="38" r="' + r + '" fill="none" stroke="rgba(44,40,34,.09)" stroke-width="5"/>' +
             '<circle class="vr-ring-arc" cx="38" cy="38" r="' + r + '" fill="none" stroke="url(#vrGold)" stroke-width="5" stroke-linecap="round" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '" transform="rotate(-90 38 38)"/>' +
             '</svg><div class="vr-ring-c"><b>' + esc(label) + '</b><small>' + esc(sub) + '</small></div></div>';
     }

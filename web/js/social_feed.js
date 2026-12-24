@@ -64,6 +64,31 @@
         for (var i = 0; i < REACTIONS.length; i++) REACTION_MAP[REACTIONS[i].id] = REACTIONS[i];
     })();
 
+    /* Линейные знаки реакций: один штрих, без заливок и эмодзи-капсул.
+       Только статические константы; имена совпадают с id реакций. */
+    var RX_SVG_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">';
+    var REACTION_ICONS = {
+        like: '<path d="M7 10.5 11.2 3.4a1.7 1.7 0 0 1 3 1L13.4 9h4.8a2 2 0 0 1 2 2.4L18.9 18a2 2 0 0 1-2 2H7Z"/><path d="M7 10.5H3.5V20H7Z"/>',
+        heart: '<path d="M12 20.3c-1.1-.9-8-5.5-8-11.1A4.8 4.8 0 0 1 8.8 4.4c1.6 0 3 .8 3.2 2 .2-1.2 1.6-2 3.2-2a4.8 4.8 0 0 1 4.8 4.8c0 5.6-6.9 10.2-8 11.1Z"/>',
+        fire: '<path d="M12 21c3.6 0 6.2-2.3 6.2-5.7 0-2.4-1.3-4.1-3.1-6-.4 1.2-1.1 2-2.1 2.5.3-2.6-.6-5.4-2.7-7.3.2 2.4-.7 3.9-2.3 5.6C6.6 11.7 5.8 13.2 5.8 15.3 5.8 18.7 8.4 21 12 21Z"/><path d="M12 21c-1.5 0-2.6-1-2.6-2.4 0-1.3.9-2.1 1.7-3 .3.8.8 1.3 1.5 1.7.7-.5 1.4-1.2 1.7-2 .6.9.9 1.9.9 3-.1 1.6-1.3 2.7-3.2 2.7Z"/>',
+        strong: '<path d="M6.5 7.5v9M17.5 7.5v9M3 10v4M21 10v4M6.5 12h11"/>',
+        insight: '<path d="M9.2 18h5.6M10.5 21h3M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.1 1.3 1.1 2.3h5.2c0-1 .4-1.7 1.1-2.3A6 6 0 0 0 12 3Z"/>',
+        support: '<path d="M8 13V6a1.5 1.5 0 0 1 3 0v4.5m0-1V4.5a1.5 1.5 0 0 1 3 0V10m0-1.5V6a1.5 1.5 0 0 1 3 0v6.5m0-2.5a1.5 1.5 0 0 1 3 0v3.5a6.5 6.5 0 0 1-6.5 6.5h-1.2a5.5 5.5 0 0 1-4.2-1.9L4.3 14.4a1.6 1.6 0 0 1 2.4-2.1L8 13.6"/>',
+        laugh: '<circle cx="12" cy="12" r="8.5"/><path d="M8.1 8.7c.4-.6 1-.6 1.5 0M14.4 8.7c.4-.6 1-.6 1.5 0M8 13.2a4.6 4.6 0 0 0 8 0Z"/>',
+        wow: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9.3h.01M15 9.3h.01"/><circle cx="12" cy="15.1" r="2.3"/>',
+        sad: '<circle cx="12" cy="12" r="8.5"/><path d="M8.4 15.8a4.5 4.5 0 0 1 7.2 0M8.2 9.4h.01M15.8 9.4h.01"/>',
+        angry: '<circle cx="12" cy="12" r="8.5"/><path d="M8.4 9.6l2.1.9M15.6 9.6l-2.1.9M8.4 15.9a4.3 4.3 0 0 1 7.2 0"/>',
+        dislike: '<path d="M17 13.5 12.8 20.6a1.7 1.7 0 0 1-3-1L10.6 15H5.8a2 2 0 0 1-2-2.4L5.1 6a2 2 0 0 1 2-1.6H17Z"/><path d="M17 4.5h3.5V14H17Z"/>',
+        sick: '<circle cx="12" cy="12" r="8.5"/><path d="M8.2 8.6l2.2 2.2M10.4 8.6l-2.2 2.2M13.4 8.6l2.2 2.2M15.6 8.6l-2.2 2.2M8.7 16.4c1-.7 2-.9 3.2-.4 1.2.5 2.2.3 3.2-.4"/>'
+    };
+    (function () {
+        for (var id in REACTION_ICONS) {
+            if (Object.prototype.hasOwnProperty.call(REACTION_ICONS, id)) {
+                REACTION_ICONS[id] = RX_SVG_OPEN + REACTION_ICONS[id] + "</svg>";
+            }
+        }
+    })();
+
     var FONT_OK = { sans: 1, serif: 1, mono: 1, display: 1 };
 
     /* Только статические SVG-константы — пользовательские данные сюда не попадают. */
@@ -356,12 +381,46 @@
         var color = str(st.color || "");
         return {
             font: FONT_OK[st.font] ? st.font : "sans",
-            color: /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#f3d08a",
+            color: toPaperColor(color),
             size: st.size === "s" || st.size === "l" ? st.size : "m",
             align: st.align === "center" ? "center" : "left",
             bold: !!st.bold,
             italic: !!st.italic
         };
+    }
+
+    /* Палитра тёмной темы хранилась в постах старого образца. На бумаге
+       светлые «неоновые» чернила не читаются — приглушаем их до глубоких
+       наборных тонов, сохраняя оттенок. Тёмные цвета возвращаем как есть. */
+    function _linChannel(c) {
+        c = c / 255;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+    function _relLum(r, g, b) {
+        return 0.2126 * _linChannel(r) + 0.7152 * _linChannel(g) + 0.0722 * _linChannel(b);
+    }
+    var PAPER_LUMINANCE = _relLum(250, 247, 239); /* #faf7ef — карточка на бумаге */
+    function toPaperColor(hex) {
+        hex = str(hex || "").trim();
+        if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return "#a63a24";
+        var r = parseInt(hex.substr(1, 2), 16);
+        var g = parseInt(hex.substr(3, 2), 16);
+        var b = parseInt(hex.substr(5, 2), 16);
+        function contrast(rr, gg, bb) {
+            return (PAPER_LUMINANCE + 0.05) / (_relLum(rr, gg, bb) + 0.05);
+        }
+        if (contrast(r, g, b) >= 4.5) return hex.toLowerCase();
+        var k = 1;
+        for (var i = 0; i < 40; i++) {
+            k -= 0.02;
+            if (k <= 0.05) { k = 0.05; break; }
+            if (contrast(r * k, g * k, b * k) >= 4.5) break;
+        }
+        function two(n) {
+            var v = Math.max(0, Math.min(255, Math.round(n)));
+            return (v < 16 ? "0" : "") + v.toString(16);
+        }
+        return "#" + two(r * k) + two(g * k) + two(b * k);
     }
 
     function findPost(id) {
@@ -452,7 +511,7 @@
                 if (m.underline) span.classList.add("sf-rt-u");
                 if (m.strike) span.classList.add("sf-rt-s");
                 var color = str(m.color).trim();
-                if (RICH_COLOR_RE.test(color)) span.style.color = color;
+                if (RICH_COLOR_RE.test(color)) span.style.color = toPaperColor(color);
                 if (FONT_OK[m.font]) span.classList.add("sf-rt-font-" + m.font);
                 if (m.size === "s" || m.size === "m" || m.size === "l") span.classList.add("sf-rt-size-" + m.size);
                 span.textContent = t;
@@ -526,7 +585,10 @@
             b.title = r.label;
             b.setAttribute("aria-pressed", active ? "true" : "false");
             b.setAttribute("aria-label", r.label + ": " + n + (active ? ", выбрано" : ""));
-            b.appendChild(mk("span", "sf-rx-emoji", r.emoji));
+            var em = mk("span", "sf-rx-emoji");
+            if (REACTION_ICONS[r.id]) em.innerHTML = REACTION_ICONS[r.id];
+            else em.textContent = r.emoji;
+            b.appendChild(em);
             b.appendChild(mk("span", "sf-rx-count", String(n)));
             row.appendChild(b);
         }
@@ -628,7 +690,13 @@
             meta.appendChild(timeEl);
         }
         if (a.xp > 0) meta.appendChild(mk("span", "sf-xp", "✦ " + a.xp + " XP"));
-        if (a.streak > 0) meta.appendChild(mk("span", "sf-streak", "🔥 " + a.streak));
+        if (a.streak > 0) {
+            var streakEl = mk("span", "sf-streak");
+            streakEl.innerHTML = REACTION_ICONS.fire || "";
+            streakEl.appendChild(document.createTextNode(" " + a.streak));
+            streakEl.title = "Дней подряд: " + a.streak;
+            meta.appendChild(streakEl);
+        }
         if (meta.firstChild) who.appendChild(meta);
         head.appendChild(who);
 

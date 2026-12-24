@@ -38,12 +38,12 @@
     var IMAGE_COMPRESS_OVER = Math.floor(2.5 * 1024 * 1024);
     var MAX_VIDEO_BYTES = 12 * 1024 * 1024;
 
-    var DEFAULT_STYLE = { font: "sans", color: "#f3d08a", size: "m", align: "left", bold: false, italic: false };
+    var DEFAULT_STYLE = { font: "sans", color: "#a63a24", size: "m", align: "left", bold: false, italic: false };
     var FONTS = [
-        { value: "sans", label: "Sans" },
-        { value: "serif", label: "Serif" },
-        { value: "mono", label: "Mono" },
-        { value: "display", label: "Display" }
+        { value: "sans", label: "Golos Text" },
+        { value: "serif", label: "Literata" },
+        { value: "mono", label: "JetBrains Mono" },
+        { value: "display", label: "Literata Display" }
     ];
     var SIZES = [
         { value: "s", label: "S", title: "Мелкий" },
@@ -51,14 +51,14 @@
         { value: "l", label: "L", title: "Крупный" }
     ];
     var COLORS = [
-        { value: "#f3d08a", name: "Золото" },
-        { value: "#e8e2d5", name: "Светлый" },
-        { value: "#ff9d7a", name: "Коралл" },
-        { value: "#f2a7c3", name: "Роза" },
-        { value: "#b79cff", name: "Лаванда" },
-        { value: "#7aa7ff", name: "Голубой" },
-        { value: "#7fd19a", name: "Мята" },
-        { value: "#8fe3e0", name: "Бирюза" }
+        { value: "#a63a24", name: "Терракота" },
+        { value: "#1e1b16", name: "Чернила" },
+        { value: "#8a5a12", name: "Охра" },
+        { value: "#6b2e3f", name: "Бордо" },
+        { value: "#4b3f72", name: "Индиго" },
+        { value: "#2f5d63", name: "Пруссия" },
+        { value: "#3f6038", name: "Мох" },
+        { value: "#5a5246", name: "Графит" }
     ];
     var IMAGE_MIME_BY_EXT = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
     var IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";

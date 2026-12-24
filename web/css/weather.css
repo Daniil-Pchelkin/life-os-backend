@@ -16,19 +16,19 @@
     width: 100%;
     margin: 0;
     padding: 5px 8px 5px 5px;
-    border: 1px solid rgba(226, 190, 125, 0.16);
+    border: 1px solid rgba(166,58,36,0.16);
     border-radius: 12px;
-    background: rgba(226, 190, 125, 0.055);
-    color: #e8e2d5;
+    background: rgba(166,58,36,0.055);
+    color: #2c2822;
     font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
     text-align: left;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
 }
-.wx-hero:hover { border-color: rgba(226, 190, 125, 0.34); background: rgba(226, 190, 125, 0.09); }
+.wx-hero:hover { border-color: rgba(166,58,36,0.34); background: rgba(166,58,36,0.09); }
 .wx-hero:active { transform: scale(0.995); }
-.wx-hero:focus-visible { outline: 2px solid rgba(226, 190, 125, 0.6); outline-offset: 2px; }
+.wx-hero:focus-visible { outline: 2px solid rgba(166,58,36,0.6); outline-offset: 2px; }
 .wx-hero, .wx-hero *, .wx-hero *::before, .wx-hero *::after { box-sizing: border-box; }
 
 .wx-h-ico {
@@ -39,8 +39,8 @@
     width: 26px;
     height: 26px;
     border-radius: 9px;
-    color: var(--amber, #e2be7d);
-    background: rgba(226, 190, 125, 0.1);
+    color: var(--amber, #a63a24);
+    background: rgba(166,58,36,0.1);
 }
 .wx-h-ico .wx-svg { display: block; width: 17px; height: 17px; }
 .wx-hero[data-wx-cat="rain"] .wx-h-ico,
@@ -48,8 +48,8 @@
 .wx-hero[data-wx-cat="storm"] .wx-h-ico,
 .wx-hero[data-wx-cat="snow"] .wx-h-ico,
 .wx-hero[data-wx-cat="fog"] .wx-h-ico {
-    color: #a9c4e0;
-    background: rgba(169, 196, 224, 0.1);
+    color: #426073;
+    background: rgba(66,96,115,0.1);
 }
 
 .wx-h-body {
@@ -69,12 +69,12 @@
 }
 .wx-h-temp {
     flex: 0 0 auto;
-    font-family: 'Rajdhani', 'Segoe UI', sans-serif;
+    font-family: 'Literata', 'Segoe UI', sans-serif;
     font-size: 16px;
     font-weight: 700;
     line-height: 1;
     letter-spacing: 0.01em;
-    color: var(--amber-bright, #f5dfb0);
+    color: var(--amber-bright, #a63a24);
 }
 .wx-h-desc {
     flex: 0 1 auto;
@@ -82,7 +82,7 @@
     font-size: 11.5px;
     font-weight: 600;
     line-height: 1.2;
-    color: rgba(232, 226, 213, 0.86);
+    color: rgba(44,40,34,0.86);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -96,7 +96,7 @@
     font-size: 9.5px;
     line-height: 1.2;
     letter-spacing: 0.01em;
-    color: rgba(232, 226, 213, 0.5);
+    color: rgba(44,40,34,0.5);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -106,20 +106,20 @@
     min-width: 0;
     font-size: 10.5px;
     line-height: 1.35;
-    color: rgba(232, 226, 213, 0.55);
+    color: rgba(44,40,34,0.55);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.wx-h-city { color: rgba(226, 190, 125, 0.82); font-weight: 600; }
+.wx-h-city { color: rgba(166,58,36,0.82); font-weight: 600; }
 .wx-h-dot { margin: 0 4px; opacity: 0.6; }
-.wx-h-adv { color: rgba(232, 226, 213, 0.62); }
+.wx-h-adv { color: rgba(44,40,34,0.62); }
 
 /* служебные состояния (загрузка/недоступна) — та же компактная строка */
 .wx-hero.wx-state { min-height: 30px; padding: 6px 9px; gap: 6px; }
-.wx-hero.wx-state.wx-unavail { border-style: dashed; background: rgba(255, 255, 255, 0.02); }
-.wx-h-state { font-size: 10.5px; line-height: 1.3; color: rgba(232, 226, 213, 0.5); }
-.wx-h-pick { margin-left: auto; font-size: 10px; line-height: 1.3; color: rgba(226, 190, 125, 0.85); white-space: nowrap; }
+.wx-hero.wx-state.wx-unavail { border-style: dashed; background: rgba(28,26,22,0.02); }
+.wx-h-state { font-size: 10.5px; line-height: 1.3; color: rgba(44,40,34,0.5); }
+.wx-h-pick { margin-left: auto; font-size: 10px; line-height: 1.3; color: rgba(166,58,36,0.85); white-space: nowrap; }
 
 @media (max-width: 380px) {
     .wx-h-ico { width: 24px; height: 24px; border-radius: 8px; }
@@ -139,7 +139,7 @@
     align-items: flex-end;
     justify-content: center;
     padding: 0;
-    background: rgba(4, 4, 6, 0.62);
+    background: rgba(248,244,235,0.62);
     -webkit-backdrop-filter: blur(3px);
     backdrop-filter: blur(3px);
     opacity: 0;
@@ -147,7 +147,7 @@
     pointer-events: none;
     transition: opacity 0.22s ease, visibility 0.22s ease;
     font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
-    color: #e8e2d5;
+    color: #2c2822;
 }
 .wx-modal.is-open { opacity: 1; visibility: visible; pointer-events: auto; }
 .wx-modal *, .wx-modal *::before, .wx-modal *::after { box-sizing: border-box; }
@@ -159,13 +159,13 @@
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     padding: 16px 16px calc(14px + env(safe-area-inset-bottom, 0px));
-    border: 1px solid rgba(232, 226, 213, 0.12);
+    border: 1px solid rgba(44,40,34,0.12);
     border-bottom: 0;
     border-radius: 22px 22px 0 0;
     background:
-        radial-gradient(120% 80% at 100% 0%, rgba(226, 190, 125, 0.1), transparent 55%),
-        linear-gradient(180deg, #1a1a1e, #101013);
-    box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.55);
+        radial-gradient(120% 80% at 100% 0%, rgba(166,58,36,0.1), transparent 55%),
+        linear-gradient(180deg, #f1ebe0, #f1ebe0);
+    box-shadow: 0 -18px 50px rgba(248,244,235,0.55);
     transform: translateY(20px);
     transition: transform 0.28s cubic-bezier(0.22, 0.8, 0.24, 1);
 }
@@ -182,7 +182,7 @@
     font-size: 9px;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: rgba(226, 190, 125, 0.75);
+    color: rgba(166,58,36,0.75);
 }
 .wx-modal-t {
     margin-top: 3px;
@@ -190,7 +190,7 @@
     font-weight: 600;
     line-height: 1.2;
     letter-spacing: -0.01em;
-    color: #f4efe3;
+    color: #2c2822;
 }
 .wx-modal-x {
     flex: 0 0 auto;
@@ -200,16 +200,16 @@
     align-items: center;
     justify-content: center;
     padding: 0;
-    border: 1px solid rgba(232, 226, 213, 0.12);
+    border: 1px solid rgba(44,40,34,0.12);
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.04);
-    color: rgba(232, 226, 213, 0.7);
+    background: rgba(28,26,22,0.04);
+    color: rgba(44,40,34,0.7);
     font-size: 20px;
     line-height: 1;
     cursor: pointer;
     transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
 }
-.wx-modal-x:hover { border-color: rgba(226, 190, 125, 0.4); color: #f4efe3; background: rgba(226, 190, 125, 0.08); }
+.wx-modal-x:hover { border-color: rgba(166,58,36,0.4); color: #2c2822; background: rgba(166,58,36,0.08); }
 
 .wx-search {
     display: flex;
@@ -218,13 +218,13 @@
     height: 44px;
     margin-top: 14px;
     padding: 0 12px;
-    border: 1px solid rgba(232, 226, 213, 0.12);
+    border: 1px solid rgba(44,40,34,0.12);
     border-radius: 13px;
-    background: rgba(255, 255, 255, 0.035);
+    background: rgba(28,26,22,0.035);
     transition: border-color 0.18s ease, background 0.18s ease;
 }
-.wx-search:focus-within { border-color: rgba(226, 190, 125, 0.45); background: rgba(226, 190, 125, 0.05); }
-.wx-search-ico { flex: 0 0 auto; width: 16px; height: 16px; color: rgba(226, 190, 125, 0.7); }
+.wx-search:focus-within { border-color: rgba(166,58,36,0.45); background: rgba(166,58,36,0.05); }
+.wx-search-ico { flex: 0 0 auto; width: 16px; height: 16px; color: rgba(166,58,36,0.7); }
 .wx-search-ico svg { display: block; width: 100%; height: 100%; }
 .wx-search-in {
     flex: 1 1 auto;
@@ -234,14 +234,14 @@
     border: 0;
     outline: 0;
     background: transparent;
-    color: #f4efe3;
+    color: #2c2822;
     font-family: inherit;
     font-size: 14px;
     line-height: 1.2;
     -webkit-appearance: none;
     appearance: none;
 }
-.wx-search-in::placeholder { color: rgba(232, 226, 213, 0.35); }
+.wx-search-in::placeholder { color: rgba(44,40,34,0.35); }
 .wx-search-in::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 
 .wx-results {
@@ -255,7 +255,7 @@
     padding: 12px 4px;
     font-size: 12px;
     line-height: 1.45;
-    color: rgba(232, 226, 213, 0.45);
+    color: rgba(44,40,34,0.45);
 }
 .wx-res {
     display: flex;
@@ -264,18 +264,18 @@
     gap: 10px;
     width: 100%;
     padding: 11px 12px;
-    border: 1px solid rgba(232, 226, 213, 0.08);
+    border: 1px solid rgba(44,40,34,0.08);
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.02);
-    color: #f0ebdf;
+    background: rgba(28,26,22,0.02);
+    color: #2c2822;
     font-family: inherit;
     text-align: left;
     cursor: pointer;
     transition: border-color 0.16s ease, background 0.16s ease;
 }
-.wx-res:hover, .wx-res:active { border-color: rgba(226, 190, 125, 0.34); background: rgba(226, 190, 125, 0.06); }
-.wx-res:focus-visible { outline: 2px solid rgba(226, 190, 125, 0.55); outline-offset: 1px; }
-.wx-res.is-sel { border-color: rgba(226, 190, 125, 0.5); background: rgba(226, 190, 125, 0.09); }
+.wx-res:hover, .wx-res:active { border-color: rgba(166,58,36,0.34); background: rgba(166,58,36,0.06); }
+.wx-res:focus-visible { outline: 2px solid rgba(166,58,36,0.55); outline-offset: 1px; }
+.wx-res.is-sel { border-color: rgba(166,58,36,0.5); background: rgba(166,58,36,0.09); }
 .wx-res-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wx-res-name {
     font-size: 14px;
@@ -288,12 +288,12 @@
 .wx-res-sub {
     font-size: 11px;
     line-height: 1.3;
-    color: rgba(232, 226, 213, 0.5);
+    color: rgba(44,40,34,0.5);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.wx-res-pin { flex: 0 0 auto; width: 15px; height: 15px; color: rgba(226, 190, 125, 0.65); }
+.wx-res-pin { flex: 0 0 auto; width: 15px; height: 15px; color: rgba(166,58,36,0.65); }
 .wx-res-pin svg { display: block; width: 100%; height: 100%; }
 
 .wx-auto {
@@ -303,10 +303,10 @@
     width: 100%;
     margin-top: 12px;
     padding: 11px 12px;
-    border: 1px dashed rgba(232, 226, 213, 0.18);
+    border: 1px dashed rgba(44,40,34,0.18);
     border-radius: 12px;
     background: transparent;
-    color: rgba(232, 226, 213, 0.78);
+    color: rgba(44,40,34,0.78);
     font-family: inherit;
     font-size: 12.5px;
     line-height: 1.25;
@@ -314,9 +314,9 @@
     cursor: pointer;
     transition: border-color 0.18s ease, background 0.18s ease;
 }
-.wx-auto:hover { border-color: rgba(226, 190, 125, 0.4); background: rgba(226, 190, 125, 0.05); }
-.wx-auto:focus-visible { outline: 2px solid rgba(226, 190, 125, 0.55); outline-offset: 1px; }
-.wx-auto-ico { flex: 0 0 auto; width: 15px; height: 15px; color: rgba(226, 190, 125, 0.75); }
+.wx-auto:hover { border-color: rgba(166,58,36,0.4); background: rgba(166,58,36,0.05); }
+.wx-auto:focus-visible { outline: 2px solid rgba(166,58,36,0.55); outline-offset: 1px; }
+.wx-auto-ico { flex: 0 0 auto; width: 15px; height: 15px; color: rgba(166,58,36,0.75); }
 .wx-auto-ico svg { display: block; width: 100%; height: 100%; }
 .wx-auto-s {
     margin-left: auto;
@@ -324,20 +324,20 @@
     font-size: 9.5px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: rgba(226, 190, 125, 0.6);
+    color: rgba(166,58,36,0.6);
 }
 .wx-modal-note {
     margin-top: 10px;
     padding: 0 2px;
     font-size: 10.5px;
     line-height: 1.45;
-    color: rgba(232, 226, 213, 0.42);
+    color: rgba(44,40,34,0.42);
 }
 
 @media (min-width: 540px) {
     .wx-modal { align-items: center; padding: 24px; }
     .wx-modal-sheet {
-        border-bottom: 1px solid rgba(232, 226, 213, 0.12);
+        border-bottom: 1px solid rgba(44,40,34,0.12);
         border-radius: 22px;
         padding-bottom: 16px;
         max-height: 78vh;

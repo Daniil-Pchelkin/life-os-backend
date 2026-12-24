@@ -1,174 +1,1057 @@
-/* Полноэкранные настройки: лист на весь экран, карточки-секции,
-   круглые крупные аватарки с подсветкой выбранной. */
-#modal-settings.modal-backdrop {
-    padding: 0;
+/* ==========================================================================
+   settings_fullscreen.css — «служебная часть» полевого журнала.
+
+   Полноэкранная вклейка настроек: тёплая бумага, тонкие линейки, Literata
+   в заголовках, Golos Text в пояснениях, JetBrains Mono в служебных
+   подписях. Никаких карточек-пузырей, градиентов, свечения и размытия.
+
+   Договорённости:
+   · файл подключается РАНЬШЕ journal.css / graph_bg.css / planner.css,
+     поэтому перебиваем их через html body #modal-settings … + !important;
+   · разметка секций — в index.html (section.set-sec), вставленные модулями
+     блоки (рабочий график, «знакомство», согласие, возврат кнопки ИИ)
+     подчиняются тем же правилам по id;
+   · порядок разделов задаётся flex-порядком, чтобы вставленные модулями
+     блоки встали на свои места (05 — график, 06 — знакомство, 07 — копия).
+   ========================================================================== */
+
+html body #modal-settings { --set-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace; }
+
+/* ---------- 1. Лист ---------- */
+
+html body #modal-settings.modal-backdrop {
     display: none;
+    padding: 0 !important;
     flex-direction: column;
-    align-items: stretch;
+    align-items: center;
     justify-content: flex-start;
     overflow-y: auto;
-    background:
-        radial-gradient(110% 55% at 50% 0%, rgba(226, 190, 125, 0.10) 0%, rgba(10, 10, 12, 0) 60%),
-        linear-gradient(180deg, #121317 0%, #0a0a0c 100%);
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    background-color: var(--paper) !important;
+    background-image: radial-gradient(rgba(30, 27, 22, 0.05) 0.5px, transparent 0.5px) !important;
+    background-size: 4px 4px !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
     z-index: 230;
 }
 
-#modal-settings.modal-backdrop.open { display: flex; }
+html body #modal-settings.modal-backdrop.open { display: flex; }
 
-#modal-settings.modal-backdrop.open .modal-box {
-    max-width: none;
+html body #modal-settings .modal-box.set-sheet {
+    position: relative;
+    box-sizing: border-box;
     width: 100%;
+    max-width: 620px;
     height: auto;
-    min-height: 100dvh;
+    min-height: 100%;
     max-height: none;
-    margin: 0;
-    border: none;
-    border-radius: 0;
-    background: transparent;
-    padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 18px;
-    overflow: visible;
+    margin: 0 auto;
+    padding: 0 22px calc(env(safe-area-inset-bottom, 0px) + 26px);
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    display: flex;
+    flex-direction: column;
     flex: 0 0 auto;
-    animation: settingsSheetIn 0.30s cubic-bezier(0.22, 0.61, 0.36, 1);
+    overflow: visible;
+    animation: settingsSheetIn 0.26s ease-out;
 }
 
-#modal-settings #consent-settings {
+/* graph_bg.css красит прямых детей .modal-box в серую заливку — снимаем. */
+html body #modal-settings .modal-box > div { background: transparent !important; }
+
+@keyframes settingsSheetIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- 2. Шапка-шапка листа ---------- */
+
+html body #modal-settings .set-head {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    order: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    margin: 0 -22px;
+    padding: calc(env(safe-area-inset-top, 0px) + 15px) 22px 11px;
+    background: var(--paper);
+    border-bottom: 3px double var(--ink);
+}
+
+html body #modal-settings .set-head-titles {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+html body #modal-settings .set-kicker {
+    display: block;
+    font-family: var(--set-mono) !important;
+    font-size: 8.5px;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0.17em;
+    text-transform: uppercase;
+    color: var(--accent-dark);
+}
+
+html body #modal-settings .set-title {
+    margin: 0 !important;
+    padding: 0 !important;
+    font-family: var(--font-display) !important;
+    font-size: 35px !important;
+    font-weight: 600 !important;
+    line-height: 0.95 !important;
+    letter-spacing: -0.02em !important;
+    text-transform: none !important;
+    color: var(--ink) !important;
+}
+
+html body #modal-settings .set-title::after {
+    content: ".";
+    color: var(--accent);
+    margin-left: 1px;
+}
+
+html body #modal-settings .t-btn.set-done {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    margin: 0;
+    padding: 10px 16px;
+    font-family: var(--set-mono) !important;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    line-height: 1;
+    text-transform: uppercase;
+    color: var(--paper-card);
+    background: var(--ink);
+    border: 1px solid var(--ink);
+    border-radius: 0 !important;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+html body #modal-settings .t-btn.set-done:hover {
+    color: var(--paper-card);
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+/* ---------- 3. Секции ---------- */
+
+html body #modal-settings .set-sec {
+    margin: 0;
+    padding: 27px 0 0;
+    border: 0;
+    background: transparent !important;
+    color: var(--ink);
+}
+html body #modal-settings .set-sec[data-set-sec="avatar"]   { order: 1; }
+html body #modal-settings .set-sec[data-set-sec="sound"]    { order: 2; }
+html body #modal-settings .set-sec[data-set-sec="screen"]   { order: 3; }
+html body #modal-settings .set-sec[data-set-sec="personal"] { order: 4; }
+html body #modal-settings .set-sec[data-set-sec="onboard"]  { order: 6; }
+html body #modal-settings .set-sec[data-set-sec="backup"]   { order: 8; }
+
+html body #modal-settings .set-sec-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 0 8px;
+    border-bottom: 1px solid var(--ink);
+}
+
+html body #modal-settings .set-num {
+    flex: 0 0 auto;
+    display: inline-block;
+    padding: 3px 5px 2px;
+    font-family: var(--set-mono) !important;
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    color: var(--accent-dark);
+    border: 1px solid var(--accent);
+}
+
+html body #modal-settings .set-sec-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-family: var(--font-display) !important;
+    font-size: 19px !important;
+    font-weight: 600 !important;
+    line-height: 1.2 !important;
+    letter-spacing: -0.01em !important;
+    text-transform: none !important;
+    color: var(--ink) !important;
+}
+
+html body #modal-settings .set-sec-meta {
+    flex: 0 0 auto;
+    margin-left: auto;
+    padding-left: 6px;
+    font-family: var(--set-mono) !important;
+    font-size: 8px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    line-height: 1.3;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    white-space: nowrap;
+}
+
+html body #modal-settings .set-lead {
+    margin: 12px 0 0;
+    max-width: 56ch;
+    font-family: var(--font-body) !important;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--ink-soft);
+}
+
+/* ---------- 4. Строки-переключатели ---------- */
+
+html body #modal-settings .set-row,
+html body #modal-settings .setting-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 0;
+    padding: 15px 0 14px;
+    border: 0;
+    border-bottom: 1px solid var(--rule);
+    background: transparent;
+    color: var(--ink);
+}
+
+html body #modal-settings .set-row-text {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+html body #modal-settings .set-row-title {
+    font-family: var(--font-display) !important;
+    font-size: 16.5px;
+    font-weight: 600;
+    line-height: 1.28;
+    letter-spacing: -0.005em;
+    color: var(--ink);
+}
+
+html body #modal-settings .set-row-desc {
+    margin-top: 3px;
+    font-family: var(--font-body) !important;
+    font-size: 11.5px;
+    line-height: 1.52;
+    color: var(--ink-muted);
+}
+
+/* Строка «Вернуть кнопку ИИ» приходит из ui_home.js со старыми inline-стилями. */
+html body #modal-settings #row-ai-trigger-restore {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+    border-bottom: 1px solid var(--rule);
+}
+
+html body #modal-settings #row-ai-trigger-restore > div > div:first-child {
+    color: var(--ink) !important;
+    font-family: var(--font-display) !important;
+    font-size: 16.5px !important;
+    font-weight: 600 !important;
+    line-height: 1.28 !important;
+    letter-spacing: -0.005em !important;
+}
+
+html body #modal-settings #row-ai-trigger-restore > div > div:last-child {
+    margin-top: 3px;
+    color: var(--ink-muted) !important;
+    font-family: var(--font-body) !important;
+    font-size: 11.5px !important;
+    font-weight: 400 !important;
+    line-height: 1.52 !important;
+}
+
+html body #modal-settings #btn-ai-trigger-restore {
+    width: 100% !important;
+    margin: 0;
+    padding: 10px 10px;
+    text-align: center;
+    font-family: var(--set-mono) !important;
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    color: var(--ink-soft);
+    background: transparent;
+    border: 1px solid var(--rule-strong);
+    border-radius: 0 !important;
+    cursor: pointer;
+}
+
+html body #modal-settings #btn-ai-trigger-restore:hover {
+    color: var(--ink);
+    border-color: var(--ink);
+    background: transparent;
+}
+
+/* Сам переключатель — «штамп» с квадратной отметкой. */
+html body #modal-settings .set-toggle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 78px;
+    min-height: 34px;
+    margin: 0;
+    padding: 8px 11px;
+    font-family: var(--set-mono) !important;
+    font-size: 9.5px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    line-height: 1;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    background: transparent;
+    border: 1px solid var(--rule-strong);
+    border-radius: 0 !important;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+html body #modal-settings .set-toggle::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border: 1px solid currentColor;
+    background: transparent;
+}
+
+html body #modal-settings .set-toggle:hover {
+    color: var(--ink);
+    border-color: var(--ink);
+    background: transparent;
+}
+
+html body #modal-settings .set-toggle.active {
+    color: var(--accent-dark);
+    border-color: var(--accent);
+    background: var(--paper-card);
+    font-weight: 600;
+}
+
+html body #modal-settings .set-toggle.active::before {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+/* ---------- 5. Громкость ---------- */
+
+html body #modal-settings .set-slider {
+    padding: 14px 0 15px;
+    border-bottom: 1px solid var(--rule);
+}
+
+html body #modal-settings .set-slider-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+html body #modal-settings .set-slider-label {
+    font-family: var(--set-mono) !important;
+    font-size: 9.5px;
+    font-weight: 500;
+    letter-spacing: 0.15em;
+    line-height: 1.4;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    cursor: pointer;
+}
+
+html body #modal-settings .set-val {
+    font-family: var(--font-display) !important;
+    font-size: 21px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    color: var(--accent-dark);
+    font-variant-numeric: tabular-nums;
+}
+
+html body #modal-settings .set-slider input.range-input {
+    display: block;
+    width: 100%;
+    height: 24px;
+    margin: 9px 0 0 !important;
+    padding: 0;
+    accent-color: var(--accent) !important;
+    background: transparent !important;
+    cursor: pointer;
+}
+
+/* Последний элемент секции не рисует лишнюю линейку. */
+html body #modal-settings .set-sec > .set-row:last-child,
+html body #modal-settings .set-sec > .setting-row:last-child,
+html body #modal-settings .set-sec > .set-slider:last-child,
+html body #modal-settings .set-sec > .set-field:last-child {
+    border-bottom: 0;
+}
+
+/* ---------- 6. Поля «Личного» ---------- */
+
+html body #modal-settings .set-field {
+    padding: 15px 0 16px;
+    border-bottom: 1px solid var(--rule);
+}
+
+html body #modal-settings .set-field:last-child { padding-bottom: 2px; }
+
+html body #modal-settings .set-field-label {
+    display: block;
+    margin: 0 0 4px;
+    padding: 0;
+    font-family: var(--set-mono) !important;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.15em;
+    line-height: 1.4;
+    text-transform: uppercase;
+    color: var(--accent-dark);
+}
+
+html body #modal-settings .set-field .set-row-desc { margin: 0 0 8px; }
+
+html body #modal-settings .t-input.set-input {
+    display: block;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 7px 0 9px !important;
+    font-family: var(--font-body) !important;
+    font-size: 16px !important;
+    font-weight: 500;
+    line-height: 1.35;
+    letter-spacing: 0;
+    color: var(--ink) !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--rule-strong) !important;
+    border-radius: 0 !important;
+    outline: none;
+    transition: border-color 0.15s ease;
+}
+
+html body #modal-settings .t-input.set-input::placeholder {
+    color: var(--ink-muted);
+    opacity: 0.62;
+    font-weight: 400;
+}
+
+html body #modal-settings .t-input.set-input:focus {
+    border-bottom-color: var(--accent) !important;
+}
+
+html body #modal-settings #settings-interests.interest-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 13px;
+}
+
+/* Интересы — как вырезные ярлыки-хештеги. */
+html body #modal-settings .interest-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    margin: 0;
+    padding: 7px 9px 6px;
+    font-family: var(--set-mono) !important;
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    line-height: 1;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    background: transparent;
+    border: 1px solid var(--rule-strong);
+    border-radius: 0 !important;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+html body #modal-settings .interest-chip::before {
+    content: "#";
+    margin-right: 1px;
+    color: var(--accent);
+    font-weight: 600;
+}
+
+html body #modal-settings .interest-chip:hover {
+    color: var(--ink);
+    border-color: var(--ink);
+}
+
+html body #modal-settings .interest-chip.on {
+    color: var(--paper-card);
+    background: var(--ink);
+    border-color: var(--ink);
+    font-weight: 600;
+}
+
+html body #modal-settings .interest-chip.on::before {
+    color: #e0a08c;
+}
+
+/* ---------- 7. Кнопки действий ---------- */
+
+html body #modal-settings .t-btn.set-wide {
+    display: block;
+    width: 100%;
+    margin: 15px 0 0;
+    padding: 13px 12px;
+    font-family: var(--set-mono) !important;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.13em;
+    line-height: 1.2;
+    text-transform: uppercase;
+    text-align: center;
+    color: var(--paper-card);
+    background: var(--ink);
+    border: 1px solid var(--ink);
+    border-radius: 0 !important;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+html body #modal-settings .t-btn.set-wide:hover {
+    color: var(--paper-card);
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+html body #modal-settings .set-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin-top: 15px;
+}
+
+html body #modal-settings .t-btn.set-action {
+    flex: 1 1 150px;
+    padding: 12px 10px;
+    text-align: center;
+    font-family: var(--set-mono) !important;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    line-height: 1.2;
+    border-radius: 0 !important;
+}
+
+html body #modal-settings .t-btn.set-action.t-btn-amber {
+    color: var(--paper-card);
+    background: var(--accent);
+    border: 1px solid var(--accent);
+}
+
+html body #modal-settings .t-btn.set-action.t-btn-amber:hover {
+    background: var(--accent-dark);
+    border-color: var(--accent-dark);
+}
+
+html body #modal-settings .t-btn.set-action:not(.t-btn-amber) {
+    color: var(--ink);
+    background: transparent;
+    border: 1px solid var(--ink);
+}
+
+html body #modal-settings .t-btn.set-action:not(.t-btn-amber):hover {
+    color: var(--accent-dark);
+    border-color: var(--accent);
+    background: transparent;
+}
+
+/* ---------- 8. Колофон и сброс ---------- */
+
+html body #modal-settings .set-colophon {
+    order: 9;
+    margin-top: 30px;
+    padding-top: 13px;
+    border-top: 1px solid var(--rule);
+    font-family: var(--set-mono) !important;
+    font-size: 8px;
+    font-weight: 500;
+    letter-spacing: 0.15em;
+    line-height: 1.6;
+    text-align: center;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+}
+
+html body #modal-settings .t-btn.set-reset {
+    order: 10;
+    display: block;
+    width: 100%;
+    margin: 12px 0 0;
+    padding: 12px 10px;
+    font-family: var(--set-mono) !important;
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    line-height: 1.2;
+    text-align: center;
+    text-transform: uppercase;
+    color: var(--danger);
+    background: transparent;
+    border: 1px dashed rgba(156, 46, 37, 0.55);
+    border-radius: 0 !important;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+html body #modal-settings .t-btn.set-reset:hover {
+    color: var(--danger);
+    background: rgba(156, 46, 37, 0.07);
+    border-color: var(--danger);
+}
+
+/* ---------- 9. Рабочий график (planner.css, вставляется скриптом) ---------- */
+
+html body #modal-settings .modal-box > #schedule-settings-section.sch-panel {
+    order: 5;
+    margin: 0 !important;
+    padding: 27px 0 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: var(--ink) !important;
+    font-family: var(--font-body) !important;
+}
+
+html body #modal-settings #schedule-settings-section .sch-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0;
+    padding: 0 0 8px;
+    border-bottom: 1px solid var(--ink);
+}
+
+html body #modal-settings #schedule-settings-section .sch-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0;
+    font-family: var(--font-display) !important;
+    font-size: 19px !important;
+    font-weight: 600 !important;
+    line-height: 1.2 !important;
+    letter-spacing: -0.01em !important;
+    text-transform: none !important;
+    color: var(--ink) !important;
+}
+
+html body #modal-settings #schedule-settings-section .sch-title::before {
+    content: "05";
+    display: inline-block;
+    padding: 3px 5px 2px;
+    font-family: var(--set-mono) !important;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    color: var(--accent-dark);
+    border: 1px solid var(--accent);
+}
+
+html body #modal-settings #schedule-settings-section .sch-toggle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 78px;
+    min-height: 34px;
+    margin: 0;
+    padding: 8px 11px;
+    font-family: var(--set-mono) !important;
+    font-size: 9.5px !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.1em !important;
+    line-height: 1 !important;
+    text-transform: uppercase;
+    color: var(--ink-muted) !important;
+    background: transparent !important;
+    border: 1px solid var(--rule-strong) !important;
+    border-radius: 0 !important;
+    cursor: pointer;
+}
+
+html body #modal-settings #schedule-settings-section .sch-toggle::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border: 1px solid currentColor;
+    background: transparent;
+}
+
+html body #modal-settings #schedule-settings-section .sch-toggle.on {
+    color: var(--accent-dark) !important;
+    background: var(--paper-card) !important;
+    border-color: var(--accent) !important;
+    font-weight: 600 !important;
+}
+
+html body #modal-settings #schedule-settings-section .sch-toggle.on::before {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+html body #modal-settings #schedule-settings-section .sch-sub {
+    margin: 12px 0 0;
+    font-family: var(--font-body) !important;
+    font-size: 12.5px !important;
+    line-height: 1.6 !important;
+    color: var(--ink-soft) !important;
+}
+
+html body #modal-settings #schedule-settings-section .sch-body { transition: opacity 0.15s ease; }
+html body #modal-settings #schedule-settings-section .sch-body.sch-off { opacity: 0.48; }
+
+html body #modal-settings #schedule-settings-section .sch-lbl {
+    margin: 16px 0 7px;
+    font-family: var(--set-mono) !important;
+    font-size: 9px !important;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    line-height: 1.5;
+    color: var(--ink-muted) !important;
+}
+
+html body #modal-settings #schedule-settings-section .sch-num {
+    font-family: var(--set-mono) !important;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--accent-dark);
+}
+
+html body #modal-settings #schedule-settings-section .sch-shifts,
+html body #modal-settings #schedule-settings-section .sch-days {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+html body #modal-settings #schedule-settings-section .sch-shift {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 9px;
+    font-family: var(--set-mono) !important;
+    font-size: 8.5px !important;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    line-height: 1.25;
+    color: var(--ink-soft);
+    background: transparent;
+    border: 1px solid var(--rule-strong);
+    border-radius: 0 !important;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+html body #modal-settings #schedule-settings-section .sch-shift:hover {
+    color: var(--ink);
+    border-color: var(--ink);
+}
+
+html body #modal-settings #schedule-settings-section .sch-shift.on {
+    color: var(--paper-card);
+    background: var(--ink);
+    border-color: var(--ink);
+    font-weight: 600;
+}
+
+html body #modal-settings #schedule-settings-section .sch-day {
+    min-width: 40px;
+    margin: 0;
+    padding: 8px 9px;
+    font-family: var(--set-mono) !important;
+    font-size: 9px !important;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    line-height: 1.25;
+    color: var(--ink-soft);
+    background: transparent;
+    border: 1px solid var(--rule-strong);
+    border-radius: 0 !important;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+html body #modal-settings #schedule-settings-section .sch-day:hover {
+    color: var(--ink);
+    border-color: var(--ink);
+}
+
+html body #modal-settings #schedule-settings-section .sch-day.on {
+    color: var(--paper-card);
+    background: var(--ink);
+    border-color: var(--ink);
+    font-weight: 600;
+}
+
+html body #modal-settings #schedule-settings-section .sch-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+html body #modal-settings #schedule-settings-section .sch-grid > div { min-width: 0; }
+
+html body #modal-settings #schedule-settings-section .sch-time {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    min-height: 38px;
+    margin: 0;
+    padding: 8px 8px;
+    font-family: var(--set-mono) !important;
+    font-size: 12px !important;
+    line-height: 1.3;
+    color: var(--ink) !important;
+    color-scheme: light;
+    background: var(--paper-card) !important;
+    border: 1px solid var(--rule-strong) !important;
+    border-radius: 0 !important;
+    outline: none;
+}
+
+html body #modal-settings #schedule-settings-section .sch-time:focus {
+    border-color: var(--accent) !important;
+}
+
+html body #modal-settings #schedule-settings-section .sch-range {
+    display: block;
+    width: 100%;
+    margin: 4px 0 2px;
+    accent-color: var(--accent) !important;
+    cursor: pointer;
+}
+
+html body #modal-settings #schedule-settings-section .sch-hint {
+    margin-top: 12px;
+    padding: 8px 10px;
+    font-family: var(--font-body) !important;
+    font-size: 11px !important;
+    line-height: 1.5 !important;
+    color: var(--ink-muted) !important;
+    background: transparent;
+    border: 1px dashed var(--rule-strong);
+    border-radius: 0 !important;
+}
+
+html body #modal-settings #schedule-settings-section .sch-cycle-hint {
+    margin-top: 8px;
+    font-family: var(--set-mono) !important;
+    font-size: 9px !important;
+    line-height: 1.5 !important;
+    color: var(--ink-muted) !important;
+}
+
+html body #modal-settings #schedule-settings-section .sch-body > :last-child { margin-bottom: 2px; }
+
+/* ---------- 10. «Знакомство»: показ интро и обучение (ui_screens.js) ---------- */
+
+html body #modal-settings #synapse-guide-settings.synapse-guide-settings {
+    order: 7;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 9px;
+    margin: 0;
+    padding: 14px 0 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent !important;
+}
+
+html body #modal-settings #synapse-guide-settings .synapse-guide-title { display: none !important; }
+
+html body #modal-settings #synapse-guide-settings::before {
+    content: "Ещё раз";
+    flex: 0 0 auto;
+    margin-right: 2px;
+    font-family: var(--set-mono) !important;
+    font-size: 8px;
+    font-weight: 500;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+}
+
+html body #modal-settings #synapse-guide-settings .t-btn.synapse-guide-btn {
+    flex: 1 1 auto;
+    min-height: 36px;
+    margin: 0;
+    padding: 9px 10px;
+    font-family: var(--set-mono) !important;
+    font-size: 9px !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.07em !important;
+    line-height: 1.3 !important;
+    text-align: center;
+    text-transform: uppercase;
+    color: var(--ink-soft) !important;
+    background: transparent !important;
+    border: 1px solid var(--rule-strong) !important;
+    border-radius: 0 !important;
+    cursor: pointer;
+}
+
+html body #modal-settings #synapse-guide-settings .t-btn.synapse-guide-btn:hover {
+    color: var(--ink) !important;
+    border-color: var(--ink) !important;
+}
+
+/* ---------- 11. Выбор «фона» из старой тёмной темы больше не нужен ---------- */
+
+html body #modal-settings #settings-background { display: none !important; }
+
+/* ---------- 12. Согласие на обработку (consent.js, вне .modal-box) ---------- */
+
+html body #modal-settings #consent-settings.consent-row {
+    flex: 0 0 auto;
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin: 0 16px calc(env(safe-area-inset-bottom, 0px) + 24px);
-    padding: 14px;
-    border: 1px solid rgba(232, 226, 213, 0.07);
-    border-radius: 16px;
-    background: rgba(232, 226, 213, 0.035);
+    width: 100%;
+    max-width: 620px;
+    margin: 0 auto;
+    padding: 14px 22px 0 !important;
+    border: 0 !important;
+    border-top: 1px solid var(--rule) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    font-family: var(--font-body) !important;
 }
 
-#modal-settings #consent-settings .consent-row-actions {
-    flex-direction: row;
+html body #modal-settings #consent-settings .consent-row-title {
+    color: var(--ink) !important;
+    font-family: var(--font-body) !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.12em !important;
+    text-transform: uppercase;
+}
+
+html body #modal-settings #consent-settings .consent-row-sub {
+    margin-top: 3px;
+    color: var(--ink-muted) !important;
+    font-family: var(--font-body) !important;
+    font-size: 11px !important;
+    line-height: 1.5 !important;
+}
+
+html body #modal-settings #consent-settings .consent-row-actions {
+    flex-direction: row !important;
     flex-shrink: 0;
+    align-items: center !important;
+    gap: 7px !important;
 }
 
-@keyframes settingsSheetIn {
-    from { opacity: 0; transform: translateY(18px); }
-    to { opacity: 1; transform: translateY(0); }
+html body #modal-settings #consent-settings .consent-row-btn {
+    padding: 7px 9px !important;
+    font-family: var(--set-mono) !important;
+    font-size: 8.5px !important;
+    white-space: nowrap;
+    border-radius: 0 !important;
 }
 
-/* Шапка: заголовок слева, «Готово» справа, прилипает при скролле */
-#modal-settings .modal-box > .micro-row {
-    position: sticky;
-    top: calc(-1 * (env(safe-area-inset-top, 0px) + 10px));
-    z-index: 4;
-    background: rgba(12, 12, 15, 0.94);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    padding: 14px 2px 12px !important;
-    margin: 0 -2px 12px !important;
-    border-bottom: 1px solid rgba(232, 226, 213, 0.08) !important;
-}
+/* ---------- 13. Фокус и уменьшенное движение ---------- */
 
-#modal-settings .modal-box > .micro-row span:first-child {
-    font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif !important;
-    font-size: 22px !important;
-    font-weight: 700 !important;
-    letter-spacing: 0 !important;
-    color: #f7f3e9 !important;
-}
-
-#modal-settings .modal-box > .micro-row .t-btn {
-    border-radius: 999px;
-    padding: 8px 18px;
-    background: rgba(226, 190, 125, 0.14);
-    border: 1px solid rgba(226, 190, 125, 0.38);
-    color: #f7e3b6;
-    font-size: 12px;
-    letter-spacing: 0.02em;
-}
-
-/* Секции-карточки */
-#modal-settings .modal-box > div {
-    margin: 10px 0 !important;
-    padding: 14px 14px !important;
-    border: 1px solid rgba(232, 226, 213, 0.07) !important;
-    border-radius: 16px;
-    background: rgba(232, 226, 213, 0.035);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-}
-
-#modal-settings .modal-box > div > div:first-child,
-#modal-settings .modal-box > div > label:first-child {
-    font-size: 11px;
-    letter-spacing: 0.10em;
-    color: #a39c8d !important;
-}
-
-#modal-settings .setting-row {
-    padding: 12px 2px;
-    border-bottom: 1px solid rgba(232, 226, 213, 0.06);
-}
-
-#modal-settings .setting-row:last-child,
-#modal-settings .modal-box > div:last-child .setting-row:last-child {
-    border-bottom: none;
-}
-
-/* Крупная сетка аватарок */
-#modal-settings .avatar-picker {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
-    margin-top: 10px;
-}
-
-#modal-settings .avatar-choice {
-    border-radius: 18px;
-    padding: 14px 4px 9px;
-    border: 1px solid rgba(232, 226, 213, 0.09);
-    background: radial-gradient(90% 85% at 50% 0%, rgba(226, 190, 125, 0.10), rgba(0, 0, 0, 0) 72%);
-    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-#modal-settings .avatar-choice .avatar-kit {
-    --av-size: 58px;
-    width: 58px;
-    height: 58px;
-}
-
-#modal-settings .avatar-choice.is-on {
-    border-color: var(--amber, #e2be7d);
-    box-shadow: 0 0 0 1px rgba(226, 190, 125, 0.35), 0 10px 26px rgba(226, 190, 125, 0.16);
-    transform: translateY(-2px);
-}
-
-#modal-settings .avatar-choice-name {
-    font-size: 10px;
-    color: #d9d2c4;
-    margin-top: 6px;
-}
-
-#modal-settings .t-input {
-    background: rgba(8, 8, 10, 0.72);
-    border: 1px solid rgba(232, 226, 213, 0.14);
-    border-radius: 12px;
-    padding: 11px 12px;
-    font-size: 12px;
-}
-
-#modal-settings .t-input:focus {
-    border-color: var(--amber, #e2be7d);
-    box-shadow: 0 0 0 3px rgba(226, 190, 125, 0.12);
-}
-
-#modal-settings .range-input {
-    margin-top: 8px;
-}
-
-#modal-settings .modal-box > button.t-btn[onclick="resetProgress()"] {
-    margin-top: 18px;
-    padding: 13px;
-    border-radius: 14px;
-    background: rgba(217, 107, 67, 0.08);
+html body #modal-settings button:focus-visible,
+html body #modal-settings input:focus-visible,
+html body #modal-settings .interest-chip:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #modal-settings.modal-backdrop.open .modal-box { animation: none; }
-    #modal-settings .avatar-choice { transition: none; }
+    html body #modal-settings .modal-box.set-sheet { animation: none; }
+    html body #modal-settings .set-toggle,
+    html body #modal-settings .interest-chip,
+    html body #modal-settings .t-btn.set-done,
+    html body #modal-settings .t-btn.set-wide,
+    html body #modal-settings .t-btn.set-action,
+    html body #modal-settings .t-btn.set-reset,
+    html body #modal-settings #schedule-settings-section .sch-shift,
+    html body #modal-settings #schedule-settings-section .sch-day,
+    html body #modal-settings #schedule-settings-section .sch-body {
+        transition: none;
+    }
+}
+
+/* ---------- 14. Адаптив ---------- */
+
+@media (max-width: 380px) {
+    html body #modal-settings .modal-box.set-sheet { padding-left: 16px; padding-right: 16px; }
+    html body #modal-settings .set-head {
+        margin-left: -16px;
+        margin-right: -16px;
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+    html body #modal-settings .set-title { font-size: 31px !important; }
+    html body #modal-settings .set-sec { padding-top: 24px; }
+    html body #modal-settings .set-sec-title,
+    html body #modal-settings #schedule-settings-section .sch-title { font-size: 17.5px !important; }
+    html body #modal-settings .set-row,
+    html body #modal-settings .setting-row { gap: 10px; }
+    html body #modal-settings .set-row-title { font-size: 15.5px; }
+    html body #modal-settings .set-toggle,
+    html body #modal-settings #schedule-settings-section .sch-toggle { min-width: 70px; padding-left: 8px; padding-right: 8px; }
+    html body #modal-settings .set-sec-meta { font-size: 7.5px; letter-spacing: 0.1em; }
+    html body #modal-settings #consent-settings.consent-row {
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+    }
+}
+
+@media (min-width: 760px) {
+    html body #modal-settings .modal-box.set-sheet {
+        border-left: 1px solid var(--rule) !important;
+        border-right: 1px solid var(--rule) !important;
+        padding-left: 34px;
+        padding-right: 34px;
+    }
+    html body #modal-settings .set-head {
+        margin-left: -34px;
+        margin-right: -34px;
+        padding-left: 34px;
+        padding-right: 34px;
+    }
+    html body #modal-settings #consent-settings.consent-row {
+        padding-left: 34px !important;
+        padding-right: 34px !important;
+    }
 }

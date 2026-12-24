@@ -49,16 +49,16 @@
     var INSIGHTS_CSS = [
         '#assist-insights{display:flex;flex-direction:column;gap:6px;margin:8px 0 0;flex:0 0 auto}',
         '#assist-insights [hidden]{display:none!important}',
-        '#assist-insight-list{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid var(--u2-line-2, rgba(232,226,213,.16));border-left:2px solid var(--u2-amber, #e2be7d);border-radius:10px;background:rgba(226,190,125,.05)}',
-        '.assist-insight-head{font-family:var(--u2-mono, "JetBrains Mono", monospace);font-size:10px;font-weight:600;line-height:1.3;letter-spacing:.08em;text-transform:uppercase;color:var(--u2-amber, #e2be7d)}',
-        '.assist-insight-chip{display:flex;align-items:baseline;justify-content:space-between;gap:8px;width:100%;padding:6px 8px;border:1px solid rgba(226,190,125,.18);border-radius:8px;background:rgba(255,255,255,.02);color:var(--u2-text, #ede8dd);font-family:var(--u2-sans, "Segoe UI", system-ui, sans-serif);font-size:12.5px;font-weight:400;line-height:1.4;text-align:left;cursor:pointer;transition:border-color .15s ease, background .15s ease}',
-        '.assist-insight-chip:hover,.assist-insight-chip:focus-visible{border-color:var(--u2-amber, #e2be7d);background:rgba(226,190,125,.09);outline:none}',
+        '#assist-insight-list{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid var(--u2-line-2, rgba(44,40,34,.16));border-left:2px solid var(--u2-amber, #a63a24);border-radius:10px;background:rgba(166,58,36,.05)}',
+        '.assist-insight-head{font-family:var(--u2-mono, "JetBrains Mono", monospace);font-size:10px;font-weight:600;line-height:1.3;letter-spacing:.08em;text-transform:uppercase;color:var(--u2-amber, #a63a24)}',
+        '.assist-insight-chip{display:flex;align-items:baseline;justify-content:space-between;gap:8px;width:100%;padding:6px 8px;border:1px solid rgba(166,58,36,.18);border-radius:8px;background:rgba(28,26,22,.02);color:var(--u2-text, #2c2822);font-family:var(--u2-sans, "Segoe UI", system-ui, sans-serif);font-size:12.5px;font-weight:400;line-height:1.4;text-align:left;cursor:pointer;transition:border-color .15s ease, background .15s ease}',
+        '.assist-insight-chip:hover,.assist-insight-chip:focus-visible{border-color:var(--u2-amber, #a63a24);background:rgba(166,58,36,.09);outline:none}',
         '.assist-insight-chip:disabled{opacity:.5;cursor:default}',
         '.assist-insight-text{min-width:0;overflow-wrap:anywhere}',
-        '.assist-insight-arrow{flex:0 0 auto;font-family:var(--u2-mono, "JetBrains Mono", monospace);font-size:12px;color:var(--u2-amber, #e2be7d)}',
+        '.assist-insight-arrow{flex:0 0 auto;font-family:var(--u2-mono, "JetBrains Mono", monospace);font-size:12px;color:var(--u2-amber, #a63a24)}',
         '.assist-quick{display:flex;flex-wrap:wrap;gap:6px}',
-        '.assist-quick-chip{padding:6px 10px;border:1px solid rgba(226,190,125,.3);border-radius:8px;background:rgba(226,190,125,.05);color:var(--u2-amber, #e2be7d);font-family:var(--u2-mono, "JetBrains Mono", monospace);font-size:10px;font-weight:500;line-height:1.3;letter-spacing:.03em;cursor:pointer;transition:background .15s ease, border-color .15s ease}',
-        '.assist-quick-chip:hover,.assist-quick-chip:focus-visible{background:rgba(226,190,125,.14);border-color:var(--u2-amber, #e2be7d);color:var(--u2-amber-hi, #f7e3b6);outline:none}',
+        '.assist-quick-chip{padding:6px 10px;border:1px solid rgba(166,58,36,.3);border-radius:8px;background:rgba(166,58,36,.05);color:var(--u2-amber, #a63a24);font-family:var(--u2-mono, "JetBrains Mono", monospace);font-size:10px;font-weight:500;line-height:1.3;letter-spacing:.03em;cursor:pointer;transition:background .15s ease, border-color .15s ease}',
+        '.assist-quick-chip:hover,.assist-quick-chip:focus-visible{background:rgba(166,58,36,.14);border-color:var(--u2-amber, #a63a24);color:var(--u2-amber-hi, #a63a24);outline:none}',
         '.assist-quick-chip:disabled{opacity:.5;cursor:default}'
     ].join('\n');
 
@@ -973,6 +973,9 @@
         }
         var mic = el('assist-mic');
         if (mic) {
+            /* Линейный значок микрофона вместо эмодзи — под бумажный журнал.
+               Разметка index.html не меняется: подменяем только содержимое кнопки. */
+            mic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
             if (!micSupported()) mic.title = 'Голос здесь не работает. Напиши текстом';
             mic.onclick = function () { listen(); };
         }

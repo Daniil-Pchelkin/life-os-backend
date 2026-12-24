@@ -7,12 +7,12 @@
    ===================================================================== */
 
 #view-home {
-    --hl-gold: #e2be7d;
-    --hl-gold-hi: #f7e3b6;
-    --hl-gold-dim: #8a7550;
-    --hl-line: rgba(247, 227, 182, .12);
-    --hl-text: #ece7dc;
-    --hl-ash: #8b857a;
+    --hl-gold: #a63a24;
+    --hl-gold-hi: #a63a24;
+    --hl-gold-dim: #8f3520;
+    --hl-line: rgba(166,58,36,.12);
+    --hl-text: #2c2822;
+    --hl-ash: #6b6357;
     --hl-ease: cubic-bezier(.22, .61, .36, 1);
 }
 
@@ -25,12 +25,12 @@
     gap: 12px;
     margin-top: 12px;
     padding: 9px 11px 10px;
-    border: 1px solid var(--hl-line, rgba(247, 227, 182, .12));
+    border: 1px solid var(--hl-line, rgba(166,58,36,.12));
     border-radius: 13px;
     background:
-        radial-gradient(130% 150% at 6% 0%, rgba(226, 190, 125, .12), transparent 58%),
-        linear-gradient(180deg, rgba(255, 255, 255, .028), rgba(0, 0, 0, .12));
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045);
+        radial-gradient(130% 150% at 6% 0%, rgba(166,58,36,.12), transparent 58%),
+        linear-gradient(180deg, rgba(28,26,22,.028), rgba(248,244,235,.12));
+    box-shadow: inset 0 1px 0 rgba(28,26,22,.045);
     overflow: hidden;
     isolation: isolate;
     animation: u2-lvl-in .55s var(--hl-ease, ease) both;
@@ -50,7 +50,7 @@
     gap: 3px;
     min-width: 50px;
     padding-right: 12px;
-    border-right: 1px solid rgba(247, 227, 182, .1);
+    border-right: 1px solid rgba(166,58,36,.1);
 }
 
 .u2-lvl-k {
@@ -58,7 +58,7 @@
     font-size: 7px;
     letter-spacing: .18em;
     text-transform: uppercase;
-    color: rgba(226, 190, 125, .6);
+    color: rgba(166,58,36,.6);
 }
 
 .u2-lvl-n {
@@ -68,12 +68,12 @@
     line-height: 1;
     letter-spacing: -.02em;
     font-variant-numeric: tabular-nums;
-    background: linear-gradient(180deg, var(--hl-gold-hi, #f7e3b6), var(--hl-gold, #e2be7d) 60%, #a98b58);
+    background: linear-gradient(180deg, var(--hl-gold-hi, #a63a24), var(--hl-gold, #a63a24) 60%, #b5482e);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
     -webkit-text-fill-color: transparent;
-    filter: drop-shadow(0 0 9px rgba(226, 190, 125, .22));
+    filter: drop-shadow(0 0 9px rgba(166,58,36,.22));
 }
 
 .u2-lvl-body {
@@ -96,7 +96,7 @@
     font-family: 'JetBrains Mono', ui-monospace, monospace;
     font-size: 12px;
     letter-spacing: .03em;
-    color: var(--hl-gold-hi, #f7e3b6);
+    color: var(--hl-gold-hi, #a63a24);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -109,7 +109,7 @@
 .u2-lvl-xpt {
     font-size: 9.5px;
     letter-spacing: .06em;
-    color: rgba(236, 231, 220, .46);
+    color: rgba(44,40,34,.46);
 }
 
 .u2-lvl-next {
@@ -117,7 +117,7 @@
     font-size: 7.5px;
     letter-spacing: .12em;
     text-transform: uppercase;
-    color: rgba(139, 133, 122, .85);
+    color: rgba(107,99,87,.85);
     white-space: nowrap;
 }
 
@@ -125,8 +125,8 @@
     position: relative;
     height: 4px;
     border-radius: 99px;
-    background: rgba(255, 255, 255, .055);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .03);
+    background: rgba(28,26,22,.055);
+    box-shadow: inset 0 0 0 1px rgba(28,26,22,.03);
     overflow: hidden;
 }
 
@@ -135,8 +135,8 @@
     inset: 0 auto 0 0;
     width: 0;
     border-radius: 99px;
-    background: linear-gradient(90deg, var(--hl-gold-dim, #8a7550), var(--hl-gold, #e2be7d) 72%, var(--hl-gold-hi, #f7e3b6));
-    box-shadow: 0 0 9px rgba(226, 190, 125, .4);
+    background: linear-gradient(90deg, var(--hl-gold-dim, #8f3520), var(--hl-gold, #a63a24) 72%, var(--hl-gold-hi, #a63a24));
+    box-shadow: 0 0 9px rgba(166,58,36,.4);
     transition: width .9s var(--hl-ease, ease);
 }
 
@@ -144,7 +144,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .5), transparent);
+    background: linear-gradient(90deg, transparent, rgba(28,26,22,.5), transparent);
     transform: translateX(-100%);
     animation: u2-lvl-shine 4.2s ease-in-out infinite;
 }
@@ -156,7 +156,7 @@
     z-index: 0;
     pointer-events: none;
     opacity: 0;
-    background: radial-gradient(58% 62% at 12% 50%, rgba(247, 227, 182, .55), rgba(226, 190, 125, .2) 44%, transparent 74%);
+    background: radial-gradient(58% 62% at 12% 50%, rgba(166,58,36,.55), rgba(166,58,36,.2) 44%, transparent 74%);
 }
 
 .u2-level.is-up {
@@ -179,13 +179,13 @@
     width: 4px;
     height: 4px;
     border-radius: 50%;
-    background: rgba(139, 133, 122, .5);
+    background: rgba(107,99,87,.5);
     pointer-events: none;
 }
 
 .u2-streak-dot.is-live {
-    background: var(--hl-gold, #e2be7d);
-    box-shadow: 0 0 0 0 rgba(226, 190, 125, .5);
+    background: var(--hl-gold, #a63a24);
+    box-shadow: 0 0 0 0 rgba(166,58,36,.5);
     animation: u2-streak-pulse 2.6s ease-out infinite;
 }
 
@@ -203,7 +203,7 @@
     border-radius: inherit;
     pointer-events: none;
     opacity: 0;
-    background: radial-gradient(95% 130% at 50% -10%, rgba(226, 190, 125, .2), transparent 68%);
+    background: radial-gradient(95% 130% at 50% -10%, rgba(166,58,36,.2), transparent 68%);
     transition: opacity .28s var(--hl-ease, ease);
 }
 
@@ -217,7 +217,7 @@
 }
 
 #view-home .hb-tile:focus-visible {
-    outline: 1px solid rgba(226, 190, 125, .55);
+    outline: 1px solid rgba(166,58,36,.55);
     outline-offset: 2px;
 }
 
@@ -257,9 +257,9 @@
 }
 
 @keyframes u2-lvl-up {
-    0%   { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045); }
-    35%  { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045), 0 0 0 1px rgba(247, 227, 182, .45), 0 0 26px rgba(226, 190, 125, .28); }
-    100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045); }
+    0%   { box-shadow: inset 0 1px 0 rgba(28,26,22,.045); }
+    35%  { box-shadow: inset 0 1px 0 rgba(28,26,22,.045), 0 0 0 1px rgba(166,58,36,.45), 0 0 26px rgba(166,58,36,.28); }
+    100% { box-shadow: inset 0 1px 0 rgba(28,26,22,.045); }
 }
 
 @keyframes u2-lvl-pop {
@@ -275,9 +275,9 @@
 }
 
 @keyframes u2-streak-pulse {
-    0%   { box-shadow: 0 0 0 0 rgba(226, 190, 125, .5); opacity: .85; }
-    55%  { box-shadow: 0 0 0 5px rgba(226, 190, 125, 0); opacity: 1; }
-    100% { box-shadow: 0 0 0 0 rgba(226, 190, 125, 0); opacity: .85; }
+    0%   { box-shadow: 0 0 0 0 rgba(166,58,36,.5); opacity: .85; }
+    55%  { box-shadow: 0 0 0 5px rgba(166,58,36,0); opacity: 1; }
+    100% { box-shadow: 0 0 0 0 rgba(166,58,36,0); opacity: .85; }
 }
 
 /* ------------------------------------------------ узкие экраны */

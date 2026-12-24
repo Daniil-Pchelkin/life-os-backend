@@ -17,18 +17,18 @@
     "use strict";
 
     var LIST = [
-        { id: "ember",    name: "Уголь",   from: "#f6d7a3", to: "#b4552c", glyph: "✦" },
-        { id: "aurora",   name: "Сияние",  from: "#b9f0d2", to: "#2c6f74", glyph: "◎" },
-        { id: "midnight", name: "Полночь", from: "#8ea2d8", to: "#1d2140", glyph: "☾" },
-        { id: "forest",   name: "Хвоя",    from: "#cfe3a8", to: "#354d27", glyph: "❖" },
-        { id: "sand",     name: "Песок",   from: "#f3e4c4", to: "#8a6640", glyph: "☀" },
-        { id: "steel",    name: "Сталь",   from: "#e6ebf2", to: "#5d6878", glyph: "◈" },
-        { id: "wine",     name: "Вино",    from: "#f2b6b0", to: "#5e1f2c", glyph: "❥" },
-        { id: "ash",      name: "Пепел",   from: "#d9d6cf", to: "#3b3936", glyph: "✧" },
-        { id: "coral",    name: "Коралл",  from: "#ffd2c2", to: "#b3463c", glyph: "✺" },
-        { id: "mint",     name: "Мята",    from: "#d6f5e4", to: "#36796a", glyph: "❋" },
-        { id: "plum",     name: "Слива",   from: "#e6c2e8", to: "#4b2a5e", glyph: "♢" },
-        { id: "sky",      name: "Небо",    from: "#cfe6ff", to: "#2f5585", glyph: "☁" }
+        { id: "ember",    name: "Уголь",   from: "#a63a24", to: "#8c3e34", glyph: "✦" },
+        { id: "aurora",   name: "Сияние",  from: "#3e5e4a", to: "#4b6473", glyph: "◎" },
+        { id: "midnight", name: "Полночь", from: "#426073", to: "#e0d7c8", glyph: "☾" },
+        { id: "forest",   name: "Хвоя",    from: "#486a53", to: "#e0d7c8", glyph: "❖" },
+        { id: "sand",     name: "Песок",   from: "#a63a24", to: "#7a583a", glyph: "☀" },
+        { id: "steel",    name: "Сталь",   from: "#2c2822", to: "#6b6357", glyph: "◈" },
+        { id: "wine",     name: "Вино",    from: "#a54236", to: "#e0d7c8", glyph: "❥" },
+        { id: "ash",      name: "Пепел",   from: "#464036", to: "#e0d7c8", glyph: "✧" },
+        { id: "coral",    name: "Коралл",  from: "#a54236", to: "#8c3e34", glyph: "✺" },
+        { id: "mint",     name: "Мята",    from: "#3e5e4a", to: "#4b6473", glyph: "❋" },
+        { id: "plum",     name: "Слива",   from: "#464036", to: "#645468", glyph: "♢" },
+        { id: "sky",      name: "Небо",    from: "#3b5e75", to: "#4b6473", glyph: "☁" }
     ];
 
     function get(id) {

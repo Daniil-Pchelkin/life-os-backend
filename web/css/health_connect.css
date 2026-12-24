@@ -1,8 +1,8 @@
 /* ============================================================================
    HEALTH_CONNECT.CSS — карточка «Health Connect» (Android APK)
    Префикс: .hc- / #hc-
-   Палитра как у sleep_tracker/pulse: фон #0B0B0B, панель #141414,
-   золото #E5B454, светлое золото #F5D08A, приглушённый #8a7550.
+   Палитра как у sleep_tracker/pulse: фон #f8f4eb, панель #f1ebe0,
+   золото #a63a24, светлое золото #a63a24, приглушённый #8f3520.
    Внешних ресурсов нет; карточка монтируется в #hardware-health-slot
    на вкладке «Здоровье» → «Данные» (только в нативном APK).
    ============================================================================ */
@@ -11,13 +11,13 @@
     position: relative;
     margin: 14px 0 4px;
     padding: 16px 16px 14px;
-    border: 1px solid #27241f;
+    border: 1px solid #e9e2d5;
     border-radius: 16px;
     background:
-        radial-gradient(120% 90% at 100% 0%, rgba(229, 180, 84, .06), transparent 60%),
-        #141414;
+        radial-gradient(120% 90% at 100% 0%, rgba(166,58,36,.06), transparent 60%),
+        #f1ebe0;
     overflow: hidden;
-    color: #e8e2d5;
+    color: #2c2822;
     font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-tap-highlight-color: transparent;
 }
@@ -45,8 +45,8 @@
     height: 8px;
     margin-top: 5px;
     border-radius: 50%;
-    background: #6f6a61;
-    box-shadow: 0 0 0 3px rgba(111, 106, 97, .16);
+    background: #6b6357;
+    box-shadow: 0 0 0 3px rgba(107,99,87,.16);
     transition: background .25s ease, box-shadow .25s ease;
 }
 
@@ -57,7 +57,7 @@
     font-size: 12px;
     letter-spacing: .14em;
     font-weight: 700;
-    color: #F5D08A;
+    color: #a63a24;
     text-transform: uppercase;
     line-height: 1.25;
 }
@@ -66,7 +66,7 @@
     margin-top: 4px;
     font-size: 11px;
     line-height: 1.35;
-    color: #7c776e;
+    color: #6b6357;
 }
 
 .hc-badge {
@@ -76,9 +76,9 @@
     letter-spacing: .12em;
     padding: 4px 8px;
     border-radius: 999px;
-    border: 1px solid #3a3630;
-    color: #8a7550;
-    background: #0B0B0B;
+    border: 1px solid #e0d7c8;
+    color: #8f3520;
+    background: #f8f4eb;
     white-space: nowrap;
 }
 
@@ -87,7 +87,7 @@
     margin-top: 12px;
     font-size: 12.5px;
     line-height: 1.5;
-    color: #cfc8b9;
+    color: #a63a24;
 }
 
 /* --- метрики --- */
@@ -101,9 +101,9 @@
 .hc-metric {
     min-width: 0;
     padding: 10px 10px 9px;
-    border: 1px solid #23211d;
+    border: 1px solid #e9e2d5;
     border-radius: 12px;
-    background: rgba(11, 11, 11, .5);
+    background: rgba(248,244,235,.5);
 }
 
 .hc-metric-label {
@@ -111,7 +111,7 @@
     font-size: 8.5px;
     letter-spacing: .12em;
     text-transform: uppercase;
-    color: #7c776e;
+    color: #6b6357;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -123,7 +123,7 @@
     font-size: 21px;
     font-weight: 700;
     line-height: 1.1;
-    color: #F5D08A;
+    color: #a63a24;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -134,7 +134,7 @@
     margin-top: 5px;
     font-size: 9.5px;
     line-height: 1.35;
-    color: #8a857c;
+    color: #6b6357;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -153,10 +153,10 @@
     -webkit-appearance: none;
     min-height: 38px;
     padding: 9px 14px;
-    border: 1px solid #3a3630;
+    border: 1px solid #e0d7c8;
     border-radius: 11px;
-    background: #101010;
-    color: #d8d1c2;
+    background: #f1ebe0;
+    color: #464036;
     font-family: 'JetBrains Mono', 'Segoe UI', monospace;
     font-size: 10.5px;
     letter-spacing: .08em;
@@ -167,15 +167,15 @@
 }
 
 .hc-btn:hover {
-    border-color: #5a5140;
-    background: #171614;
-    color: #F5D08A;
+    border-color: #7a583a;
+    background: #f1ebe0;
+    color: #a63a24;
 }
 
 .hc-btn:active { transform: scale(.985); }
 
 .hc-btn:focus-visible {
-    outline: 2px solid rgba(229, 180, 84, .7);
+    outline: 2px solid rgba(166,58,36,.7);
     outline-offset: 2px;
 }
 
@@ -186,57 +186,57 @@
 }
 
 .hc-btn-primary {
-    border-color: rgba(229, 180, 84, .55);
-    background: linear-gradient(180deg, rgba(229, 180, 84, .2), rgba(229, 180, 84, .09));
-    color: #F5D08A;
+    border-color: rgba(166,58,36,.55);
+    background: linear-gradient(180deg, rgba(166,58,36,.2), rgba(166,58,36,.09));
+    color: #a63a24;
 }
 
 .hc-btn-primary:hover {
-    border-color: #E5B454;
-    background: linear-gradient(180deg, rgba(229, 180, 84, .28), rgba(229, 180, 84, .13));
-    color: #fff2d2;
+    border-color: #a63a24;
+    background: linear-gradient(180deg, rgba(166,58,36,.28), rgba(166,58,36,.13));
+    color: #a63a24;
 }
 
 /* --- подвал --- */
 .hc-foot {
     margin-top: 11px;
     padding-top: 9px;
-    border-top: 1px solid rgba(39, 36, 31, .9);
+    border-top: 1px solid rgba(233,226,213,.9);
     font-size: 10.5px;
     line-height: 1.45;
-    color: #7c776e;
+    color: #6b6357;
     min-height: 14px;
 }
 
-.hc-foot--err { color: #F4A28C; }
+.hc-foot--err { color: #a04336; }
 
 /* --- цвет точки по состоянию --- */
 #hc-card[data-state="loading"] .hc-dot {
-    background: #8a7550;
-    box-shadow: 0 0 0 3px rgba(138, 117, 80, .18);
+    background: #8f3520;
+    box-shadow: 0 0 0 3px rgba(143,53,32,.18);
 }
 
 #hc-card[data-state="need"] .hc-dot,
 #hc-card[data-state="partial"] .hc-dot {
-    background: #E5B454;
-    box-shadow: 0 0 0 3px rgba(229, 180, 84, .18);
+    background: #a63a24;
+    box-shadow: 0 0 0 3px rgba(166,58,36,.18);
 }
 
 #hc-card[data-state="ok"] .hc-dot {
-    background: #7fd19a;
-    box-shadow: 0 0 0 3px rgba(127, 209, 154, .18);
+    background: #486a53;
+    box-shadow: 0 0 0 3px rgba(72,106,83,.18);
 }
 
 #hc-card[data-state="off"] .hc-dot {
-    background: #6f6a61;
-    box-shadow: 0 0 0 3px rgba(111, 106, 97, .16);
+    background: #6b6357;
+    box-shadow: 0 0 0 3px rgba(107,99,87,.16);
 }
 
-#hc-card[data-state="off"] .hc-title { color: #a99f8b; }
+#hc-card[data-state="off"] .hc-title { color: #6b6357; }
 
 #hc-card[data-error="1"] .hc-dot {
-    background: #d96b43;
-    box-shadow: 0 0 0 3px rgba(217, 107, 67, .2);
+    background: #8c3e34;
+    box-shadow: 0 0 0 3px rgba(140,62,52,.2);
 }
 
 /* --- компактные экраны --- */

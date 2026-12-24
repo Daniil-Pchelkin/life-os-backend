@@ -29,14 +29,6 @@
     var ALLOWED_EXT = /\.(jpe?g|png|webp)$/i;
     var DATA_IMAGE_RE = /^data:image\/(?:jpeg|png|webp);base64,/i;
 
-    var TONES = [
-        ["#f2d8a2", "#a97840"],
-        ["#efd9b6", "#9b6d48"],
-        ["#e9d59f", "#8f8443"],
-        ["#f4dcb0", "#a47f59"],
-        ["#e6d2a8", "#8a6a3e"]
-    ];
-
     var ICON = {
         settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
         arrowLeft: '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
@@ -204,11 +196,18 @@
         return "Пользователь";
     }
 
-    function avatarTone(name) {
-        var h = 0;
-        for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-        var p = TONES[h % TONES.length];
-        return "background:linear-gradient(140deg," + p[0] + " 0%," + p[1] + " 100%)";
+    /* Выбранный в настройках знак-медальон (state.avatarId, его пишет
+       chooseAvatar из index.html). Фото профиля с сервера важнее знака. */
+    function chosenAvatarId() {
+        try {
+            if (typeof state === "undefined" || !state) return "";
+            var id = state.avatarId;
+            if (typeof id !== "string" || !id) return "";
+            if (window.AvatarKit && typeof window.AvatarKit.get === "function") {
+                return window.AvatarKit.get(id) ? id : "";
+            }
+        } catch (e) {}
+        return "";
     }
 
     function initialOf(name) {
@@ -377,13 +376,21 @@
         var name = displayName(data);
         var alt = "Аватар: " + name;
         var url = S.avatarFailed ? "" : resolveMediaUrl(data.avatar_url, true);
-        var inner;
         if (url) {
-            inner = '<img class="sp-avatar-img" data-sp-avatar-img src="' + esc(url) + '" alt="' + esc(alt) + '" decoding="async" referrerpolicy="no-referrer">';
-        } else {
-            inner = '<span class="sp-avatar-initial" role="img" aria-label="' + esc(alt) + '" style="' + avatarTone(name) + '">' + esc(initialOf(name)) + "</span>";
+            return '<div class="sp-avatar-wrap"><span class="sp-avatar-halo" aria-hidden="true"></span><div class="sp-avatar">' +
+                '<img class="sp-avatar-img" data-sp-avatar-img src="' + esc(url) + '" alt="' + esc(alt) + '" decoding="async" referrerpolicy="no-referrer">' +
+                "</div></div>";
         }
-        return '<div class="sp-avatar-wrap"><span class="sp-avatar-halo" aria-hidden="true"></span><div class="sp-avatar">' + inner + "</div></div>";
+        var kitId = chosenAvatarId();
+        if (kitId && window.AvatarKit && typeof window.AvatarKit.html === "function") {
+            return '<div class="sp-avatar-wrap"><span class="sp-avatar-halo" aria-hidden="true"></span>' +
+                '<div class="sp-avatar sp-avatar-kit" role="img" aria-label="' + esc(alt) + '">' +
+                window.AvatarKit.html(kitId, "av-xl") +
+                "</div></div>";
+        }
+        return '<div class="sp-avatar-wrap"><span class="sp-avatar-halo" aria-hidden="true"></span><div class="sp-avatar">' +
+            '<span class="sp-avatar-initial" role="img" aria-label="' + esc(alt) + '">' + esc(initialOf(name)) + "</span>" +
+            "</div></div>";
     }
 
     function statHtml(value, label, unit, aria) {
@@ -690,7 +697,29 @@
         document.addEventListener("keydown", onKeydown);
         window.addEventListener("synapse:open-profile", onOpenProfileEvent);
         window.addEventListener("pagehide", onPageHide);
+        bindAvatarWatch();
         return true;
+    }
+
+    /* Настройки рисуют выбор знака в #avatar-picker (index.html). Когда
+       выбор меняется, перерисовываем свой профиль — иначе медальон
+       оставался бы старым до перезагрузки. */
+    var avatarWatcher = null;
+    function bindAvatarWatch() {
+        if (avatarWatcher || typeof MutationObserver !== "function") return;
+        var picker = document.getElementById("avatar-picker");
+        if (!picker) return;
+        avatarWatcher = new MutationObserver(function () {
+            if (activeView() !== "profile") return;
+            if (S.loading || !S.data || !S.data.is_me) return;
+            paint();
+        });
+        avatarWatcher.observe(picker, {
+            attributes: true,
+            attributeFilter: ["class"],
+            childList: true,
+            subtree: true
+        });
     }
 
     function leaveProfileView() {
@@ -1026,7 +1055,7 @@
         canvas.height = height;
         var ctx = canvas.getContext && canvas.getContext("2d");
         if (!ctx) throw userError("Браузер не смог обработать фото. Попробуйте другое изображение.");
-        ctx.fillStyle = "#0e0e11";
+        ctx.fillStyle = "#f1ebe0";
         ctx.fillRect(0, 0, width, height);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";

@@ -957,11 +957,11 @@
             var ax = px[e.a], ay = py[e.a], bx = px[e.b], by = py[e.b];
             var dx = bx - ax, dy = by - ay;
             var mx = (ax + bx) / 2 - dy * e.bend, my = (ay + by) / 2 + dx * e.bend;
-            var col = pts[e.a].warm ? "226,196,140" : "150,180,200";
+            var col = "30,27,22";
             ctx.beginPath();
             ctx.moveTo(ax, ay);
             ctx.quadraticCurveTo(mx, my, bx, by);
-            ctx.strokeStyle = "rgba(" + col + ",0.07)";
+            ctx.strokeStyle = "rgba(" + col + ",0.06)";
             ctx.lineWidth = 1;
             ctx.stroke();
             if (e.on && !reducedMotion) {
@@ -969,26 +969,18 @@
                 var q = qPoint(ax, ay, mx, my, bx, by, u);
                 var fade = Math.sin(u * Math.PI);
                 ctx.beginPath();
-                ctx.arc(q.x, q.y, 1.9, 0, 6.283);
-                ctx.fillStyle = "rgba(" + col + "," + (0.40 * fade).toFixed(3) + ")";
+                ctx.arc(q.x, q.y, 1.5, 0, 6.283);
+                ctx.fillStyle = "rgba(" + col + "," + (0.28 * fade).toFixed(3) + ")";
                 ctx.fill();
             }
         }
         for (i = 0; i < pts.length; i++) {
             var p = pts[i];
             var rr = p.r + (reducedMotion ? 0 : Math.sin(t * 0.6 + p.ph) * 0.35);
-            var c2 = p.warm ? "226,196,140" : "150,185,205";
-            var gr = ctx.createRadialGradient(px[i], py[i], 0, px[i], py[i], rr * 5);
-            gr.addColorStop(0, "rgba(" + c2 + ",0.20)");
-            gr.addColorStop(0.35, "rgba(" + c2 + ",0.07)");
-            gr.addColorStop(1, "rgba(" + c2 + ",0)");
-            ctx.fillStyle = gr;
+            /* типографская точка на полях — без свечения и градиентов */
+            ctx.fillStyle = p.warm ? "rgba(30,27,22,0.16)" : "rgba(107,99,87,0.15)";
             ctx.beginPath();
-            ctx.arc(px[i], py[i], rr * 5, 0, 6.283);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.arc(px[i], py[i], rr * 0.55, 0, 6.283);
-            ctx.fillStyle = "rgba(" + c2 + ",0.22)";
+            ctx.arc(px[i], py[i], Math.max(0.9, rr * 0.42), 0, 6.283);
             ctx.fill();
         }
         ctx.restore();
@@ -1022,8 +1014,8 @@
         var ds = dendritesOf(nd);
         var z = Math.max(0.35, camera.z);
         var cool = !!nd.skeleton;
-        var rgb = cool ? "158,182,196" : "226,186,118";
-        var tip = cool ? "200,226,236" : "255,236,190";
+        var rgb = cool ? "86,107,74" : "30,27,22";
+        var tip = cool ? "86,107,74" : "184,71,42";
         ctx.save();
         ctx.lineCap = "round";
         for (var i = 0; i < ds.length; i++) {
@@ -1034,12 +1026,12 @@
             var cx = sx + Math.cos(d.ang) * len * 0.5 + Math.cos(d.ang + 1.5708) * len * d.bend * 0.42;
             var cy = sy + Math.sin(d.ang) * len * 0.5 + Math.sin(d.ang + 1.5708) * len * d.bend * 0.42;
             var wave = reducedMotion ? 0.55 : 0.5 + 0.5 * Math.sin(t * 1.35 + d.ph);
-            var a = alphaN * (cool ? 0.22 : (0.26 + 0.22 * wave)) * (hot ? 1.5 : 1);
+            var a = alphaN * (cool ? 0.20 : (0.24 + 0.14 * wave)) * (hot ? 1.5 : 1);
             ctx.beginPath();
             ctx.moveTo(sx, sy);
             ctx.quadraticCurveTo(cx, cy, x1, y1);
-            ctx.strokeStyle = "rgba(" + rgb + "," + Math.min(0.78, a).toFixed(3) + ")";
-            var mainW = Math.max(0.7, (0.75 + d.w) * (0.55 + 0.35 * z));
+            ctx.strokeStyle = "rgba(" + rgb + "," + Math.min(0.62, a).toFixed(3) + ")";
+            var mainW = Math.max(0.75, (0.7 + d.w) * (0.55 + 0.35 * z));
             ctx.lineWidth = mainW;
             ctx.stroke();
 
@@ -1057,7 +1049,7 @@
             /* синаптическая бляшка на конце */
             ctx.beginPath();
             ctx.arc(x1, y1, Math.max(0.9, Math.min(2.3, r * 0.085)), 0, 6.283);
-            ctx.fillStyle = "rgba(" + rgb + "," + Math.min(0.8, a * 1.7).toFixed(3) + ")";
+            ctx.fillStyle = "rgba(" + rgb + "," + Math.min(0.66, a * 1.7).toFixed(3) + ")";
             ctx.fill();
 
             /* импульс, бегущий по дендриту */
@@ -1067,8 +1059,8 @@
                 var q = qPoint(sx, sy, cx, cy, x1, y1, 0.12 + u * 0.88);
                 var fade = Math.sin(Math.min(1, u * 1.08) * Math.PI);
                 ctx.beginPath();
-                ctx.arc(q.x, q.y, Math.max(1.4, r * 0.15), 0, 6.283);
-                ctx.fillStyle = "rgba(" + tip + "," + (0.62 * fade * alphaN).toFixed(3) + ")";
+                ctx.arc(q.x, q.y, Math.max(1.2, r * 0.13), 0, 6.283);
+                ctx.fillStyle = "rgba(" + tip + "," + (0.55 * fade * alphaN).toFixed(3) + ")";
                 ctx.fill();
             }
         }
@@ -1076,36 +1068,18 @@
     }
 
     function drawBackground(t) {
-        var g = ctx.createRadialGradient(W * 0.5, H * 0.42, 0, W * 0.5, H * 0.42, Math.max(W, H) * 0.85);
-        g.addColorStop(0, "#10141b");
-        g.addColorStop(0.46, "#0a0c11");
-        g.addColorStop(1, "#040507");
-        ctx.fillStyle = g;
+        /* чистая бумага — без свечений, линз и градиентов */
+        ctx.fillStyle = "#f1eadd";
         ctx.fillRect(0, 0, W, H);
 
-        /* тёплое янтарное свечение — «тихий терминал» */
-        var warm = ctx.createRadialGradient(W * 0.5, H * 0.34, 0, W * 0.5, H * 0.34, Math.max(W, H) * 0.55);
-        warm.addColorStop(0, "rgba(226,190,125,0.075)");
-        warm.addColorStop(0.55, "rgba(226,190,125,0.018)");
-        warm.addColorStop(1, "rgba(226,190,125,0)");
-        ctx.fillStyle = warm;
-        ctx.fillRect(0, 0, W, H);
-
-        /* холодный контровой отсвет — глубина «межклеточной среды» */
-        var cool = ctx.createRadialGradient(W * 0.12, H * 0.9, 0, W * 0.12, H * 0.9, Math.max(W, H) * 0.55);
-        cool.addColorStop(0, "rgba(96,146,170,0.07)");
-        cool.addColorStop(1, "rgba(96,146,170,0)");
-        ctx.fillStyle = cool;
-        ctx.fillRect(0, 0, W, H);
-
-        /* едва заметная точечная сетка */
+        /* едва заметная точечная сетка — как на миллиметровке полевого блокнота */
         var step = 56;
         var ox = ((-camera.x * camera.z) % step + step) % step;
         var oy = ((-camera.y * camera.z) % step + step) % step;
-        ctx.fillStyle = "rgba(232,226,213,0.035)";
+        ctx.fillStyle = "rgba(30,27,22,0.10)";
         for (var x = ox; x < W; x += step) {
             for (var y = oy; y < H; y += step) {
-                ctx.fillRect(x, y, 1, 1);
+                ctx.fillRect(x, y, 1.2, 1.2);
             }
         }
 
@@ -1191,20 +1165,14 @@
             ctx.quadraticCurveTo(cmx, cmy, b.sx, b.sy);
             if (e.type === "link") {
                 ctx.setLineDash([]);
-                ctx.strokeStyle = hotEdge ? "rgba(250,232,190," + Math.min(1, alpha * 1.05) + ")" : "rgba(222,178,104," + Math.min(1, alpha * 1.25) + ")";
-                ctx.lineWidth = hotEdge ? 1.8 : 1.05;
-                if (hotEdge) {
-                    ctx.shadowColor = "rgba(226,190,125,0.6)";
-                    ctx.shadowBlur = 9;
-                }
+                ctx.strokeStyle = hotEdge ? "rgba(184,71,42," + Math.min(1, alpha * 1.05) + ")" : "rgba(30,27,22," + Math.min(0.62, alpha * 1.2) + ")";
+                ctx.lineWidth = hotEdge ? 1.7 : 0.9;
             } else {
-                ctx.setLineDash([2.5, 5]);
-                ctx.strokeStyle = hotEdge ? "rgba(190,214,220," + alpha + ")" : "rgba(150,176,186," + alpha + ")";
-                ctx.lineWidth = hotEdge ? 1.2 : 0.85;
-                ctx.shadowBlur = 0;
+                ctx.setLineDash([2, 4]);
+                ctx.strokeStyle = hotEdge ? "rgba(86,107,74," + Math.min(1, alpha * 1.2) + ")" : "rgba(86,107,74," + Math.min(0.55, alpha * 0.9) + ")";
+                ctx.lineWidth = hotEdge ? 1.3 : 0.9;
             }
             ctx.stroke();
-            ctx.shadowBlur = 0;
             ctx.setLineDash([]);
 
             /* Синаптические терминали у поверхности сом. */
@@ -1213,9 +1181,9 @@
                 var ua = ra / elen, ub = 1 - rb / elen;
                 var spa = qPoint(a.sx, a.sy, cmx, cmy, b.sx, b.sy, ua);
                 var spb = qPoint(a.sx, a.sy, cmx, cmy, b.sx, b.sy, ub);
-                var br = e.type === "link" ? (hotEdge ? 2.2 : 1.6) : 1.3;
-                var bcol = e.type === "link" ? "247,224,180" : "176,205,214";
-                var balpha = Math.min(0.9, alpha * (hotEdge ? 2.4 : 2.2));
+                var br = e.type === "link" ? (hotEdge ? 2.0 : 1.5) : 1.3;
+                var bcol = e.type === "link" ? (hotEdge ? "184,71,42" : "30,27,22") : "86,107,74";
+                var balpha = Math.min(0.85, alpha * (hotEdge ? 2.4 : 2.1));
                 ctx.fillStyle = "rgba(" + bcol + "," + balpha.toFixed(3) + ")";
                 ctx.beginPath(); ctx.arc(spa.x, spa.y, br, 0, 6.283); ctx.fill();
                 ctx.beginPath(); ctx.arc(spb.x, spb.y, br * 0.85, 0, 6.283); ctx.fill();
@@ -1225,19 +1193,15 @@
             var showPulse = !reducedMotion && alpha > 0.12 && elen > 16;
             if (showPulse) {
                 var nPulse = hotEdge ? 2 : 1;
-                var pcol = e.type === "link" ? (hotEdge ? "255,240,205" : "247,214,150") : "190,224,234";
+                var pcol = e.type === "link" ? (hotEdge ? "184,71,42" : "143,53,32") : "86,107,74";
                 var pSpeed = e.type === "link" ? (0.16 + ((eh >> 3) % 100) / 100 * 0.10) : 0.11;
                 for (var pk = 0; pk < nPulse; pk++) {
                     var pu = ((t * pSpeed + (eh % 100) / 100 + pk * 0.5) % 1 + 1) % 1;
                     var pq = qPoint(a.sx, a.sy, cmx, cmy, b.sx, b.sy, pu);
                     var gain = hotEdge ? 1 : 0.72;
                     ctx.beginPath();
-                    ctx.arc(pq.x, pq.y, hotEdge ? 5.2 : 4.2, 0, 6.283);
-                    ctx.fillStyle = "rgba(" + pcol + "," + (0.16 * gain).toFixed(3) + ")";
-                    ctx.fill();
-                    ctx.beginPath();
-                    ctx.arc(pq.x, pq.y, hotEdge ? 2.1 : 1.7, 0, 6.283);
-                    ctx.fillStyle = "rgba(" + pcol + "," + (0.95 * gain).toFixed(3) + ")";
+                    ctx.arc(pq.x, pq.y, hotEdge ? 2.3 : 1.8, 0, 6.283);
+                    ctx.fillStyle = "rgba(" + pcol + "," + (0.9 * gain).toFixed(3) + ")";
                     ctx.fill();
                 }
             }
@@ -1246,7 +1210,7 @@
             if (hotEdge && e.type === "tag" && mode !== "links" && e.tags && e.tags.length) {
                 var tq = qPoint(a.sx, a.sy, cmx, cmy, b.sx, b.sy, 0.5);
                 ctx.font = "9px 'JetBrains Mono', ui-monospace, monospace";
-                ctx.fillStyle = "rgba(186,206,212,0.66)";
+                ctx.fillStyle = "rgba(86,107,74,0.85)";
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
                 ctx.fillText("#" + e.tags[0], tq.x, tq.y - 6);
@@ -1267,84 +1231,57 @@
             /* Дендритное дерево (под сомой). */
             drawDendrites(nd, t, r, sx, sy, alphaN, hot || matched);
 
-            /* гало */
-            var coolNode = !!nd.skeleton;
-            var haloRgb = coolNode ? "150,190,205" : "226,180,105";
-            var haloR = r * (hot || matched ? 3.6 : 2.5);
-            var halo = ctx.createRadialGradient(sx, sy, r * 0.35, sx, sy, haloR);
-            halo.addColorStop(0, "rgba(" + haloRgb + "," + (0.22 * alphaN) + ")");
-            halo.addColorStop(0.5, "rgba(" + haloRgb + "," + (0.07 * alphaN) + ")");
-            halo.addColorStop(1, "rgba(" + haloRgb + ",0)");
-            ctx.fillStyle = halo;
-            ctx.beginPath();
-            ctx.arc(sx, sy, haloR, 0, Math.PI * 2);
-            ctx.fill();
-
-            if (nd.skeleton) {
+            /* Узлы-«печати»: плоская заливка, кольцо, точка. Без гало и свечения. */
+            if (hot || matched) {
+                /* активный узел — терракотовая печать */
                 ctx.beginPath();
-                ctx.arc(sx, sy, Math.max(4, r * 0.75), 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(120,150,165," + (0.14 * alphaN) + ")";
+                ctx.arc(sx, sy, r, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(184,71,42," + (0.96 * alphaN) + ")";
                 ctx.fill();
-                ctx.setLineDash([2.5, 3.5]);
-                ctx.strokeStyle = "rgba(190,214,224," + (0.62 * alphaN) + ")";
+                ctx.lineWidth = Math.max(1, r * 0.1);
+                ctx.strokeStyle = "rgba(143,53,32," + (0.9 * alphaN) + ")";
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(sx, sy, r * 0.34, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(250,247,239," + (0.94 * alphaN) + ")";
+                ctx.fill();
+            } else if (nd.skeleton) {
+                /* тег — оливковая пунктирная печать */
+                ctx.beginPath();
+                ctx.arc(sx, sy, r * 0.86, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(250,247,239," + (0.9 * alphaN) + ")";
+                ctx.fill();
+                ctx.setLineDash([2.4, 2.4]);
+                ctx.strokeStyle = "rgba(86,107,74," + (0.8 * alphaN) + ")";
                 ctx.lineWidth = 1.1;
                 ctx.stroke();
                 ctx.setLineDash([]);
                 ctx.beginPath();
-                ctx.arc(sx, sy, Math.max(1.6, r * 0.28), 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(214,232,240," + (0.5 * alphaN) + ")";
+                ctx.arc(sx, sy, Math.max(1.4, r * 0.3), 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(86,107,74," + (0.86 * alphaN) + ")";
                 ctx.fill();
             } else {
-                /* мембрана сомы */
-                var pulseR = reducedMotion ? 0 : Math.sin(t * 1.6 + nd.phase) * r * 0.025;
+                /* заметка — чернильная печать: бумага, кольцо, жирная точка */
                 ctx.beginPath();
-                ctx.arc(sx, sy, (r + pulseR) * 0.99, 0, Math.PI * 2);
-                ctx.strokeStyle = "rgba(255,226,170," + (0.42 * alphaN) + ")";
-                ctx.lineWidth = Math.max(0.8, r * 0.075);
-                ctx.stroke();
-
-                /* светящаяся сома */
-                var core = ctx.createRadialGradient(
-                    sx - r * 0.32, sy - r * 0.38, Math.max(0.5, r * 0.08),
-                    sx, sy, r
-                );
-                core.addColorStop(0, "rgba(255,250,240," + (0.99 * alphaN) + ")");
-                core.addColorStop(0.22, "rgba(255,236,196," + (0.97 * alphaN) + ")");
-                core.addColorStop(0.55, "rgba(233,184,109," + (0.94 * alphaN) + ")");
-                core.addColorStop(0.82, "rgba(154,108,54," + (0.88 * alphaN) + ")");
-                core.addColorStop(1, "rgba(70,48,24,0)");
-                ctx.fillStyle = core;
-                ctx.shadowColor = "rgba(240,196,120," + (0.55 * alphaN) + ")";
-                ctx.shadowBlur = hot || matched ? 24 : 14;
-                ctx.beginPath();
-                ctx.arc(sx, sy, r + pulseR, 0, Math.PI * 2);
+                ctx.arc(sx, sy, r, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(250,247,239," + (0.96 * alphaN) + ")";
                 ctx.fill();
-                ctx.shadowBlur = 0;
-
-                /* ядро нейрона */
-                var nr = r * 0.36;
-                ctx.beginPath();
-                ctx.arc(sx + r * 0.05, sy + r * 0.06, nr, 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(98,62,24," + (0.40 * alphaN) + ")";
-                ctx.fill();
-                ctx.strokeStyle = "rgba(255,236,196," + (0.32 * alphaN) + ")";
-                ctx.lineWidth = Math.max(0.6, r * 0.05);
+                ctx.lineWidth = Math.max(1.2, r * 0.125);
+                ctx.strokeStyle = "rgba(30,27,22," + (0.86 * alphaN) + ")";
                 ctx.stroke();
-
-                /* блик */
                 ctx.beginPath();
-                ctx.arc(sx - r * 0.32, sy - r * 0.36, Math.max(0.7, r * 0.2), 0, Math.PI * 2);
-                ctx.fillStyle = "rgba(255,252,242," + (0.8 * alphaN) + ")";
+                ctx.arc(sx, sy, r * 0.30, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(30,27,22," + (0.88 * alphaN) + ")";
                 ctx.fill();
             }
 
             /* Кольцо поиска/наведения. */
             if (hot || matched) {
-                var pulse = reducedMotion ? 0 : Math.sin(t * 3.2) * 2;
+                var pulse = reducedMotion ? 0 : Math.sin(t * 2.4) * 1.2;
                 ctx.beginPath();
                 ctx.arc(sx, sy, r + 5 + pulse, 0, Math.PI * 2);
-                ctx.strokeStyle = matched ? "rgba(247,227,182,0.85)" : "rgba(226,190,125,0.55)";
-                ctx.lineWidth = 1.2;
+                ctx.strokeStyle = matched ? "rgba(184,71,42,0.85)" : "rgba(184,71,42,0.6)";
+                ctx.lineWidth = 1.1;
                 ctx.stroke();
             }
         }
@@ -1359,9 +1296,11 @@
             r = Math.max(2.5, nd.r * camera.z);
             isHot = !!(focusUid && focusUid === nd.uid) || !!matchSet[nd.uid];
             if (alphaN < 0.22 && !isHot) continue;
-            label = truncateLabel(nd.title, 112);
+            ctx.font = isHot
+                ? "600 13px 'Literata', Georgia, 'Times New Roman', serif"
+                : "400 11.5px 'Golos Text', 'Segoe UI', system-ui, -apple-system, sans-serif";
+            label = truncateLabel(nd.title, isHot ? 156 : 112);
             if (!label) continue;
-            ctx.font = (isHot ? "600 " : "500 ") + "11.5px 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif";
             var orbit = r + Math.min((nd._dendMax || 0) * camera.z, r * 1.15) * 0.52;
             labels.push({
                 n: nd, text: label, hot: isHot, alpha: alphaN, r: r, orbit: orbit,
@@ -1403,31 +1342,36 @@
             var ty = box.y + 9;
             ctx.textAlign = box.align;
             if (L.hot) {
-                ctx.fillStyle = "rgba(6,6,8,0.66)";
-                roundedRect(ctx, box.x - 5, box.y, lw + 10, 18, 5);
+                ctx.fillStyle = "rgba(250,247,239,0.97)";
+                roundedRect(ctx, box.x - 6, box.y - 1, lw + 12, 20, 3);
                 ctx.fill();
+                ctx.strokeStyle = "rgba(184,71,42,0.55)";
+                ctx.lineWidth = 0.8;
+                ctx.stroke();
+                ctx.fillStyle = "rgba(143,53,32," + (0.98 * L.alpha) + ")";
+            } else {
+                /* бумажная обводка, чтобы подпись читалась поверх линий */
+                ctx.strokeStyle = "rgba(241,234,221,0.88)";
+                ctx.lineWidth = 3;
+                ctx.lineJoin = "round";
+                ctx.strokeText(L.text, tx, ty);
+                ctx.fillStyle = "rgba(30,27,22," + (0.82 * L.alpha) + ")";
             }
-            ctx.fillStyle = L.hot
-                ? "rgba(247,227,182," + (0.98 * L.alpha) + ")"
-                : "rgba(236,231,220," + (0.66 * L.alpha) + ")";
-            ctx.shadowColor = "rgba(0,0,0,0.9)";
-            ctx.shadowBlur = L.hot ? 0 : 3;
             ctx.fillText(L.text, tx, ty);
-            ctx.shadowBlur = 0;
         }
 
         /* Пустое состояние / «ничего не найдено». */
         if (!nodes.length) {
             ctx.textAlign = "center";
-            ctx.fillStyle = "rgba(226,190,125,0.85)";
-            ctx.font = "600 13px 'JetBrains Mono', ui-monospace, monospace";
+            ctx.fillStyle = "rgba(184,71,42,0.95)";
+            ctx.font = "600 12px 'JetBrains Mono', ui-monospace, monospace";
             ctx.fillText("ПОКА ПУСТО", W / 2, H / 2 - 12);
-            ctx.fillStyle = "rgba(139,133,122,0.85)";
-            ctx.font = "11px 'JetBrains Mono', ui-monospace, monospace";
-            ctx.fillText("＋ новая запись — первый узел графа", W / 2, H / 2 + 12);
+            ctx.fillStyle = "rgba(107,99,87,0.9)";
+            ctx.font = "400 13px 'Golos Text', 'Segoe UI', system-ui, sans-serif";
+            ctx.fillText("＋ новая запись — первый узел графа", W / 2, H / 2 + 14);
         } else if (searchQuery && !searchMatches.length) {
             ctx.textAlign = "center";
-            ctx.fillStyle = "rgba(139,133,122,0.9)";
+            ctx.fillStyle = "rgba(143,53,32,0.9)";
             ctx.font = "10.5px 'JetBrains Mono', ui-monospace, monospace";
             ctx.fillText("НИЧЕГО НЕ НАЙДЕНО", W / 2, H - 40);
         }
@@ -1774,9 +1718,9 @@
     var CSS = [
         /* Полноэкранный раздел: во весь viewport, но над нижним доком. */
         "#view-graph.active{position:fixed;left:0;right:0;top:0;bottom:calc(96px + env(safe-area-inset-bottom,0px));",
-        "z-index:50;display:block;overflow:hidden;background:#060608;",
+        "z-index:50;display:block;overflow:hidden;background:#f8f4eb;",
         "font-family:var(--u2-sans,'Segoe UI',system-ui,-apple-system,Roboto,sans-serif);}",
-        "#view-graph .gr-stage{position:absolute;inset:0;overflow:hidden;background:#070708;}",
+        "#view-graph .gr-stage{position:absolute;inset:0;overflow:hidden;background:#f8f4eb;}",
         "#view-graph{position:relative;height:calc(100vh - 128px);min-height:540px;}",
         "#view-graph .gr-canvas{display:block;width:100%;height:100%;touch-action:none;",
         "-webkit-user-select:none;user-select:none;cursor:grab;outline:none;}",
@@ -1787,166 +1731,166 @@
         "top:calc(58px + env(safe-area-inset-top,0px));width:min(660px,calc(100% - 20px));",
         "display:flex;flex-direction:column;gap:7px;padding:10px;z-index:6;pointer-events:none;}",
         "#view-graph .gr-top > *{pointer-events:auto;}",
-        "#view-graph .gr-panel{background:rgba(10,10,13,.78);border:1px solid var(--u2-line-2,rgba(232,226,213,.16));",
+        "#view-graph .gr-panel{background:rgba(248,244,235,.78);border:1px solid var(--u2-line-2,rgba(44,40,34,.16));",
         "border-radius:16px;padding:9px 10px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);",
-        "box-shadow:0 14px 36px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:8px;}",
+        "box-shadow:0 14px 36px rgba(248,244,235,.45);display:flex;flex-direction:column;gap:8px;}",
         "#view-graph .gr-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;}",
         "#view-graph .gr-brand{min-width:0;display:flex;flex-direction:column;gap:2px;}",
         "#view-graph .gr-brand-k{font:700 10px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.16em;",
-        "color:var(--u2-amber-hi,#f7e3b6);text-transform:uppercase;white-space:nowrap;}",
+        "color:var(--u2-amber-hi,#a63a24);text-transform:uppercase;white-space:nowrap;}",
         "#view-graph .gr-brand-s{font:9px/1.3 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.05em;",
-        "color:var(--u2-muted,#8b857a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
+        "color:var(--u2-muted,#6b6357);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
         "#view-graph .gr-sync{flex:none;font:700 8px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.12em;",
-        "padding:5px 7px;border-radius:999px;border:1px solid var(--u2-line-2,rgba(232,226,213,.16));",
-        "color:var(--u2-muted,#8b857a);text-transform:uppercase;}",
-        "#view-graph .gr-sync.remote{color:#8fd6b4;border-color:rgba(143,214,180,.35);}",
-        "#view-graph .gr-sync.demo{color:var(--u2-amber,#e2be7d);border-color:rgba(226,190,125,.4);background:rgba(226,190,125,.08);}",
+        "padding:5px 7px;border-radius:999px;border:1px solid var(--u2-line-2,rgba(44,40,34,.16));",
+        "color:var(--u2-muted,#6b6357);text-transform:uppercase;}",
+        "#view-graph .gr-sync.remote{color:#486a53;border-color:rgba(72,106,83,.35);}",
+        "#view-graph .gr-sync.demo{color:var(--u2-amber,#a63a24);border-color:rgba(166,58,36,.4);background:rgba(166,58,36,.08);}",
 
         /* поиск */
         "#view-graph .gr-search{display:flex;align-items:center;gap:8px;min-height:38px;padding:0 10px;",
-        "background:rgba(0,0,0,.38);border:1px solid var(--u2-line-2,rgba(232,226,213,.16));border-radius:11px;",
+        "background:rgba(248,244,235,.38);border:1px solid var(--u2-line-2,rgba(44,40,34,.16));border-radius:11px;",
         "transition:border-color .18s var(--u2-ease);}",
-        "#view-graph .gr-search:focus-within{border-color:rgba(226,190,125,.55);background:rgba(226,190,125,.04);}",
-        "#view-graph .gr-search svg{flex:none;width:15px;height:15px;color:var(--u2-amber-dim,#8a7550);}",
+        "#view-graph .gr-search:focus-within{border-color:rgba(166,58,36,.55);background:rgba(166,58,36,.04);}",
+        "#view-graph .gr-search svg{flex:none;width:15px;height:15px;color:var(--u2-amber-dim,#8f3520);}",
         "#view-graph .gr-search-input{flex:1;min-width:0;background:none;border:0;outline:none;",
-        "font:12.5px/1.3 var(--u2-sans,'Segoe UI',system-ui,sans-serif);color:var(--u2-text,#ece7dc);padding:8px 0;}",
-        "#view-graph .gr-search-input::placeholder{color:rgba(139,133,122,.8);}",
+        "font:12.5px/1.3 var(--u2-sans,'Segoe UI',system-ui,sans-serif);color:var(--u2-text,#2c2822);padding:8px 0;}",
+        "#view-graph .gr-search-input::placeholder{color:rgba(107,99,87,.8);}",
         "#view-graph .gr-search-count{flex:none;font:700 9px/1 'JetBrains Mono',ui-monospace,monospace;",
-        "letter-spacing:.06em;color:var(--u2-amber,#e2be7d);min-width:12px;text-align:right;}",
+        "letter-spacing:.06em;color:var(--u2-amber,#a63a24);min-width:12px;text-align:right;}",
         "#view-graph .gr-search-clear{flex:none;width:26px;height:26px;border:0;border-radius:8px;background:transparent;",
-        "color:var(--u2-muted,#8b857a);font:16px/1 var(--u2-sans,sans-serif);cursor:pointer;display:none;align-items:center;justify-content:center;}",
+        "color:var(--u2-muted,#6b6357);font:16px/1 var(--u2-sans,sans-serif);cursor:pointer;display:none;align-items:center;justify-content:center;}",
         "#view-graph .gr-search-clear.on{display:flex;}",
-        "#view-graph .gr-search-clear:active{background:rgba(232,226,213,.08);}",
+        "#view-graph .gr-search-clear:active{background:rgba(44,40,34,.08);}",
 
         /* сегменты режима + зум */
         "#view-graph .gr-tools{gap:6px;}",
         "#view-graph .gr-seg{display:flex;flex:1;min-width:0;gap:2px;padding:2px;border-radius:10px;",
-        "background:rgba(0,0,0,.32);border:1px solid var(--u2-line,rgba(232,226,213,.08));}",
+        "background:rgba(248,244,235,.32);border:1px solid var(--u2-line,rgba(44,40,34,.08));}",
         "#view-graph .gr-seg-btn{flex:1;min-width:0;height:28px;border:0;border-radius:8px;background:transparent;",
-        "color:var(--u2-muted,#8b857a);font:600 9px/1 'JetBrains Mono',ui-monospace,monospace;",
+        "color:var(--u2-muted,#6b6357);font:600 9px/1 'JetBrains Mono',ui-monospace,monospace;",
         "letter-spacing:.06em;cursor:pointer;padding:0 4px;white-space:nowrap;",
         "transition:background .16s var(--u2-ease),color .16s var(--u2-ease);}",
-        "#view-graph .gr-seg-btn.active{background:var(--u2-amber,#e2be7d);color:#12100c;font-weight:700;}",
+        "#view-graph .gr-seg-btn.active{background:var(--u2-amber,#a63a24);color:#f8f4eb;font-weight:700;}",
         "#view-graph .gr-zoom{display:flex;flex:none;gap:4px;}",
-        "#view-graph .gr-zbtn{width:32px;height:32px;border-radius:9px;border:1px solid var(--u2-line-2,rgba(232,226,213,.16));",
-        "background:rgba(0,0,0,.32);color:var(--u2-amber,#e2be7d);font:600 15px/1 'JetBrains Mono',ui-monospace,monospace;",
+        "#view-graph .gr-zbtn{width:32px;height:32px;border-radius:9px;border:1px solid var(--u2-line-2,rgba(44,40,34,.16));",
+        "background:rgba(248,244,235,.32);color:var(--u2-amber,#a63a24);font:600 15px/1 'JetBrains Mono',ui-monospace,monospace;",
         "cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;}",
         "#view-graph .gr-zbtn svg{width:14px;height:14px;}",
-        "#view-graph .gr-zbtn:active{background:rgba(226,190,125,.16);}",
+        "#view-graph .gr-zbtn:active{background:rgba(166,58,36,.16);}",
 
         /* демо */
         "#view-graph .gr-demo{display:flex;align-items:center;gap:8px;justify-content:space-between;",
-        "padding:6px 8px;border:1px dashed rgba(226,190,125,.35);border-radius:10px;background:rgba(226,190,125,.05);}",
+        "padding:6px 8px;border:1px dashed rgba(166,58,36,.35);border-radius:10px;background:rgba(166,58,36,.05);}",
         "#view-graph .gr-demo[hidden]{display:none!important;}",
         "#view-graph .gr-demo-k{font:700 8.5px/1.3 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.12em;",
-        "color:var(--u2-amber,#e2be7d);text-transform:uppercase;}",
-        "#view-graph .gr-demo-s{font:9.5px/1.3 var(--u2-sans,sans-serif);color:var(--u2-muted,#8b857a);}",
-        "#view-graph .gr-demo-clear{flex:none;border:0;background:none;color:var(--u2-amber,#e2be7d);",
+        "color:var(--u2-amber,#a63a24);text-transform:uppercase;}",
+        "#view-graph .gr-demo-s{font:9.5px/1.3 var(--u2-sans,sans-serif);color:var(--u2-muted,#6b6357);}",
+        "#view-graph .gr-demo-clear{flex:none;border:0;background:none;color:var(--u2-amber,#a63a24);",
         "font:700 8.5px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.08em;cursor:pointer;padding:4px 2px;}",
 
         /* FAB */
         "#view-graph .gr-fab{position:absolute;right:14px;bottom:14px;z-index:7;height:44px;padding:0 18px;",
-        "border:1px solid rgba(226,190,125,.65);border-radius:999px;background:var(--u2-amber,#e2be7d);",
-        "color:#15120d;font:700 10.5px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.09em;",
+        "border:1px solid rgba(166,58,36,.65);border-radius:999px;background:var(--u2-amber,#a63a24);",
+        "color:#f1ebe0;font:700 10.5px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.09em;",
         "text-transform:uppercase;cursor:pointer;display:inline-flex;align-items:center;gap:7px;",
-        "box-shadow:0 10px 28px rgba(226,190,125,.28),0 0 0 6px rgba(226,190,125,.05);",
+        "box-shadow:0 10px 28px rgba(166,58,36,.28),0 0 0 6px rgba(166,58,36,.05);",
         "transition:transform .15s var(--u2-ease),background .15s;}",
-        "#view-graph .gr-fab:hover{background:var(--u2-amber-hi,#f7e3b6);}",
+        "#view-graph .gr-fab:hover{background:var(--u2-amber-hi,#a63a24);}",
         "#view-graph .gr-fab:active{transform:scale(.97);}",
         "#view-graph .gr-fab i{font-style:normal;font-size:15px;line-height:1;margin-top:-1px;}",
 
         /* модалка заметки */
         ".gr-modal{position:fixed;inset:0;z-index:420;display:none;align-items:flex-end;justify-content:center;",
         "padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));",
-        "background:rgba(4,4,6,.72);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);}",
+        "background:rgba(248,244,235,.72);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);}",
         ".gr-modal.open{display:flex;animation:gr-fade .18s ease both;}",
         "@keyframes gr-fade{from{opacity:0}to{opacity:1}}",
         ".gr-sheet{width:100%;max-width:560px;max-height:86vh;display:flex;flex-direction:column;",
-        "background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,0) 120px),#121317;",
-        "border:1px solid rgba(232,226,213,.16);border-radius:20px;overflow:hidden;",
-        "box-shadow:0 30px 80px rgba(0,0,0,.6);animation:gr-sheet-in .26s var(--u2-ease,cubic-bezier(.22,.61,.36,1)) both;}",
+        "background:linear-gradient(180deg,rgba(28,26,22,.03),rgba(28,26,22,0) 120px),#f1ebe0;",
+        "border:1px solid rgba(44,40,34,.16);border-radius:20px;overflow:hidden;",
+        "box-shadow:0 30px 80px rgba(248,244,235,.6);animation:gr-sheet-in .26s var(--u2-ease,cubic-bezier(.22,.61,.36,1)) both;}",
         "@keyframes gr-sheet-in{from{opacity:0;transform:translateY(22px) scale(.99)}to{opacity:1;transform:none}}",
         ".gr-sheet-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;",
         "padding:14px 16px 6px;}",
         ".gr-kicker{font:700 8.5px/1.3 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.16em;",
-        "color:var(--u2-amber,#e2be7d);text-transform:uppercase;}",
-        ".gr-x{flex:none;width:34px;height:34px;border:1px solid rgba(232,226,213,.12);border-radius:10px;",
-        "background:rgba(255,255,255,.02);color:var(--u2-muted,#8b857a);font:18px/1 var(--u2-sans,sans-serif);",
+        "color:var(--u2-amber,#a63a24);text-transform:uppercase;}",
+        ".gr-x{flex:none;width:34px;height:34px;border:1px solid rgba(44,40,34,.12);border-radius:10px;",
+        "background:rgba(28,26,22,.02);color:var(--u2-muted,#6b6357);font:18px/1 var(--u2-sans,sans-serif);",
         "cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;}",
-        ".gr-x:active{background:rgba(232,226,213,.08);color:var(--u2-text,#ece7dc);}",
+        ".gr-x:active{background:rgba(44,40,34,.08);color:var(--u2-text,#2c2822);}",
         ".gr-sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;",
         "padding:4px 16px 16px;-webkit-overflow-scrolling:touch;}",
         ".gr-sheet-foot{flex:none;display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px calc(14px + env(safe-area-inset-bottom,0px));",
-        "border-top:1px solid rgba(232,226,213,.08);background:rgba(8,8,10,.5);}",
+        "border-top:1px solid rgba(44,40,34,.08);background:rgba(248,244,235,.5);}",
 
         /* заметка */
-        ".gr-note-title{font:600 20px/1.25 var(--u2-sans,'Segoe UI',system-ui,sans-serif);color:var(--u2-text,#ece7dc);",
+        ".gr-note-title{font:600 20px/1.25 var(--u2-sans,'Segoe UI',system-ui,sans-serif);color:var(--u2-text,#2c2822);",
         "letter-spacing:-.01em;word-break:break-word;margin:2px 0 6px;}",
         ".gr-note-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:12px;",
-        "font:9px/1.4 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--u2-muted,#8b857a);}",
+        "font:9px/1.4 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--u2-muted,#6b6357);}",
         ".gr-tags{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 10px;}",
         ".gr-tag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;",
-        "border:1px solid rgba(226,190,125,.28);background:rgba(226,190,125,.07);",
-        "color:var(--u2-amber,#e2be7d);font:600 9px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.02em;}",
-        ".gr-note-body{font:13px/1.65 var(--u2-sans,'Segoe UI',system-ui,sans-serif);color:var(--u2-text,#ece7dc);word-break:break-word;}",
+        "border:1px solid rgba(166,58,36,.28);background:rgba(166,58,36,.07);",
+        "color:var(--u2-amber,#a63a24);font:600 9px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.02em;}",
+        ".gr-note-body{font:13px/1.65 var(--u2-sans,'Segoe UI',system-ui,sans-serif);color:var(--u2-text,#2c2822);word-break:break-word;}",
         ".gr-note-body p{margin:0 0 9px;}",
-        ".gr-note-body h3{font:600 15px/1.35 var(--u2-sans,sans-serif);color:var(--u2-amber-hi,#f7e3b6);margin:14px 0 7px;}",
-        ".gr-note-body h4{font:600 13px/1.35 var(--u2-sans,sans-serif);color:var(--u2-amber,#e2be7d);margin:12px 0 6px;}",
+        ".gr-note-body h3{font:600 15px/1.35 var(--u2-sans,sans-serif);color:var(--u2-amber-hi,#a63a24);margin:14px 0 7px;}",
+        ".gr-note-body h4{font:600 13px/1.35 var(--u2-sans,sans-serif);color:var(--u2-amber,#a63a24);margin:12px 0 6px;}",
         ".gr-note-body ul{margin:0 0 10px;padding-left:18px;}",
         ".gr-note-body li{margin:0 0 4px;}",
-        ".gr-note-body li::marker{color:var(--u2-amber,#e2be7d);}",
-        ".gr-note-body blockquote{margin:0 0 10px;padding:6px 10px;border-left:2px solid var(--u2-amber-dim,#8a7550);",
-        "background:rgba(226,190,125,.05);color:var(--u2-muted,#8b857a);}",
-        ".gr-note-body hr{border:0;border-top:1px solid rgba(232,226,213,.1);margin:12px 0;}",
-        ".gr-note-body code{padding:1px 5px;border-radius:5px;background:rgba(226,190,125,.12);",
-        "border:1px solid rgba(226,190,125,.14);font:11.5px/1.5 'JetBrains Mono',ui-monospace,monospace;color:var(--u2-amber-hi,#f7e3b6);}",
-        ".gr-note-body strong{color:#fff6e6;font-weight:600;}",
-        ".gr-note-body em{color:var(--u2-amber-hi,#f7e3b6);}",
-        ".gr-md-wiki{color:var(--u2-amber,#e2be7d);border-bottom:1px dotted rgba(226,190,125,.55);cursor:pointer;}",
-        ".gr-md-tag{color:var(--u2-amber,#e2be7d);background:rgba(226,190,125,.08);border-radius:5px;padding:0 4px;",
+        ".gr-note-body li::marker{color:var(--u2-amber,#a63a24);}",
+        ".gr-note-body blockquote{margin:0 0 10px;padding:6px 10px;border-left:2px solid var(--u2-amber-dim,#8f3520);",
+        "background:rgba(166,58,36,.05);color:var(--u2-muted,#6b6357);}",
+        ".gr-note-body hr{border:0;border-top:1px solid rgba(44,40,34,.1);margin:12px 0;}",
+        ".gr-note-body code{padding:1px 5px;border-radius:5px;background:rgba(166,58,36,.12);",
+        "border:1px solid rgba(166,58,36,.14);font:11.5px/1.5 'JetBrains Mono',ui-monospace,monospace;color:var(--u2-amber-hi,#a63a24);}",
+        ".gr-note-body strong{color:#a63a24;font-weight:600;}",
+        ".gr-note-body em{color:var(--u2-amber-hi,#a63a24);}",
+        ".gr-md-wiki{color:var(--u2-amber,#a63a24);border-bottom:1px dotted rgba(166,58,36,.55);cursor:pointer;}",
+        ".gr-md-tag{color:var(--u2-amber,#a63a24);background:rgba(166,58,36,.08);border-radius:5px;padding:0 4px;",
         "font:600 11px/1.5 'JetBrains Mono',ui-monospace,monospace;cursor:pointer;}",
-        ".gr-md-a{color:#9ec8d8;text-decoration:underline;text-underline-offset:2px;word-break:break-all;}",
-        ".gr-note-links{margin-top:16px;padding-top:12px;border-top:1px solid rgba(232,226,213,.08);}",
+        ".gr-md-a{color:#426073;text-decoration:underline;text-underline-offset:2px;word-break:break-all;}",
+        ".gr-note-links{margin-top:16px;padding-top:12px;border-top:1px solid rgba(44,40,34,.08);}",
         ".gr-note-links-k{font:700 8.5px/1.3 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.13em;",
-        "color:var(--u2-muted,#8b857a);text-transform:uppercase;margin-bottom:7px;}",
+        "color:var(--u2-muted,#6b6357);text-transform:uppercase;margin-bottom:7px;}",
         ".gr-note-link{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;margin:0 5px 5px 0;",
-        "border:1px solid rgba(232,226,213,.16);border-radius:8px;background:rgba(255,255,255,.02);",
-        "color:var(--u2-text,#ece7dc);font:10.5px/1 var(--u2-sans,sans-serif);cursor:pointer;}",
-        ".gr-note-link:hover{border-color:rgba(226,190,125,.45);color:var(--u2-amber-hi,#f7e3b6);}",
-        ".gr-note-link i{font-style:normal;font-size:8px;color:var(--u2-amber-dim,#8a7550);}",
+        "border:1px solid rgba(44,40,34,.16);border-radius:8px;background:rgba(28,26,22,.02);",
+        "color:var(--u2-text,#2c2822);font:10.5px/1 var(--u2-sans,sans-serif);cursor:pointer;}",
+        ".gr-note-link:hover{border-color:rgba(166,58,36,.45);color:var(--u2-amber-hi,#a63a24);}",
+        ".gr-note-link i{font-style:normal;font-size:8px;color:var(--u2-amber-dim,#8f3520);}",
         ".gr-demo-banner{display:flex;flex-direction:column;gap:3px;padding:9px 11px;margin:2px 0 12px;",
-        "border:1px dashed rgba(226,190,125,.4);border-radius:10px;background:rgba(226,190,125,.06);}",
+        "border:1px dashed rgba(166,58,36,.4);border-radius:10px;background:rgba(166,58,36,.06);}",
         ".gr-demo-banner b{font:700 9px/1.3 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.12em;",
-        "color:var(--u2-amber,#e2be7d);text-transform:uppercase;}",
-        ".gr-demo-banner span{font:10.5px/1.45 var(--u2-sans,sans-serif);color:var(--u2-muted,#8b857a);}",
+        "color:var(--u2-amber,#a63a24);text-transform:uppercase;}",
+        ".gr-demo-banner span{font:10.5px/1.45 var(--u2-sans,sans-serif);color:var(--u2-muted,#6b6357);}",
 
         /* кнопки */
         ".gr-btn{flex:1 1 120px;min-height:42px;padding:0 12px;border-radius:12px;",
-        "border:1px solid rgba(232,226,213,.16);background:rgba(255,255,255,.03);",
-        "color:var(--u2-text,#ece7dc);font:700 9.5px/1 'JetBrains Mono',ui-monospace,monospace;",
+        "border:1px solid rgba(44,40,34,.16);background:rgba(28,26,22,.03);",
+        "color:var(--u2-text,#2c2822);font:700 9.5px/1 'JetBrains Mono',ui-monospace,monospace;",
         "letter-spacing:.08em;text-transform:uppercase;cursor:pointer;",
         "display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:all .15s var(--u2-ease);}",
         ".gr-btn:active{transform:scale(.985);}",
-        ".gr-btn-primary{background:var(--u2-amber,#e2be7d);border-color:var(--u2-amber,#e2be7d);color:#15120d;}",
-        ".gr-btn-primary:hover{background:var(--u2-amber-hi,#f7e3b6);}",
-        ".gr-btn-danger{color:#e08a66;border-color:rgba(217,107,67,.4);}",
-        ".gr-btn-danger.solid{background:#b3452a;border-color:#b3452a;color:#fff4ee;}",
-        ".gr-btn-ghost{color:var(--u2-muted,#8b857a);}",
+        ".gr-btn-primary{background:var(--u2-amber,#a63a24);border-color:var(--u2-amber,#a63a24);color:#f1ebe0;}",
+        ".gr-btn-primary:hover{background:var(--u2-amber-hi,#a63a24);}",
+        ".gr-btn-danger{color:#a04336;border-color:rgba(140,62,52,.4);}",
+        ".gr-btn-danger.solid{background:#8c3e34;border-color:#8c3e34;color:#a63a24;}",
+        ".gr-btn-ghost{color:var(--u2-muted,#6b6357);}",
         ".gr-btn[disabled]{opacity:.45;pointer-events:none;}",
 
         /* форма */
         ".gr-field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;}",
         ".gr-field > label{font:700 8.5px/1.3 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.13em;",
-        "color:var(--u2-muted,#8b857a);text-transform:uppercase;}",
-        ".gr-in,.gr-ta{width:100%;background:rgba(0,0,0,.38);border:1px solid rgba(232,226,213,.16);",
-        "border-radius:11px;color:var(--u2-text,#ece7dc);font:13px/1.5 var(--u2-sans,'Segoe UI',system-ui,sans-serif);",
+        "color:var(--u2-muted,#6b6357);text-transform:uppercase;}",
+        ".gr-in,.gr-ta{width:100%;background:rgba(248,244,235,.38);border:1px solid rgba(44,40,34,.16);",
+        "border-radius:11px;color:var(--u2-text,#2c2822);font:13px/1.5 var(--u2-sans,'Segoe UI',system-ui,sans-serif);",
         "padding:10px 11px;outline:none;transition:border-color .16s,background .16s;}",
-        ".gr-in:focus,.gr-ta:focus{border-color:rgba(226,190,125,.6);background:rgba(226,190,125,.04);}",
+        ".gr-in:focus,.gr-ta:focus{border-color:rgba(166,58,36,.6);background:rgba(166,58,36,.04);}",
         ".gr-ta{min-height:170px;max-height:42vh;resize:vertical;font:12px/1.6 'JetBrains Mono',ui-monospace,monospace;}",
-        ".gr-hint{font:9.5px/1.5 'JetBrains Mono',ui-monospace,monospace;color:rgba(139,133,122,.85);}",
-        ".gr-hint b{color:var(--u2-amber,#e2be7d);font-weight:600;}",
+        ".gr-hint{font:9.5px/1.5 'JetBrains Mono',ui-monospace,monospace;color:rgba(107,99,87,.85);}",
+        ".gr-hint b{color:var(--u2-amber,#a63a24);font-weight:600;}",
         ".gr-tagprev{display:flex;flex-wrap:wrap;gap:4px;min-height:0;}",
-        ".gr-invalid{animation:gr-shake .3s ease;border-color:rgba(217,107,67,.8)!important;}",
+        ".gr-invalid{animation:gr-shake .3s ease;border-color:rgba(140,62,52,.8)!important;}",
         "@keyframes gr-shake{0%,100%{transform:none}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}",
 
         "@media (max-width:420px){",
@@ -1957,7 +1901,57 @@
         "}",
         "@media (prefers-reduced-motion:reduce){",
         "#view-graph .gr-canvas,.gr-sheet,.gr-modal{animation:none!important;}",
-        "}"
+        "}",
+
+        /* ——— полевая правка: бумага, чернила, терракота (без стекла и свечений) ——— */
+        "#view-graph .gr-stage{background:#f1eadd!important;}",
+        "#view-graph .gr-panel{background:rgba(250,247,239,.96);border:1px solid #cfc4b0;border-radius:3px;padding:10px 11px 11px;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;}",
+        "#view-graph .gr-brand-k{font:700 9px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.24em;color:#b8472a;}",
+        "#view-graph .gr-brand-s{font:8.5px/1.4 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.05em;color:#6f6759;}",
+        "#view-graph .gr-sync{border-radius:2px;font:700 8px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.14em;color:#6f6759;border-color:#cfc4b0;}",
+        "#view-graph .gr-sync.demo{color:#b8472a;border-color:#b8472a;background:transparent;}",
+        "#view-graph .gr-sync.remote{color:#566b4a;border-color:#9aa582;background:transparent;}",
+        "#view-graph .gr-search{background:#faf7ef;border:1px solid #cfc4b0;border-radius:2px;min-height:40px;}",
+        "#view-graph .gr-search:focus-within{border-color:#b8472a;background:#faf7ef;}",
+        "#view-graph .gr-search svg{color:#b8472a;}",
+        "#view-graph .gr-search-input{font:400 13px/1.3 'Golos Text',system-ui,sans-serif;color:#1e1b16;}",
+        "#view-graph .gr-search .gr-search-input:focus{outline:none!important;border-color:transparent!important;box-shadow:none!important;background:transparent!important;border-radius:0!important;padding:8px 0!important;}",
+        "#view-graph .gr-search-input::placeholder{color:#857b69;}",
+        "#view-graph .gr-seg{background:#faf7ef;border:1px solid #cfc4b0;border-radius:2px;padding:0;gap:0;}",
+        "#view-graph .gr-seg-btn{border-radius:0;font:600 9px/1 'JetBrains Mono',ui-monospace,monospace;color:#6f6759;letter-spacing:.12em;height:32px;}",
+        "#view-graph .gr-seg-btn.active{background:#f1eadd;color:#a63a24;box-shadow:inset 0 -2px 0 #a63a24;font-weight:700;}",
+        "#view-graph .gr-zbtn{border-radius:2px;background:#faf7ef;border-color:#cfc4b0;color:#b8472a;width:34px;}",
+        "#view-graph .gr-zbtn:active{background:#f1eadd;}",
+        "#view-graph .gr-demo{border:0;border-top:1px dashed #cfc4b0;border-radius:0;background:transparent;padding:8px 0 1px;}",
+        "#view-graph .gr-demo-k{letter-spacing:.2em;color:#b8472a;}",
+        "#view-graph .gr-demo-s{font:400 11px/1.4 'Golos Text',system-ui,sans-serif;color:#6f6759;}",
+        "#view-graph .gr-demo-clear{font-weight:700;letter-spacing:.12em;}",
+        "#view-graph .gr-fab{border-radius:2px;font:700 9.5px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.16em;background:#b8472a;border-color:#b8472a;color:#faf7ef;padding:0 16px;height:42px;right:12px;bottom:12px;box-shadow:none;}",
+        "#view-graph .gr-fab:hover{background:#8f3520;border-color:#8f3520;}",
+        ".gr-modal{background:rgba(30,27,22,.3);backdrop-filter:none;-webkit-backdrop-filter:none;}",
+        ".gr-sheet{background:#f1eadd;border:1px solid #cfc4b0;border-radius:4px;box-shadow:none;}",
+        ".gr-sheet-head{border-bottom:1px solid #cfc4b0;padding:14px 16px 10px;}",
+        ".gr-kicker{font:700 8.5px/1.3 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.22em;color:#b8472a;}",
+        ".gr-note-title{font:500 24px/1.2 'Literata',Georgia,serif;color:#1e1b16;letter-spacing:0;}",
+        ".gr-note-body{font:400 14px/1.65 'Golos Text',system-ui,sans-serif;color:#1e1b16;}",
+        ".gr-note-body h3{font:500 18px/1.3 'Literata',Georgia,serif;color:#1e1b16;}",
+        ".gr-note-body h4{font:600 15px/1.3 'Golos Text',system-ui,sans-serif;color:#1e1b16;}",
+        ".gr-note-body strong{color:#1e1b16;}",
+        ".gr-note-body em{color:#6f6759;}",
+        ".gr-note-body blockquote{border-left:2px solid #b8472a;background:transparent;color:#443e35;padding:2px 0 2px 12px;}",
+        ".gr-note-body code{background:#efe7d9;border:1px solid #cfc4b0;border-radius:2px;color:#8f3520;}",
+        ".gr-tag{border-radius:2px;border:1px solid #cfc4b0;background:#faf7ef;color:#8f3520;}",
+        ".gr-sheet-foot{background:#faf7ef;border-top:1px solid #cfc4b0;}",
+        ".gr-x{border-radius:2px;border:1px solid #cfc4b0;background:#faf7ef;color:#6f6759;}",
+        ".gr-in,.gr-ta{background:#faf7ef;border:1px solid #cfc4b0;border-radius:2px;color:#1e1b16;font-family:'Golos Text',system-ui,sans-serif;}",
+        ".gr-ta{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;}",
+        ".gr-btn{border-radius:2px;border:1px solid #cfc4b0;background:#faf7ef;color:#1e1b16;}",
+        ".gr-btn-primary{background:#b8472a;border-color:#b8472a;color:#faf7ef;}",
+        ".gr-btn-primary:hover{background:#8f3520;}",
+        ".gr-btn-danger{color:#9a3d2c;border-color:#c9a59a;}",
+        ".gr-btn-danger.solid{background:#9a3d2c;border-color:#9a3d2c;color:#faf7ef;}",
+        ".gr-demo-banner{border-radius:2px;border:1px dashed #cfc4b0;background:transparent;}",
+        ".gr-note-link{border-radius:2px;border-color:#cfc4b0;background:#faf7ef;color:#1e1b16;}"
     ].join("");
 
     function injectCSS() {

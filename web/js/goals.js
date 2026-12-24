@@ -452,7 +452,7 @@
             ".goals-count { font-size: 9px; color: var(--amber); letter-spacing: 0.08em; white-space: nowrap; }",
             ".goals-list { display: flex; flex-direction: column; gap: 6px; }",
             ".goal-item { border: 1px solid var(--line); border-left: 3px solid var(--line-bright);",
-            "  background: rgba(0, 0, 0, 0.22); padding: 8px 9px; transition: border-color 0.15s ease; }",
+            "  background: rgba(248,244,235,0.22); padding: 8px 9px; transition: border-color 0.15s ease; }",
             ".goal-item.done { border-left-color: var(--amber); opacity: 0.72; }",
             ".goal-item.overdue { border-left-color: var(--danger); }",
             ".goal-row { display: flex; align-items: flex-start; gap: 8px; }",
@@ -481,14 +481,14 @@
             ".goals-form .fld { display: flex; flex-direction: column; gap: 4px; }",
             ".goals-form .fld > span { font-size: 8px; color: var(--ash); letter-spacing: 0.08em; }",
             ".goals-form .t-input { width: 100%; box-sizing: border-box; margin-top: 0;",
-            "  background: #08080a; border: 1px solid var(--line-bright); color: var(--text);",
+            "  background: #f8f4eb; border: 1px solid var(--line-bright); color: var(--text);",
             "  font-family: 'JetBrains Mono', monospace; font-size: 10px; padding: 6px 8px; outline: none; }",
             ".goals-form .t-input:focus { border-color: var(--amber); }",
             ".goals-form select.t-input { appearance: none; -webkit-appearance: none; }",
             ".goals-submit { background: transparent; border: 1px solid var(--amber); color: var(--amber);",
             "  font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700;",
             "  padding: 7px 12px; letter-spacing: 0.1em; cursor: pointer; width: 100%; }",
-            ".goals-submit:hover { background: var(--amber); color: #0b0b0d; }",
+            ".goals-submit:hover { background: var(--amber); color: #f8f4eb; }",
             ".goals-hint { font-size: 8px; color: var(--ash); letter-spacing: 0.04em; line-height: 1.5; }",
             ".goals-filters { display: flex; gap: 6px; margin: 0 0 8px; flex-wrap: wrap; }",
             ".goals-filter { background: transparent; border: 1px solid var(--line-bright);",
@@ -496,14 +496,14 @@
             "  letter-spacing: 0.1em; padding: 4px 8px; cursor: pointer; transition: border-color 0.15s ease; }",
             ".goals-filter:hover { border-color: var(--amber); color: var(--amber-bright); }",
             ".goals-filter.on { border-color: var(--amber); color: var(--amber-bright);",
-            "  background: rgba(226, 190, 125, 0.07); }",
+            "  background: rgba(166,58,36,0.07); }",
             ".goals-filter.danger { color: var(--danger); }",
             ".goals-filter.on.danger { border-color: var(--danger); color: var(--danger);",
-            "  background: rgba(217, 107, 67, 0.08); }",
+            "  background: rgba(140,62,52,0.08); }",
             ".goals-group { font-size: 8px; font-weight: 700; letter-spacing: 0.14em;",
             "  color: var(--ash); margin: 2px 0 2px; padding-bottom: 4px;",
             "  border-bottom: 1px solid var(--line); }",
-            ".goals-group.danger { color: var(--danger); border-bottom-color: rgba(217, 107, 67, 0.45); }",
+            ".goals-group.danger { color: var(--danger); border-bottom-color: rgba(140,62,52,0.45); }",
             ".goal-acts { display: flex; gap: 6px; margin-top: 7px; flex-wrap: wrap; }",
             ".goal-act { background: transparent; border: 1px solid var(--line-bright);",
             "  color: var(--ash); font-family: 'JetBrains Mono', monospace; font-size: 8px;",
@@ -522,28 +522,28 @@
     function goalsHeroArt() {
         return '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true">' +
             '<defs>' +
-            '<radialGradient id="vuGoalsGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#e2be7d" stop-opacity=".3"/><stop offset="1" stop-color="#e2be7d" stop-opacity="0"/></radialGradient>' +
-            '<linearGradient id="vuGoalsG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e3b6"/><stop offset="1" stop-color="#b8945a"/></linearGradient>' +
+            '<radialGradient id="vuGoalsGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#a63a24" stop-opacity=".3"/><stop offset="1" stop-color="#a63a24" stop-opacity="0"/></radialGradient>' +
+            '<linearGradient id="vuGoalsG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a63a24"/><stop offset="1" stop-color="#b5482e"/></linearGradient>' +
             '</defs>' +
             '<circle cx="48" cy="48" r="45" fill="url(#vuGoalsGlow)"/>' +
-            '<circle class="vu-fx-pulse" cx="48" cy="48" r="35" stroke="#e2be7d" stroke-opacity=".25" stroke-width="1" stroke-dasharray="3 5"/>' +
-            '<circle cx="44" cy="46" r="21" stroke="#e2be7d" stroke-width="1.7"/>' +
-            '<circle cx="44" cy="46" r="13" stroke="#e2be7d" stroke-opacity=".6" stroke-width="1.4"/>' +
+            '<circle class="vu-fx-pulse" cx="48" cy="48" r="35" stroke="#a63a24" stroke-opacity=".25" stroke-width="1" stroke-dasharray="3 5"/>' +
+            '<circle cx="44" cy="46" r="21" stroke="#a63a24" stroke-width="1.7"/>' +
+            '<circle cx="44" cy="46" r="13" stroke="#a63a24" stroke-opacity=".6" stroke-width="1.4"/>' +
             '<circle cx="44" cy="46" r="5" fill="url(#vuGoalsG)"/>' +
-            '<g class="vu-fx-float"><path d="M44 46l19-19" stroke="#e2be7d" stroke-width="1.6" stroke-linecap="round"/>' +
-            '<path d="M63 27V16l9 4-9 4" fill="#e2be7d" fill-opacity=".25" stroke="#e2be7d" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></g>' +
-            '<path class="vu-fx-draw" d="M18 74l10-5 8 2 10-6 10 1 14-9" stroke="#7fae87" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>' +
-            '<circle class="vu-fx-float2" cx="80" cy="58" r="2" fill="#f7e3b6"/>' +
-            '<circle class="vu-fx-float" cx="16" cy="28" r="1.6" fill="#e2be7d" opacity=".7"/>' +
+            '<g class="vu-fx-float"><path d="M44 46l19-19" stroke="#a63a24" stroke-width="1.6" stroke-linecap="round"/>' +
+            '<path d="M63 27V16l9 4-9 4" fill="#a63a24" fill-opacity=".25" stroke="#a63a24" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></g>' +
+            '<path class="vu-fx-draw" d="M18 74l10-5 8 2 10-6 10 1 14-9" stroke="#3e5e4a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>' +
+            '<circle class="vu-fx-float2" cx="80" cy="58" r="2" fill="#a63a24"/>' +
+            '<circle class="vu-fx-float" cx="16" cy="28" r="1.6" fill="#a63a24" opacity=".7"/>' +
             '</svg>';
     }
 
     function goalsEmptyArt() {
         return '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
-            '<circle cx="32" cy="30" r="20" stroke="#e2be7d" stroke-opacity=".35" stroke-width="1.2" stroke-dasharray="3 5"/>' +
-            '<circle cx="32" cy="30" r="11" stroke="#e2be7d" stroke-width="1.4" opacity=".75"/>' +
-            '<circle cx="32" cy="30" r="4" fill="#f7e3b6" opacity=".7"/>' +
-            '<path d="M32 30l12-12M44 18v-7l6 3-6 3" stroke="#e2be7d" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/>' +
+            '<circle cx="32" cy="30" r="20" stroke="#a63a24" stroke-opacity=".35" stroke-width="1.2" stroke-dasharray="3 5"/>' +
+            '<circle cx="32" cy="30" r="11" stroke="#a63a24" stroke-width="1.4" opacity=".75"/>' +
+            '<circle cx="32" cy="30" r="4" fill="#a63a24" opacity=".7"/>' +
+            '<path d="M32 30l12-12M44 18v-7l6 3-6 3" stroke="#a63a24" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/>' +
             '</svg>';
     }
 
@@ -744,7 +744,7 @@
 
         parts.push("</div>");
         parts.push('<button class="goal-del" title="Удалить цель" aria-label="удалить"'
-            + ' onclick="GoalsModule.remove(' + jsStr(aid) + ')">&#215;</button>');
+            + ' onclick="GoalsModule.remove(' + jsStr(aid) + ')">&#e0d7c8;</button>');
         parts.push("</div>");
         parts.push("</div>");
         return parts.join("");

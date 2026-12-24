@@ -336,7 +336,7 @@
         h.push('<span class="streak-chip" style="display:inline-flex; align-items:center; gap:4px; margin-left:6px; vertical-align:middle;" title="' + title + '">');
         h.push('<svg class="streak-flame" width="' + w + '" height="18" viewBox="0 0 54 18" role="img" aria-label="Серия: ' + S.esc(String(v)) + '">');
         h.push('<path d="M9 16 C3 13 3 8 7 5 C8 8 10 8 10 6 C10 3 13 1 14 0 C15 4 19 6 19 11 C19 14 16 16 13 16 Z" fill="var(--amber)" opacity="0.95"></path>');
-        h.push('<path d="M13 16 C10 15 9 12 11 10 C11.6 11.6 12.8 11.6 12.8 10.4 C12.8 9 14.4 8.4 15 7 C15.8 9.4 17 10.2 17 12.4 C17 14.4 15.4 16 13 16 Z" fill="#fff6d5" opacity="0.85"></path>');
+        h.push('<path d="M13 16 C10 15 9 12 11 10 C11.6 11.6 12.8 11.6 12.8 10.4 C12.8 9 14.4 8.4 15 7 C15.8 9.4 17 10.2 17 12.4 C17 14.4 15.4 16 13 16 Z" fill="#a63a24" opacity="0.85"></path>');
         h.push('<text x="22" y="13" font-size="11" font-weight="700" fill="var(--amber-bright)" font-family="inherit">' + S.esc(num) + '</text>');
         h.push('</svg></span>');
         return h.join("");

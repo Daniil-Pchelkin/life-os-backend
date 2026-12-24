@@ -361,8 +361,8 @@
 
         /* светофор: горят по очереди — заметно, но не мигает */
         '.fu-lamp { display:inline-flex; align-items:center; color:var(--line-bright); }',
-        '.fu-lamp-dot { fill:rgba(255,255,255,0.07); stroke:var(--line-bright); stroke-width:0.8; transition:fill 0.3s ease; }',
-        '.fu-lamp-good .fu-lamp-dot.on { fill:#5ed685; stroke:#5ed685; }',
+        '.fu-lamp-dot { fill:rgba(28,26,22,0.07); stroke:var(--line-bright); stroke-width:0.8; transition:fill 0.3s ease; }',
+        '.fu-lamp-good .fu-lamp-dot.on { fill:#486a53; stroke:#486a53; }',
         '.fu-lamp-mid .fu-lamp-dot.on { fill:var(--amber-bright); stroke:var(--amber-bright); }',
         '.fu-lamp-bad .fu-lamp-dot.on { fill:var(--danger); stroke:var(--danger); }',
         '.fu-lamp-na .fu-lamp-dot.on { fill:var(--ash-dark); stroke:var(--ash); }',
@@ -371,14 +371,14 @@
 
         /* кольцо прогресса */
         '.fu-ring { display:block; max-width:100%; height:auto; }',
-        '.fu-ring-track { stroke:rgba(255,255,255,0.07); }',
+        '.fu-ring-track { stroke:rgba(28,26,22,0.07); }',
         '.fu-ring-arc { stroke:var(--amber-bright); animation:fuRing 1.1s cubic-bezier(0.22,1,0.36,1) forwards; }',
-        '.fu-ring-good .fu-ring-arc { stroke:#5ed685; }',
+        '.fu-ring-good .fu-ring-arc { stroke:#486a53; }',
         '.fu-ring-mid .fu-ring-arc { stroke:var(--amber-bright); }',
         '.fu-ring-bad .fu-ring-arc { stroke:var(--danger); }',
         '.fu-ring-na .fu-ring-arc { stroke:var(--ash-dark); }',
         '.fu-ring-t { fill:var(--amber-bright); font-weight:700; font-family:inherit; }',
-        '.fu-ring-good .fu-ring-t { fill:#8fe6b0; }',
+        '.fu-ring-good .fu-ring-t { fill:#486a53; }',
         '.fu-ring-bad .fu-ring-t { fill:var(--danger); }',
         '.fu-ring-na .fu-ring-t { fill:var(--ash); }',
         '.fu-ring-k, .fu-ring-s { fill:var(--ash); letter-spacing:0.06em; font-family:inherit; }',

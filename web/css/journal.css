@@ -1,0 +1,364 @@
+/* =====================================================================
+   SYNAPSE — «ПОЛЕВОЙ ЖУРНАЛ» / EDITORIAL LAYER
+   Подключается последним. Держит единый визуальный язык поверх всех
+   экранов: бумага, чернила, один терракотовый акцент, типографика,
+   плоские поверхности, без свечения/стекла/градиентных «ии-открыток».
+   ===================================================================== */
+
+/* ---------- 1. Шрифты: сбрасываем локальные переменные модулей ---------- */
+*, *::before, *::after {
+    --u2-sans: var(--font-body) !important;
+    --u2-mono: var(--font-mono) !important;
+    --u2-display: var(--font-display) !important;
+    --vu-sans: var(--font-body) !important;
+    --vu-mono: var(--font-mono) !important;
+    --vr-sans: var(--font-body) !important;
+    --vr-mono: var(--font-mono) !important;
+    --vr-serif: var(--font-display) !important;
+    --rp-sans: var(--font-body) !important;
+    --rp-mono: var(--font-mono) !important;
+    --h2-sans: var(--font-body) !important;
+    --h2-mono: var(--font-mono) !important;
+    --sf-sans: var(--font-body) !important;
+    --sf-mono: var(--font-mono) !important;
+    --sf-body-font: var(--font-body) !important;
+    --sf-serif: var(--font-display) !important;
+    --sf-sans: var(--font-body) !important;
+    --spc-font-ui: var(--font-body) !important;
+    --spc-font-mono: var(--font-mono) !important;
+    --spc-font-display: var(--font-display) !important;
+    --spc-pv-ff: var(--font-body) !important;
+    --sp-font: var(--font-body) !important;
+    --sp-mono: var(--font-mono) !important;
+    --bk-sans: var(--font-body) !important;
+    --bk-mono: var(--font-mono) !important;
+    --d-sans: var(--font-body) !important;
+    --d-mono: var(--font-mono) !important;
+    --dp-sans: var(--font-body) !important;
+    --dp-mono: var(--font-mono) !important;
+    --gm-sans: var(--font-body) !important;
+    --gm-mono: var(--font-mono) !important;
+    --ppg-sans: var(--font-body) !important;
+    --ppg-mono: var(--font-mono) !important;
+    --rel-sans: var(--font-body) !important;
+    --rel-mono: var(--font-mono) !important;
+    --sc-sans: var(--font-body) !important;
+    --sc-mono: var(--font-mono) !important;
+    --font-sans: var(--font-body) !important;
+}
+
+/* ---------- 2. Бумажная основа, без стекла и свечения ---------- */
+html {
+    background-color: #ece4d6 !important;
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    background-color: #f1eadd !important;
+    background-image:
+        radial-gradient(rgba(30, 27, 22, .045) 0.55px, transparent 0.7px),
+        radial-gradient(rgba(30, 27, 22, .025) 0.55px, transparent 0.7px),
+        linear-gradient(180deg, rgba(248, 244, 235, .55), rgba(241, 234, 221, 0) 42vh) !important;
+    background-size: 19px 19px, 19px 19px, 100% 100% !important;
+    background-position: 0 0, 9.5px 9.5px, 0 0 !important;
+    background-attachment: fixed !important;
+    color: var(--ink) !important;
+    font-family: var(--font-body) !important;
+    font-size: 13.5px !important;
+    line-height: 1.5 !important;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+*, *::before, *::after {
+    text-shadow: none !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+::selection { background: var(--ink) !important; color: var(--paper-card) !important; }
+
+:focus-visible {
+    outline: 2px solid var(--accent) !important;
+    outline-offset: 2px !important;
+}
+
+/* ---------- 3. Типографика ---------- */
+h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display) !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.015em !important;
+    text-transform: none !important;
+    color: var(--ink) !important;
+}
+
+button, input, textarea, select {
+    font-family: var(--font-body) !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+textarea, select {
+    border-radius: 2px !important;
+    background-color: var(--paper-card) !important;
+    color: var(--ink) !important;
+    border-color: var(--rule-strong) !important;
+}
+
+input::placeholder, textarea::placeholder { color: var(--ink-muted) !important; opacity: 1 !important; }
+
+button { border-radius: 2px !important; }
+
+/* Крупные заголовки главных экранов — литературная антиква */
+.u2-date-num, .u2-date-line, .rp-brand, .app-title, .view-title,
+.courses-title, .vp-title, .prof-title, .chat-title {
+    font-family: var(--font-display) !important;
+    letter-spacing: -0.02em !important;
+    text-transform: none !important;
+}
+
+/* ---------- 4. Поверхности: печатная карточка, а не «стекло» ---------- */
+.u2-hero,
+.u2-hero .u2-hero-in,
+#ft-today,
+.rp-card,
+.h2-card,
+.sf-post,
+.nav-tile,
+.nav-profile,
+.book-card,
+.course-card,
+.game-card,
+.prof-card,
+.chat-row,
+.modal-card,
+.modal-sheet,
+.detail-sheet,
+.bottom-sheet,
+.dialog-card {
+    border-radius: 4px !important;
+}
+
+.u2-hero,
+#ft-today,
+.rp-card,
+.h2-card,
+.sf-post,
+.nav-tile,
+.nav-profile {
+    background-image: none !important;
+    background-color: var(--paper-card) !important;
+    border-color: var(--rule) !important;
+}
+
+.u2-hero {
+    border: 1px solid var(--rule-strong) !important;
+}
+
+/* Убираем декоративные космические слои, блики и «сияние» */
+#synapse-ambient,
+.bg-orbs,
+.bg-stars,
+.bg-glow,
+.aurora,
+.u2-hero-bg,
+.u2-hero .u2-orbit,
+.u2-hero .u2-orbit-2,
+.ray,
+.glow,
+.orb-glow {
+    display: none !important;
+}
+
+body::before, body::after { content: none !important; }
+
+/* ---------- 5. Нижняя навигация: газетная полоса-указатель ---------- */
+body.u2-nav-on { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important; }
+
+.bottom-dock.u2-dock {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 7px max(8px, env(safe-area-inset-right, 0px)) calc(7px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)) !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
+    gap: 0 !important;
+    background: var(--paper-card) !important;
+    background-image: none !important;
+    border: 0 !important;
+    border-top: 1px solid var(--ink) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+}
+
+.bottom-dock.u2-dock::before { content: none !important; }
+
+.u2-dock-pill { display: none !important; }
+
+.bottom-dock.u2-dock .dock-btn {
+    position: relative !important;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    height: 54px !important;
+    min-height: 54px !important;
+    padding: 4px 1px 6px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: var(--ink-muted) !important;
+    font-family: var(--font-mono) !important;
+    font-size: 8.5px !important;
+    font-weight: 500 !important;
+    letter-spacing: .03em !important;
+    text-transform: uppercase !important;
+    gap: 4px !important;
+}
+
+.bottom-dock.u2-dock .dock-btn .u2-ico {
+    width: 21px !important;
+    height: 21px !important;
+    filter: none !important;
+    stroke-width: 1.6;
+}
+
+.bottom-dock.u2-dock .dock-btn.active {
+    color: var(--accent-dark) !important;
+    font-weight: 700 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.bottom-dock.u2-dock .dock-btn.active::after {
+    content: "" !important;
+    position: absolute !important;
+    left: 24% !important;
+    right: 24% !important;
+    bottom: 1px !important;
+    height: 2px !important;
+    background: var(--accent) !important;
+}
+
+.bottom-dock.u2-dock .dock-btn.active .u2-ico { filter: none !important; }
+
+@media (max-width: 374px) {
+    .bottom-dock.u2-dock .dock-btn { font-size: 7.5px !important; height: 50px !important; min-height: 50px !important; gap: 3px !important; }
+    .bottom-dock.u2-dock .dock-btn .u2-ico { width: 19px !important; height: 19px !important; }
+}
+
+/* ---------- 6. Шторка «Ещё» ---------- */
+.nav-sheet {
+    background: var(--paper-card) !important;
+    background-image: none !important;
+    border: 1px solid var(--ink) !important;
+    border-bottom: 0 !important;
+    border-radius: 6px 6px 0 0 !important;
+    box-shadow: none !important;
+    color: var(--ink) !important;
+}
+
+.nav-sheet-veil { background: rgba(30, 27, 22, .34) !important; }
+
+.nav-sheet-grab i { background: var(--rule-strong) !important; border-radius: 0 !important; width: 34px !important; height: 2px !important; }
+
+.nav-sheet-head b { font-family: var(--font-display) !important; font-size: 22px !important; font-weight: 600 !important; color: var(--ink) !important; }
+
+.nav-sheet-head span,
+.nav-group-title {
+    font-family: var(--font-mono) !important;
+    color: var(--ink-muted) !important;
+    letter-spacing: .08em !important;
+}
+
+.nav-sheet-close {
+    width: 38px !important;
+    height: 38px !important;
+    border: 1px solid var(--rule-strong) !important;
+    border-radius: 2px !important;
+    background: transparent !important;
+    color: var(--ink) !important;
+}
+
+.nav-tile {
+    border: 1px solid var(--rule) !important;
+    border-radius: 3px !important;
+    background: var(--paper) !important;
+    background-image: none !important;
+    min-height: 68px !important;
+    padding: 10px 11px !important;
+}
+
+.nav-tile.active {
+    background: #f4e7dd !important;
+    border-color: var(--accent) !important;
+}
+
+.nav-tile-ico { color: var(--ink-soft) !important; }
+.nav-tile-name { font-family: var(--font-body) !important; font-size: 12.5px !important; font-weight: 600 !important; }
+.nav-tile-hint { font-size: 9.5px !important; color: var(--ink-muted) !important; }
+.nav-tile.active .nav-tile-name { color: var(--accent-dark) !important; }
+
+.nav-profile {
+    border: 1px solid var(--rule) !important;
+    border-radius: 3px !important;
+    background: var(--paper) !important;
+    background-image: none !important;
+}
+
+.nav-profile-ico {
+    border-radius: 2px !important;
+    background: var(--paper-deep) !important;
+    border: 1px solid var(--rule-strong) !important;
+    color: var(--ink) !important;
+}
+
+/* ---------- 7. Общие карточки/панели/модалки: одна логика ---------- */
+.modal,
+.modal-overlay,
+.sheet-veil,
+.overlay,
+.fullscreen-overlay {
+    background-color: rgba(30, 27, 22, .42) !important;
+}
+
+.modal-card,
+.modal-sheet,
+.detail-sheet,
+.bottom-sheet,
+.dialog-card {
+    background: var(--paper-card) !important;
+    background-image: none !important;
+    border: 1px solid var(--ink) !important;
+    border-radius: 4px !important;
+    box-shadow: none !important;
+}
+
+/* Кнопки-действия: плоская терракота или чернила без градиентов */
+.t-btn-amber,
+.u2-cta,
+.btn-amber,
+.btn-primary,
+[class*="submit-btn"],
+[class*="save-btn"] {
+    background-image: none !important;
+}
+
+/* Спокойные разделители вместо неоновых линий */
+hr { border: 0 !important; border-top: 1px solid var(--rule) !important; }
+
+/* ---------- 8. Сплэш и вход ---------- */
+.splash-name, .app-login-title {
+    font-family: var(--font-display) !important;
+    color: var(--paper-card) !important;
+    letter-spacing: .02em !important;
+}
+
+.splash-screen, .app-login {
+    background-color: #1e1b16 !important;
+    background-image: none !important;
+}

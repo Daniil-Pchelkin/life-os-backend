@@ -474,11 +474,11 @@
         switch (kind) {
             case "letters":
                 return '<g class="lv-float"><rect x="214" y="38" width="68" height="68" rx="12" fill="none" stroke="' + a + '" stroke-width="2"/>' +
-                    '<text x="248" y="84" text-anchor="middle" font-size="36" font-weight="700" fill="' + a + '" font-family="Rajdhani,sans-serif">Aa</text></g>' +
+                    '<text x="248" y="84" text-anchor="middle" font-size="36" font-weight="700" fill="' + a + '" font-family="Literata,sans-serif">Aa</text></g>' +
                     '<g class="lv-float lv-d2"><rect x="280" y="76" width="76" height="76" rx="12" fill="none" stroke="' + b + '" stroke-width="2"/>' +
-                    '<text x="318" y="126" text-anchor="middle" font-size="38" font-weight="700" fill="' + b + '" font-family="Rajdhani,sans-serif">Bb</text></g>' +
+                    '<text x="318" y="126" text-anchor="middle" font-size="38" font-weight="700" fill="' + b + '" font-family="Literata,sans-serif">Bb</text></g>' +
                     '<g class="lv-float lv-d3"><rect x="354" y="38" width="68" height="68" rx="12" fill="none" stroke="' + a + '" stroke-width="2"/>' +
-                    '<text x="388" y="84" text-anchor="middle" font-size="36" font-weight="700" fill="' + a + '" font-family="Rajdhani,sans-serif">Cc</text></g>' +
+                    '<text x="388" y="84" text-anchor="middle" font-size="36" font-weight="700" fill="' + a + '" font-family="Literata,sans-serif">Cc</text></g>' +
                     '<path class="lv-dash" d="M52,146 C120,116 170,156 222,136" fill="none" stroke="' + b + '" stroke-width="1.6" stroke-dasharray="4 8" opacity=".6"/>' +
                     '<circle cx="446" cy="66" r="4" fill="' + b + '" class="lv-twinkle"/>';
             case "lotus":
@@ -649,7 +649,7 @@
                     '<ellipse cx="262" cy="114" rx="38" ry="12" fill="none" stroke="' + a + '" stroke-width="2"/>' +
                     '<ellipse cx="262" cy="98" rx="38" ry="12" fill="none" stroke="' + a + '" stroke-width="2"/></g>' +
                     '<g class="lv-float lv-d2"><circle cx="366" cy="76" r="26" fill="none" stroke="' + b + '" stroke-width="2.2"/>' +
-                    '<text x="366" y="84" text-anchor="middle" font-size="24" font-weight="700" fill="' + b + '" font-family="Rajdhani,sans-serif">₽</text></g>' +
+                    '<text x="366" y="84" text-anchor="middle" font-size="24" font-weight="700" fill="' + b + '" font-family="Literata,sans-serif">₽</text></g>' +
                     '<path d="M404,140 v-26 h18 v26 M430,140 v-44 h18 v44 M456,140 v-62 h18 v62" fill="none" stroke="' + a + '" stroke-width="2" opacity=".55" class="lv-rise"/>' +
                     '<path class="lv-dash" d="M196,154 h240" stroke="' + b + '" stroke-width="1.2" opacity=".35" stroke-dasharray="4 8"/>';
             case "chart":

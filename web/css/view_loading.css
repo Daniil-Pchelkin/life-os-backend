@@ -30,8 +30,8 @@
     height: 2px;
     width: 42%;
     border-radius: 2px;
-    background: linear-gradient(90deg, rgba(226, 190, 125, 0), #e2be7d 55%, rgba(247, 227, 182, 0.95));
-    box-shadow: 0 0 10px rgba(226, 190, 125, 0.45);
+    background: linear-gradient(90deg, rgba(166,58,36,0), #a63a24 55%, rgba(166,58,36,0.95));
+    box-shadow: 0 0 10px rgba(166,58,36,0.45);
     animation: vlSlide 1.1s ease-in-out infinite;
 }
 
@@ -48,7 +48,7 @@
    ни в Android WebView. Фон html тоже тёмный — белая полоса при
    перетаскивании страницы не просвечивает. */
 html {
-    background-color: var(--bg, #0b0b0d);
+    background-color: var(--bg, #f8f4eb);
     overscroll-behavior: none;
     overscroll-behavior-x: none;
     overscroll-behavior-y: none;
@@ -90,7 +90,7 @@ body {
     justify-content: center;
     gap: 12px;
     pointer-events: none;
-    color: var(--u2-muted, #8a8a8a);
+    color: var(--u2-muted, #6b6357);
     font-family: var(--u2-sans, -apple-system, "Segoe UI", system-ui, sans-serif);
     font-size: 12px;
     line-height: 1.4;
@@ -102,8 +102,8 @@ body {
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    border: 1.5px solid rgba(226, 190, 125, 0.18);
-    border-top-color: #e2be7d;
+    border: 1.5px solid rgba(166,58,36,0.18);
+    border-top-color: #a63a24;
     animation: sfVwSpin 0.8s linear infinite;
 }
 

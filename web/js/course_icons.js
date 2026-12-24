@@ -28,13 +28,13 @@
     // (внутреннее состояние), тело, карьера, деньги, люди. Так иконки в
     // списке читаются группой, а не «все одного цвета».
     var ACCENT = {
-        speech: "#e2be7d",
-        mind: "#9fb8d6",
-        body: "#8fd6b4",
-        inner: "#c7a3e0",
-        career: "#d9a06a",
-        money: "#8fd6b4",
-        people: "#e8a87c"
+        speech: "#a63a24",
+        mind: "#426073",
+        body: "#486a53",
+        inner: "#68546e",
+        career: "#a63a24",
+        money: "#486a53",
+        people: "#a63a24"
     };
 
     // id курса → [акцент, рисунок]. Курсы приходят из index.html (COURSES).
@@ -216,7 +216,7 @@
         if (s === "done" || s === "complete" || s === "completed") {
             art = "check";
             cls = "ci ci-status ci-status-done";
-            color = "var(--ok, #8fd6b4)";
+            color = "var(--ok, #486a53)";
         } else if (s === "current" || s === "active" || s === "now") {
             art = "play";
             cls = "ci ci-status ci-status-current";

@@ -1,0 +1,60 @@
+@font-face {font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/mono_cyrillic-ext_normal_400.woff2') format('woff2');}
+@font-face {font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/mono_cyrillic_normal_400.woff2') format('woff2');}
+@font-face {font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/mono_latin-ext_normal_400.woff2') format('woff2');}
+@font-face {font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/mono_latin_normal_400.woff2') format('woff2');}
+@font-face {font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/mono_cyrillic-ext_normal_500.woff2') format('woff2');}
+@font-face {font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/mono_cyrillic_normal_500.woff2') format('woff2');}
+@font-face {font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/mono_latin-ext_normal_500.woff2') format('woff2');}
+@font-face {font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/mono_latin_normal_500.woff2') format('woff2');}
+@font-face {font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/mono_cyrillic-ext_normal_600.woff2') format('woff2');}
+@font-face {font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/mono_cyrillic_normal_600.woff2') format('woff2');}
+@font-face {font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/mono_latin-ext_normal_600.woff2') format('woff2');}
+@font-face {font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/mono_latin_normal_600.woff2') format('woff2');}

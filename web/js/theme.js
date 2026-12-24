@@ -18,7 +18,7 @@
     var KEY_LS = "axiom_theme";
     var LIGHT_ATTR = "data-theme";
     var LIGHT_STYLE_ID = "theme-light-css";
-    var META_COLOR = "#0b0a0e";
+    var META_COLOR = "#f8f4eb";
 
     function byId(id) {
         try { return document.getElementById(id); } catch (e) { return null; }

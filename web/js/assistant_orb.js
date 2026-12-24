@@ -20,36 +20,36 @@
         var defs = [
             '<defs>',
             '<radialGradient id="' + id + 'body" cx="34%" cy="24%" r="86%">',
-            '<stop offset="0" stop-color="#4d3619"/>',
-            '<stop offset=".34" stop-color="#2b1c0d"/>',
-            '<stop offset=".72" stop-color="#130d07"/>',
-            '<stop offset="1" stop-color="#060403"/>',
+            '<stop offset="0" stop-color="#e0d7c8"/>',
+            '<stop offset=".34" stop-color="#f1ebe0"/>',
+            '<stop offset=".72" stop-color="#f8f4eb"/>',
+            '<stop offset="1" stop-color="#f8f4eb"/>',
             '</radialGradient>',
             '<radialGradient id="' + id + 'sheen" cx="30%" cy="16%" r="60%">',
-            '<stop offset="0" stop-color="#fff1cf" stop-opacity=".32"/>',
-            '<stop offset=".4" stop-color="#f3d491" stop-opacity=".1"/>',
-            '<stop offset="1" stop-color="#f3d491" stop-opacity="0"/>',
+            '<stop offset="0" stop-color="#a63a24" stop-opacity=".32"/>',
+            '<stop offset=".4" stop-color="#a63a24" stop-opacity=".1"/>',
+            '<stop offset="1" stop-color="#a63a24" stop-opacity="0"/>',
             '</radialGradient>',
             '<linearGradient id="' + id + 'line" x1="10%" y1="4%" x2="90%" y2="98%">',
-            '<stop offset="0" stop-color="#fff4d8"/>',
-            '<stop offset=".4" stop-color="#efcc8a"/>',
-            '<stop offset=".74" stop-color="#c6954b"/>',
-            '<stop offset="1" stop-color="#7b4e1e"/>',
+            '<stop offset="0" stop-color="#a63a24"/>',
+            '<stop offset=".4" stop-color="#a63a24"/>',
+            '<stop offset=".74" stop-color="#b5482e"/>',
+            '<stop offset="1" stop-color="#7a583a"/>',
             '</linearGradient>',
             '<linearGradient id="' + id + 'rim" x1="10%" y1="6%" x2="90%" y2="94%">',
-            '<stop offset="0" stop-color="#fff6df" stop-opacity=".98"/>',
-            '<stop offset=".45" stop-color="#e5bd75" stop-opacity=".65"/>',
-            '<stop offset="1" stop-color="#9c6a2e" stop-opacity=".55"/>',
+            '<stop offset="0" stop-color="#a63a24" stop-opacity=".98"/>',
+            '<stop offset=".45" stop-color="#a63a24" stop-opacity=".65"/>',
+            '<stop offset="1" stop-color="#7a583a" stop-opacity=".55"/>',
             '</linearGradient>',
             '<radialGradient id="' + id + 'hot" cx="32%" cy="22%" r="92%">',
-            '<stop offset="0" stop-color="#fff8e6"/>',
-            '<stop offset=".55" stop-color="#f6d897"/>',
-            '<stop offset="1" stop-color="#d2a04f"/>',
+            '<stop offset="0" stop-color="#a63a24"/>',
+            '<stop offset=".55" stop-color="#a63a24"/>',
+            '<stop offset="1" stop-color="#b5482e"/>',
             '</radialGradient>',
             '<radialGradient id="' + id + 'halo" cx="50%" cy="50%" r="50%">',
-            '<stop offset="0" stop-color="#ffe3a6" stop-opacity=".55"/>',
-            '<stop offset=".55" stop-color="#f2c476" stop-opacity=".22"/>',
-            '<stop offset="1" stop-color="#f2c476" stop-opacity="0"/>',
+            '<stop offset="0" stop-color="#a63a24" stop-opacity=".55"/>',
+            '<stop offset=".55" stop-color="#a63a24" stop-opacity=".22"/>',
+            '<stop offset="1" stop-color="#a63a24" stop-opacity="0"/>',
             '</radialGradient>',
             '</defs>'
         ].join('');
@@ -108,19 +108,19 @@
         var glyphs = [];
         for (i = 0; i < nodes.length; i++) {
             glyphs.push('<circle cx="' + nodes[i][0] + '" cy="' + nodes[i][1] + '" r="' + (nodes[i][2] + 2.1) + '" fill="url(#' + id + 'halo)"/>');
-            glyphs.push('<circle cx="' + nodes[i][0] + '" cy="' + nodes[i][1] + '" r="' + nodes[i][2] + '" fill="#ffe9b8"/>');
+            glyphs.push('<circle cx="' + nodes[i][0] + '" cy="' + nodes[i][1] + '" r="' + nodes[i][2] + '" fill="#a63a24"/>');
         }
         var plexus = [
             spokes.join(''),
             '<g class="syn-orb__nodes">', glyphs.join(''), '</g>',
             /* центральный синапс: кольцо + светящееся ядро */
             '<circle class="syn-orb__pulse" cx="32.2" cy="31.4" r="5.4" fill="url(#' + id + 'halo)"/>',
-            '<circle cx="32.2" cy="31.4" r="3.35" fill="none" stroke="#ffe9bd" stroke-width=".55" opacity=".7"/>',
-            '<circle cx="32.2" cy="31.4" r="1.95" fill="#fff3d4"/>',
-            '<circle cx="31.6" cy="30.8" r=".62" fill="#ffffff" opacity=".9"/>'
+            '<circle cx="32.2" cy="31.4" r="3.35" fill="none" stroke="#a63a24" stroke-width=".55" opacity=".7"/>',
+            '<circle cx="32.2" cy="31.4" r="1.95" fill="#a63a24"/>',
+            '<circle cx="31.6" cy="30.8" r=".62" fill="#1c1a16" opacity=".9"/>'
         ].join('');
 
-        var glint = '<path d="M11.6 25.2 A21.6 21.6 0 0 1 25.2 11.6" fill="none" stroke="#fff6e0" stroke-opacity=".5" stroke-width=".8" stroke-linecap="round"/>';
+        var glint = '<path d="M11.6 25.2 A21.6 21.6 0 0 1 25.2 11.6" fill="none" stroke="#a63a24" stroke-opacity=".5" stroke-width=".8" stroke-linecap="round"/>';
 
         return [
             '<svg class="syn-orb__svg" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">',

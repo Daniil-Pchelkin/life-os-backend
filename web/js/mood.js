@@ -641,13 +641,13 @@
             'aria-label="График настроения по дням, точек: ' + n + '">' +
             '<defs>' +
                 '<linearGradient id="' + uid + '-fill" x1="0" y1="0" x2="0" y2="1">' +
-                    '<stop offset="0%" stop-color="#e2be7d" stop-opacity="0.34"/>' +
-                    '<stop offset="100%" stop-color="#e2be7d" stop-opacity="0.02"/>' +
+                    '<stop offset="0%" stop-color="#a63a24" stop-opacity="0.34"/>' +
+                    '<stop offset="100%" stop-color="#a63a24" stop-opacity="0.02"/>' +
                 '</linearGradient>' +
                 '<linearGradient id="' + uid + '-stroke" x1="0" y1="0" x2="1" y2="0">' +
-                    '<stop offset="0%" stop-color="#8a8064"/>' +
-                    '<stop offset="50%" stop-color="#e2be7d"/>' +
-                    '<stop offset="100%" stop-color="#f5dfb0"/>' +
+                    '<stop offset="0%" stop-color="#8f3520"/>' +
+                    '<stop offset="50%" stop-color="#a63a24"/>' +
+                    '<stop offset="100%" stop-color="#a63a24"/>' +
                 '</linearGradient>' +
             '</defs>' +
             buildAxes(uid, avg) +
@@ -718,9 +718,9 @@
         // --- кнопка «Как настроение сейчас?» ---
         '.mood-big {',
         '  width: 100%; padding: 15px 10px; cursor: pointer;',
-        '  font-family: "Rajdhani", "JetBrains Mono", sans-serif; font-size: 14px;',
+        '  font-family: "Literata", "JetBrains Mono", sans-serif; font-size: 14px;',
         '  font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;',
-        '  color: #101013; background: linear-gradient(135deg, var(--amber-bright), var(--amber));',
+        '  color: #f1ebe0; background: linear-gradient(135deg, var(--amber-bright), var(--amber));',
         '  border: 1px solid var(--amber-bright); transition: filter 0.15s, transform 0.1s;',
         '}',
         '.mood-big:hover { filter: brightness(1.08); }',
@@ -732,20 +732,20 @@
         '.mood-scale-btn {',
         '  padding: 11px 0; cursor: pointer; font-family: "JetBrains Mono", monospace;',
         '  font-size: 12px; font-weight: 700; color: var(--text);',
-        '  background: rgba(226, 190, 125, 0.05); border: 1px solid var(--line-bright);',
+        '  background: rgba(166,58,36,0.05); border: 1px solid var(--line-bright);',
         '  transition: background 0.12s, border-color 0.12s, transform 0.1s;',
         '}',
         '.mood-scale-btn:hover { border-color: var(--amber); }',
         '.mood-scale-btn:active { transform: scale(0.94); }',
         // цветовой код шкалы: низ — опасность, середина — янтарь, верх — успех
         '.mood-scale-btn[data-band="low"].sel {',
-        '  background: var(--danger); border-color: var(--danger); color: #120d0a;',
+        '  background: var(--danger); border-color: var(--danger); color: #f8f4eb;',
         '}',
         '.mood-scale-btn[data-band="mid"].sel {',
-        '  background: var(--amber); border-color: var(--amber); color: #101013;',
+        '  background: var(--amber); border-color: var(--amber); color: #f1ebe0;',
         '}',
         '.mood-scale-btn[data-band="high"].sel {',
-        '  background: #8fd6b4; border-color: #8fd6b4; color: #101013;',
+        '  background: #486a53; border-color: #486a53; color: #f1ebe0;',
         '}',
         '.mood-scale-legend {',
         '  display: flex; justify-content: space-between; font-size: 8px;',
@@ -757,7 +757,7 @@
         '.mood-field > span { display: block; font-size: 8px; color: var(--ash); letter-spacing: 0.1em; margin-bottom: 4px; }',
         '.mood-input, .mood-select {',
         '  width: 100%; box-sizing: border-box; padding: 9px; font-family: "JetBrains Mono", monospace;',
-        '  font-size: 11px; color: var(--text); background: #0c0c0f;',
+        '  font-size: 11px; color: var(--text); background: #f8f4eb;',
         '  border: 1px solid var(--line-bright); outline: none;',
         '}',
         '.mood-input:focus, .mood-select:focus { border-color: var(--amber); }',
@@ -766,12 +766,12 @@
         '.mood-counter.warn { color: var(--danger); }',
         '.mood-save {',
         '  width: 100%; margin-top: 10px; padding: 12px; cursor: pointer;',
-        '  font-family: "Rajdhani", "JetBrains Mono", sans-serif; font-size: 12px; font-weight: 700;',
+        '  font-family: "Literata", "JetBrains Mono", sans-serif; font-size: 12px; font-weight: 700;',
         '  letter-spacing: 0.12em; text-transform: uppercase;',
-        '  color: var(--amber-bright); background: rgba(226, 190, 125, 0.08);',
+        '  color: var(--amber-bright); background: rgba(166,58,36,0.08);',
         '  border: 1px solid var(--amber); transition: background 0.15s;',
         '}',
-        '.mood-save:hover { background: rgba(226, 190, 125, 0.18); }',
+        '.mood-save:hover { background: rgba(166,58,36,0.18); }',
         '.mood-save-inline {',
         '  margin-top: 8px; padding: 7px 14px; cursor: pointer; font-size: 10px;',
         '  font-family: "JetBrains Mono", monospace; letter-spacing: 0.08em;',
@@ -805,7 +805,7 @@
         '.mood-dot { stroke: var(--bg-panel-2); stroke-width: 1.2; }',
         '.mood-dot-norm { fill: var(--amber); }',
         '.mood-dot-low { fill: var(--danger); }',
-        '.mood-dot-high { fill: #8fd6b4; }',
+        '.mood-dot-high { fill: #486a53; }',
         '.mood-dot.is-last { stroke: var(--amber-bright); stroke-width: 1.6; }',
         '.mood-point.mood-anim { animation: moodDotIn 0.35s ease backwards; }',
         '@keyframes moodDotIn { from { opacity: 0; } to { opacity: 1; } }',
@@ -818,7 +818,7 @@
         // --- статистика ---
         '.mood-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }',
         '.mood-stat {',
-        '  padding: 8px 6px; text-align: center; background: rgba(226, 190, 125, 0.04);',
+        '  padding: 8px 6px; text-align: center; background: rgba(166,58,36,0.04);',
         '  border: 1px solid var(--line);',
         '}',
         '.mood-stat .v { font-size: 15px; font-weight: 700; color: var(--amber-bright); line-height: 1.15; }',
@@ -830,7 +830,7 @@
         '.mood-trend .arrow { font-size: 16px; font-weight: 700; }',
         '.mood-trend .lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }',
         '.mood-trend .delta { font-size: 9px; color: var(--ash); margin-left: auto; }',
-        '.mood-up { color: #8fd6b4; }',
+        '.mood-up { color: #486a53; }',
         '.mood-down { color: var(--danger); }',
         '.mood-stable { color: var(--amber); }',
         '.mood-unknown { color: var(--ash); }',
@@ -839,12 +839,12 @@
         '.mood-dist { margin-top: 8px; }',
         '.mood-dist-row { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; font-size: 8px; }',
         '.mood-dist-label { width: 74px; flex: none; color: var(--ash); letter-spacing: 0.04em; }',
-        '.mood-dist-bar { flex: 1; height: 12px; background: rgba(255, 255, 255, 0.04); position: relative; overflow: hidden; }',
+        '.mood-dist-bar { flex: 1; height: 12px; background: rgba(28,26,22,0.04); position: relative; overflow: hidden; }',
         '.mood-dist-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; transition: width 0.5s ease; }',
         '.mood-dist-val { width: 46px; flex: none; text-align: right; color: var(--text); }',
         '.mood-low { background: var(--danger); }',
         '.mood-mid { background: var(--amber); }',
-        '.mood-high { background: #8fd6b4; }',
+        '.mood-high { background: #486a53; }',
 
         // --- анализ ---
         '.mood-insight {',
@@ -854,7 +854,7 @@
         '.mood-insight:last-child { border-bottom: none; padding-bottom: 0; }',
         '.mood-insight .ic { flex: none; width: 12px; text-align: center; color: var(--amber); }',
         '.mood-insight.warn .ic { color: var(--danger); }',
-        '.mood-insight.good .ic { color: #8fd6b4; }',
+        '.mood-insight.good .ic { color: #486a53; }',
         '.mood-insight.dim { color: var(--ash); }',
         '.mood-insight b { color: var(--amber-bright); font-weight: 600; }',
         '.mood-disclaimer {',
@@ -899,7 +899,7 @@
     function scoreColor(score) {
         if (score <= 3) return "var(--danger)";
         if (score <= 6) return "var(--amber)";
-        return "#8fd6b4";
+        return "#486a53";
     }
 
     function bandOf(score) {
@@ -1154,7 +1154,7 @@
         // лучший / худший день
         if (bw.best) {
             html += '<div style="margin-top:10px;">' +
-                '<div class="mood-row"><span>ЛУЧШИЙ ДЕНЬ</span><b style="color:#8fd6b4">' +
+                '<div class="mood-row"><span>ЛУЧШИЙ ДЕНЬ</span><b style="color:#486a53">' +
                     bw.best.score + '/10 · ' + esc(fmtHuman(bw.best.date)) + '</b></div>' +
                 '<div class="mood-row"><span>ХУДШИЙ ДЕНЬ</span><b style="color:var(--danger)">' +
                     bw.worst.score + '/10 · ' + esc(fmtHuman(bw.worst.date)) + '</b></div>' +

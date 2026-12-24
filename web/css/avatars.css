@@ -1,276 +1,257 @@
 /* =====================================================================
-   AvatarKit — выбор аватарки из галереи (SYNAPSE)
-   Двенадцать «характеров»: градиент + литой символ. Никаких сетевых
-   картинок: всё рисуется градиентом и текстом, поэтому работает офлайн
-   и в APK. Классы совместимы с заглушками профиля и «Отношений».
+   AvatarKit — галерея печатных знаков Synapse.
+   Двенадцать «характеров» (id хранятся в state.avatarId — данные не
+   менялись) в одном языке: бумага, чернила, терракота. Никаких
+   градиентов, свечения и бликов: только плоский значок-медальон с
+   тонким ободком и литым символом.
+   Разметку рисует js/avatars.js: .avatar-kit[data-avatar] > .avatar-glyph
+   (+ .avatar-shine — оставлен в разметке, но погашен).
    ===================================================================== */
 
 .avatar-kit {
+    --av-size: 52px;
+    --av-bg: var(--paper-card, #faf7ef);
+    --av-fg: var(--ink, #1e1b16);
+    --av-ring: var(--ink, #1e1b16);
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: var(--av-size, 52px);
-    height: var(--av-size, 52px);
+    width: var(--av-size);
+    height: var(--av-size);
     flex: 0 0 auto;
+    box-sizing: border-box;
     border-radius: 50%;
-    color: rgba(20, 12, 8, 0.72);
-    font-family: var(--sans, "Inter", system-ui, sans-serif);
-    font-weight: 500;
-    font-size: calc(var(--av-size, 52px) * 0.34);
+    border: 1px solid var(--av-ring);
+    background: var(--av-bg);
+    background-image: none;
+    color: var(--av-fg);
+    font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "Noto Sans Symbols", "Apple Symbols", var(--font-body), sans-serif;
+    font-size: calc(var(--av-size) * 0.40);
+    font-weight: 400;
     line-height: 1;
     letter-spacing: 0;
     user-select: none;
     overflow: hidden;
-    border: 1px solid rgba(255, 246, 228, 0.34);
-    background: linear-gradient(140deg, #d9d6cf 0%, #8f8b83 46%, #3b3936 100%);
-    box-shadow:
-        0 0 0 1px rgba(0, 0, 0, 0.35) inset,
-        0 0 0 3px rgba(255, 246, 228, 0.06),
-        0 10px 26px rgba(0, 0, 0, 0.45);
-    transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1), box-shadow 0.28s ease;
+    box-shadow: none;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
     isolation: isolate;
 }
 
-/* Внутренний ободок и мягкое свечение — «стекло». */
+/* Внутреннее кольцо-накатка: тонкая линия в цвет ободка. */
 .avatar-kit::before {
     content: "";
     position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background:
-        radial-gradient(70% 55% at 50% 108%, rgba(255, 255, 255, 0.22), transparent 65%),
-        radial-gradient(120% 80% at 30% 0%, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 58%);
+    inset: 3px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    opacity: 0.28;
     pointer-events: none;
     z-index: 0;
+    background: none;
 }
 
-.avatar-kit::after {
-    content: "";
-    position: absolute;
-    inset: 4%;
-    border-radius: inherit;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    pointer-events: none;
-    z-index: 1;
-}
+.avatar-kit::after { content: none; }
 
 .avatar-kit .avatar-glyph {
     position: relative;
-    z-index: 2;
-    display: block;
-    transform: translateY(-1%);
-    text-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.35),
-        0 6px 14px rgba(0, 0, 0, 0.25);
-}
-
-/* Бегущий блик: только при наведении в галерее, чтобы не рябило в списках. */
-.avatar-kit .avatar-shine {
-    position: absolute;
-    inset: -40% -60%;
     z-index: 1;
-    background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.28) 50%, transparent 58%);
-    transform: translateX(-80%);
+    display: block;
+    font: inherit;
+    line-height: 1;
+    transform: translateY(-0.02em);
+    text-shadow: none;
+}
+
+/* Блик погашен: в печатном знаке его нет. */
+.avatar-kit .avatar-shine,
+.avatar-kit:hover .avatar-shine,
+.avatar-choice:hover .avatar-kit .avatar-shine {
+    display: none;
+    animation: none;
     opacity: 0;
-    pointer-events: none;
-}
-
-.avatar-choice:hover .avatar-kit .avatar-shine,
-.avatar-kit.av-l:hover .avatar-shine {
-    animation: av-sheen 1.1s ease;
-}
-
-@keyframes av-sheen {
-    0% { transform: translateX(-80%); opacity: 0; }
-    35% { opacity: 1; }
-    100% { transform: translateX(80%); opacity: 0; }
 }
 
 .avatar-kit.is-empty {
     display: inline-block;
-    background: linear-gradient(140deg, #2a2724, #151314);
+    background: transparent;
+    background-image: none;
     border-style: dashed;
-    border-color: rgba(232, 226, 213, 0.22);
-    box-shadow: none;
+    border-color: var(--rule-strong, #9e9078);
 }
+.avatar-kit.is-empty::before { content: none; }
 
-/* --- двенадцать характеров ------------------------------------------- */
+/* --- двенадцать характеров: плоские чернила/терракота подложки ------- */
+/* Залитые: эмблема-печать. Контурные: бумажный медальон. */
 .avatar-kit[data-avatar="ember"] {
-    background: linear-gradient(140deg, #f6d7a3 0%, #e8a35c 46%, #b4552c 100%);
-    color: #3a1b0a;
+    --av-bg: var(--accent, #b8472a);
+    --av-fg: var(--paper-card, #faf7ef);
+    --av-ring: var(--accent-dark, #8f3520);
 }
 .avatar-kit[data-avatar="aurora"] {
-    background: linear-gradient(140deg, #b9f0d2 0%, #67c6a8 44%, #2c6f74 100%);
-    color: #06231f;
+    --av-bg: var(--paper-card, #faf7ef);
+    --av-fg: var(--accent-dark, #8f3520);
+    --av-ring: var(--accent, #b8472a);
 }
 .avatar-kit[data-avatar="midnight"] {
-    background: linear-gradient(140deg, #8ea2d8 0%, #4a5c9c 46%, #1d2140 100%);
-    color: #e9ecff;
-    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 6px 14px rgba(0, 0, 0, 0.35);
+    --av-bg: var(--ink, #1e1b16);
+    --av-fg: var(--paper-card, #faf7ef);
+    --av-ring: var(--ink, #1e1b16);
 }
 .avatar-kit[data-avatar="forest"] {
-    background: linear-gradient(140deg, #cfe3a8 0%, #7fa05a 44%, #354d27 100%);
-    color: #14200c;
+    --av-bg: var(--paper-card, #faf7ef);
+    --av-fg: var(--ink, #1e1b16);
+    --av-ring: var(--ink, #1e1b16);
 }
 .avatar-kit[data-avatar="sand"] {
-    background: linear-gradient(140deg, #f3e4c4 0%, #d3b184 46%, #8a6640 100%);
-    color: #2b1c0d;
+    --av-bg: var(--paper-deep, #e8dfcf);
+    --av-fg: var(--ink, #1e1b16);
+    --av-ring: var(--rule-strong, #9e9078);
 }
 .avatar-kit[data-avatar="steel"] {
-    background: linear-gradient(140deg, #e6ebf2 0%, #a9b4c4 42%, #5d6878 100%);
-    color: #101720;
+    --av-bg: var(--ink-soft, #443e35);
+    --av-fg: var(--paper-card, #faf7ef);
+    --av-ring: var(--ink, #1e1b16);
 }
 .avatar-kit[data-avatar="wine"] {
-    background: linear-gradient(140deg, #f2b6b0 0%, #b8545e 46%, #5e1f2c 100%);
-    color: #2a070d;
+    --av-bg: var(--paper-card, #faf7ef);
+    --av-fg: var(--accent-dark, #8f3520);
+    --av-ring: var(--ink, #1e1b16);
 }
 .avatar-kit[data-avatar="ash"] {
-    background: linear-gradient(140deg, #d9d6cf 0%, #8f8b83 46%, #3b3936 100%);
-    color: #111110;
+    --av-bg: var(--paper-card, #faf7ef);
+    --av-fg: var(--ink-soft, #443e35);
+    --av-ring: var(--rule-strong, #9e9078);
 }
 .avatar-kit[data-avatar="coral"] {
-    background: linear-gradient(140deg, #ffd2c2 0%, #ff8f7a 46%, #b3463c 100%);
-    color: #3a0f0a;
+    --av-bg: var(--paper-card, #faf7ef);
+    --av-fg: var(--accent, #b8472a);
+    --av-ring: var(--accent, #b8472a);
 }
 .avatar-kit[data-avatar="mint"] {
-    background: linear-gradient(140deg, #d6f5e4 0%, #8ed9b8 46%, #36796a 100%);
-    color: #0a2a22;
+    --av-bg: var(--paper-deep, #e8dfcf);
+    --av-fg: var(--accent-dark, #8f3520);
+    --av-ring: var(--rule-strong, #9e9078);
 }
 .avatar-kit[data-avatar="plum"] {
-    background: linear-gradient(140deg, #e6c2e8 0%, #a96bb5 46%, #4b2a5e 100%);
-    color: #220a2c;
+    --av-bg: var(--paper-deep, #e8dfcf);
+    --av-fg: var(--ink, #1e1b16);
+    --av-ring: var(--ink, #1e1b16);
 }
 .avatar-kit[data-avatar="sky"] {
-    background: linear-gradient(140deg, #cfe6ff 0%, #7fb2e6 46%, #2f5585 100%);
-    color: #07182c;
+    --av-bg: var(--paper-card, #faf7ef);
+    --av-fg: var(--ink-muted, #6f6759);
+    --av-ring: var(--rule-strong, #9e9078);
 }
 
 /* --- размеры ---------------------------------------------------------- */
-.avatar-kit.av-s { --av-size: 34px; }
-.avatar-kit.av-m { --av-size: 52px; }
-.avatar-kit.av-l { --av-size: 68px; }
-.avatar-kit.av-xl { --av-size: 92px; }
+.avatar-kit.av-s { --av-size: 30px; }
+.avatar-kit.av-m { --av-size: 46px; }
+.avatar-kit.av-l { --av-size: 72px; }
+.avatar-kit.av-xl { --av-size: 96px; }
 
-/* --- профиль ---------------------------------------------------------- */
+@media (max-width: 374px) {
+    .avatar-kit.av-m { --av-size: 42px; }
+    .avatar-kit.av-l { --av-size: 64px; }
+}
+
+/* --- профиль (легаси-слот, если встречается) ------------------------- */
 .prof-avatar {
     width: 68px;
     height: 68px;
     flex: 0 0 auto;
-    border-radius: 50%;
+    border-radius: 2px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    border: 1px solid var(--amber, #d8a659);
-    background: #151314;
-    box-shadow: 0 0 0 3px rgba(216, 166, 89, 0.12);
-}
-
-.prof-avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-}
-
-.prof-avatar .avatar-kit {
-    --av-size: 68px;
-    border: 0;
+    border: 1px solid var(--ink, #1e1b16);
+    background: var(--paper-card, #faf7ef);
     box-shadow: none;
 }
+.prof-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.prof-avatar .avatar-kit { --av-size: 68px; border: 0; }
 
-/* --- галерея в настройках -------------------------------------------- */
+/* --- галерея в настройках: разграфлённый лист с образцами ------------- */
 .avatar-picker {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    margin-top: 4px;
+    gap: 0;
+    margin-top: 12px;
+    border-top: 1px solid var(--rule, #cfc4b0);
+    border-left: 1px solid var(--rule, #cfc4b0);
 }
 
 .avatar-choice {
     --av-size: 46px;
+    position: relative;
     appearance: none;
-    background: linear-gradient(180deg, rgba(255, 246, 228, 0.035), rgba(255, 246, 228, 0.01));
-    border: 1px solid rgba(232, 226, 213, 0.10);
-    border-radius: 16px;
-    padding: 10px 4px 7px;
+    -webkit-appearance: none;
+    margin: 0;
+    background: transparent;
+    border: 0 !important;
+    border-right: 1px solid var(--rule, #cfc4b0) !important;
+    border-bottom: 1px solid var(--rule, #cfc4b0) !important;
+    border-radius: 0 !important;
+    padding: 13px 2px 10px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     cursor: pointer;
-    transition: border-color 0.25s ease, background 0.25s ease, transform 0.25s cubic-bezier(0.34, 1.4, 0.64, 1), box-shadow 0.25s ease;
+    color: inherit;
+    transition: background-color 0.18s ease;
+    -webkit-tap-highlight-color: transparent;
 }
 
-.avatar-choice:hover {
-    border-color: rgba(226, 190, 125, 0.48);
-    background: rgba(226, 190, 125, 0.06);
-    transform: translateY(-2px);
+.avatar-choice::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -1px;
+    height: 3px;
+    background: var(--accent, #b8472a);
+    opacity: 0;
+    pointer-events: none;
 }
 
-.avatar-choice:hover .avatar-kit {
-    transform: scale(1.06);
-    box-shadow:
-        0 0 0 1px rgba(0, 0, 0, 0.35) inset,
-        0 0 0 3px rgba(255, 246, 228, 0.1),
-        0 12px 24px rgba(0, 0, 0, 0.5);
-}
-
-.avatar-choice:active {
-    transform: scale(0.955);
-}
-
-.avatar-choice:focus-visible {
-    outline: 2px solid rgba(226, 190, 125, 0.8);
-    outline-offset: 2px;
-}
+.avatar-choice:hover { background: rgba(30, 27, 22, 0.04); }
+.avatar-choice:hover .avatar-kit { transform: none; }
+.avatar-choice:active .avatar-kit { transform: scale(0.94); }
+.avatar-choice:focus-visible { outline: 2px solid var(--accent, #b8472a); outline-offset: -3px; }
 
 .avatar-choice.is-on {
-    border-color: rgba(226, 190, 125, 0.78);
-    background: linear-gradient(180deg, rgba(226, 190, 125, 0.13), rgba(226, 190, 125, 0.03));
-    box-shadow:
-        0 0 0 1px rgba(226, 190, 125, 0.28) inset,
-        0 8px 20px rgba(0, 0, 0, 0.35);
+    background: var(--paper-card, #faf7ef);
+    border-color: var(--rule-strong, #9e9078) !important;
 }
-
-.avatar-choice.is-on .avatar-kit {
-    box-shadow:
-        0 0 0 1px rgba(0, 0, 0, 0.35) inset,
-        0 0 0 3px rgba(226, 190, 125, 0.3),
-        0 12px 26px rgba(0, 0, 0, 0.5);
-}
+.avatar-choice.is-on::after { opacity: 1; }
 
 .avatar-choice-name {
-    font-family: var(--mono, "JetBrains Mono", monospace);
-    font-size: 8px;
+    font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+    font-size: 8.5px;
+    font-weight: 500;
     letter-spacing: 0.08em;
-    color: var(--ash, #8b857a);
+    line-height: 1.2;
+    color: var(--ink-muted, #6f6759);
     text-transform: uppercase;
-    transition: color 0.2s ease;
+    transition: color 0.18s ease;
+    white-space: nowrap;
 }
 
 .avatar-choice.is-on .avatar-choice-name {
-    color: var(--amber-bright, #f7e3b6);
+    color: var(--accent-dark, #8f3520);
+    font-weight: 600;
 }
 
 @media (max-width: 380px) {
-    .avatar-picker { gap: 8px; }
-    .avatar-choice { --av-size: 40px; padding: 8px 3px 6px; }
+    .avatar-choice { --av-size: 40px; padding: 11px 1px 8px; gap: 7px; }
+    .avatar-choice-name { font-size: 8px; letter-spacing: 0.05em; }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .avatar-kit,
-    .avatar-choice {
-        transition: none;
-    }
-    .avatar-choice:hover,
-    .avatar-choice:hover .avatar-kit {
-        transform: none;
-    }
-    .avatar-choice:hover .avatar-kit .avatar-shine,
-    .avatar-kit.av-l:hover .avatar-shine {
-        animation: none;
-        opacity: 0;
-    }
+    .avatar-choice,
+    .avatar-choice-name { transition: none; }
+    .avatar-choice:active .avatar-kit { transform: none; }
 }

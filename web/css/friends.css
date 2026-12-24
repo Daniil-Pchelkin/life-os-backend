@@ -58,7 +58,7 @@
 
 .fr-title {
     margin: 0;
-    font-family: 'Rajdhani', 'JetBrains Mono', sans-serif;
+    font-family: 'Literata', 'JetBrains Mono', sans-serif;
     font-size: 34px;
     font-weight: 700;
     line-height: 0.95;
@@ -73,7 +73,7 @@
     align-items: center;
     gap: 6px;
     border: 1px solid var(--line-bright);
-    background: rgba(226, 190, 125, 0.06);
+    background: rgba(166,58,36,0.06);
     color: var(--amber-bright);
     font-size: 8.5px;
     font-weight: 700;
@@ -86,7 +86,7 @@
 
 .fr-share:hover {
     border-color: var(--amber-dim);
-    background: rgba(226, 190, 125, 0.12);
+    background: rgba(166,58,36,0.12);
     transform: translateY(-1px);
 }
 
@@ -149,11 +149,11 @@
 
 .fr-tab:last-child { border-right: none; }
 
-.fr-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.015); }
+.fr-tab:hover { color: var(--text); background: rgba(28,26,22,0.015); }
 
 .fr-tab[aria-selected="true"] {
     color: var(--amber-bright);
-    background: linear-gradient(180deg, rgba(226, 190, 125, 0.1), transparent 85%);
+    background: linear-gradient(180deg, rgba(166,58,36,0.1), transparent 85%);
     box-shadow: inset 0 -1px 0 var(--amber);
 }
 
@@ -244,10 +244,10 @@
     border: 1px solid var(--line-bright);
     border-radius: 50%;
     background:
-        radial-gradient(circle at 32% 26%, rgba(226, 190, 125, 0.2), transparent 62%),
+        radial-gradient(circle at 32% 26%, rgba(166,58,36,0.2), transparent 62%),
         var(--bg-panel-2);
     color: var(--amber-bright);
-    font-family: 'Rajdhani', sans-serif;
+    font-family: 'Literata', sans-serif;
     font-size: 16px;
     font-weight: 700;
     text-transform: uppercase;
@@ -363,13 +363,13 @@
 
 .fr-btn.is-primary {
     border-color: var(--amber-dim);
-    background: rgba(226, 190, 125, 0.12);
+    background: rgba(166,58,36,0.12);
     color: var(--amber-bright);
 }
 
-.fr-btn.is-primary:hover { background: rgba(226, 190, 125, 0.2); }
+.fr-btn.is-primary:hover { background: rgba(166,58,36,0.2); }
 
-.fr-btn.is-quiet { background: none; border-color: rgba(236, 232, 222, 0.18); color: var(--ash); }
+.fr-btn.is-quiet { background: none; border-color: rgba(44,40,34,0.18); color: var(--ash); }
 .fr-btn.is-quiet:hover { border-color: var(--amber-dim); }
 
 .fr-btn.is-danger:hover { border-color: var(--danger); color: var(--danger); }
@@ -444,8 +444,8 @@
     border-radius: var(--fr-radius);
 }
 
-.fr-tag.is-friend { color: #8ce0a8; border-color: rgba(140, 224, 168, 0.4); }
-.fr-tag.is-wait { color: var(--amber); border-color: rgba(226, 190, 125, 0.4); }
+.fr-tag.is-friend { color: #486a53; border-color: rgba(72,106,83,0.4); }
+.fr-tag.is-wait { color: var(--amber); border-color: rgba(166,58,36,0.4); }
 
 /* пустые состояния, скелетоны, ошибки */
 
@@ -474,7 +474,7 @@
 .fr-empty-ico svg { width: 18px; height: 18px; }
 
 .fr-empty b {
-    font-family: 'Rajdhani', sans-serif;
+    font-family: 'Literata', sans-serif;
     font-size: 15px;
     font-weight: 600;
     letter-spacing: 0.03em;
@@ -496,12 +496,12 @@
     gap: 8px;
     align-items: flex-start;
     padding: 9px 10px;
-    border: 1px solid rgba(217, 107, 67, 0.35);
+    border: 1px solid rgba(140,62,52,0.35);
     border-left: 2px solid var(--danger);
-    background: rgba(217, 107, 67, 0.06);
+    background: rgba(140,62,52,0.06);
     font-size: 9px;
     line-height: 1.5;
-    color: #e6b6a5;
+    color: #a04336;
     border-radius: var(--fr-radius);
 }
 
@@ -513,7 +513,7 @@
     height: 58px;
     border: 1px solid var(--line);
     background:
-        linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.035), transparent),
+        linear-gradient(90deg, transparent, rgba(28,26,22,0.035), transparent),
         var(--bg-panel);
     background-size: 220px 100%, 100% 100%;
     background-repeat: no-repeat;
@@ -535,7 +535,7 @@
     min-height: 400px;
     border: 1px solid var(--line);
     background:
-        linear-gradient(180deg, rgba(226, 190, 125, 0.025), transparent 120px),
+        linear-gradient(180deg, rgba(166,58,36,0.025), transparent 120px),
         var(--bg-panel);
     border-radius: var(--fr-radius);
     overflow: hidden;
@@ -648,10 +648,10 @@
 }
 
 .fr-msg.is-me .fr-bubble {
-    border-color: rgba(226, 190, 125, 0.32);
+    border-color: rgba(166,58,36,0.32);
     border-radius: 3px 3px 0 3px;
     background:
-        linear-gradient(135deg, rgba(226, 190, 125, 0.1), transparent 90%),
+        linear-gradient(135deg, rgba(166,58,36,0.1), transparent 90%),
         var(--bg-panel-2);
 }
 
@@ -677,8 +677,8 @@
     border: 1px solid var(--amber-dim);
     border-radius: 2px;
     background:
-        radial-gradient(circle at 92% 6%, rgba(226, 190, 125, 0.14), transparent 52%),
-        linear-gradient(180deg, rgba(226, 190, 125, 0.05), transparent),
+        radial-gradient(circle at 92% 6%, rgba(166,58,36,0.14), transparent 52%),
+        linear-gradient(180deg, rgba(166,58,36,0.05), transparent),
         var(--bg-panel);
     min-width: 190px;
 }
@@ -709,7 +709,7 @@
 
 .fr-card-value {
     margin: 6px 0 0;
-    font-family: 'Rajdhani', sans-serif;
+    font-family: 'Literata', sans-serif;
     font-size: 26px;
     font-weight: 700;
     line-height: 1;
@@ -719,7 +719,7 @@
 
 .fr-card-title {
     margin-top: 3px;
-    font-family: 'Rajdhani', sans-serif;
+    font-family: 'Literata', sans-serif;
     font-size: 13px;
     font-weight: 600;
     letter-spacing: 0.02em;
@@ -790,13 +790,13 @@
     height: 34px;
     flex: none;
     border: 1px solid var(--amber-dim);
-    background: rgba(226, 190, 125, 0.12);
+    background: rgba(166,58,36,0.12);
     color: var(--amber-bright);
     border-radius: var(--fr-radius);
     transition: background 0.16s ease, transform 0.16s ease;
 }
 
-.fr-send:hover { background: rgba(226, 190, 125, 0.22); }
+.fr-send:hover { background: rgba(166,58,36,0.22); }
 .fr-send:active { transform: scale(0.96); }
 .fr-send svg { width: 14px; height: 14px; }
 
@@ -805,8 +805,8 @@
     font-size: 8px;
     line-height: 1.5;
     color: var(--danger);
-    background: rgba(217, 107, 67, 0.06);
-    border-top: 1px solid rgba(217, 107, 67, 0.25);
+    background: rgba(140,62,52,0.06);
+    border-top: 1px solid rgba(140,62,52,0.25);
     letter-spacing: 0.04em;
 }
 
@@ -822,7 +822,7 @@
     align-items: center;
     justify-content: center;
     padding: 16px;
-    background: rgba(6, 6, 8, 0.72);
+    background: rgba(248,244,235,0.72);
     backdrop-filter: blur(3px);
     -webkit-backdrop-filter: blur(3px);
     animation: fr-fade 0.16s ease both;
@@ -839,9 +839,9 @@
     padding: 14px;
     border: 1px solid var(--line-bright);
     background:
-        linear-gradient(180deg, rgba(226, 190, 125, 0.05), transparent 140px),
+        linear-gradient(180deg, rgba(166,58,36,0.05), transparent 140px),
         var(--bg-panel);
-    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 24px 70px rgba(248,244,235,0.55);
     border-radius: 2px;
     animation: fr-in 0.2s ease both;
     scrollbar-width: thin;
@@ -857,7 +857,7 @@
 
 .fr-modal-title {
     margin: 0;
-    font-family: 'Rajdhani', sans-serif;
+    font-family: 'Literata', sans-serif;
     font-size: 21px;
     font-weight: 700;
     letter-spacing: 0.02em;
@@ -911,7 +911,7 @@
 .fr-chip[aria-pressed="true"] {
     border-color: var(--amber-dim);
     color: var(--amber-bright);
-    background: rgba(226, 190, 125, 0.1);
+    background: rgba(166,58,36,0.1);
 }
 
 .fr-cards-grid {
@@ -933,7 +933,7 @@
 
 .fr-card-option[aria-pressed="true"] {
     border-color: var(--amber-dim);
-    background: rgba(226, 190, 125, 0.07);
+    background: rgba(166,58,36,0.07);
 }
 
 .fr-card-option .fr-card-kicker {
@@ -947,7 +947,7 @@
 .fr-card-option b {
     display: block;
     margin-top: 2px;
-    font-family: 'Rajdhani', sans-serif;
+    font-family: 'Literata', sans-serif;
     font-size: 14px;
     font-weight: 600;
     color: var(--text);

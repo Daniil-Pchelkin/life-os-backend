@@ -50,9 +50,9 @@
   --motion-hover: 180ms;
   --motion-press-scale: 0.97;
   --motion-hover-lift: -2px;
-  --motion-hover-border: rgba(226, 190, 125, 0.46);
-  --motion-hover-glow: 0 14px 34px rgba(0, 0, 0, 0.36), 0 0 22px rgba(226, 190, 125, 0.10);
-  --motion-hover-shadow: 0 14px 34px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(226, 190, 125, 0.10);
+  --motion-hover-border: rgba(166,58,36,0.46);
+  --motion-hover-glow: 0 14px 34px rgba(248,244,235,0.36), 0 0 22px rgba(166,58,36,0.10);
+  --motion-hover-shadow: 0 14px 34px rgba(248,244,235,0.34), 0 0 0 1px rgba(166,58,36,0.10);
 }
 
 /* -------------------------------- keyframes ------------------------------- */
@@ -171,7 +171,7 @@
     /* Панели: только мягкая подсветка рамки и тень — без transform,
        чтобы не задеть fixed-потомков и не «прыгать» при наведении. */
     html.motion-ready .t-panel:hover {
-      border-color: rgba(226, 190, 125, 0.38);
+      border-color: rgba(166,58,36,0.38);
       box-shadow: var(--motion-hover-shadow);
     }
 

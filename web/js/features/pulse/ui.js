@@ -404,11 +404,11 @@
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, cssW, cssH);
-        ctx.fillStyle = "#0A0A0B";
+        ctx.fillStyle = "#f8f4eb";
         ctx.fillRect(0, 0, cssW, cssH);
 
         // Сетка еле видна: она нужна только чтобы глаз читал масштаб.
-        ctx.strokeStyle = "rgba(229,180,84,0.07)";
+        ctx.strokeStyle = "rgba(166,58,36,0.07)";
         ctx.lineWidth = 1;
         for (var gx = 1; gx < 8; gx++) {
             var x = (cssW / 8) * gx;
@@ -431,7 +431,7 @@
             if (tNow - wave[i].t <= WAVE_WINDOW) pts.push(wave[i]);
         }
         if (pts.length < 2) {
-            ctx.strokeStyle = "rgba(229,180,84,0.35)";
+            ctx.strokeStyle = "rgba(166,58,36,0.35)";
             ctx.beginPath();
             ctx.moveTo(0, cssH / 2);
             ctx.lineTo(cssW, cssH / 2);
@@ -446,10 +446,10 @@
         if (!maxAbs) maxAbs = 1;
         var t0 = pts[0].t;
         var span = Math.max(0.4, tNow - t0);
-        ctx.strokeStyle = "#E5B454";
+        ctx.strokeStyle = "#a63a24";
         ctx.lineWidth = 1.8;
         ctx.lineJoin = "round";
-        ctx.shadowColor = "rgba(229,180,84,0.45)";
+        ctx.shadowColor = "rgba(166,58,36,0.45)";
         ctx.shadowBlur = 4;
         ctx.beginPath();
         for (var k = 0; k < pts.length; k++) {
@@ -465,7 +465,7 @@
         var last = pts[pts.length - 1];
         var lx = cssW - 1;
         var ly = cssH / 2 - (last.v / maxAbs) * (cssH * 0.38);
-        ctx.fillStyle = "#F5D08A";
+        ctx.fillStyle = "#a63a24";
         ctx.beginPath();
         ctx.arc(clamp(lx, 2, cssW - 2), clamp(ly, 2, cssH - 2), 2, 0, Math.PI * 2);
         ctx.fill();

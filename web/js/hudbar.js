@@ -414,8 +414,8 @@
             P + ' *{box-sizing:border-box}',
             P + ' .hb-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;'
                 + 'font-size:9px;letter-spacing:.14em;color:var(--ash);margin:0 0 6px}',
-            P + ' .hb-brand{color:var(--amber-dim,#7d6945)}',
-            P + ' .hb-head-r{color:var(--ash-dim,#5b564d);white-space:nowrap}',
+            P + ' .hb-brand{color:var(--amber-dim,#7a583a)}',
+            P + ' .hb-head-r{color:var(--ash-dim,#6b6357);white-space:nowrap}',
 
             /* ---- лента плиток ---- */
             P + ' .hb-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;'
@@ -429,18 +429,18 @@
                 + 'background:var(--bg-panel);color:var(--ash);font-family:inherit;font-size:inherit;'
                 + 'cursor:pointer;-webkit-tap-highlight-color:transparent;'
                 + 'transition:border-color .18s ease,background .18s ease,color .18s ease,transform .12s ease}',
-            P + ' .hb-tile:hover{border-color:var(--amber-dim,#7d6945);color:var(--text)}',
+            P + ' .hb-tile:hover{border-color:var(--amber-dim,#7a583a);color:var(--text)}',
             P + ' .hb-tile:active{transform:scale(.96)}',
             P + ' .hb-tile:focus-visible{outline:2px solid var(--amber);outline-offset:1px}',
-            P + ' .hb-tile.on{border-color:var(--amber);color:var(--amber-bright,#f5dfb0);background:rgba(226,190,125,.10)}',
+            P + ' .hb-tile.on{border-color:var(--amber);color:var(--amber-bright,#a63a24);background:rgba(166,58,36,.10)}',
             P + ' .hb-tile-ico{display:flex;align-items:center;justify-content:center;'
                 + 'width:36px;height:36px;border-radius:50%;border:1px solid var(--line);'
                 + 'background:var(--bg-panel-2,var(--bg-panel));color:var(--amber)}',
             P + ' .hb-tile.on .hb-tile-ico{border-color:var(--amber)}',
             P + ' .hb-tile-lbl{font-size:8.5px;letter-spacing:.08em;line-height:1.1;text-transform:uppercase;'
                 + 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;color:inherit}',
-            P + ' .hb-tile-lv{font-size:8px;letter-spacing:.06em;color:var(--ash-dim,#5b564d);white-space:nowrap}',
-            P + ' .hb-tile.on .hb-tile-lv{color:var(--amber-dim,#7d6945)}',
+            P + ' .hb-tile-lv{font-size:8px;letter-spacing:.06em;color:var(--ash-dim,#6b6357);white-space:nowrap}',
+            P + ' .hb-tile.on .hb-tile-lv{color:var(--amber-dim,#7a583a)}',
             P + ' .hb-ico{display:block;width:22px;height:22px}',
             /* микрофон: плавное «дыхание» у кнопки помощника */
             P + ' .hb-ico-assist{animation:hbMic 3.2s ease-in-out infinite;transform-origin:12px 12px}',
@@ -450,7 +450,7 @@
 
             /* ---- карточка «узнать уровень» ---- */
             P + ' .hb-card-wrap{margin-top:8px;animation:hbOpen .22s ease-out}',
-            P + ' .hb-card{border:1px solid var(--line-bright,#464035);border-radius:10px;'
+            P + ' .hb-card{border:1px solid var(--line-bright,#e0d7c8);border-radius:10px;'
                 + 'padding:9px 10px 8px;background:var(--bg-panel)}',
             P + ' .hb-card-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}',
             P + ' .hb-card-t{font-size:10px;letter-spacing:.16em;color:var(--amber)}',
@@ -459,14 +459,14 @@
             P + ' .hb-card-x:hover{color:var(--text)}',
             P + ' .hb-card-main{display:flex;align-items:center;gap:12px}',
             P + ' .hb-card-info{display:flex;flex-direction:column;gap:2px;min-width:0}',
-            P + ' .hb-card-lvl{font-size:20px;letter-spacing:.06em;line-height:1.05;color:var(--amber-bright,#f5dfb0)}',
+            P + ' .hb-card-lvl{font-size:20px;letter-spacing:.06em;line-height:1.05;color:var(--amber-bright,#a63a24)}',
             P + ' .hb-card-lvl b{font-size:26px;font-weight:700}',
             P + ' .hb-card-xp{font-size:11px;color:var(--text)}',
-            P + ' .hb-card-range{font-size:9px;letter-spacing:.06em;color:var(--ash-dim,#5b564d)}',
+            P + ' .hb-card-range{font-size:9px;letter-spacing:.06em;color:var(--ash-dim,#6b6357)}',
             P + ' .hb-card-foot{display:flex;justify-content:space-between;gap:8px;margin-top:5px;'
                 + 'font-size:9px;letter-spacing:.06em}',
-            P + ' .hb-card-left{color:var(--amber-bright,#f5dfb0)}',
-            P + ' .hb-card-next{color:var(--ash-dim,#5b564d);white-space:nowrap}',
+            P + ' .hb-card-left{color:var(--amber-bright,#a63a24)}',
+            P + ' .hb-card-next{color:var(--ash-dim,#6b6357);white-space:nowrap}',
 
             /* ---- SVG-кольцо прогресса ---- */
             P + ' .hb-ring{position:relative;flex:0 0 auto;width:64px;height:64px}',
@@ -475,7 +475,7 @@
             P + ' .hb-ring-fill{fill:none;stroke:var(--amber);stroke-width:6;stroke-linecap:round;'
                 + 'animation:hbRing .9s ease-out both}',
             P + ' .hb-ring-n{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;'
-                + 'font-size:11px;color:var(--amber-bright,#f5dfb0)}',
+                + 'font-size:11px;color:var(--amber-bright,#a63a24)}',
 
             /* ---- SVG-полоска ---- */
             P + ' .hb-bar{margin-top:7px;width:100%}',

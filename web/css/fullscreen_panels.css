@@ -63,7 +63,7 @@ body.u2-panel-open #u2-assist-open {
     justify-content: flex-start !important;
     gap: 0 !important;
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px) !important;
-    background: #0a0a0d !important;
+    background: #f8f4eb !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     overflow: hidden !important;
@@ -72,7 +72,7 @@ body.u2-panel-open #u2-assist-open {
 /* Вариант B: сам корень и есть экран (ридер, лента чата, помощник, игры). */
 .u2-fullscreen-panel.u2-fs-self {
     border: 0 !important;
-    background-color: #0a0a0d !important;
+    background-color: #f8f4eb !important;
     overflow-x: hidden !important;
 }
 

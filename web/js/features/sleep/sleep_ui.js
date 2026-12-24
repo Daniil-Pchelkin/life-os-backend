@@ -78,10 +78,10 @@
     };
 
     var PHASE_COLOR = {
-        WAKE: "var(--ash-dark, #3a3630)",
-        LIGHT: "var(--amber-dim, #6b5a3a)",
-        DEEP: "var(--amber, #E5B454)",
-        REM: "var(--sp-pair, #F4A28C)"
+        WAKE: "var(--ash-dark, #e0d7c8)",
+        LIGHT: "var(--amber-dim, #7a583a)",
+        DEEP: "var(--amber, #a63a24)",
+        REM: "var(--sp-pair, #a04336)"
     };
 
     /* ------------------------------------------------------------------ */
@@ -1647,8 +1647,8 @@
         var label = (score == null) ? "—" : String(Math.round(value));
         return '' +
             '<svg class="slp-ring" viewBox="0 0 120 120" aria-hidden="true">' +
-            '  <circle cx="60" cy="60" r="' + R + '" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="5"/>' +
-            '  <circle cx="60" cy="60" r="' + R + '" fill="none" stroke="var(--amber, #E5B454)" stroke-width="5"' +
+            '  <circle cx="60" cy="60" r="' + R + '" fill="none" stroke="rgba(28,26,22,.06)" stroke-width="5"/>' +
+            '  <circle cx="60" cy="60" r="' + R + '" fill="none" stroke="var(--amber, #a63a24)" stroke-width="5"' +
             '    stroke-linecap="round" stroke-dasharray="' + dash.toFixed(2) + ' ' + C.toFixed(2) + '"' +
             '    transform="rotate(-90 60 60)"/>' +
             '  <text x="60" y="64" text-anchor="middle" class="slp-ring-num">' + label + '</text>' +
@@ -1674,7 +1674,7 @@
             var y = top + r * rowH;
             out.push('<text x="0" y="' + (y + barH) + '" class="slp-hy-label">' + row.label + '</text>');
             out.push('<rect x="' + left + '" y="' + y + '" width="' + innerW + '" height="' + barH +
-                '" rx="2" fill="rgba(255,255,255,.035)"/>');
+                '" rx="2" fill="rgba(28,26,22,.035)"/>');
             var runStart = -1;
             for (var i = 0; i <= list.length; i++) {
                 var on = i < list.length && list[i] && list[i].phase === row.p;
@@ -1683,7 +1683,7 @@
                     var x = left + (runStart / n) * innerW;
                     var w = Math.max(1, ((i - runStart) / n) * innerW);
                     var edge = row.p === "WAKE"
-                        ? ' stroke="#5c5449" stroke-width="0.8"'
+                        ? ' stroke="#6b6357" stroke-width="0.8"'
                         : "";
                     out.push('<rect x="' + x.toFixed(2) + '" y="' + y + '" width="' + w.toFixed(2) +
                         '" height="' + barH + '" rx="2" fill="' + row.color + '"' + edge + '/>');

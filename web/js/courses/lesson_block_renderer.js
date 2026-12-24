@@ -433,7 +433,7 @@
                 <div class="lesson-box">
                     <div class="module-sub">${week}</div>
                     <div style="font-weight:700; color:var(--amber); margin-bottom:2px;">День ${d.day}. ${d.title}</div>
-                    ${d.en ? `<div style="font-size:12px; color:var(--amber-bright); font-weight:600; margin-bottom:6px; font-family:'Rajdhani',sans-serif;">${d.en}</div>` : ""}
+                    ${d.en ? `<div style="font-size:12px; color:var(--amber-bright); font-weight:600; margin-bottom:6px; font-family:'Literata',sans-serif;">${d.en}</div>` : ""}
                     ${sceneHtml(c, d, { kind: "day", index: d.day || day, total: c.days.length })}
                     <img class="lesson-img" src="${lessonArt(d.art || "book", "ДЕНЬ " + d.day, d.en || d.title)}" alt="${d.title}">
                     <div style="color:var(--text); line-height:1.55;">${d.text}</div>

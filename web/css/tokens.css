@@ -1,32 +1,58 @@
 /* =====================================================================
-   ДИЗАЙН-ТОКЕНЫ ТЕМЫ
-   Единственное место, где объявлены CSS-переменные приложения.
-   Перенесено из inline <style> в index.html без изменения значений.
-   Подключается ПЕРЕД inline <style>, чтобы каскад остался прежним:
-   переменные должны быть доступны всем правилам ниже.
+   SYNAPSE — «ПОЛЕВОЙ ЖУРНАЛ» / EDITORIAL DESIGN TOKENS
+   Единственное место, где объявлены базовые CSS-переменные приложения.
+   Визуальный язык: тёплая бумага, чернила, один терракотовый акцент,
+   литературная антиква в заголовках, гротеск в тексте, моно в данных.
    ===================================================================== */
 :root {
-    --bg: #0b0b0d;
-    --bg-panel: #101013;
-    --bg-panel-2: #151519;
-    --amber: #e2be7d;
-    --amber-bright: #f5dfb0;
-    --amber-dim: #7d6945;
-    --ash: #7c776e;
-    --ash-dark: #3a3731;
-    --line: #27241f;
-    --line-bright: #464035;
-    --text: #e8e2d5;
-    --danger: #d96b43;
+    /* --- базовые поверхности --- */
+    --paper: #f1eadd;
+    --paper-card: #faf7ef;
+    --paper-deep: #e8dfcf;
+    --paper-tint: #efe7d9;
+    --bg: var(--paper);
+    --bg-panel: var(--paper-card);
+    --bg-panel-2: var(--paper-tint);
 
-    /* Акценты сфер (главная/пульс): только цвет иконок, колец и подсветки чипов.
-       Фон карточек остаётся тёмным — цвет работает как деликатный акцент. */
-    --sp-mind: #7aa7ff;    /* Разум */
-    --sp-body: #7fd19a;    /* Тело */
-    --sp-spirit: #b48cf2;  /* Дух */
-    --sp-career: #f0a35e;  /* Карьера */
-    --sp-conn: #ef9aa8;    /* Связи */
-    --sp-pair: #f08a7a;    /* Пара */
+    /* --- чернила --- */
+    --ink: #1e1b16;
+    --ink-soft: #443e35;
+    --ink-muted: #6f6759;
+    --text: var(--ink);
+    --ash: var(--ink-muted);
+    --ash-dark: #4a4439;
+
+    /* --- акцент и служебные цвета --- */
+    --accent: #b8472a;
+    --accent-dark: #8f3520;
+    --amber: var(--accent);
+    --amber-bright: #a63a24;
+    --amber-dim: var(--ink-muted);
+    --danger: #9c2e25;
+
+    /* --- линии --- */
+    --rule: #cfc4b0;
+    --rule-strong: #9e9078;
+    --line: var(--rule);
+    --line-bright: var(--rule-strong);
+
+    /* --- типографика --- */
+    --font-display: 'Literata', 'PT Serif', Georgia, 'Times New Roman', serif;
+    --font-body: 'Golos Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+
+    /* --- радиусы: почти прямые углы, как у печатной формы --- */
+    --radius-s: 2px;
+    --radius-m: 4px;
+    --radius-l: 6px;
+
+    /* --- сферы (приглушённые типографские краски) --- */
+    --sp-mind: #3b5e75;    /* Разум */
+    --sp-body: #496348;    /* Тело */
+    --sp-spirit: #6a4a6e;  /* Дух */
+    --sp-career: #8c5c2b;  /* Карьера */
+    --sp-conn: #8b4356;    /* Связи */
+    --sp-pair: #a0473b;    /* Пара */
 }
 
 /* Слоты аппаратных модулей (пульс/сон/голос) */

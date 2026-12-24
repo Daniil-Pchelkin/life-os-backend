@@ -779,7 +779,7 @@
             "#view-habits .hb-top{display:flex;align-items:flex-start;gap:8px;}" +
             "#view-habits .hb-icon{width:26px;height:26px;flex:0 0 26px;display:flex;align-items:center;justify-content:center;" +
             "border:1px solid var(--line-bright);color:var(--amber);font-size:12px;}" +
-            "#view-habits .hb-icon.hb-good{color:#8fd6b4;}" +
+            "#view-habits .hb-icon.hb-good{color:#486a53;}" +
             "#view-habits .hb-name{flex:1;min-width:0;font-size:11px;font-weight:700;color:var(--text);" +
             "word-break:break-word;line-height:1.35;}" +
             "#view-habits .hb-sub{font-family:var(--u2-sans);font-size:10px;font-weight:400;color:var(--u2-muted);" +
@@ -789,7 +789,7 @@
             "#view-habits .hb-row{display:flex;gap:6px;margin-top:8px;align-items:center;}" +
             "#view-habits .hb-btn{flex:0 0 auto;background:transparent;border:1px solid var(--line-bright);color:var(--amber);" +
             "font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;padding:6px 10px;cursor:pointer;min-width:38px;}" +
-            "#view-habits .hb-btn:active{background:rgba(226,190,125,0.14);}" +
+            "#view-habits .hb-btn:active{background:rgba(166,58,36,0.14);}" +
             "#view-habits .hb-btn.hb-danger{color:var(--danger);border-color:var(--danger);}" +
             "#view-habits .hb-btn.hb-ghost{color:var(--ash);font-size:9px;min-width:0;padding:6px 8px;}" +
             "#view-habits .hb-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;margin-top:8px;" +
@@ -834,26 +834,26 @@
     function habitsHeroArt() {
         return '<svg viewBox="0 0 96 96" fill="none" aria-hidden="true">' +
             '<defs>' +
-            '<radialGradient id="vuHbGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#e2be7d" stop-opacity=".3"/><stop offset="1" stop-color="#e2be7d" stop-opacity="0"/></radialGradient>' +
-            '<linearGradient id="vuHbG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e3b6"/><stop offset="1" stop-color="#b8945a"/></linearGradient>' +
+            '<radialGradient id="vuHbGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#a63a24" stop-opacity=".3"/><stop offset="1" stop-color="#a63a24" stop-opacity="0"/></radialGradient>' +
+            '<linearGradient id="vuHbG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a63a24"/><stop offset="1" stop-color="#b5482e"/></linearGradient>' +
             '</defs>' +
             '<circle cx="48" cy="48" r="45" fill="url(#vuHbGlow)"/>' +
-            '<circle cx="48" cy="48" r="21" stroke="#e2be7d" stroke-width="1.7"/>' +
-            '<circle class="vu-fx-spin" cx="48" cy="48" r="30" stroke="#e2be7d" stroke-opacity=".45" stroke-width="1.2" stroke-dasharray="4 9" stroke-linecap="round"/>' +
+            '<circle cx="48" cy="48" r="21" stroke="#a63a24" stroke-width="1.7"/>' +
+            '<circle class="vu-fx-spin" cx="48" cy="48" r="30" stroke="#a63a24" stroke-opacity=".45" stroke-width="1.2" stroke-dasharray="4 9" stroke-linecap="round"/>' +
             '<path class="vu-fx-check" d="M39 49l6 6 13-14" stroke="url(#vuHbG)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>' +
             '<g class="vu-fx-float"><circle cx="24" cy="27" r="6.5" fill="url(#vuHbG)" opacity=".9"/>' +
-            '<path d="M21 27l2.2 2.2 4-4.4" stroke="#14151a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g>' +
-            '<g class="vu-fx-float2"><circle cx="74" cy="66" r="4.2" fill="#e2be7d" opacity=".65"/>' +
-            '<path d="M72 66l1.5 1.5 2.8-3" stroke="#14151a" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></g>' +
-            '<path class="vu-fx-draw" d="M20 76c9 4 18 4 27 0" stroke="#7fae87" stroke-width="1.8" stroke-linecap="round" opacity=".85"/>' +
+            '<path d="M21 27l2.2 2.2 4-4.4" stroke="#f1ebe0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g>' +
+            '<g class="vu-fx-float2"><circle cx="74" cy="66" r="4.2" fill="#a63a24" opacity=".65"/>' +
+            '<path d="M72 66l1.5 1.5 2.8-3" stroke="#f1ebe0" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></g>' +
+            '<path class="vu-fx-draw" d="M20 76c9 4 18 4 27 0" stroke="#3e5e4a" stroke-width="1.8" stroke-linecap="round" opacity=".85"/>' +
             '</svg>';
     }
 
     function habitsEmptyArt() {
         return '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
-            '<circle cx="32" cy="32" r="22" stroke="#e2be7d" stroke-opacity=".35" stroke-width="1.2" stroke-dasharray="3 5"/>' +
-            '<circle cx="32" cy="32" r="12" stroke="#e2be7d" stroke-width="1.4" opacity=".7"/>' +
-            '<path d="M26 32l4 4 8-9" stroke="#f7e3b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>' +
+            '<circle cx="32" cy="32" r="22" stroke="#a63a24" stroke-opacity=".35" stroke-width="1.2" stroke-dasharray="3 5"/>' +
+            '<circle cx="32" cy="32" r="12" stroke="#a63a24" stroke-width="1.4" opacity=".7"/>' +
+            '<path d="M26 32l4 4 8-9" stroke="#a63a24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>' +
             '</svg>';
     }
 

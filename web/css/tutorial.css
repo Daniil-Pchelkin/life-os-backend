@@ -5,18 +5,18 @@
    ============================================================ */
 
 #synapse-tour {
-    --st-amber: #e2be7d;
-    --st-amber-bright: #f6e4bd;
-    --st-amber-dim: #8a7450;
-    --st-ash: #8b867c;
-    --st-line: #2b2721;
-    --st-panel: #101013;
-    --st-text: #ece6d9;
+    --st-amber: #a63a24;
+    --st-amber-bright: #a63a24;
+    --st-amber-dim: #8f3520;
+    --st-ash: #6b6357;
+    --st-line: #e9e2d5;
+    --st-panel: #f1ebe0;
+    --st-text: #2c2822;
     position: fixed;
     inset: 0;
     z-index: 94000;
     pointer-events: none;
-    font-family: "Rajdhani", "Inter", "Segoe UI", system-ui, sans-serif;
+    font-family: "Literata", "Inter", "Segoe UI", system-ui, sans-serif;
     color: var(--st-text);
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
@@ -40,9 +40,9 @@
     border-radius: 14px;
     pointer-events: none;
     box-shadow:
-        0 0 0 1px rgba(226, 190, 125, .55),
-        0 0 0 9999px rgba(4, 4, 6, .82),
-        0 0 28px rgba(226, 190, 125, .22);
+        0 0 0 1px rgba(166,58,36,.55),
+        0 0 0 9999px rgba(248,244,235,.82),
+        0 0 28px rgba(166,58,36,.22);
     transition: top .24s ease, left .24s ease, width .24s ease, height .24s ease, opacity .3s ease;
 }
 .st-spot.is-idle { opacity: 0; }
@@ -51,7 +51,7 @@
     position: absolute;
     inset: -6px;
     border-radius: 18px;
-    border: 1px solid rgba(226, 190, 125, .45);
+    border: 1px solid rgba(166,58,36,.45);
     animation: st-pulse 2.2s ease-out infinite;
     pointer-events: none;
 }
@@ -68,10 +68,10 @@
     z-index: 3;
     width: min(340px, calc(100vw - 24px));
     padding: 13px 14px 12px;
-    border: 1px solid #3a3427;
+    border: 1px solid #e0d7c8;
     border-radius: 10px;
     background: var(--st-panel);
-    box-shadow: 0 24px 60px rgba(0, 0, 0, .62), 0 0 0 1px rgba(226, 190, 125, .12), inset 0 1px 0 rgba(255, 255, 255, .03);
+    box-shadow: 0 24px 60px rgba(248,244,235,.62), 0 0 0 1px rgba(166,58,36,.12), inset 0 1px 0 rgba(28,26,22,.03);
     pointer-events: auto;
     opacity: 0;
     transform: translateY(8px);
@@ -122,7 +122,7 @@
     font-size: 12.5px;
     line-height: 1.5;
     letter-spacing: .015em;
-    color: #b9b2a5;
+    color: #6b6357;
 }
 
 .st-foot {
@@ -142,13 +142,13 @@
     width: 5px;
     height: 5px;
     border-radius: 50%;
-    background: rgba(139, 134, 124, .38);
+    background: rgba(107,99,87,.38);
     transition: background .25s ease, transform .25s ease;
 }
 .st-dots i.is-on {
     background: var(--st-amber);
     transform: scale(1.25);
-    box-shadow: 0 0 8px rgba(226, 190, 125, .55);
+    box-shadow: 0 0 8px rgba(166,58,36,.55);
 }
 .st-actions {
     display: flex;
@@ -160,9 +160,9 @@
     min-height: 38px;
     padding: 0 14px;
     border-radius: 7px;
-    border: 1px solid rgba(139, 134, 124, .38);
+    border: 1px solid rgba(107,99,87,.38);
     background: transparent;
-    color: #cfc7b8;
+    color: #a63a24;
     font-family: "JetBrains Mono", ui-monospace, Consolas, monospace;
     font-size: 9px;
     letter-spacing: .16em;
@@ -174,18 +174,18 @@
     border-color: var(--st-amber);
     color: var(--st-amber-bright);
     outline: none !important;
-    box-shadow: 0 0 0 2px rgba(226, 190, 125, .32);
+    box-shadow: 0 0 0 2px rgba(166,58,36,.32);
 }
 .st-btn:focus { outline: none !important; }
 .st-btn:focus:not(:focus-visible) { box-shadow: none; }
 .st-btn[hidden] { display: none; }
 .st-btn.st-next {
-    border-color: rgba(226, 190, 125, .7);
-    background: rgba(226, 190, 125, .12);
+    border-color: rgba(166,58,36,.7);
+    background: rgba(166,58,36,.12);
     color: var(--st-amber-bright);
 }
 .st-btn.st-next:hover, .st-btn.st-next:focus-visible {
-    background: rgba(226, 190, 125, .22);
+    background: rgba(166,58,36,.22);
 }
 
 /* очень узкие экраны: кнопки чуть компактнее */
@@ -201,4 +201,13 @@
         animation: none !important;
         transition: none !important;
     }
+}
+
+/* ==== onb-top narrow screens (shell-editorial) ================================= */
+@media (max-width: 400px) {
+    .onb-top { gap: 6px; margin-bottom: 9px; flex-wrap: nowrap; }
+    body .onb-brand { flex: 1 1 auto; min-width: 0; font-size: 7.5px; letter-spacing: 0; gap: 6px; }
+    body .onb-brand > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    body .onb-brand > svg { flex: 0 0 auto; width: 26px; height: auto; }
+    body .onb-skip { flex: 0 0 auto; white-space: nowrap; padding: 6px 6px; font-size: 7.5px; letter-spacing: .06em; }
 }

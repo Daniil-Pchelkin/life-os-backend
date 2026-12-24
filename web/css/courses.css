@@ -20,7 +20,7 @@
     border: 1px solid var(--line);
     border-left: 2px solid var(--amber);
     background:
-        linear-gradient(90deg, rgba(226, 190, 125, 0.07), transparent 72%),
+        linear-gradient(90deg, rgba(166,58,36,0.07), transparent 72%),
         var(--bg-panel-2);
     padding: 8px 10px;
     margin-bottom: 14px;
@@ -32,7 +32,7 @@
 }
 
 .courses-summary b { color: var(--amber-bright); font-weight: 700; }
-.courses-summary .is-done-num { color: #8ce0a8; }
+.courses-summary .is-done-num { color: #486a53; }
 .courses-summary .is-live-num { color: var(--amber); }
 .courses-summary-sep { color: var(--line-bright); }
 
@@ -55,7 +55,7 @@
     color: var(--pillar, var(--amber));
     border: 1px solid var(--pillar-line, var(--line-bright));
     padding: 3px 5px;
-    background: rgba(11, 11, 13, 0.55);
+    background: rgba(248,244,235,0.55);
 }
 
 .course-group-name {
@@ -99,9 +99,9 @@
     border: 1px solid var(--line-bright);
     border-left: 3px solid var(--pillar, var(--amber));
     background:
-        linear-gradient(155deg, var(--pillar-tint, rgba(226, 190, 125, 0.07)), transparent 55%),
-        linear-gradient(180deg, #18171b, #121116);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+        linear-gradient(155deg, var(--pillar-tint, rgba(166,58,36,0.07)), transparent 55%),
+        linear-gradient(180deg, #f1ebe0, #f1ebe0);
+    box-shadow: 0 10px 26px rgba(248,244,235,0.28);
     overflow: hidden;
     transform: translateY(var(--lift, 0px)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
     transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
@@ -118,7 +118,7 @@
     min-height: 126px;
     max-height: 216px;
     flex: 0 0 auto;
-    background: #0b0b0d;
+    background: #f8f4eb;
 }
 
 .course-cover::before {
@@ -128,8 +128,8 @@
     z-index: 1;
     pointer-events: none;
     background:
-        radial-gradient(120% 150% at 12% 0%, var(--pillar-soft, rgba(226, 190, 125, 0.14)), transparent 55%),
-        linear-gradient(180deg, rgba(10, 10, 12, 0.04) 35%, rgba(10, 10, 12, 0.72) 100%);
+        radial-gradient(120% 150% at 12% 0%, var(--pillar-soft, rgba(166,58,36,0.14)), transparent 55%),
+        linear-gradient(180deg, rgba(248,244,235,0.04) 35%, rgba(248,244,235,0.72) 100%);
 }
 
 .course-cover::after {
@@ -143,7 +143,7 @@
     pointer-events: none;
     opacity: 0;
     transform: translateX(-140%) rotate(14deg);
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+    background: linear-gradient(90deg, transparent, rgba(28,26,22,0.16), transparent);
 }
 
 .course-img {
@@ -164,7 +164,7 @@
     z-index: 3;
     padding: 4px 6px;
     border: 1px solid var(--pillar-line, var(--line-bright));
-    background: rgba(11, 11, 13, 0.6);
+    background: rgba(248,244,235,0.6);
     font-family: 'JetBrains Mono', monospace;
     font-size: 8px;
     font-weight: 700;
@@ -183,7 +183,7 @@
     gap: 5px;
     padding: 5px 7px;
     border: 1px solid var(--line-bright);
-    background: rgba(11, 11, 13, 0.66);
+    background: rgba(248,244,235,0.66);
     font-family: 'JetBrains Mono', monospace;
     font-size: 8px;
     font-weight: 700;
@@ -197,19 +197,19 @@
     height: 5px;
     border-radius: 50%;
     background: var(--amber-bright);
-    box-shadow: 0 0 8px rgba(226, 190, 125, 0.65);
+    box-shadow: 0 0 8px rgba(166,58,36,0.65);
 }
 
 .course-badge-resume {
     color: var(--amber-bright);
-    border-color: rgba(226, 190, 125, 0.6);
+    border-color: rgba(166,58,36,0.6);
     animation: courseBadgeBreath 2.6s ease-in-out infinite;
 }
 
 .course-badge-done {
-    color: #8ce0a8;
-    border-color: rgba(94, 214, 133, 0.55);
-    background: rgba(7, 22, 13, 0.72);
+    color: #486a53;
+    border-color: rgba(72,106,83,0.55);
+    background: rgba(248,244,235,0.72);
 }
 
 .course-badge-new {
@@ -342,7 +342,7 @@
     height: 100%;
     width: 0;
     background: linear-gradient(90deg, var(--pillar, var(--amber)), var(--amber-bright));
-    box-shadow: 0 0 10px var(--pillar-glow, rgba(226, 190, 125, 0.2));
+    box-shadow: 0 0 10px var(--pillar-glow, rgba(166,58,36,0.2));
     transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -379,7 +379,7 @@
     padding: 26px 18px;
     border: 1px dashed var(--line-bright);
     background:
-        linear-gradient(180deg, rgba(226, 190, 125, 0.04), transparent),
+        linear-gradient(180deg, rgba(166,58,36,0.04), transparent),
         var(--bg-panel-2);
     text-align: center;
 }
@@ -439,19 +439,19 @@
 
 .quiz-opt.selected {
     border-color: var(--amber);
-    background: rgba(226, 190, 125, 0.16);
+    background: rgba(166,58,36,0.16);
     color: var(--amber-bright);
 }
 
 
 /* ---- УРОК: ТЕКСТ, СХЕМА, ПОДСКАЗКИ ---- */
 .lesson-img {
-    width: 100%; display: block; border: 1px solid var(--line); margin-bottom: 10px; background: #0b0b0d; 
+    width: 100%; display: block; border: 1px solid var(--line); margin-bottom: 10px; background: #f8f4eb; 
 }
 
 .schem-wrap {
     border: 1px solid var(--line-bright);
-    background: #0a0a0c;
+    background: #f8f4eb;
     margin: 10px 0;
     padding: 8px;
     position: relative;
@@ -461,7 +461,7 @@
 .schem-wrap::after {
     content: '';
     position: absolute; inset: 0;
-    background: linear-gradient(115deg, transparent 42%, rgba(226,190,125,0.07) 50%, transparent 58%);
+    background: linear-gradient(115deg, transparent 42%, rgba(166,58,36,0.07) 50%, transparent 58%);
     background-size: 250% 100%;
     animation: schemSweep 7s linear infinite;
     pointer-events: none;
@@ -499,7 +499,7 @@
 .mod-chip.done { color: var(--amber); border-color: var(--amber-dim); }
 
 .mod-chip.cur {
-    color: #111; background: var(--amber); border-color: var(--amber-bright); 
+    color: #f1ebe0; background: var(--amber); border-color: var(--amber-bright); 
 }
 
 .mod-chip.locked { opacity: 0.4; cursor: not-allowed; }
@@ -507,7 +507,7 @@
 
 /* ---- ПРОСМОТР ВИДЕО ---- */
 .watch-timer {
-    border: 1px solid var(--amber-dim); background: rgba(226,190,125,0.07);
+    border: 1px solid var(--amber-dim); background: rgba(166,58,36,0.07);
     padding: 10px; margin-top: 8px; text-align: center;
 }
 
@@ -516,7 +516,7 @@
 }
 
 .watch-timer.done {
-    border-color: var(--amber-bright); background: rgba(226,190,125,0.15); 
+    border-color: var(--amber-bright); background: rgba(166,58,36,0.15); 
 }
 
 .watch-clock {
@@ -541,7 +541,7 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 1px dashed var(--line-bright); background: var(--bg-panel-2); padding: 18px; cursor: pointer; text-align: center; transition: border-color 0.15s, background 0.15s; 
 }
 
-.video-ph:hover { border-color: var(--amber); background: rgba(226, 190, 125, 0.08); }
+.video-ph:hover { border-color: var(--amber); background: rgba(166,58,36,0.08); }
 
 .video-ph span {
     color: var(--amber-bright); font-weight: 700; letter-spacing: 0.08em; 
@@ -570,7 +570,7 @@
 .video-ext:hover { color: var(--amber-bright); }
 
 .video-frame {
-    width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--line-bright); background: #000; display: block; 
+    width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--line-bright); background: #f8f4eb; display: block; 
 }
 
 
@@ -628,21 +628,21 @@
 .day-chip.done { color: var(--amber); border-color: var(--amber-dim); }
 
 .day-chip.cur {
-    background: var(--amber); color: #0b0b0d; border-color: var(--amber); font-weight: 700; 
+    background: var(--amber); color: #f8f4eb; border-color: var(--amber); font-weight: 700; 
 }
 
 .day-chip.locked {
-    color: #4a453d; border-color: var(--line); background: #0d0d10; cursor: not-allowed; 
+    color: #6b6357; border-color: var(--line); background: #f8f4eb; cursor: not-allowed; 
 }
 
 
 /* ---- ВИДЕО УРОКА ---- */
 .video-req {
-    display: flex; flex-direction: column; gap: 3px; margin: 12px 0 8px; padding: 8px 10px; border: 1px solid var(--line-bright); border-left: 3px solid var(--danger); background: rgba(217, 107, 67, 0.07); 
+    display: flex; flex-direction: column; gap: 3px; margin: 12px 0 8px; padding: 8px 10px; border: 1px solid var(--line-bright); border-left: 3px solid var(--danger); background: rgba(140,62,52,0.07); 
 }
 
 .video-req.video-ok {
-    border-left-color: var(--amber); background: rgba(226, 190, 125, 0.08); 
+    border-left-color: var(--amber); background: rgba(166,58,36,0.08); 
 }
 
 .video-req-badge {
@@ -664,7 +664,7 @@
 
 /* ---- ВИДЕО УРОКА ---- */
 .video-wrap.is-watched .video-ph {
-    border-style: solid; border-color: var(--amber-dim); background: rgba(226, 190, 125, 0.06); cursor: default; 
+    border-style: solid; border-color: var(--amber-dim); background: rgba(166,58,36,0.06); cursor: default; 
 }
 
 .video-done-mark {
@@ -696,8 +696,8 @@
     .course-card:hover {
         --lift: -4px;
         border-color: var(--pillar, var(--amber));
-        box-shadow: 0 18px 38px rgba(0, 0, 0, 0.5),
-                    0 0 24px var(--pillar-glow, rgba(226, 190, 125, 0.2));
+        box-shadow: 0 18px 38px rgba(248,244,235,0.5),
+                    0 0 24px var(--pillar-glow, rgba(166,58,36,0.2));
     }
 
     .course-card:hover .course-img {
@@ -711,7 +711,7 @@
 
 .course-card:active {
     transform: scale(0.99);
-    box-shadow: 0 0 18px rgba(226, 190, 125, 0.16);
+    box-shadow: 0 0 18px rgba(166,58,36,0.16);
 }
 
 /* Короткая вспышка в момент клика — до открытия модалки. */
@@ -727,29 +727,29 @@
 }
 
 .course-card.is-done {
-    border-color: rgba(94, 214, 133, 0.5);
-    border-left-color: #5ed685;
+    border-color: rgba(72,106,83,0.5);
+    border-left-color: #486a53;
     background:
-        linear-gradient(155deg, rgba(94, 214, 133, 0.12), transparent 55%),
-        linear-gradient(180deg, #151a16, #111412);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28),
-                0 0 0 1px rgba(94, 214, 133, 0.08);
+        linear-gradient(155deg, rgba(72,106,83,0.12), transparent 55%),
+        linear-gradient(180deg, #f1ebe0, #f1ebe0);
+    box-shadow: 0 10px 26px rgba(248,244,235,0.28),
+                0 0 0 1px rgba(72,106,83,0.08);
 }
 
 .course-card.is-done .course-img { filter: saturate(1.05) contrast(1.05) brightness(0.94); }
 
-.course-card.is-done .course-title { color: #8ce0a8; }
+.course-card.is-done .course-title { color: #486a53; }
 
-.course-card.is-done .course-foot-note { color: #8ce0a8; }
+.course-card.is-done .course-foot-note { color: #486a53; }
 
 .course-card.is-done .course-mini-bar > i {
-    background: linear-gradient(90deg, #3fae6a, #8ce0a8);
-    box-shadow: 0 0 10px rgba(94, 214, 133, 0.3);
+    background: linear-gradient(90deg, #3e5e4a, #486a53);
+    box-shadow: 0 0 10px rgba(72,106,83,0.3);
 }
 
-.course-card.is-done .course-ring .ci-ring-fg { stroke: #5ed685; }
+.course-card.is-done .course-ring .ci-ring-fg { stroke: #486a53; }
 
-.course-card.is-done .course-pct { color: #8ce0a8; }
+.course-card.is-done .course-pct { color: #486a53; }
 
 
 /* ---- СОВМЕСТИМОСТЬ С ГЛОБАЛЬНЫМ СЛОЕМ ui_screens.js (u2) ----
@@ -765,8 +765,8 @@
     border-radius: 18px;
     border-left: 3px solid var(--pillar, var(--amber));
     background:
-        linear-gradient(155deg, var(--pillar-tint, rgba(226, 190, 125, 0.07)), transparent 55%),
-        linear-gradient(180deg, #18171b, #121116);
+        linear-gradient(155deg, var(--pillar-tint, rgba(166,58,36,0.07)), transparent 55%),
+        linear-gradient(180deg, #f1ebe0, #f1ebe0);
 }
 
 #courses-list .course-grid .course-card:hover {
@@ -775,11 +775,11 @@
 }
 
 #courses-list .course-grid .course-card.is-done {
-    border-color: rgba(94, 214, 133, 0.5);
-    border-left-color: #5ed685;
+    border-color: rgba(72,106,83,0.5);
+    border-left-color: #486a53;
     background:
-        linear-gradient(155deg, rgba(94, 214, 133, 0.12), transparent 55%),
-        linear-gradient(180deg, #151a16, #111412);
+        linear-gradient(155deg, rgba(72,106,83,0.12), transparent 55%),
+        linear-gradient(180deg, #f1ebe0, #f1ebe0);
 }
 
 #courses-list .course-cover .course-img {
@@ -814,7 +814,7 @@
 }
 
 #view-courses #courses-list .course-card.is-done .course-title {
-    color: #8ce0a8 !important;
+    color: #486a53 !important;
 }
 
 #view-courses #courses-list .course-progress-label {
@@ -839,25 +839,25 @@
 
 #courses-list .course-progress-main .course-mini-bar > i {
     background: linear-gradient(90deg, var(--pillar, var(--amber)), var(--amber-bright));
-    box-shadow: 0 0 10px var(--pillar-glow, rgba(226, 190, 125, 0.2));
+    box-shadow: 0 0 10px var(--pillar-glow, rgba(166,58,36,0.2));
 }
 
 #courses-list .course-card.is-done .course-progress-main .course-mini-bar > i {
-    background: linear-gradient(90deg, #3fae6a, #8ce0a8);
-    box-shadow: 0 0 10px rgba(94, 214, 133, 0.3);
+    background: linear-gradient(90deg, #3e5e4a, #486a53);
+    box-shadow: 0 0 10px rgba(72,106,83,0.3);
 }
 
 
 /* ---- СОСТОЯНИЕ «КУРС ПРОЙДЕН» ---- */
 .t-btn.t-btn-done {
-    background: rgba(94, 214, 133, 0.14);
-    color: #8ce0a8;
-    border-color: rgba(94, 214, 133, 0.6);
+    background: rgba(72,106,83,0.14);
+    color: #486a53;
+    border-color: rgba(72,106,83,0.6);
 }
 
 .t-btn.t-btn-done:hover {
-    background: rgba(94, 214, 133, 0.24);
-    border-color: #5ed685;
+    background: rgba(72,106,83,0.24);
+    border-color: #486a53;
 }
 
 
@@ -883,8 +883,8 @@
 }
 
 @keyframes timerPulse {
-    0%, 100% { box-shadow: 0 0 0 rgba(226,190,125,0); }
-    50% { box-shadow: 0 0 16px rgba(226,190,125,0.35); }
+    0%, 100% { box-shadow: 0 0 0 rgba(166,58,36,0); }
+    50% { box-shadow: 0 0 16px rgba(166,58,36,0.35); }
 }
 
 @keyframes cardIn {
@@ -901,8 +901,8 @@
 
 /* «Дыхание» бейджа «ПРОДОЛЖИТЬ» — единственная постоянная анимация. */
 @keyframes courseBadgeBreath {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(226, 190, 125, 0); }
-    50%      { box-shadow: 0 0 12px rgba(226, 190, 125, 0.2); }
+    0%, 100% { box-shadow: 0 0 0 0 rgba(166,58,36,0); }
+    50%      { box-shadow: 0 0 12px rgba(166,58,36,0.2); }
 }
 
 /* Кольцо прогресса дорисовывается от полного оборота. */
@@ -912,16 +912,16 @@
 
 /* Вспышка при клике по карточке перед открытием модалки. */
 @keyframes courseOpen {
-    0%   { box-shadow: 0 0 0 0 var(--pillar-glow, rgba(226, 190, 125, 0.2)); }
-    45%  { box-shadow: 0 0 0 2px var(--pillar-line, rgba(226, 190, 125, 0.38)),
-                       0 0 30px var(--pillar-glow, rgba(226, 190, 125, 0.2)); }
+    0%   { box-shadow: 0 0 0 0 var(--pillar-glow, rgba(166,58,36,0.2)); }
+    45%  { box-shadow: 0 0 0 2px var(--pillar-line, rgba(166,58,36,0.38)),
+                       0 0 30px var(--pillar-glow, rgba(166,58,36,0.2)); }
     100% { box-shadow: 0 0 0 0 transparent; }
 }
 
 @keyframes correctFlash {
-    0%   { background: rgba(143, 214, 180, 0.05); }
-    40%  { background: rgba(143, 214, 180, 0.3); box-shadow: 0 0 16px rgba(143, 214, 180, 0.4); }
-    100% { background: rgba(143, 214, 180, 0.05); }
+    0%   { background: rgba(72,106,83,0.05); }
+    40%  { background: rgba(72,106,83,0.3); box-shadow: 0 0 16px rgba(72,106,83,0.4); }
+    100% { background: rgba(72,106,83,0.05); }
 }
 
 @keyframes wrongFlash {
@@ -1114,16 +1114,16 @@
 .lbr-note-warn {
     color: var(--danger);
     border-left-color: var(--danger);
-    background: rgba(217, 107, 67, 0.07);
+    background: rgba(140,62,52,0.07);
 }
 
 .lbr-note-warn .lbr-note-label { color: var(--danger); }
 .lbr-note-warn .lbr-note-text { color: var(--text); }
 
 .lbr-note-good {
-    color: #5ed685;
-    border-left-color: #3fae6a;
-    background: rgba(94, 214, 133, 0.07);
+    color: #486a53;
+    border-left-color: #3e5e4a;
+    background: rgba(72,106,83,0.07);
 }
 
 .lbr-note-good .lbr-note-text { color: var(--text); }
@@ -1153,7 +1153,7 @@
     position: relative;
     width: 100%;
     aspect-ratio: 16 / 9;
-    background: #000;
+    background: #f8f4eb;
     border: 1px solid var(--line-bright);
     overflow: hidden;
 }
@@ -1271,7 +1271,7 @@
     position: relative;
     margin: 0 0 12px;
     border: 1px solid var(--line);
-    background: #0b0b0d;
+    background: #f8f4eb;
     overflow: hidden;
     animation: lvisIn 0.55s ease both;
 }
@@ -1289,7 +1289,7 @@
     gap: 10px;
     padding: 8px 11px;
     border-top: 1px solid var(--line);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent);
+    background: linear-gradient(180deg, rgba(28,26,22,0.025), transparent);
 }
 
 .lvis-icon {
@@ -1303,7 +1303,7 @@
     color: var(--lv-a, var(--amber));
     font-size: 15px;
     line-height: 1;
-    background: rgba(226, 190, 125, 0.05);
+    background: rgba(166,58,36,0.05);
 }
 
 .lvis-cap-text {
@@ -1495,7 +1495,7 @@
 .lbr-deep-row {
     border: 1px solid var(--line);
     border-left: 2px solid var(--amber-dim);
-    background: var(--bg-panel, #101013);
+    background: var(--bg-panel, #f1ebe0);
     padding: 9px 11px;
     animation: lvDeepIn 0.5s ease both;
     animation-delay: calc(var(--di, 0) * 0.07s);
@@ -1559,11 +1559,11 @@
 
 .lbr-deep-check {
     border-left-color: var(--amber);
-    background: linear-gradient(180deg, rgba(226, 190, 125, 0.05), transparent), var(--bg-panel, #101013);
+    background: linear-gradient(180deg, rgba(166,58,36,0.05), transparent), var(--bg-panel, #f1ebe0);
 }
 
 .lbr-deep-check .lbr-deep-ico {
-    background: rgba(226, 190, 125, 0.12);
+    background: rgba(166,58,36,0.12);
 }
 
 @keyframes lvDeepIn {
@@ -1596,4 +1596,514 @@
         animation: none !important;
     }
     .lvis .lv-orbit { transform: none; }
+}
+
+
+/* ==========================================================================
+   УЧЕБА // КУРСЫ — полевая редакция (editorial pass)
+   Карточка курса = библиотечная карточка / печатная обложка:
+   плотная бумага, волосяные линейки, шифр, гравировальная плашка с
+   пиктограммой и название набором Literata. Никаких градиентных
+   арт-заголовков, свечений и подъёмов карточки при наведении.
+   Все правила намеренно с двумя id: они перекрывают и старые правила
+   courses.css (строки 763–848), и рантайм-инъекции ui_screens.js.
+   ========================================================================== */
+
+#view-courses #courses-list .course-card {
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    padding: 0 !important;
+    border: 1px solid rgba(30, 27, 22, 0.28) !important;
+    border-left: 1px solid rgba(30, 27, 22, 0.28) !important;
+    border-radius: 3px !important;
+    background: var(--paper-card, #faf7ef) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    transform: none !important;
+    transition: border-color 0.15s ease !important;
+    animation: none !important;
+    position: relative !important;
+    cursor: pointer !important;
+    outline: none;
+}
+#view-courses #courses-list .course-card:hover,
+#view-courses #courses-list .course-card:focus-visible {
+    border-color: rgba(30, 27, 22, 0.7) !important;
+    transform: none !important;
+    box-shadow: none !important;
+}
+#view-courses #courses-list .course-card:focus-visible {
+    outline: 1px dashed var(--accent, #b8472a) !important;
+    outline-offset: 3px;
+}
+
+/* --- обложка ------------------------------------------------------------ */
+#view-courses #courses-list .course-card .course-cover {
+    display: block !important;
+    position: relative !important;
+    aspect-ratio: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    height: auto !important;
+    padding: 12px 14px 14px !important;
+    overflow: hidden !important;
+    border: 0 !important;
+    border-bottom: 1px solid rgba(30, 27, 22, 0.22) !important;
+    border-radius: 0 !important;
+    background: var(--paper-deep, #e8dfcf) !important;
+    background-image: none !important;
+    transform: none !important;
+}
+#view-courses #courses-list .course-card .course-cover::before,
+#view-courses #courses-list .course-card .course-cover::after {
+    content: none !important;
+    display: none !important;
+    opacity: 0 !important;
+    animation: none !important;
+}
+#view-courses #courses-list .course-card .course-cover .course-img {
+    display: none !important;
+}
+
+#view-courses #courses-list .course-cover-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 12px;
+    margin: 0 0 11px;
+}
+
+#view-courses #courses-list .course-cover .course-cover-code {
+    position: static !important;
+    display: inline-block !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    background-image: none !important;
+    color: var(--ink-soft, #443e35) !important;
+    font-family: var(--font-mono, 'JetBrains Mono', monospace) !important;
+    font-size: 8px !important;
+    font-weight: 700 !important;
+    line-height: 1.4 !important;
+    letter-spacing: 0.15em !important;
+    text-transform: uppercase !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#view-courses #courses-list .course-cover .course-cover-code::before {
+    content: '';
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-right: 6px;
+    vertical-align: 1px;
+    background: var(--pillar, var(--accent, #b8472a));
+}
+
+#view-courses #courses-list .course-cover .course-badge {
+    position: static !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    flex: 0 0 auto;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    background-image: none !important;
+    color: var(--ink-soft, #443e35) !important;
+    font-family: var(--font-mono, 'JetBrains Mono', monospace) !important;
+    font-size: 8px !important;
+    font-weight: 700 !important;
+    line-height: 1.4 !important;
+    letter-spacing: 0.13em !important;
+    text-transform: uppercase !important;
+    white-space: nowrap;
+    box-shadow: none !important;
+    animation: none !important;
+    backdrop-filter: none !important;
+    transform: none !important;
+}
+#view-courses #courses-list .course-cover .course-badge-resume {
+    color: var(--accent-dark, #8f3520) !important;
+}
+#view-courses #courses-list .course-cover .course-badge-resume .course-badge-dot {
+    display: inline-block !important;
+    width: 5px !important;
+    height: 5px !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    background: currentColor !important;
+    box-shadow: none !important;
+    animation: none !important;
+}
+#view-courses #courses-list .course-cover .course-badge-done {
+    color: #496348 !important;
+}
+
+#view-courses #courses-list .course-cover-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+#view-courses #courses-list .course-cover-emblem {
+    position: relative;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    border: 1px solid var(--pillar, var(--ink, #1e1b16));
+    border-radius: 0;
+    background-color: var(--paper-card, #faf7ef);
+    background-image: repeating-linear-gradient(135deg,
+        transparent 0 5px,
+        rgba(30, 27, 22, 0.07) 5px 6px);
+    color: var(--pillar, var(--ink, #1e1b16));
+}
+#view-courses #courses-list .course-cover-emblem .ci {
+    width: 30px !important;
+    height: 30px !important;
+    color: var(--pillar, var(--ink, #1e1b16)) !important;
+    stroke-width: 1.5 !important;
+    filter: none !important;
+}
+#view-courses #courses-list .course-cover-emblem::before,
+#view-courses #courses-list .course-cover-emblem::after {
+    /* типографские «уголки» регистрационной метки */
+    content: '';
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    border: 1px solid var(--pillar, var(--ink, #1e1b16));
+    pointer-events: none;
+}
+#view-courses #courses-list .course-cover-emblem::before {
+    top: -1px;
+    left: -1px;
+    border-right: 0;
+    border-bottom: 0;
+}
+#view-courses #courses-list .course-cover-emblem::after {
+    right: -1px;
+    bottom: -1px;
+    border-left: 0;
+    border-top: 0;
+}
+
+#view-courses #courses-list .course-card .course-title {
+    flex: 1 1 0%;
+    width: 0;
+    min-width: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: var(--ink, #1e1b16) !important;
+    font-family: var(--font-display, 'Literata', Georgia, serif) !important;
+    font-size: 21px !important;
+    font-weight: 600 !important;
+    line-height: 1.17 !important;
+    letter-spacing: -0.012em !important;
+    text-transform: none !important;
+    text-align: left;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    overflow-wrap: anywhere;
+    text-wrap: balance !important;
+    text-wrap: pretty !important;
+    display: block !important;
+    -webkit-line-clamp: unset !important;
+}
+#view-courses #courses-list .course-card .course-title .ci {
+    display: none !important;
+}
+
+/* --- тело карточки ------------------------------------------------------ */
+#view-courses #courses-list .course-card .course-body {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    gap: 0 !important;
+    padding: 13px 14px 14px !important;
+    background: transparent !important;
+    min-width: 0;
+}
+#view-courses #courses-list .course-card .course-head {
+    display: none !important;
+}
+#view-courses #courses-list .course-card .course-desc {
+    margin: 0 !important;
+    color: var(--ink-soft, #443e35) !important;
+    font-family: var(--font-body, 'Golos Text', sans-serif) !important;
+    font-size: 12.5px !important;
+    font-weight: 400 !important;
+    line-height: 1.56 !important;
+    letter-spacing: 0 !important;
+    overflow-wrap: anywhere;
+    display: block !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+}
+#view-courses #courses-list .course-card .course-meta {
+    display: flex !important;
+    align-items: baseline !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+    margin-top: 11px !important;
+    padding-top: 9px !important;
+    border-top: 1px solid rgba(30, 27, 22, 0.14) !important;
+    color: var(--ink-muted, #6f6759) !important;
+    font-family: var(--font-mono, 'JetBrains Mono', monospace) !important;
+    font-size: 8px !important;
+    font-weight: 500 !important;
+    line-height: 1.4 !important;
+    letter-spacing: 0.13em !important;
+    text-transform: uppercase !important;
+    white-space: nowrap;
+}
+#view-courses #courses-list .course-card .course-meta .course-xp {
+    color: var(--accent-dark, #8f3520) !important;
+    font-weight: 700 !important;
+}
+
+/* --- прогресс: плоская бухгалтерская строка ----------------------------- */
+#view-courses #courses-list .course-card .course-progress-row {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    margin-top: 11px !important;
+}
+#view-courses #courses-list .course-card .course-ring {
+    position: relative !important;
+    flex: 0 0 auto;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: auto !important;
+    min-width: 40px;
+    padding: 5px 6px 4px !important;
+    border: 1px solid rgba(30, 27, 22, 0.55) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+}
+#view-courses #courses-list .course-card .course-ring .ci-ring {
+    display: none !important;
+}
+#view-courses #courses-list .course-card .course-ring .course-pct {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    margin: 0 !important;
+    color: var(--accent-dark, #8f3520) !important;
+    font-family: var(--font-mono, 'JetBrains Mono', monospace) !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    letter-spacing: 0.01em !important;
+    white-space: nowrap;
+}
+#view-courses #courses-list .course-card.is-done .course-ring {
+    border-color: #496348 !important;
+}
+#view-courses #courses-list .course-card.is-done .course-ring .course-pct {
+    color: #496348 !important;
+}
+#view-courses #courses-list .course-card .course-progress-main {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+}
+#view-courses #courses-list .course-card .course-progress-label {
+    display: flex !important;
+    align-items: baseline !important;
+    justify-content: space-between !important;
+    gap: 8px;
+    margin: 0 !important;
+    color: var(--ink-muted, #6f6759) !important;
+    font-family: var(--font-mono, 'JetBrains Mono', monospace) !important;
+    font-size: 8px !important;
+    font-weight: 500 !important;
+    line-height: 1.3 !important;
+    letter-spacing: 0.13em !important;
+    text-transform: uppercase !important;
+    white-space: nowrap;
+}
+#view-courses #courses-list .course-card .course-progress-label b {
+    color: var(--ink, #1e1b16) !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.05em !important;
+}
+#view-courses #courses-list .course-card .course-mini-bar {
+    position: relative !important;
+    height: 3px !important;
+    margin-top: 6px !important;
+    border-radius: 0 !important;
+    background: rgba(30, 27, 22, 0.13) !important;
+    background-image: none !important;
+    overflow: hidden !important;
+    box-shadow: none !important;
+}
+#view-courses #courses-list .course-card .course-mini-bar::after {
+    content: none !important;
+    display: none !important;
+    animation: none !important;
+}
+#view-courses #courses-list .course-card .course-mini-bar > i {
+    display: block !important;
+    height: 100% !important;
+    min-width: 0;
+    border-radius: 0 !important;
+    background: var(--accent, #b8472a) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    transition: none !important;
+    animation: none !important;
+}
+#view-courses #courses-list .course-card.is-done .course-mini-bar > i {
+    background: #496348 !important;
+}
+
+/* --- подвал и кнопка ---------------------------------------------------- */
+#view-courses #courses-list .course-card .course-foot {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    margin-top: auto !important;
+    padding-top: 12px !important;
+}
+#view-courses #courses-list .course-card .course-foot-note {
+    display: block !important;
+    margin: 0 !important;
+    color: var(--ink-muted, #6f6759) !important;
+    font-family: var(--font-mono, 'JetBrains Mono', monospace) !important;
+    font-size: 8px !important;
+    font-weight: 500 !important;
+    line-height: 1.3 !important;
+    letter-spacing: 0.14em !important;
+    text-transform: uppercase !important;
+    text-align: left !important;
+}
+#view-courses #courses-list .course-card.is-done .course-foot-note {
+    color: #496348 !important;
+}
+#view-courses #courses-list .course-card .course-foot .t-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    width: 100% !important;
+    min-height: 40px !important;
+    margin: 0 !important;
+    padding: 10px 12px !important;
+    border: 1px solid var(--accent-dark, #8f3520) !important;
+    border-radius: 2px !important;
+    background: var(--accent, #b8472a) !important;
+    background-image: none !important;
+    color: var(--paper-card, #faf7ef) !important;
+    font-family: var(--font-body, 'Golos Text', sans-serif) !important;
+    font-size: 10.5px !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+    letter-spacing: 0.1em !important;
+    text-transform: uppercase !important;
+    text-align: center !important;
+    white-space: nowrap;
+    box-shadow: none !important;
+    cursor: pointer !important;
+}
+#view-courses #courses-list .course-card .course-foot .t-btn:hover,
+#view-courses #courses-list .course-card .course-foot .t-btn:focus-visible {
+    background: var(--accent-dark, #8f3520) !important;
+    color: var(--paper-card, #faf7ef) !important;
+    transform: none !important;
+    box-shadow: none !important;
+}
+#view-courses #courses-list .course-card .course-foot .t-btn.t-btn-done {
+    background: transparent !important;
+    border-color: var(--rule-strong, #9e9078) !important;
+    color: var(--ink, #1e1b16) !important;
+}
+#view-courses #courses-list .course-card .course-foot .t-btn.t-btn-done:hover,
+#view-courses #courses-list .course-card .course-foot .t-btn.t-btn-done:focus-visible {
+    background: var(--paper-deep, #e8dfcf) !important;
+    color: var(--ink, #1e1b16) !important;
+}
+
+/* --- группа: код, название, волосяная линейка ---------------------------- */
+#view-courses #courses-list .course-group-head {
+    margin: 4px 0 10px !important;
+    padding-bottom: 7px !important;
+    border-bottom: 1px solid rgba(30, 27, 22, 0.22) !important;
+    gap: 8px !important;
+}
+#view-courses #courses-list .course-group-code {
+    border: 1px solid var(--pillar, var(--ink-muted, #6f6759)) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: var(--pillar, var(--ink-muted, #6f6759)) !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.12em !important;
+    line-height: 1.2 !important;
+    padding: 2px 4px 1px !important;
+}
+#view-courses #courses-list .course-group-name {
+    color: var(--ink, #1e1b16) !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.2em !important;
+}
+#view-courses #courses-list .course-group-line {
+    display: block !important;
+    flex: 1 1 auto !important;
+    height: 1px !important;
+    min-width: 12px;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: rgba(30, 27, 22, 0.2) !important;
+    background-image: none !important;
+    opacity: 1 !important;
+}
+#view-courses #courses-list .course-group-count {
+    margin-left: auto !important;
+    color: var(--ink-muted, #6f6759) !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.1em !important;
+}
+#view-courses #courses-list .course-group {
+    margin-bottom: 18px !important;
+}
+
+/* --- сводка над списком (если показана) --------------------------------- */
+.courses-summary {
+    border: 1px solid rgba(30, 27, 22, 0.22) !important;
+    border-left: 2px solid var(--accent, #b8472a) !important;
+    border-radius: 2px !important;
+    background: var(--paper-card, #faf7ef) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+}
+.courses-summary b { font-family: var(--font-mono, 'JetBrains Mono', monospace) !important; }
+.courses-summary .is-done-num { color: #496348 !important; }
+.courses-summary .is-live-num { color: var(--accent-dark, #8f3520) !important; }
+.courses-summary-sep { color: var(--rule-strong, #9e9078) !important; }
+
+/* --- узкие телефоны ----------------------------------------------------- */
+@media (max-width: 374px) {
+    #view-courses #courses-list .course-card .course-cover { padding: 11px 12px 12px !important; }
+    #view-courses #courses-list .course-cover-emblem { width: 52px; height: 52px; }
+    #view-courses #courses-list .course-cover-emblem .ci { width: 26px !important; height: 26px !important; }
+    #view-courses #courses-list .course-cover-main { gap: 10px; }
+    #view-courses #courses-list .course-card .course-title { font-size: 18.5px !important; line-height: 1.18 !important; }
+    #view-courses #courses-list .course-card .course-body { padding: 12px 12px 13px !important; }
+    #view-courses #courses-list .course-card .course-desc { font-size: 12px !important; line-height: 1.52 !important; }
+    #view-courses #courses-list .course-card .course-foot .t-btn { font-size: 10px !important; letter-spacing: 0.09em !important; min-height: 40px !important; }
 }

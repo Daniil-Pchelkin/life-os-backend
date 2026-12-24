@@ -1,386 +1,632 @@
 /* =====================================================================
-   SYNAPSE AI CHAT — ИИ-чат помощника на главной.
-   Тёмная тема приложения, единственный акцент — янтарь.
-   Подключается после css/visuals.css, чтобы перекрывать старые inline-
-   правила .assistant-panel / .assist-* из index.html.
+   SYNAPSE — ИИ-помощник «полевой журнал»
+   ---------------------------------------------------------------------
+   Бумага в точечную линейку, чернила, терракота. Правила адресованы
+   #assistant-panel.u2-open, чтобы перекрыть рантайм-стили из ui_home.js
+   (они подключаются позже) и inline-стили index.html. Функциональные
+   узлы не скрываются: меняются только цвета, шрифты и отступы.
    ===================================================================== */
 
-.assistant-panel.assist-chat-panel {
-    margin-bottom: 12px;
-    /* чтобы scrollIntoView не прятал верх панели под фиксированной шапкой */
-    scroll-margin-top: 72px;
+#assistant-panel.u2-open {
+    --ai-ink: #1e1b16;
+    --ai-soft: #443e35;
+    --ai-muted: #6f6759;
+    --ai-paper: #f1eadd;
+    --ai-card: #faf7ef;
+    --ai-deep: #e8dfcf;
+    --ai-rule: #cfc4b0;
+    --ai-rule-strong: #9e9078;
+    --ai-accent: #b8472a;
+    --ai-accent-dark: #8f3520;
+    --ai-danger: #9c2e25;
+    --ai-on-accent: #fbf4e6;
+    --ai-serif: "Literata", "PT Serif", Georgia, "Times New Roman", serif;
+    --ai-sans: "Golos Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --ai-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+    background-color: var(--ai-paper) !important;
+    background-image: radial-gradient(rgba(30, 27, 22, .055) .55px, transparent .75px) !important;
+    background-size: 19px 19px !important;
+    color: var(--ai-ink) !important;
+    font-family: var(--ai-sans) !important;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
 
-.assist-head-actions {
+/* Мачта: наборный заголовок + линейка под ним */
+#assistant-panel.u2-open::before {
+    font-family: var(--ai-mono) !important;
+    font-weight: 600 !important;
+    font-size: 10.5px !important;
+    line-height: 1 !important;
+    letter-spacing: .16em !important;
+    color: var(--ai-ink) !important;
+    text-transform: uppercase;
+}
+#assistant-panel.u2-open::after {
+    content: "";
+    position: fixed;
+    top: calc(40px + env(safe-area-inset-top, 0px));
+    left: max(16px, env(safe-area-inset-left, 0px));
+    right: max(16px, env(safe-area-inset-right, 0px));
+    height: 1px;
+    background: var(--ai-ink);
+    pointer-events: none;
+    z-index: 1;
+}
+
+#assistant-panel.u2-open #u2-assist-close {
+    border: 1px solid var(--ai-rule-strong) !important;
+    border-radius: 2px !important;
+    background: var(--ai-paper) !important;
+    color: var(--ai-ink) !important;
+    font-family: var(--ai-sans) !important;
+    font-size: 19px !important;
+    line-height: 1 !important;
+}
+#assistant-panel.u2-open #u2-assist-close:hover {
+    color: var(--ai-accent) !important;
+    border-color: var(--ai-accent) !important;
+}
+
+#assistant-panel.u2-open .assist-hint {
+    font-family: var(--ai-sans) !important;
+    font-size: 12.5px !important;
+    line-height: 1.55 !important;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+    color: var(--ai-muted) !important;
+    margin: 0 0 12px !important;
+    padding-right: 32px !important;
+}
+
+/* ---------- лента сообщений ---------- */
+#assistant-panel.u2-open .assist-chat {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 20px;
+    flex: 1 1 auto;
+    min-height: 80px;
+    max-height: none;
+    margin: 0 0 6px 0 !important;
+    padding: 14px 2px 8px !important;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ai-rule-strong) transparent;
+}
+#assistant-panel.u2-open .assist-chat:empty { display: none; }
+#assistant-panel.u2-open .assist-chat::-webkit-scrollbar { width: 4px; }
+#assistant-panel.u2-open .assist-chat::-webkit-scrollbar-thumb { background: var(--ai-rule-strong); border-radius: 2px; }
+
+#assistant-panel.u2-open .assist-msg {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    max-width: 100%;
+    min-width: 0;
+    align-self: stretch;
+}
+
+#assistant-panel.u2-open .assist-msg-who {
+    font-family: var(--ai-mono) !important;
+    font-size: 8.5px !important;
+    font-weight: 600 !important;
+    line-height: 1.2 !important;
+    letter-spacing: .16em !important;
+    text-transform: uppercase;
+    color: var(--ai-accent) !important;
+    padding: 0 1px !important;
+}
+#assistant-panel.u2-open .assist-msg-user .assist-msg-who { color: var(--ai-muted) !important; }
+
+#assistant-panel.u2-open .assist-msg-text {
+    box-sizing: border-box;
+    max-width: 100%;
+    margin: 0;
+    padding: 13px 15px 12px;
+    font-family: var(--ai-sans) !important;
+    font-size: 14.5px !important;
+    font-weight: 400;
+    line-height: 1.62 !important;
+    letter-spacing: 0 !important;
+    text-transform: none !important;
+    color: var(--ai-ink) !important;
+    background-color: var(--ai-card) !important;
+    border: 1px solid var(--ai-rule-strong) !important;
+    border-left: 2px solid var(--ai-accent) !important;
+    border-radius: 2px !important;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+/* Ответ Synapse — выписка на карточке-каталожке */
+#assistant-panel.u2-open .assist-msg-ai .assist-msg-text {
+    background-color: var(--ai-card) !important;
+    border: 1px solid var(--ai-rule-strong) !important;
+    border-left: 2px solid var(--ai-accent) !important;
+    color: var(--ai-ink) !important;
+}
+#assistant-panel.u2-open .assist-msg-welcome .assist-msg-text {
+    border-left-color: var(--ai-ink) !important;
+    font-family: var(--ai-serif) !important;
+    font-size: 15px !important;
+    line-height: 1.58 !important;
+}
+
+/* Реплика пользователя — тёплая терракотовая плашка */
+#assistant-panel.u2-open .assist-msg-user {
+    align-self: flex-end;
+    align-items: flex-end;
+    max-width: 88%;
+}
+#assistant-panel.u2-open .assist-msg-user .assist-msg-text {
+    background-color: var(--ai-accent) !important;
+    border: 1px solid var(--ai-accent-dark) !important;
+    color: var(--ai-on-accent) !important;
+    font-weight: 500;
+    line-height: 1.55 !important;
+    padding: 10px 14px !important;
+    border-radius: 2px !important;
+}
+
+#assistant-panel.u2-open .assist-msg-error .assist-msg-text {
+    background-color: rgba(156, 46, 37, .05) !important;
+    border: 1px solid rgba(156, 46, 37, .4) !important;
+    border-left: 3px solid var(--ai-danger) !important;
+    color: var(--ai-danger) !important;
+}
+
+#assistant-panel.u2-open .assist-msg-meta {
+    font-family: var(--ai-mono) !important;
+    font-size: 8.5px !important;
+    line-height: 1.4 !important;
+    letter-spacing: .03em;
+    color: var(--ai-muted) !important;
+    padding: 0 1px !important;
+}
+
+/* ---------- выписка предложенных действий ---------- */
+#assistant-panel.u2-open .assist-proposal {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 4px;
+    padding: 12px 13px 11px;
+    border: 1px solid var(--ai-rule-strong);
+    border-top: 2px solid var(--ai-ink);
+    border-radius: 2px;
+    background: var(--ai-paper);
+}
+#assistant-panel.u2-open .assist-proposal-stale {
+    opacity: .58;
+    border-top-color: var(--ai-rule-strong);
+}
+#assistant-panel.u2-open .assist-proposal-title {
+    font-family: var(--ai-mono) !important;
+    font-size: 8.5px !important;
+    font-weight: 600 !important;
+    line-height: 1.4 !important;
+    letter-spacing: .15em !important;
+    text-transform: uppercase;
+    color: var(--ai-accent) !important;
+}
+#assistant-panel.u2-open .assist-proposal-stale .assist-proposal-title { color: var(--ai-muted) !important; }
+#assistant-panel.u2-open .assist-proposal-list {
+    margin: 0 !important;
+    padding: 0 !important;
+    list-style: none !important;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    color: var(--ai-ink);
+}
+#assistant-panel.u2-open .assist-proposal-list li {
+    position: relative;
+    padding-left: 15px;
+    font-family: var(--ai-sans) !important;
+    font-size: 13.5px !important;
+    line-height: 1.45 !important;
+    color: var(--ai-ink) !important;
+    overflow-wrap: anywhere;
+}
+#assistant-panel.u2-open .assist-proposal-list li::before {
+    content: "—";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--ai-accent);
+    font-family: var(--ai-sans);
+}
+#assistant-panel.u2-open .assist-proposal-hint {
+    margin-top: 2px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--ai-rule);
+    font-family: var(--ai-serif) !important;
+    font-style: italic;
+    font-size: 11.5px !important;
+    line-height: 1.5 !important;
+    color: var(--ai-muted) !important;
+}
+
+/* ---------- индикатор набора ---------- */
+#assistant-panel.u2-open .assist-msg-typing .assist-msg-text {
+    display: flex;
+    align-items: center;
+    min-height: 20px;
+    padding: 12px 15px !important;
+}
+#assistant-panel.u2-open .assist-typing {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 8px;
+}
+#assistant-panel.u2-open .assist-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--ai-accent);
+    animation: assistDot 1.1s ease-in-out infinite;
+}
+#assistant-panel.u2-open .assist-dot:nth-child(2) { animation-delay: .15s; }
+#assistant-panel.u2-open .assist-dot:nth-child(3) { animation-delay: .3s; }
+@keyframes assistDot {
+    0%, 60%, 100% { opacity: .25; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-3px); }
+}
+#assistant-panel.u2-open .assist-typing-label {
+    font-family: var(--ai-mono) !important;
+    font-size: 9px !important;
+    font-weight: 500;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--ai-muted) !important;
+}
+
+/* ---------- озвучка ответа: типографская пометка, не пилюля ---------- */
+#assistant-panel.u2-open .assist-speak {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 6px;
+    margin-top: 5px;
+    padding: 5px 0 0;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: var(--ai-soft) !important;
+    font-family: var(--ai-mono) !important;
+    font-size: 9.5px !important;
+    font-weight: 500;
+    line-height: 1.2 !important;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+#assistant-panel.u2-open .assist-speak svg {
+    width: 15px;
+    height: 15px;
+    flex: none;
+    color: var(--ai-accent);
+}
+#assistant-panel.u2-open .assist-speak:hover,
+#assistant-panel.u2-open .assist-speak:focus-visible {
+    color: var(--ai-accent) !important;
+    outline: none;
+}
+#assistant-panel.u2-open .assist-speak.is-playing {
+    color: var(--ai-accent) !important;
+    background: transparent !important;
+    border-color: transparent !important;
+    font-weight: 600;
+}
+#assistant-panel.u2-open .assist-speak.is-playing svg { animation: assist-voice-pulse .9s ease-in-out infinite; }
+@keyframes assist-voice-pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.16); opacity: .65; }
+}
+
+/* ---------- поле ввода: строка бланка с отдельной графой для голоса ---------- */
+#assistant-panel.u2-open .assist-input-row {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    flex: 0 0 auto;
+    margin-top: 12px;
+    padding: 0;
+    border: 1px solid var(--ai-rule-strong);
+    border-radius: 2px;
+    background: var(--ai-card);
+    transition: border-color .15s ease;
+}
+#assistant-panel.u2-open .assist-input-row:focus-within { border-color: var(--ai-accent); }
+#assistant-panel.u2-open .assist-input {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    min-height: 60px;
+    max-height: 150px;
+    margin: 0;
+    padding: 12px 13px;
+    box-sizing: border-box;
+    resize: none;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    color: var(--ai-ink) !important;
+    font-family: var(--ai-sans) !important;
+    font-size: 15px !important;
+    font-weight: 400;
+    line-height: 1.5 !important;
+    letter-spacing: 0 !important;
+    outline: none !important;
+    box-shadow: none !important;
+    caret-color: var(--ai-accent);
+    scrollbar-width: thin;
+}
+#assistant-panel.u2-open .assist-input::placeholder {
+    color: var(--ai-muted) !important;
+    opacity: .9;
+    font-style: italic;
+    font-family: var(--ai-sans) !important;
+    font-size: 14px !important;
+}
+#assistant-panel.u2-open .assist-input:focus {
+    border-color: transparent !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+
+#assistant-panel.u2-open .assist-mic {
+    flex: 0 0 52px;
+    align-self: stretch;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    min-width: 52px;
+    height: auto;
+    min-height: 56px;
+    margin: 0;
+    padding: 0;
+    border: 0 !important;
+    border-left: 1px solid var(--ai-rule-strong) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: var(--ai-ink) !important;
+    font-size: 0 !important;
+    line-height: 1;
+    cursor: pointer;
+    transition: color .15s ease, background-color .15s ease;
+}
+#assistant-panel.u2-open .assist-mic svg { display: block; width: 20px; height: 20px; }
+#assistant-panel.u2-open .assist-mic:hover {
+    background: rgba(184, 71, 42, .07) !important;
+    color: var(--ai-accent) !important;
+}
+#assistant-panel.u2-open .assist-mic:active { transform: none; }
+#assistant-panel.u2-open .assist-mic.listening {
+    color: var(--ai-on-accent) !important;
+    background: var(--ai-accent) !important;
+    border-left-color: var(--ai-accent-dark) !important;
+    animation: assistMicPulse 1.1s ease-in-out infinite;
+}
+@keyframes assistMicPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .72; }
+}
+
+/* ---------- действия ---------- */
+#assistant-panel.u2-open .assist-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+    flex: 0 0 auto;
+    margin-top: 10px;
+}
+#assistant-panel.u2-open .assist-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid var(--ai-rule-strong) !important;
+    border-radius: 2px !important;
+    background: transparent !important;
+    color: var(--ai-soft) !important;
+    font-family: var(--ai-mono) !important;
+    font-size: 10px !important;
+    font-weight: 600 !important;
+    line-height: 1.2 !important;
+    letter-spacing: .08em !important;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color .15s ease, border-color .15s ease, background-color .15s ease;
+}
+#assistant-panel.u2-open .assist-btn:hover {
+    color: var(--ai-ink) !important;
+    border-color: var(--ai-ink) !important;
+    background: rgba(30, 27, 22, .04) !important;
+}
+#assistant-panel.u2-open .assist-btn:active { transform: none; }
+#assistant-panel.u2-open .assist-btn[hidden] { display: none !important; }
+#assistant-panel.u2-open .assist-btn[disabled] {
+    opacity: .45;
+    cursor: default;
+}
+#assistant-panel.u2-open .assist-btn-ghost { color: var(--ai-soft) !important; }
+
+#assistant-panel.u2-open #assist-understand {
+    flex: 1 1 140px;
+    background: var(--ai-accent) !important;
+    border-color: var(--ai-accent-dark) !important;
+    color: var(--ai-on-accent) !important;
+}
+#assistant-panel.u2-open #assist-understand:hover {
+    background: var(--ai-accent-dark) !important;
+    border-color: var(--ai-accent-dark) !important;
+    color: var(--ai-on-accent) !important;
+}
+/* Пока висит черновик-предложение, главная кнопка — «Сохранить».
+   «Отправить» становится второй, контурной, чтобы не спорить с ней за акцент. */
+#assistant-panel.u2-open .assist-actions:has(#assist-save:not([hidden])) #assist-understand {
+    background: transparent !important;
+    border-color: var(--ai-ink) !important;
+    color: var(--ai-ink) !important;
+}
+#assistant-panel.u2-open .assist-actions:has(#assist-save:not([hidden])) #assist-understand:hover {
+    background: rgba(30, 27, 22, .05) !important;
+    border-color: var(--ai-ink) !important;
+    color: var(--ai-ink) !important;
+}
+#assistant-panel.u2-open #assist-save {
+    flex: 1 1 140px;
+    background: var(--ai-accent) !important;
+    border-color: var(--ai-accent-dark) !important;
+    color: var(--ai-on-accent) !important;
+}
+#assistant-panel.u2-open #assist-save:hover {
+    background: var(--ai-accent-dark) !important;
+    border-color: var(--ai-accent-dark) !important;
+    color: var(--ai-on-accent) !important;
+}
+#assistant-panel.u2-open #assist-cancel { border-color: var(--ai-ink) !important; color: var(--ai-ink) !important; }
+#assistant-panel.u2-open .assist-voice-btn { flex: 0 1 auto; }
+#assistant-panel.u2-open .assist-voice-btn svg { display: block; width: 15px; height: 15px; flex: none; }
+#assistant-panel.u2-open .assist-voice-btn:hover,
+#assistant-panel.u2-open .assist-voice-btn:focus-visible {
+    color: var(--ai-accent) !important;
+    border-color: var(--ai-accent) !important;
+    outline: none;
+}
+#assistant-panel.u2-open .assist-voice-btn.is-on {
+    color: var(--ai-accent) !important;
+    border-color: var(--ai-accent) !important;
+    background: rgba(184, 71, 42, .07) !important;
+}
+
+/* ---------- быстрые подсказки ---------- */
+#assistant-panel.u2-open .assist-examples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 0 0 auto;
+    margin-top: 10px;
+}
+#assistant-panel.u2-open .assist-examples[hidden] { display: none !important; }
+#assistant-panel.u2-open .assist-examples:empty { display: none; }
+#assistant-panel.u2-open .assist-example-chip {
+    padding: 6px 9px;
+    border: 1px solid var(--ai-rule-strong) !important;
+    border-radius: 2px !important;
+    background: transparent !important;
+    color: var(--ai-soft) !important;
+    font-family: var(--ai-mono) !important;
+    font-size: 9.5px !important;
+    line-height: 1.35 !important;
+    text-align: left;
+    cursor: pointer;
+    transition: color .15s ease, border-color .15s ease, background-color .15s ease;
+}
+#assistant-panel.u2-open .assist-example-chip:hover,
+#assistant-panel.u2-open .assist-example-chip:focus-visible {
+    color: var(--ai-accent) !important;
+    border-color: var(--ai-accent) !important;
+    background: rgba(184, 71, 42, .05) !important;
+    outline: none;
+}
+
+/* ---------- служебные блоки ---------- */
+#assistant-panel.u2-open .assist-result {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--ai-rule-strong);
+    border-left: 2px solid var(--ai-accent);
+    border-radius: 2px;
+    background: var(--ai-card);
+    color: var(--ai-ink);
+    font-family: var(--ai-sans);
+    font-size: 13px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+#assistant-panel.u2-open .assist-result[hidden] { display: none !important; }
+#assistant-panel.u2-open #assist-example-list {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px dashed var(--ai-rule-strong);
+    border-radius: 2px;
+    background: transparent;
+    color: var(--ai-muted);
+    font-family: var(--ai-sans);
+    font-size: 12.5px;
+    line-height: 1.55;
+}
+#assistant-panel.u2-open .assist-clear {
+    border: 1px solid var(--ai-rule-strong);
+    border-radius: 2px;
+    background: transparent;
+    color: var(--ai-muted);
+    font-family: var(--ai-mono);
+    font-size: 11px;
+    line-height: 1;
+    padding: 2px 6px;
+    cursor: pointer;
+}
+#assistant-panel.u2-open .assist-clear:hover {
+    color: var(--ai-accent);
+    border-color: var(--ai-accent);
+    background: rgba(184, 71, 42, .06);
+}
+#assistant-panel.u2-open .assist-head-actions {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     white-space: nowrap;
 }
 
-.assist-clear {
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: 2px;
-    color: var(--ash);
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 11px;
-    line-height: 1;
-    padding: 2px 6px;
-    cursor: pointer;
-    transition: all 0.15s ease;
+/* ---------- широкий экран: наборная колонка по центру ---------- */
+@media (min-width: 760px) {
+    #assistant-panel.u2-open {
+        padding-left: max(24px, calc((100vw - 760px) / 2)) !important;
+        padding-right: max(24px, calc((100vw - 760px) / 2)) !important;
+    }
+    #assistant-panel.u2-open::after {
+        left: max(24px, calc((100vw - 760px) / 2));
+        right: max(24px, calc((100vw - 760px) / 2));
+    }
 }
 
-.assist-clear:hover {
-    color: var(--amber);
-    border-color: var(--amber);
-    background: rgba(226, 190, 125, 0.08);
-}
-
-.assist-chat-panel .assist-hint {
-    margin-bottom: 8px;
-}
-
-/* ---------- лента сообщений ---------- */
-
-.assist-chat {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-    max-height: min(44vh, 340px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    background: rgba(0, 0, 0, 0.3);
-    border: 1px solid var(--line);
-    border-left: 2px solid var(--amber-dim);
-    padding: 10px 9px;
-    margin-bottom: 8px;
-    scrollbar-width: thin;
-    scrollbar-color: var(--line-bright) transparent;
-}
-
-.assist-chat:empty {
-    display: none;
-}
-
-.assist-chat::-webkit-scrollbar { width: 4px; }
-.assist-chat::-webkit-scrollbar-thumb { background: var(--line-bright); }
-
-.assist-msg {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    max-width: 93%;
-    min-width: 0;
-    align-self: flex-start;
-}
-
-.assist-msg-user {
-    align-self: flex-end;
-    align-items: flex-end;
-}
-
-.assist-msg-who {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 8px;
-    line-height: 1;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: var(--ash);
-    padding: 0 2px;
-}
-
-.assist-msg-ai .assist-msg-who { color: var(--amber-dim); }
-
-.assist-msg-text {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 11.5px;
-    line-height: 1.55;
-    color: var(--text);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-    padding: 7px 9px;
-    border: 1px solid var(--line);
-    background: rgba(255, 255, 255, 0.02);
-}
-
-.assist-msg-ai .assist-msg-text {
-    border-left: 2px solid var(--amber);
-    background: rgba(226, 190, 125, 0.045);
-    color: var(--amber-bright);
-    border-radius: 2px 10px 10px 2px;
-}
-
-.assist-msg-welcome .assist-msg-text {
-    border-left-color: var(--amber-dim);
-}
-
-.assist-msg-user .assist-msg-text {
-    background: rgba(226, 190, 125, 0.12);
-    border-color: rgba(226, 190, 125, 0.32);
-    color: var(--amber-bright);
-    border-radius: 10px 10px 2px 10px;
-}
-
-.assist-msg-error .assist-msg-text {
-    border: 1px solid rgba(217, 107, 67, 0.4);
-    border-left: 2px solid var(--danger);
-    background: rgba(217, 107, 67, 0.07);
-    color: var(--text);
-    border-radius: 2px 10px 10px 2px;
-}
-
-.assist-msg-meta {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9px;
-    line-height: 1.4;
-    color: var(--ash);
-    padding: 0 2px;
-}
-
-/* ---------- карточка предложенных действий ---------- */
-
-.assist-proposal {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    width: 100%;
-    box-sizing: border-box;
-    margin-top: 2px;
-    padding: 7px 9px;
-    border: 1px dashed var(--amber-dim);
-    background: rgba(226, 190, 125, 0.05);
-}
-
-.assist-proposal-stale {
-    border-style: solid;
-    border-color: var(--line);
-    opacity: 0.6;
-}
-
-.assist-proposal-title {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 8.5px;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--amber);
-}
-
-.assist-proposal-stale .assist-proposal-title { color: var(--ash); }
-
-.assist-proposal-list {
-    margin: 0;
-    padding: 0 0 0 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    color: var(--amber-bright);
-}
-
-.assist-proposal-list li {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 10.5px;
-    line-height: 1.45;
-    overflow-wrap: anywhere;
-}
-
-.assist-proposal-hint {
-    font-size: 9px;
-    line-height: 1.4;
-    color: var(--ash);
-}
-
-/* ---------- индикатор набора ---------- */
-
-.assist-msg-typing .assist-msg-text {
-    display: flex;
-    align-items: center;
-    min-height: 18px;
-}
-
-.assist-typing {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-right: 8px;
-}
-
-.assist-dot {
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: var(--amber);
-    animation: assistDot 1.1s ease-in-out infinite;
-}
-
-.assist-dot:nth-child(2) { animation-delay: 0.15s; }
-.assist-dot:nth-child(3) { animation-delay: 0.3s; }
-
-@keyframes assistDot {
-    0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
-    30% { opacity: 1; transform: translateY(-3px); }
-}
-
-.assist-typing-label {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9px;
-    letter-spacing: 0.06em;
-    color: var(--ash);
+@media (max-width: 380px) {
+    #assistant-panel.u2-open .assist-actions { gap: 6px; }
+    #assistant-panel.u2-open .assist-btn {
+        padding: 0 10px;
+        font-size: 9.5px !important;
+        letter-spacing: .06em !important;
+    }
+    #assistant-panel.u2-open .assist-msg-text { font-size: 14px !important; padding: 12px 13px 11px; }
+    #assistant-panel.u2-open .assist-chat { gap: 17px; }
+    #assistant-panel.u2-open .assist-mic { flex-basis: 48px; width: 48px; min-width: 48px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .assist-dot { animation: none; opacity: 0.6; }
-}
-
-/* ---------- ввод и кнопки ---------- */
-
-.assist-chat-panel .assist-input {
-    min-height: 46px;
-    max-height: 132px;
-    resize: none;
-    border-radius: 2px;
-}
-
-.assist-chat-panel .assist-actions {
-    gap: 6px;
-    margin-top: 8px;
-}
-
-.assist-chat-panel .assist-actions .assist-btn {
-    flex: 1 1 auto;
-    min-width: 0;
-    padding: 5px 8px;
-    white-space: nowrap;
-}
-
-.assist-btn[hidden] { display: none !important; }
-
-.assist-btn-send {
-    background: rgba(226, 190, 125, 0.16);
-    border-color: var(--amber);
-    color: var(--amber-bright);
-    font-weight: 700;
-}
-
-.assist-btn-send:hover {
-    background: var(--amber);
-    color: #0b0b0d;
-}
-
-.assist-btn-send[disabled] {
-    opacity: 0.45;
-    cursor: default;
-    background: rgba(226, 190, 125, 0.08);
-    color: var(--amber);
-}
-
-.assist-btn-send[disabled]:hover {
-    background: rgba(226, 190, 125, 0.08);
-    color: var(--amber);
-    border-color: var(--line-bright);
-}
-
-.assist-btn-ghost {
-    color: var(--ash);
-}
-
-.assist-btn-ghost:hover {
-    color: var(--amber);
-}
-
-/* ---------- быстрые подсказки ---------- */
-
-.assist-chat-panel .assist-examples {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 8px;
-}
-
-.assist-chat-panel .assist-examples[hidden] { display: none; }
-
-.assist-chat-panel .assist-example-chip {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 9.5px;
-    line-height: 1.35;
-    color: #b8b1a4;
-    border: 1px solid var(--line);
-    border-radius: 2px;
-    background: rgba(255, 255, 255, 0.015);
-    padding: 5px 8px;
-    cursor: pointer;
-    text-align: left;
-    transition: all 0.15s ease;
-}
-
-.assist-chat-panel .assist-example-chip:hover,
-.assist-chat-panel .assist-example-chip:focus-visible {
-    color: var(--amber-bright);
-    border-color: var(--amber);
-    background: rgba(226, 190, 125, 0.08);
-    outline: none;
-}
-
-/* Старый блок результата оставлен для совместимости, в ИИ-чате скрыт. */
-.assist-chat-panel .assist-result[hidden] { display: none; }
-
-/* Голос ИИ: переключатель озвучки и кнопка «прослушать» у ответа. */
-.assist-actions .assist-voice-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    width: auto;
-    height: auto;
-    padding: 0 11px;
-    color: #8d8679;
-    transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
-    -webkit-tap-highlight-color: transparent;
-}
-.assist-actions .assist-voice-btn svg { width: 14px; height: 14px; }
-.assist-actions .assist-voice-btn:hover, .assist-actions .assist-voice-btn:focus-visible {
-    color: #f2dfb8;
-    border-color: rgba(226, 190, 125, 0.55);
-    outline: none;
-}
-.assist-actions .assist-voice-btn.is-on {
-    color: #f4dfb6;
-    border-color: rgba(226, 190, 125, 0.55);
-    background: linear-gradient(140deg, rgba(226, 190, 125, 0.2), rgba(226, 190, 125, 0.05));
-    box-shadow: 0 0 14px rgba(226, 190, 125, 0.14);
-}
-.assist-speak {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    margin-top: 7px;
-    padding: 4px 9px;
-    border: 1px solid rgba(226, 190, 125, 0.18);
-    border-radius: 999px;
-    background: rgba(226, 190, 125, 0.05);
-    color: #c7b38e;
-    font: 500 10px/1.2 'JetBrains Mono', monospace;
-    letter-spacing: 0.03em;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-}
-.assist-speak:hover, .assist-speak:focus-visible {
-    color: #f6e3bd;
-    border-color: rgba(226, 190, 125, 0.5);
-    outline: none;
-}
-.assist-speak svg { width: 13px; height: 13px; }
-.assist-speak.is-playing {
-    color: #1a160f;
-    background: linear-gradient(135deg, #f3dca9, #d2a55f);
-    border-color: transparent;
-}
-.assist-speak.is-playing svg { animation: assist-voice-pulse 0.9s ease-in-out infinite; }
-@keyframes assist-voice-pulse {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.18); opacity: 0.7; }
+    #assistant-panel.u2-open .assist-dot { animation: none; opacity: .6; }
+    #assistant-panel.u2-open .assist-speak.is-playing svg,
+    #assistant-panel.u2-open .assist-mic.listening { animation: none; }
 }

@@ -19,16 +19,18 @@
 (function () {
     "use strict";
 
-    /* Акценты по столпам. Значения — из палитры темы. */
+    /* Акценты по столпам. Печатные, приглушённые чернила из палитры темы:
+       серая сталь, олива, баклажан, охра, вино. Никаких пастельных
+       градиентов — цвет остаётся только в линии и пиктограмме. */
     var PILLAR_ACCENT = {
-        mind: "#7fb6e2",
-        inner_state: "#b89fd8",
-        body: "#8fd6b4",
-        career: "#e2be7d",
-        connections: "#e8a87c"
+        mind: "#3b5e75",
+        inner_state: "#6a4a6e",
+        body: "#496348",
+        career: "#8c5c2b",
+        connections: "#8b4356"
     };
 
-    var FALLBACK_ACCENT = "#e2be7d";
+    var FALLBACK_ACCENT = "#9e9078";
 
     /* Хелперы приходят из index.html (или берём глобальные функции сами,
        поэтому модуль не падает, если что-то ещё не успело загрузиться). */
@@ -42,12 +44,12 @@
         return (window.CourseIcons) || null;
     }
 
-    /* hex #rrggbb -> rgba(r,g,b,a). Нужен для мягких подложек и свечения:
-       старые WebView не умеют color-mix(), а rgba понимают все. */
+        /* hex #rrggbb -> rgba(r,g,b,a). Нужен для тонких линий и подложек:
+           старые WebView не умеют color-mix(), а rgba понимают все. */
     function tint(hex, alpha) {
         var h = String(hex || "").replace("#", "");
         if (h.length === 3) h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
-        if (!/^[0-9a-f]{6}$/i.test(h)) return "rgba(226,190,125," + alpha + ")";
+        if (!/^[0-9a-f]{6}$/i.test(h)) return "rgba(158,144,120," + alpha + ")";
         var n = parseInt(h, 16);
         return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + alpha + ")";
     }
@@ -153,10 +155,10 @@
         var st = statusOf(c, state || {}, helpers);
         var accent = accentFor(c.pillar);
         var cardStyle = "--pillar:" + accent
-            + ";--pillar-soft:" + tint(accent, 0.14)
-            + ";--pillar-tint:" + tint(accent, 0.07)
-            + ";--pillar-line:" + tint(accent, 0.38)
-            + ";--pillar-glow:" + tint(accent, 0.22)
+            + ";--pillar-soft:" + tint(accent, 0.12)
+            + ";--pillar-tint:" + tint(accent, 0.05)
+            + ";--pillar-line:" + tint(accent, 0.46)
+            + ";--pillar-glow:transparent"
             + ";--card-i:" + Math.min(idx, 22);
         var title = String(c.title == null ? "" : c.title);
         var desc = String(c.desc == null ? "" : c.desc);
@@ -171,6 +173,11 @@
             : (st.started ? "ПРОДОЛЖИТЬ ОБУЧЕНИЕ" : "НАЧАТЬ ОБУЧЕНИЕ");
         var buttonClass = st.isDone ? "t-btn t-btn-done" : "t-btn t-btn-amber";
 
+        /* Карточка = библиотечная карточка / печатная обложка:
+           шифр и статус в верхней строке, гравировальная плашка с
+           пиктограммой, название набором Literata. Цветной арт-заголовок
+           (c.image) больше не выводится — он остаётся в данных курса. */
+        var crest = (CI && CI.forCourse) ? CI.forCourse(c.id) : "";
         return '<div class="course-card' + (st.isDone ? ' is-done' : '')
             + (st.started ? ' is-started' : '') + '"'
             + ' data-course-id="' + escHtml(c.id) + '"'
@@ -178,20 +185,20 @@
             + ' onclick="openCourse(\'' + escHtml(c.id) + '\')"'
             + ' style="' + cardStyle + ';">'
             + '<div class="course-cover">'
-            + '<img src="' + escHtml(safeUrl(c.image)) + '" alt="' + escHtml(title)
-            + '" class="course-img" loading="lazy" decoding="async">'
+            + '<div class="course-cover-top">'
             + (p.code ? '<span class="course-cover-code">' + escHtml(p.code) + ' // '
-                + escHtml(p.short) + '</span>' : '')
+                + escHtml(p.short) + '</span>' : '<span class="course-cover-code"></span>')
             + badgeHtml(st, helpers)
             + '</div>'
+            + '<div class="course-cover-main">'
+            + '<span class="course-cover-emblem" aria-hidden="true">' + crest + '</span>'
+            + '<h3 class="course-title">' + escHtml(title) + '</h3>'
+            + '</div>'
+            + '</div>'
             + '<div class="course-body">'
-            + '<div class="course-head">'
-            + '<h3 class="course-title">' + ((CI && CI.forCourse) ? CI.forCourse(c.id) : "")
-            + escHtml(title) + '</h3>'
             + '<div class="course-desc">' + escHtml(desc) + '</div>'
             + '<div class="course-meta"><span>' + totalLabel + '</span>'
             + '<span class="course-xp">+' + escHtml(c.xp) + ' XP</span></div>'
-            + '</div>'
             + (st.total ? progressHtml(st, helpers) : '')
             + '<div class="course-foot">'
             + '<span class="course-foot-note">' + note + '</span>'
