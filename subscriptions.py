@@ -337,6 +337,25 @@ def create_sbp_order(telegram_id: int, username: str, plan_id: str,
     return token
 
 
+def create_donation_order(telegram_id: int, username: str, amount_kop: int) -> str:
+    """Создаёт заказ добровольного пожертвования на произвольную сумму."""
+    if not isinstance(amount_kop, int) or amount_kop < 1000 or amount_kop > 10_000_000:
+        raise ValueError("invalid donation amount")
+    token = sbp.make_token()
+    with connection() as conn, cursor(conn) as cur:
+        ensure_user(cur, telegram_id, username)
+        cur.execute(
+            """
+            INSERT INTO sbp_orders
+                (token, telegram_id, username, plan_id, amount_kop, status)
+            VALUES (%s, %s, %s, 'donate', %s, 'pending')
+            """,
+            (token, telegram_id, (username or "")[:64], amount_kop),
+        )
+    logger.info("created sbp donation amount=%s kop", amount_kop)
+    return token
+
+
 def get_sbp_order(token: str) -> Optional[dict]:
     """Заказ по token. None, если не найден (или БД не настроена)."""
     if not sbp.valid_token(token):
@@ -447,6 +466,12 @@ def mark_sbp_order_paid(token: str, payment_id: str, amount_kop: int,
             telegram_id = int(claimed["telegram_id"])
             plan_id = claimed["plan_id"]
             plan = payments.get_plan(plan_id)
+            is_donation = plan is None
+            if is_donation:
+                return {"status": "paid", "telegram_id": telegram_id,
+                        "plan_id": plan_id, "months": 0,
+                        "expires_at": None, "lifetime": False,
+                        "donation": True}
             months = plan.months if plan else 1
             is_lifetime_plan = bool(plan and plan.lifetime)
 

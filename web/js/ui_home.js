@@ -1071,9 +1071,9 @@
         '<circle cx="48" cy="48" r="42.4" stroke="currentColor" stroke-width=".5" opacity=".38"/>' +
         '<path class="fl-fill" d="M50 17c2.2 9.6 12.2 14.4 13 26.4.8 9-3.2 17.2-9.4 21.6.8-5.8-.2-10.4-3.2-14-1.4 6.4-4.8 10.4-9.6 12.6-5.8 2.6-12 0-14.2-6.2-2.2-6.6.6-13 5.4-18-.6 5.4.8 8.6 3.2 10.4.8-10.8 4.6-21.4 14.8-32.8z" fill="currentColor" opacity=".12"/>' +
         '<path class="fl-outer" d="M50 17c2.2 9.6 12.2 14.4 13 26.4.8 9-3.2 17.2-9.4 21.6.8-5.8-.2-10.4-3.2-14-1.4 6.4-4.8 10.4-9.6 12.6-5.8 2.6-12 0-14.2-6.2-2.2-6.6.6-13 5.4-18-.6 5.4.8 8.6 3.2 10.4.8-10.8 4.6-21.4 14.8-32.8z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>' +
-        '<circle class="fl-spark fl-s4" cx="40" cy="24" r=".8" fill="currentColor"/>' +
-        '<circle class="fl-spark fl-s5" cx="58" cy="22" r=".9" fill="currentColor"/>' +
-        '<circle class="fl-spark fl-s6" cx="44" cy="38" r=".7" fill="currentColor"/>' +
+        '<circle class="fl-spark fl-s4" cx="38" cy="26" r="1.7" fill="currentColor"/>' +
+        '<circle class="fl-spark fl-s5" cx="61" cy="24" r="1.9" fill="currentColor"/>' +
+        '<circle class="fl-spark fl-s6" cx="47" cy="10" r="1.5" fill="currentColor"/>' +
         '<path class="fl-inner" d="M50 44.6c1.8 6.4 6 9.6 4.8 16-1 5.6-5.6 9-10.4 8-4.6-1-7.2-5.2-6.2-9.8 1-4.4 5.2-6.6 7.4-10.2.2 3.4 1.2 5.8 2.8 7.2-.2-4 .4-7.8 1.6-11.2z" fill="currentColor" opacity=".92"/>' +
         '<circle class="fl-spark fl-s1" cx="64" cy="30" r="1.4" fill="currentColor"/>' +
         '<circle class="fl-spark fl-s2" cx="67" cy="40" r="1" fill="currentColor"/>' +

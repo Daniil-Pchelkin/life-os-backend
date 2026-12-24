@@ -239,25 +239,100 @@ def _billing_free() -> bool:
 
 
 def donate_kb() -> InlineKeyboardMarkup:
-    """Кнопки поддержки проекта через тот же СБП-поток."""
-    rows = []
-    for p in payments.ordered_plans():
-        rows.append([InlineKeyboardButton(
-            text=f"Поддержать · {payments.format_rub(p.price_kop)}",
-            callback_data=f"buy:{p.plan_id}",
-        )])
-    rows.append([InlineKeyboardButton(text="⚡ Открыть приложение",
-                                      web_app=WebAppInfo(url=webapp_url()))])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    """Кнопка ручного выбора суммы поддержки и вход в приложение."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="✏️ Указать сумму", callback_data="donate:custom")],
+            [InlineKeyboardButton(text="⚡ Открыть приложение",
+                                  web_app=WebAppInfo(url=webapp_url()))],
+        ]
+    )
 
 
 def donate_text() -> str:
     return (
         "<b>Synapse бесплатный</b>\n\n"
         "Никаких подписок и сроков: все функции доступны без оплаты.\n"
-        "Если хочешь поддержать проект — можно оставить пожертвование через СБП. "
+        "Если хочешь поддержать проект — выбери сумму сам. "
+        "Например, 100, 300 или 1000 ₽: нажми «Указать сумму» и напиши число. "
         "Это добровольно и ничего не блокирует; спасибо тебе."
     )
+
+
+# Ожидание суммы пожертвования: user_id -> monotonic-время запроса.
+_DONATE_PENDING: Dict[int, float] = {}
+_DONATE_TTL = 15 * 60
+
+
+def _donate_pending_get(uid: int) -> bool:
+    ts = _DONATE_PENDING.get(uid)
+    if not ts:
+        return False
+    if time.time() - ts > _DONATE_TTL:
+        _DONATE_PENDING.pop(uid, None)
+        return False
+    return True
+
+
+def _donate_cancel_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Отмена", callback_data="donate:cancel")],
+    ])
+
+
+async def _ask_donate_amount(target, uid: int = 0) -> None:
+    """Просит написать сумму пожертвования числом."""
+    if not uid:
+        try:
+            uid = int(target.from_user.id)
+        except Exception:
+            return
+    uid = int(uid)
+    _DONATE_PENDING[uid] = time.time()
+    await target.answer(
+        "<b>Поддержка проекта</b>\n\n"
+        "Напиши сумму в рублях одним сообщением — от 10 до 100 000 ₽.\n"
+        "Например: <code>300</code> или <code>1 000</code>.\n\n"
+        "Приложение остаётся бесплатным при любой поддержке.",
+        parse_mode=ParseMode.HTML,
+        reply_markup=_donate_cancel_kb(),
+    )
+
+
+async def _send_donation_order(message: types.Message, uid: int, amount_kop: int) -> None:
+    """Создаёт платёж на выбранную сумму и присылает ссылку на СБП."""
+    username = ""
+    if getattr(message, "from_user", None) is not None:
+        username = message.from_user.username or display_name(message.from_user)
+    try:
+        token = await asyncio.to_thread(
+            subscriptions.create_donation_order, uid, username, amount_kop
+        )
+        payment = await asyncio.to_thread(
+            sbp.create_payment, amount_kop, "Поддержка Synapse", token, uid
+        )
+        await asyncio.to_thread(subscriptions.attach_sbp_payment,
+                                token, payment["payment_id"], payment.get("qr_text"))
+        pay_url = payment.get("url") or sbp.order_url(token)
+        text = (
+            f"<b>Поддержка Synapse: {payments.format_rub(amount_kop)}</b>\n\n"
+            "1. Нажми кнопку «Поддержать по СБП»\n"
+            "2. Выбери банк — приложение банка откроется само\n"
+            "3. Подтверди платёж\n\n"
+            "<i>Спасибо! Это добровольное пожертвование: приложение "
+            "остаётся бесплатным, ничего не блокируется.</i>"
+        )
+        await message.answer(
+            text + f"\n\nСтраница оплаты: {esc(pay_url, 300)}",
+            parse_mode=ParseMode.HTML,
+            reply_markup=order_kb(token, pay_url),
+        )
+    except Exception as exc:
+        logger.exception("failed to create donation payment")
+        text = payment_flow.describe_error(exc) if isinstance(exc, Exception) else ""
+        if isinstance(exc, ValueError):
+            text = "Сумма не подошла. Напиши число от 10 до 100 000 рублей."
+        await message.answer(text or "Не получилось создать платёж. Попробуй позже.")
 
 
 def main_menu_kb() -> InlineKeyboardMarkup:
@@ -1403,6 +1478,43 @@ async def cb_donate(callback: CallbackQuery) -> None:
     if callback.message:
         await callback.message.answer(donate_text(), parse_mode=ParseMode.HTML,
                                       reply_markup=donate_kb())
+
+
+@router.callback_query(F.data == "donate:custom")
+async def cb_donate_custom(callback: CallbackQuery) -> None:
+    await callback.answer()
+    if callback.message and callback.from_user:
+        await _ask_donate_amount(callback.message, int(callback.from_user.id))
+
+
+@router.callback_query(F.data == "donate:cancel")
+async def cb_donate_cancel(callback: CallbackQuery) -> None:
+    if callback.from_user:
+        _DONATE_PENDING.pop(int(callback.from_user.id), None)
+    await callback.answer("Отменено")
+    if callback.message:
+        await callback.message.answer(donate_text(), parse_mode=ParseMode.HTML,
+                                      reply_markup=donate_kb())
+
+
+@router.message(F.text.regexp(r"^\s*\d[\d\s]{0,8}\s*(?:₽|руб\.?|р\.?)?\s*$"))
+async def msg_donate_amount(message: types.Message) -> None:
+    """Пользователь сам написал сумму поддержки (в ожидании /donate)."""
+    if not message.from_user or not message.text:
+        return
+    uid = int(message.from_user.id)
+    if not _donate_pending_get(uid):
+        return
+    digits = "".join(ch for ch in message.text if ch.isdigit())
+    if not digits:
+        return
+    rub = int(digits)
+    if rub < 10 or rub > 100000:
+        await message.answer("Сумма должна быть от 10 до 100 000 рублей. Напиши ещё раз.",
+                             reply_markup=_donate_cancel_kb())
+        return
+    _DONATE_PENDING.pop(uid, None)
+    await _send_donation_order(message, uid, rub * 100)
 
 
 @router.message(Command("sub"))
